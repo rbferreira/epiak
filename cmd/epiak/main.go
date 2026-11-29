@@ -676,6 +676,22 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	}
 	containerMonitor := &containers.Monitor{Store: ctrs, Query: engine, Report: incidents.Report, Clock: clk, Log: log,
 		Keep: func(key string) bool { return slices.Contains(incidents.OpenRoots(key), key) }}
+	// Spec 066: vendor registry, rules and what they need to make hosts. Wired here, before the
+	// loops start: the manager's loop reads these from its first pass. The API does not exist yet,
+	// so the hosts a rule makes reach it through a pointer set once it does.
+	discoveries.OUI = &discovery.OUIUpdater{Store: discoveryStore, Dir: cfg.dataDir, Clock: clk, Log: log, Client: &http.Client{Timeout: 3 * time.Minute}}
+	discoveries.Inventory = inv
+	discoveries.Agents = agents // spec 070: ranges an agent scans
+	discoveries.PackageOK = func(id string) bool { p := pkgs.Get(id); return p != nil && p.Source == packages.SourceHost }
+	var packageChanged atomic.Pointer[api.API]
+	discoveries.HostsMade = func(ctx context.Context, hosts, withPackage []string) {
+		mon.apply(ctx)
+		if a := packageChanged.Load(); a != nil {
+			for _, h := range withPackage {
+				a.PackageChanged(ctx, h)
+			}
+		}
+	}
 	for _, run := range []func(context.Context){incidents.Run, heartbeats.Run, notifier.Run, evaluator.Run, portWatcher.Run, forecaster.Run, agents.Run, mon.runApplies, discoveries.Run,
 		containerMonitor.Run,
 		func(ctx context.Context) { watch(ctx, clk, incidents, backups, offsiteStore, series) },
@@ -895,17 +911,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		StatusPages: statusStore, StatusLimit: &statuspages.Limiter{Clock: clk},
 		StatusBuilder: &statuspages.Builder{DB: database, Clock: clk, Inventory: inv, States: incidents, Series: engine},
 		RemoteWrite:   &remotewrite.Receiver{Writer: series, Clock: clk}, Traffic: traffic, Discovery: discoveries}
-	// Spec 066: vendor registry, rules and what they need to make hosts.
-	discoveries.OUI = &discovery.OUIUpdater{Store: discoveryStore, Dir: cfg.dataDir, Clock: clk, Log: log, Client: &http.Client{Timeout: 3 * time.Minute}}
-	discoveries.Inventory = inv
-	discoveries.Agents = agents // spec 070: ranges an agent scans
-	discoveries.PackageOK = func(id string) bool { p := pkgs.Get(id); return p != nil && p.Source == packages.SourceHost }
-	discoveries.HostsMade = func(ctx context.Context, hosts, withPackage []string) {
-		mon.apply(ctx)
-		for _, h := range withPackage {
-			restAPI.PackageChanged(ctx, h)
-		}
-	}
+	packageChanged.Store(restAPI) // discovery's hosts tell the API from here on
 	restAPI.Register()
 	(&promapi.API{Engine: engine, Authenticate: restAPI.Authenticate, PanelMay: restAPI.PanelMay, Metadata: collector.Metadata, Clock: clk, Log: log}).Register(srv.Handle)
 	srv.Fallback(webui.Handler(srv.NotFound(), catalog))
