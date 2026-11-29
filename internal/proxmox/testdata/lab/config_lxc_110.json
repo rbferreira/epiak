@@ -1,0 +1,7 @@
+{
+ "data": {
+  "hostname": "captive-portal",
+  "net0": "name=eth0,bridge=vmbr0,gw=10.100.0.1,ip=10.100.1.17/23,type=veth",
+  "onboot": 0
+ }
+}

@@ -1,0 +1,104 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 047 scope)
+  version: v1
+  description: |
+    Routes added by spec 047, under the same /api/v1 prefix and conventions as spec 004: CSRF header,
+    If-Match on PATCH and DELETE, the Error schema.
+
+    Permissions: a view belongs to its user whatever their role (as pinned charts do). A read-only
+    token may list views and may not change them (403 forbidden). Another user's view is not found.
+
+    Changed elsewhere: none. Views are not in the configuration export (spec 047, FR-008).
+  /me/views:
+    get:
+      summary: The caller's saved views, in creation order
+      responses:
+        "200":
+          description: Saved views
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/SavedView" } }
+    post:
+      summary: Save a view; 409 too_many_views past 20, 409 view_name_taken for a name already used
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SavedViewInput" }
+      responses:
+        "201":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedView" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /me/views/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    patch:
+      summary: Rename a view; the filter does not change. 409 view_name_taken for a name already used
+      parameters:
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 60 }
+      responses:
+        "200":
+          description: Renamed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedView" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "412": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete a view; the objects and incidents it matched are untouched
+      parameters:
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Removed }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "412": { $ref: "#/components/responses/Error" }
+components:
+  responses:
+    Error:
+      description: An error with a code and, where useful, a field
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string }
+        field: { type: string }
+        message: { type: string }
+    SavedViewInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        search: { type: string, maxLength: 200 }
+        label: { type: string, maxLength: 200, description: "empty, or key=value with a non-empty key" }
+    SavedView:
+      allOf:
+        - { $ref: "#/components/schemas/SavedViewInput" }
+        - type: object
+          required: [id, version, created_at]
+          properties:
+            id: { type: integer }
+            version: { type: integer }
+            created_at: { type: string, format: date-time }

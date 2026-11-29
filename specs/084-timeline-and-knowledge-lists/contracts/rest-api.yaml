@@ -1,0 +1,68 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 084
+  version: 0.84.0
+  description: >
+    Knowledge: one more status for the list, the counts of every status, and discarding many
+    drafts at once. Errors and authentication are as in specs 001 and 009.
+paths:
+  /knowledge:
+    get:
+      summary: Entries (spec 009), with one more status
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [draft, confirmed, archived, all], default: confirmed }, description: "all lists every status, newest first" }
+      responses:
+        "200": { description: Entries }
+        "400": { description: "invalid_input: an unknown status" }
+  /knowledge/summary:
+    get:
+      summary: How many entries each status holds
+      responses:
+        "200":
+          description: Counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [drafts, confirmed, archived]
+                properties:
+                  drafts: { type: integer }
+                  confirmed: { type: integer }
+                  archived: { type: integer }
+  /knowledge/discard:
+    post:
+      summary: Discard many drafts in one transaction (operator, people only)
+      description: >
+        Deletes the drafts listed, and only drafts: a confirmed or archived entry, or one that does
+        not exist, is skipped with a reason and left alone. Duplicates collapse. One audit entry
+        `knowledge.discard` per discarded draft, with `bulk: true`. A token gets 403, as for a single
+        discard.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids: { type: array, minItems: 1, maxItems: 200, items: { type: integer } }
+      responses:
+        "200":
+          description: What was discarded and what was skipped
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [discarded, skipped]
+                properties:
+                  discarded: { type: array, items: { type: integer } }
+                  skipped:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, reason]
+                      properties:
+                        id: { type: integer }
+                        reason: { type: string, enum: [not_draft, not_found] }
+        "400": { description: "bulk_empty or bulk_too_many" }
+        "403": { description: forbidden }

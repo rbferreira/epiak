@@ -1,0 +1,1046 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// Command epiak is the Epiak server.
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/rbferreira/epiak/internal/agentca"
+	"github.com/rbferreira/epiak/internal/agentdist"
+	"github.com/rbferreira/epiak/internal/agentproto"
+	"github.com/rbferreira/epiak/internal/agentsrv"
+	"github.com/rbferreira/epiak/internal/ai"
+	"github.com/rbferreira/epiak/internal/api"
+	"github.com/rbferreira/epiak/internal/audit"
+	"github.com/rbferreira/epiak/internal/auth"
+	"github.com/rbferreira/epiak/internal/backup"
+	"github.com/rbferreira/epiak/internal/cause"
+	"github.com/rbferreira/epiak/internal/charts"
+	"github.com/rbferreira/epiak/internal/checks"
+	"github.com/rbferreira/epiak/internal/clock"
+	"github.com/rbferreira/epiak/internal/collect"
+	"github.com/rbferreira/epiak/internal/configio"
+	"github.com/rbferreira/epiak/internal/containers"
+	"github.com/rbferreira/epiak/internal/coolify"
+	"github.com/rbferreira/epiak/internal/db"
+	"github.com/rbferreira/epiak/internal/demo"
+	"github.com/rbferreira/epiak/internal/discovery"
+	"github.com/rbferreira/epiak/internal/events"
+	"github.com/rbferreira/epiak/internal/forecast"
+	"github.com/rbferreira/epiak/internal/healthreport"
+	"github.com/rbferreira/epiak/internal/heartbeat"
+	"github.com/rbferreira/epiak/internal/hostalias"
+	"github.com/rbferreira/epiak/internal/i18n"
+	"github.com/rbferreira/epiak/internal/incident"
+	"github.com/rbferreira/epiak/internal/inventory"
+	"github.com/rbferreira/epiak/internal/knowledge"
+	"github.com/rbferreira/epiak/internal/lifecycle"
+	"github.com/rbferreira/epiak/internal/notify"
+	"github.com/rbferreira/epiak/internal/offsite"
+	"github.com/rbferreira/epiak/internal/packages"
+	"github.com/rbferreira/epiak/internal/panels"
+	"github.com/rbferreira/epiak/internal/plugin"
+	"github.com/rbferreira/epiak/internal/portwatch"
+	"github.com/rbferreira/epiak/internal/promapi"
+	"github.com/rbferreira/epiak/internal/proxmox"
+	"github.com/rbferreira/epiak/internal/query"
+	"github.com/rbferreira/epiak/internal/remotewrite"
+	"github.com/rbferreira/epiak/internal/secrets"
+	"github.com/rbferreira/epiak/internal/selfmon"
+	"github.com/rbferreira/epiak/internal/server"
+	"github.com/rbferreira/epiak/internal/settings"
+	"github.com/rbferreira/epiak/internal/statuspages"
+	tsstore "github.com/rbferreira/epiak/internal/store"
+	"github.com/rbferreira/epiak/internal/targets"
+	"github.com/rbferreira/epiak/internal/thresholds"
+	"github.com/rbferreira/epiak/internal/tlscert"
+	"github.com/rbferreira/epiak/internal/trafficdeps"
+	"github.com/rbferreira/epiak/internal/verify"
+	"github.com/rbferreira/epiak/internal/version"
+	"github.com/rbferreira/epiak/internal/views"
+	fixwatch "github.com/rbferreira/epiak/internal/watch"
+	"github.com/rbferreira/epiak/internal/webui"
+	"github.com/rbferreira/epiak/locales"
+)
+
+// config is everything that must be known before the database is open. Every other setting lives
+// in the database and is changed through the API (Principle III).
+type config struct {
+	dataDir        string
+	agentsDir      string // the agent binaries served to hosts; empty: <data-dir>/agents
+	listen         string
+	adminPassword  string // unattended install: no forced change (Principle VI)
+	backupPassword string // unattended install: the automatic-backup password, never shown
+	insecureHTTP   bool
+	trustedProxies []netip.Prefix // whose X-Forwarded-For names the client (spec 082)
+	twoFactor      auth.Policy    // the two-factor policy of a database created at this start; "": the default (spec 089)
+	reauthWindow   time.Duration  // a shorter re-authentication window; 0: the default (spec 089)
+	showVersion    bool
+	demo           *demo.Demo // `epiak demo` (spec 041): generated data, a prober that answers for it; nil otherwise
+}
+
+func parseConfig(args []string, getenv func(string) string) (config, error) {
+	var c config
+	fs := flag.NewFlagSet("epiak", flag.ContinueOnError)
+	fs.StringVar(&c.dataDir, "data-dir", envOr(getenv, "EPIAK_DATA_DIR", "/var/lib/epiak"), "data directory (EPIAK_DATA_DIR)")
+	fs.StringVar(&c.agentsDir, "agents-dir", getenv("EPIAK_AGENTS_DIR"),
+		"directory of the agent binaries served to hosts (EPIAK_AGENTS_DIR; default <data-dir>/agents; the container image points it at the agents it carries)")
+	fs.StringVar(&c.listen, "listen", envOr(getenv, "EPIAK_LISTEN", ":8443"), "listen address (EPIAK_LISTEN)")
+	fs.StringVar(&c.adminPassword, "admin-password", getenv("EPIAK_ADMIN_PASSWORD"),
+		"administrator password for an unattended install (EPIAK_ADMIN_PASSWORD; prefer the variable, flags are visible to other users)")
+	fs.StringVar(&c.backupPassword, "backup-password", getenv("EPIAK_BACKUP_PASSWORD"),
+		"automatic-backup password for an unattended install (EPIAK_BACKUP_PASSWORD; prefer the variable)")
+	fs.BoolVar(&c.insecureHTTP, "insecure-http", getenv("EPIAK_INSECURE_HTTP") == "true",
+		"serve plain HTTP, only behind a TLS-terminating reverse proxy (EPIAK_INSECURE_HTTP=true)")
+	proxies := fs.String("trusted-proxies", getenv("EPIAK_TRUSTED_PROXIES"),
+		"reverse proxies whose X-Forwarded-For names the client: addresses or CIDRs, comma-separated (EPIAK_TRUSTED_PROXIES)")
+	twoFactor := fs.String("two-factor", getenv("EPIAK_TWO_FACTOR"),
+		"who must sign in with two-factor on a new installation: admins (the default), everyone or off; read only when the database is created (EPIAK_TWO_FACTOR)")
+	reauth := fs.String("reauth-window", getenv("EPIAK_REAUTH_WINDOW"),
+		"how long the password asked again lasts before sensitive changes, at most and by default 10m (EPIAK_REAUTH_WINDOW)")
+	fs.BoolVar(&c.showVersion, "version", false, "print the version and exit")
+	if err := fs.Parse(args); err != nil {
+		return c, err
+	}
+	var err error
+	if c.trustedProxies, err = api.ParseTrustedProxies(*proxies); err != nil {
+		return c, err
+	}
+	if c.twoFactor = auth.Policy(*twoFactor); c.twoFactor != "" && !c.twoFactor.Valid() {
+		return c, fmt.Errorf("two-factor: %q is none of admins, everyone, off", *twoFactor)
+	}
+	if *reauth != "" {
+		d, err := time.ParseDuration(*reauth)
+		if err != nil || d < auth.MinReauthWindow || d > auth.ReauthWindow {
+			return c, fmt.Errorf("reauth-window: %q is not a duration between %s and %s", *reauth, auth.MinReauthWindow, auth.ReauthWindow)
+		}
+		c.reauthWindow = d
+	}
+	if fs.NArg() > 0 {
+		return c, fmt.Errorf("unexpected arguments: %v", fs.Args())
+	}
+	return c, nil
+}
+
+func envOr(getenv func(string) string, key, def string) string {
+	if v := getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+func main() {
+	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "demo" { // `epiak demo`: try it with generated data (spec 041)
+		os.Exit(demoMain(args[1:], os.Stdout, os.Stderr))
+	}
+	if len(args) > 0 && args[0] == "reset-two-factor" { // the last administrator lost their phone (spec 089)
+		os.Exit(resetTwoFactorMain(args[1:], os.Getenv, os.Stdout, os.Stderr))
+	}
+	health := len(args) > 0 && args[0] == "healthcheck" // `epiak healthcheck`: a container health check
+	if health {
+		args = args[1:]
+	}
+	cfg, err := parseConfig(args, os.Getenv)
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return
+		}
+		fmt.Fprintln(os.Stderr, "epiak:", err)
+		os.Exit(2)
+	}
+	if cfg.showVersion {
+		fmt.Printf("epiak %s (%s)\n", version.Version, version.Revision)
+		return
+	}
+	if health {
+		if err := healthcheck(cfg); err != nil {
+			fmt.Fprintln(os.Stderr, "epiak: unhealthy:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	log := server.NewLogger(os.Stdout, slog.LevelInfo)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err = run(ctx, cfg, log, clock.Real())
+	stop()
+	if errors.Is(err, errRestart) {
+		log.Info("restarting to apply a restore")
+		err = reexec()
+	}
+	if err != nil {
+		log.Error("epiak stopped", "err", err)
+		os.Exit(1)
+	}
+}
+
+// errRestart ends run cleanly so main can start Epiak again: after a restore is staged, the files
+// are swapped in at the next start, before anything opens them.
+var errRestart = errors.New("restart requested")
+
+// run starts every part, serves until ctx is cancelled, and stops in reverse order.
+func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) error {
+	if err := checkDataDir(cfg.dataDir); err != nil {
+		return err
+	}
+	previous, err := lifecycle.Start(cfg.dataDir, clk.Now())
+	if err != nil {
+		return err
+	}
+	log.Info("starting", "version", version.Version, "data_dir", cfg.dataDir, "previous_stop_clean", previous.Clean)
+
+	catalog, err := i18n.Load(locales.FS)
+	if err != nil {
+		return err
+	}
+	// A staged restore replaces the files before anything opens them, the key included.
+	if restored, err := backup.ApplyPending(ctx, cfg.dataDir, clk.Now(), log); err != nil {
+		return fmt.Errorf("applying a restore: %w", err)
+	} else if restored {
+		log.Info("started from a restored backup")
+	}
+	sealer, err := secrets.LoadOrCreate(filepath.Join(cfg.dataDir, "secret.key"))
+	if err != nil {
+		return err
+	}
+	database, err := db.Open(ctx, filepath.Join(cfg.dataDir, "epiak.db"), backup.PreMigrationHook(cfg.dataDir, sealer, clk.Now))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = database.Close() }()
+
+	authn := auth.New(database, clk, sealer)
+	if cfg.reauthWindow > 0 {
+		authn.SetReauthWindow(cfg.reauthWindow)
+	}
+	first, err := authn.Bootstrap(ctx, cfg.adminPassword)
+	if err != nil {
+		return fmt.Errorf("first administrator: %w", err)
+	}
+	if first.Created && cfg.twoFactor != "" {
+		// Only for a database created now: the environment never lowers the requirement of an
+		// installation that has users (spec 089, FR-009).
+		if err := authn.SetTwoFactorPolicy(ctx, cfg.twoFactor); err != nil {
+			return err
+		}
+		log.Info("two-factor policy of the new installation", "policy", string(cfg.twoFactor))
+	}
+	if first.OneTimePassword != "" {
+		// In the message, not in an attribute: the logger hides attributes that look secret. The
+		// password works once, to choose a real one, and the next start replaces it until then.
+		log.Warn("first start: log in as " + first.Username + " with the one-time password " + first.OneTimePassword +
+			" and choose your own; until you do, every start replaces it")
+	}
+	store := settings.New(database, clk, sealer, filepath.Join(cfg.dataDir, "backups"))
+	if err := store.EnsureBackupPassword(ctx, cfg.backupPassword); err != nil {
+		return err
+	}
+	if err := store.SealHeartbeatURL(ctx); err != nil { // a clear address from an older version (spec 082)
+		return err
+	}
+	certs, err := tlscert.Open(filepath.Join(cfg.dataDir, "tls"), tlscert.DefaultHosts(), clk.Now())
+	if err != nil {
+		return err
+	}
+	auditLog := audit.New(database, clk)
+	go auditLog.RunPruner(ctx, historyRetention(store), func(err error) { log.Error("audit pruning failed", "err", err) })
+
+	metrics := selfmon.New()
+	series, err := tsstore.Open(tsstore.Config{
+		RawDir: filepath.Join(cfg.dataDir, "tsdb"), ArchiveDir: filepath.Join(cfg.dataDir, "rollups"),
+		Log: log, Registerer: metrics.Registry, Clock: clk, Retention: storeRetention(store),
+	})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = series.Close() }()
+	targetStore := targets.New(database, clk, sealer)
+	collector := collect.New(series, targetStore, clk, log, func(ctx context.Context) int {
+		s, err := store.Get(ctx)
+		if err != nil {
+			return 10000
+		}
+		return int(s.DefaultSeriesLimit)
+	})
+	collector.AddBuiltin(metrics.Registry, time.Minute)
+	collectCtx, stopCollect := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopCollect()
+	if err := collector.Start(collectCtx); err != nil {
+		return err
+	}
+	rollupsDone := make(chan struct{})
+	go func() { series.RunRollups(collectCtx, 10*time.Minute); close(rollupsDone) }()
+	offsiteStore := &offsite.Store{DB: database, Clock: clk, Sealer: sealer}
+	discoveryStore := &discovery.Store{DB: database, Clock: clk}
+	discoveries := &discovery.Manager{Store: discoveryStore, Scanner: &discovery.Scanner{Net: discovery.RealNetwork{}, Clock: clk}, Clock: clk, Log: log,
+		Audit: func(ctx context.Context, action, object string, detail map[string]any) {
+			_ = auditLog.Record(ctx, audit.Entry{ActorKind: audit.ActorSystem, ActorName: "discovery", Action: action, Object: object, Detail: detail})
+		}}
+	backups := &backup.Service{DataDir: cfg.dataDir, DB: database, Metrics: series, Settings: store, Clock: clk, Log: log,
+		Offsite: &offsite.Copier{Store: offsiteStore, Log: log}}
+	automaticDone := make(chan struct{})
+	go func() { backups.RunAutomatic(collectCtx); close(automaticDone) }()
+	restart := make(chan struct{}, 1)
+	aliases := &hostalias.Map{} // the names renamed hosts had (spec 036), filled once the inventory is open
+	engine := query.New(query.WithAliases(series.Queryable(), aliases), queryLimits(store), log)
+	engine.Observe = metrics.ObserveQuery
+
+	// Spec 002: checks, incidents and notifications.
+	// Settings change only through the API and a configuration import, and both end in mon.apply:
+	// they are read there, not on every check run (the benchmark of ADR-0011 found a query per run).
+	var cached atomic.Pointer[settings.Settings]
+	// The zone is loaded from disk by Location, so it is cached with the settings (improvement 1).
+	var cachedZone atomic.Pointer[time.Location]
+	refresh := func(ctx context.Context) error {
+		s, err := store.Get(ctx)
+		if err != nil {
+			return err
+		}
+		cached.Store(&s)
+		cachedZone.Store(s.Location())
+		return nil
+	}
+	if err := refresh(ctx); err != nil {
+		return err
+	}
+	current := func() settings.Settings { return *cached.Load() }
+	location := func() *time.Location { return cachedZone.Load() }
+	inv := inventory.New(database, clk, sealer)
+	refreshAliases := func(ctx context.Context) error {
+		as, err := inv.HostAliases(ctx)
+		if err == nil {
+			aliases.Replace(as)
+		}
+		return err
+	}
+	if err := refreshAliases(ctx); err != nil {
+		return err
+	}
+	windows := inventory.NewWindows(inv, location)
+	if err := windows.Load(ctx); err != nil {
+		return err
+	}
+	channels := notify.NewStore(database, clk, sealer)
+	renderer := &notify.Renderer{Catalog: catalog, Version: version.Version, Location: location,
+		BaseURL: func() string { return current().PublicURL }}
+	notifier := &notify.Service{Store: channels, DB: database, Clock: clk, Log: log, Renderer: renderer}
+	stopped := &pveStopped{} // guests stopped on purpose are in maintenance too
+	incidents := incident.New(database, clk, log, notifier, maintenances{windows, stopped})
+	incidents.SetMuter(stopped) // a guest stopped on purpose raises nothing (spec 020)
+	if err := incidents.Load(ctx); err != nil {
+		return err
+	}
+	// Spec 009: the knowledge base. Messages read it before the notifier starts.
+	kstore := &knowledge.Store{DB: database, Clock: clk, Location: location}
+	retriever := &knowledge.Retriever{Store: kstore, Graph: incidents.Graph,
+		Labels: func(ctx context.Context, host string) (map[string]string, error) {
+			h, err := inv.GetHost(ctx, host)
+			return h.Labels, err
+		}}
+	draftThreshold := func(context.Context) (time.Duration, error) {
+		return time.Duration(current().KnowledgeDraftThresholdS) * time.Second, nil
+	}
+	renderer.Knowledge = (&knowledge.Lines{Retriever: retriever, Catalog: catalog,
+		BaseURL: func() string { return current().PublicURL }, Threshold: draftThreshold}).Vars
+	scheduler := checks.New(inv, series, incidents, clk, log, func(ctx context.Context) time.Duration {
+		return time.Duration(current().CheckRetryS) * time.Second
+	})
+	scheduler.SetLag(metrics.ObserveSchedulerLag)
+	if cfg.demo != nil {
+		scheduler.SetProber(cfg.demo.Prober())         // the fake targets answer from the scenario, not the network
+		scheduler.SetStartOffset(cfg.demo.StartOffset) // every check has a state from the first seconds (spec 094)
+	}
+	scheduler.SetVantage(func(context.Context) []string { return current().VantageHosts })
+	collector.OnResult = func(target string, ok bool, reason string, at time.Time) {
+		incidents.Report("target:"+target, !ok, reason, at)
+	}
+	notifier.Health = func(channel string, failing bool, reason string, at time.Time) {
+		incidents.Report(channelKey(channel), failing, i18n.Coded("channel", channel, reason), at)
+	}
+	// Spec 003: agents.
+	agentCA, err := agentca.Open(ctx, database, sealer, clk)
+	if err != nil {
+		return err
+	}
+	agentsDir := cfg.agentsDir
+	if agentsDir == "" {
+		agentsDir = filepath.Join(cfg.dataDir, "agents")
+	}
+	if err := os.MkdirAll(agentsDir, 0o755); err != nil {
+		return fmt.Errorf("agent binaries directory %s: %w", agentsDir, err)
+	}
+	dist := agentdist.New(agentsDir, log)
+	if cfg.demo == nil { // a demo makes no network calls
+		go func() { _ = dist.Fetch(ctx, version.Version) }() // release builds: the agents of this version
+	}
+	pkgs, err := packages.Load(query.Parse)
+	if err != nil {
+		return err
+	}
+	collector.SetKeepFor(keepFor(pkgs, inv))
+	// Spec 010: an incident's probable cause, found by rules when it opens; messages wait for it.
+	causeStore := &cause.Store{DB: database, Clock: clk}
+	causeFinder := &cause.Finder{DB: database, Graph: incidents.Graph, Query: engine, Log: log,
+		Charts: func(ctx context.Context, host string) []packages.Chart {
+			h, err := inv.GetHost(ctx, host)
+			if err != nil {
+				return nil
+			}
+			id := ""
+			if h.Proxmox != nil {
+				id = h.Proxmox.ID
+			}
+			charts := pkgs.ChartsFor(h.Name, h.Package, h.Proxmox != nil, id)
+			if h.Coolify != nil {
+				charts = append(charts, pkgs.CoolifyCharts(h.Name, h.Coolify.ID)...)
+			}
+			if h.Plugin != nil {
+				charts = append(charts, pkgs.PluginCharts(h.Name, h.Plugin.Plugin, h.Plugin.ID)...)
+			}
+			return charts
+		}}
+	causeWords := cause.Words{Catalog: catalog, Reason: renderer.Reason}
+	finder := newCauses(causeStore, causeFinder, causeWords, database, clk, log)
+	renderer.Cause = finder.text
+	var mon *monitoring
+	var assign func(context.Context) error
+	// Spec 081, part 2: the containers of the hosts whose agents read a container engine.
+	ctrs := &containers.Store{DB: database, Clock: clk}
+	verifier := &verify.Verifier{DB: database, Checks: scheduler, Clock: clk, Log: log}
+	traffic := &trafficdeps.Service{DB: database, Inventory: inv, Clock: clk} // spec 064
+	// Spec 087, part 2: listening ports and the firewall, what the server observes of them.
+	ports := &portwatch.Store{DB: database, Clock: clk, Log: log}
+	ignoreNoHost := func(err error) error { // a host removed while its report was on the way
+		if errors.Is(err, portwatch.ErrNoHost) {
+			return nil
+		}
+		return err
+	}
+	agents := agentsrv.New(agentsrv.Config{Traffic: traffic.Observe, DB: database, CA: agentCA, Audit: auditLog, Clock: clk, Log: log,
+		ContainersSaved: func(ctx context.Context, host string) {
+			changed, err := ctrs.Sync(ctx, host)
+			if err != nil {
+				log.ErrorContext(ctx, "building the host's containers failed", "host", host, "err", err)
+				return
+			}
+			if changed {
+				mon.applySoon() // a container appeared or went: the engine learns its object
+			}
+		},
+		Listeners: func(ctx context.Context, host string, r *agentproto.ListenerReport) error {
+			return ignoreNoHost(ports.SaveListeners(ctx, host, r))
+		},
+		Firewall: func(ctx context.Context, host string, r *agentproto.FirewallReport) error {
+			return ignoreNoHost(ports.SaveFirewall(ctx, host, r))
+		},
+		Version: version.Version, Writer: series, Registerer: metrics.Registry,
+		SeriesLimit: func(context.Context) int { return int(current().DefaultSeriesLimit) },
+		Report:      incidents.Report,
+		Changed:     func(context.Context) { mon.applySoon() },
+		Inventory:   inv, Checks: scheduler, Binaries: dist,
+		AutoUpdate: func(context.Context) bool { return current().AgentAutoUpdate },
+		PackageFor: packageFor(pkgs, inv),
+		// Spec 045: after an action, run the host's failing checks again and say on the timeline
+		// whether they pass now.
+		AfterAction: func(ctx context.Context, host string, r agentsrv.Run) {
+			verifier.AfterAction(ctx, host, r.ID, r.Action, r.RequestedBy)
+		},
+		// Spec 069: what the agent says its machine is; hosts that now agree on name and address are one.
+		Identity: func(ctx context.Context, host string, id agentproto.Identity) {
+			joined, err := inv.SetAgentIdentity(ctx, host, inventory.AgentIdentity{MachineID: id.MachineID, Hostname: id.Hostname, MACs: id.MACs})
+			if err != nil {
+				log.WarnContext(ctx, "storing an agent's identity failed", "host", host, "err", err)
+				return
+			}
+			if len(joined) > 0 {
+				auditJoined(ctx, auditLog, joined)
+				mon.applySoon()
+			}
+		}})
+	scheduler.SetProbes(agents) // spec 092: checks run from agents whose hosts allow it
+	if cfg.demo != nil {
+		scheduler.SetProbes(cfg.demo.ProbeSender()) // the demo's agents answer from the scenario
+	}
+
+	ports.Events = agents
+	portWatcher := portwatch.NewWatcher(ports, series, clk, log, func(context.Context) bool { return current().PortsProbe })
+	if cfg.demo != nil {
+		portWatcher.Dial = cfg.demo.Dial // a demo connects to nothing
+	}
+	assign = assignPackages(inv, agents, engine, clk.Now, log, func(ctx context.Context) error { return collector.Reload(ctx) })
+	// Spec 005: Proxmox VE clusters, read through their API; their nodes and guests are hosts.
+	clusters := proxmox.NewStore(database, clk, sealer)
+	pve := &pveHosts{inv: inv}
+	if err := pve.refresh(ctx); err != nil {
+		return err
+	}
+	pveSync := proxmoxSync(inv, pve, stopped, auditLog, incidents.Report, func() { mon.applySoon() }, log)
+	readers := proxmox.NewManager(clusters, series, clk, log, proxmox.Hooks{HostOf: pve.hostOf, Report: incidents.Report, Sync: pveSync})
+	// Spec 012: Coolify instances, read through their API; their servers and resources are hosts.
+	coolStore := coolify.NewStore(database, clk, sealer)
+	cool := &coolHosts{inv: inv}
+	if err := cool.refresh(ctx); err != nil {
+		return err
+	}
+	coolSync := coolifySync(inv, cool, auditLog, incidents.Report, func() { mon.applySoon() }, log)
+	coolReaders := coolify.NewManager(coolStore, series, clk, log, coolify.Hooks{HostOf: cool.hostOf, Report: incidents.Report, Sync: coolSync})
+	// Spec 067: plugins, WebAssembly modules that discover objects (ADR-0017); their objects are hosts.
+	plugStore := plugin.NewStore(database, clk, sealer, filepath.Join(cfg.dataDir, "plugins"), log)
+	if found, err := plugStore.Scan(ctx); err != nil {
+		log.Warn("reading the plugins folder failed", "err", err)
+	} else {
+		for action, names := range map[string][]string{"plugin.install": found.Installed, "plugin.module_changed": found.Changed} {
+			for _, n := range names {
+				_ = auditLog.Record(ctx, audit.Entry{ActorKind: audit.ActorSystem, ActorName: "plugins", Action: action,
+					Object: "plugin:" + n, Detail: map[string]any{"source": plugin.SourceFolder}, Source: "plugin"})
+			}
+		}
+	}
+	plugReaders := plugin.NewManager(plugStore, clk, log, plugin.Hooks{Report: incidents.Report, Sink: series,
+		Sync: pluginSync(inv, stopped, auditLog, incidents.Report, func() { mon.applySoon() }, log)})
+	warnStoredCredentials(ctx, log, channels, clusters, coolStore)
+	if _, err := ctrs.SyncAll(ctx); err != nil { // lists stored before part 2, or while Epiak was away
+		log.Error("building the containers from the stored lists failed", "err", err)
+	}
+	mon = &monitoring{inv: inv, windows: windows, targets: targetStore, channels: channels, settings: store,
+		engine: incidents, notify: notifier, agents: agents, clusters: clusters, coolify: coolStore, plugins: plugStore, containers: ctrs, log: log, kick: make(chan struct{}, 1),
+		reload: []func(context.Context) error{refresh, refreshAliases, scheduler.Reload, agents.Reconcile, assign, pve.refresh, readers.Reload,
+			cool.refresh, coolReaders.Reload, plugReaders.Reload}}
+	notifier.Ack = func(ctx context.Context, id int64, by string) (incident.Snapshot, error) {
+		snap, err := incidents.Acknowledge(ctx, id, by)
+		if err == nil && snap.AcknowledgedBy != nil && *snap.AcknowledgedBy == by {
+			_ = auditLog.Record(ctx, audit.Entry{ActorKind: audit.ActorSystem, ActorName: by,
+				Action: "incident.acknowledge", Object: fmt.Sprintf("incident:%d", id), Source: "telegram"})
+		}
+		return snap, err
+	}
+	// Spec 061: a Telegram account linked to an Epiak user is recorded under that user.
+	notifier.Linked = func(ctx context.Context, userID int64, username, telegram string) {
+		_ = auditLog.Record(ctx, audit.Entry{ActorKind: audit.ActorUser, ActorID: userID, ActorName: username,
+			Action: "telegram.link", Object: "user " + username, Detail: map[string]any{"telegram": telegram}, Source: "telegram"})
+	}
+	// Spec 080: a channel's quiet hours ended and what it held leaves as one digest.
+	notifier.Digested = func(ctx context.Context, channel string, held, incidents int) {
+		_ = auditLog.Record(ctx, audit.Entry{ActorKind: audit.ActorSystem, ActorName: "epiak", Action: "notify.digest",
+			Object: "channel:" + channel, Detail: map[string]any{"held": held, "incidents": incidents}})
+	}
+	thresholdStore := thresholds.NewStore(database, clk)
+	if err := installThresholds(ctx, pkgs, thresholdStore); err != nil {
+		return err
+	}
+	evaluator := &thresholds.Evaluator{Store: thresholdStore, Query: engine, Range: engine, Engine: incidents, Clock: clk, Log: log, Aliases: aliases,
+		HostOf: func(ctx context.Context) map[string]string {
+			out := map[string]string{}
+			if ts, err := targetStore.List(ctx); err == nil {
+				for _, t := range ts {
+					out[t.Name] = t.Host
+				}
+			}
+			return out
+		},
+		PackageOf: func(ctx context.Context) map[string][]string {
+			out := map[string][]string{}
+			if hs, err := inv.ListHosts(ctx); err == nil {
+				for _, h := range hs {
+					if h.Package != nil {
+						out[h.Name] = append(out[h.Name], *h.Package)
+					}
+					if h.Proxmox != nil { // a cluster brings its package to what it reads (research R1)
+						out[h.Name] = append(out[h.Name], "proxmox")
+					}
+					if h.Coolify != nil { // and an instance its own (spec 012)
+						out[h.Name] = append(out[h.Name], "coolify")
+					}
+				}
+			}
+			return out
+		},
+		Describe: func(pkg, name string) []string {
+			p := pkgs.Get(pkg)
+			if p == nil {
+				return nil
+			}
+			for _, t := range p.Thresholds {
+				if t.Name == name {
+					return append([]string{}, t.Labels...)
+				}
+			}
+			return nil
+		},
+		// Spec 081, FR-022: what a missing series means, as the package says.
+		Absent: func(pkg, name string) thresholds.Absence {
+			if p := pkgs.Get(pkg); p != nil {
+				for _, t := range p.Thresholds {
+					if t.Name == name {
+						return thresholds.Absence{Resolution: t.Missing, HeldWhile: t.HeldWhile}
+					}
+				}
+			}
+			return thresholds.Absence{}
+		}}
+	mon.apply(ctx)
+	monCtx, stopMonitoring := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopMonitoring()
+	if err := scheduler.Start(monCtx); err != nil {
+		return err
+	}
+	// A demo's cluster and instance are not at the addresses stored for them: what their readers would
+	// read comes from the scenario, through the same sync (cfg.demo.RunReaders below).
+	if cfg.demo == nil {
+		if err := readers.Start(monCtx); err != nil {
+			return err
+		}
+		if err := coolReaders.Start(monCtx); err != nil {
+			return err
+		}
+	}
+	defer readers.Stop()
+	defer coolReaders.Stop()
+	if err := plugReaders.Start(monCtx); err != nil {
+		return err
+	}
+	defer plugReaders.Stop()
+	var monitors sync.WaitGroup
+	evaluator.Resume(incidents.OpenRootNames(incident.SelfAppearing)) // open threshold incidents carry on after a restart
+	// Spec 046: the external heartbeat pings only while the engine loop runs; it is off by default.
+	heartbeats := &heartbeat.Sender{Store: store, Alive: incidents.Alive, Clock: clk, Log: log}
+	// Spec 056: predicted filesystem thresholds, in memory, read by the panel only.
+	forecaster := &forecast.Forecaster{Query: engine, Clock: clk, Log: log,
+		Watches: func(ctx context.Context) ([]forecast.Watch, error) {
+			ts, err := thresholdStore.List(ctx)
+			if err != nil {
+				return nil, err
+			}
+			var out []forecast.Watch
+			for _, t := range ts {
+				if !t.Enabled || t.Name != "filesystem_used" || (t.Package != "linux" && t.Package != "windows") {
+					continue
+				}
+				var labels []string
+				if p := pkgs.Get(t.Package); p != nil {
+					for _, th := range p.Thresholds {
+						if th.Name == t.Name {
+							labels = append(labels, th.Labels...)
+						}
+					}
+				}
+				out = append(out, forecast.Watch{Package: t.Package, Name: t.Name, Expr: t.Expr, Limit: t.Value, Labels: labels})
+			}
+			return out, nil
+		},
+		Eligible: func(ctx context.Context, pkg, host string) bool {
+			if aliases.Current(host) != host {
+				return false
+			}
+			if disabled, err := inv.DisabledHosts(ctx); err != nil || disabled[host] {
+				return false
+			}
+			hs, err := inv.ListHosts(ctx)
+			if err != nil {
+				return false
+			}
+			for _, h := range hs {
+				if h.Name == host {
+					return h.Package != nil && *h.Package == pkg
+				}
+			}
+			return false
+		},
+		HostOf: func(ctx context.Context) map[string]string {
+			out := map[string]string{}
+			if ts, err := targetStore.List(ctx); err == nil {
+				for _, t := range ts {
+					out[t.Name] = t.Host
+				}
+			}
+			return out
+		},
+	}
+	containerMonitor := &containers.Monitor{Store: ctrs, Query: engine, Report: incidents.Report, Clock: clk, Log: log,
+		Keep: func(key string) bool { return slices.Contains(incidents.OpenRoots(key), key) }}
+	for _, run := range []func(context.Context){incidents.Run, heartbeats.Run, notifier.Run, evaluator.Run, portWatcher.Run, forecaster.Run, agents.Run, mon.runApplies, discoveries.Run,
+		containerMonitor.Run,
+		func(ctx context.Context) { watch(ctx, clk, incidents, backups, offsiteStore, series) },
+		func(ctx context.Context) { // an exporter's series show only after its first collection
+			t := clk.NewTicker(5 * time.Minute)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C():
+					if err := assign(ctx); err != nil {
+						log.Error("choosing the hosts' packages failed", "err", err)
+					}
+				}
+			}
+		}} {
+		monitors.Add(1)
+		go func() { defer monitors.Done(); run(monCtx) }()
+	}
+	if cfg.demo != nil { // host samples keep coming, so the charts move
+		monitors.Add(1)
+		go func() { defer monitors.Done(); cfg.demo.RunLive(monCtx, series, clk, log) }()
+		monitors.Add(1)
+		go func() { defer monitors.Done(); cfg.demo.RunAgents(monCtx, agents, clk) }()
+		monitors.Add(1)
+		go func() {
+			defer monitors.Done()
+			cfg.demo.RunReaders(monCtx, series, clk, demo.ReaderHooks{PVESync: pveSync, PVEHostOf: pve.hostOf,
+				CoolSync: coolSync, CoolHostOf: cool.hostOf, Report: incidents.Report}, log)
+		}()
+	}
+	lifecycleEvent := "started"
+	if !previous.Clean {
+		lifecycleEvent = "restarted"
+	}
+	var away time.Duration
+	if !previous.Since.IsZero() {
+		away = clk.Now().Sub(previous.Since)
+	}
+	if err := notifier.EnqueueLifecycle(ctx, lifecycleEvent, away); err != nil {
+		log.Error("queueing the start message failed", "err", err)
+	}
+	go func() { // after a crash, the next start knows how long Epiak was away, to the half minute
+		t := clk.NewTicker(30 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C():
+				if err := lifecycle.Alive(cfg.dataDir, clk.Now()); err != nil {
+					log.Warn("recording that Epiak runs failed", "err", err)
+				}
+			}
+		}
+	}()
+
+	srv := server.New(log, catalog)
+	// GET /healthz, what `epiak healthcheck` asks: the server answers, the incident engine still
+	// ticks (it opens incidents and sends messages) and the database still reads.
+	srv.Health(func(ctx context.Context) error {
+		if !incidents.Alive(clk.Now()) {
+			return errors.New("the incident engine has not run in the last 30 seconds")
+		}
+		var tables int
+		if err := database.Read().QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master`).Scan(&tables); err != nil {
+			log.Warn("health check: the database does not answer", "err", err)
+			return errors.New("the database does not answer")
+		}
+		return nil
+	})
+	// Live changes for the UI and any client of GET /events (spec 004, research R4).
+	hub := events.NewHub(64)
+	// Spec 010: the AI provider and the features that call it; nothing is called until an
+	// administrator sets a provider and switches a feature on.
+	bundles := &knowledge.Builder{Retriever: retriever, Catalog: catalog, Reason: renderer.Reason, Name: renderer.Name,
+		States: func() map[string]incident.ObjectState { return incidents.Objects(clk.Now()) }, Cause: finder.signal}
+	aiStore := &ai.Store{DB: database, Clock: clk, Sealer: sealer, Location: windows.Location}
+	aiRunner := &ai.Runner{Store: aiStore, Client: &ai.Client{Clock: clk}, DB: database, Clock: clk, Log: log, Audit: auditLog,
+		Language: func(ctx context.Context) string { return knowledge.InstallationLanguage(ctx, database) }}
+	assist := &ai.Assist{Runner: aiRunner, Store: aiStore, Bundles: bundles, Knowledge: kstore, Causes: causeStore, DB: database,
+		Catalog: catalog, Clock: clk, Log: log, Audit: auditLog, Graph: incidents.Graph, Name: renderer.Name, Threshold: draftThreshold, Query: engine,
+		PromQL:       engine, // spec 072: names and a checking run for a query written from a question
+		CauseWritten: func(ctx context.Context, id int64) { causeEdit(ctx, database, notifier, id, log) },
+		Drafted:      func(id int64) { hub.Publish(events.Event{Type: events.Knowledge, Data: map[string]int64{"id": id}}) }}
+	// Spec 090: the watch that tells whether a fix held, without any model; the model's proposals
+	// are kept for a person to accept.
+	var drafter *knowledge.Drafter
+	watches := &fixwatch.Service{DB: database, Clock: clk, Log: log, Query: engine, Threshold: thresholdStore.Get, Checks: inv.Enabled,
+		Graph: incidents.Graph, Catalog: catalog, Name: renderer.Name, Audit: auditLog, Canonical: aliases.Canonical,
+		Language: func(ctx context.Context) string { return knowledge.InstallationLanguage(ctx, database) },
+		Notify: func(ctx context.Context, id int64, texts map[string]string) {
+			watchMessage(ctx, database, notifier, id, texts, log)
+		},
+		HeldFix: func(ctx context.Context, id int64) {
+			if err := drafter.Refresh(ctx, id); err != nil {
+				log.Error("writing the held fix into the draft failed", "incident", id, "err", err)
+			}
+		},
+		Changed: func(id int64) { publishIncident(context.Background(), database, hub, id) }}
+	assist.Proposed = func(ctx context.Context, id int64, w ai.WatchIdea, model string) {
+		if err := watches.Propose(ctx, id, w.Condition, w.Fact, w.Value, w.Minutes, w.Times, model); err != nil {
+			log.Info("the model's watch proposal was not kept", "incident", id, "err", err)
+		}
+	}
+	finder.found = assist.CauseFound
+	go finder.run(ctx)
+	go aiRunner.Run(ctx)
+	go assist.RunSummaries(ctx)
+	// Spec 044: the health report and the weekly check-up; both are off until an administrator
+	// switches them on in Settings.
+	healthStore := &healthreport.Store{DB: database, Clock: clk}
+	healthReports := &healthreport.Service{Store: healthStore, Clock: clk, Log: log, AI: aiStore, Runner: aiRunner, Notify: notifier,
+		Builder: &healthreport.Builder{DB: database, Query: engine, Log: log,
+			Name:   func(name string) string { return renderer.Name(knowledge.InstallationLanguage(ctx, database), name) },
+			Agents: agentsBehind(agents)},
+		Writer: &healthreport.Writer{Catalog: catalog, BaseURL: func() string { return current().PublicURL }},
+		Retention: func(ctx context.Context) time.Duration {
+			keep, _ := historyRetention(store)(ctx)
+			return keep
+		}}
+	assist.HealthUser = healthReports.LatestMarkdown
+	go healthReports.Run(ctx)
+	go func() { // call records follow the incidents' history (ADR-0007)
+		t := clk.NewTicker(24 * time.Hour)
+		defer t.Stop()
+		for {
+			if keep, err := historyRetention(store)(ctx); err == nil {
+				if err := ai.Prune(ctx, database, clk.Now().Add(-keep)); err != nil && ctx.Err() == nil {
+					log.Error("pruning AI call records failed", "err", err)
+				}
+				if _, err := incident.Prune(ctx, database, clk.Now().Add(-keep)); err != nil && ctx.Err() == nil {
+					log.Error("pruning incident history failed", "err", err)
+				}
+				if _, err := agentsrv.PruneHistory(ctx, database, clk.Now().Add(-keep)); err != nil && ctx.Err() == nil {
+					log.Error("pruning agent history failed", "err", err)
+				}
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C():
+			}
+		}
+	}()
+	drafter = &knowledge.Drafter{Store: kstore, Catalog: catalog, Graph: incidents.Graph, Threshold: draftThreshold,
+		Reason: renderer.Reason, Name: renderer.Name, Audit: auditLog, Log: log, Held: watches.HeldLine,
+		Changed: func(id int64) { hub.Publish(events.Event{Type: events.Knowledge, Data: map[string]int64{"id": id}}) }}
+	// The watches tell the drafter when a fix held: they start once it exists (review of spec 090,
+	// finding 8).
+	go watches.Run(ctx)
+	incidents.Observe(func(ev events.Event) {
+		hub.Publish(ev)
+		finder.observe(ev)
+		watches.Observe(ev)
+		if c, ok := ev.Data.(incident.IncidentChange); ok && c.State == "resolved" {
+			drafter.Nudge() // write its draft now rather than at the next poll
+			assist.Nudge()
+		}
+	})
+	go func() { // draft titles written before names were worded (once, then nothing left to do)
+		if n, err := drafter.WordTitles(ctx); err != nil && ctx.Err() == nil {
+			log.Error("wording knowledge draft titles failed", "err", err)
+		} else if n > 0 {
+			log.Info("knowledge draft titles reworded", "count", n)
+		}
+	}()
+	go drafter.Run(ctx)
+	panelStore := panels.New(database, clk)
+	statusStore := statuspages.New(database, clk)
+	go func() { // revoked panel accesses are kept 90 days for the audit, then deleted
+		t := clk.NewTicker(24 * time.Hour)
+		defer t.Stop()
+		for {
+			if err := panelStore.Prune(ctx); err != nil && ctx.Err() == nil {
+				log.Error("pruning panel accesses failed", "err", err)
+			}
+			if err := statusStore.Prune(ctx); err != nil && ctx.Err() == nil {
+				log.Error("pruning status pages failed", "err", err)
+			}
+			if err := authn.PruneLoginFailures(ctx); err != nil && ctx.Err() == nil {
+				log.Error("pruning login failures failed", "err", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C():
+			}
+		}
+	}()
+	restAPI := &api.API{Server: srv, Auth: authn, Audit: auditLog, Settings: store, Certs: certs, TrustedProxies: cfg.trustedProxies,
+		Targets: targetStore, Collect: collector, Backups: backups, Clock: clk, Log: log,
+		DB: database, Inventory: inv, Windows: windows, Checks: scheduler, Engine: incidents, Channels: channels,
+		Notify: notifier, Renderer: renderer, Changed: mon.apply, Aliases: aliases, Thresholds: thresholdStore, Backtest: evaluator, Packages: pkgs, Query: engine, Forecasts: forecaster,
+		Proxmox: clusters, ProxmoxReaders: readers, Coolify: coolStore, CoolifyReaders: coolReaders, Plugins: plugStore, PluginReaders: plugReaders,
+		Containers: ctrs,
+		PackageChanged: func(ctx context.Context, host string) {
+			agents.SendPackage(ctx, host)
+			if err := collector.Reload(ctx); err != nil {
+				log.Error("reloading the targets after a package change failed", "err", err)
+			}
+		},
+		Config: &configio.Service{DB: database, Targets: targetStore, Settings: store, Inventory: inv, Windows: windows,
+			Thresholds: thresholdStore, Channels: channels, Proxmox: clusters, Coolify: coolStore, Plugins: plugStore, HostPackages: hostPackages(pkgs), AI: aiStore, Offsite: offsiteStore, HealthReport: healthStore, StatusPages: statusStore, Discovery: discoveryStore},
+		Restart: func() {
+			select {
+			case restart <- struct{}{}:
+			default:
+			}
+		},
+		Health: api.Health{Started: clk.Now(), PreviousStopClean: previous.Clean, Storage: series.Overview, Demo: cfg.demo != nil},
+		Agents: agents, Ports: ports, AgentDist: dist, Events: hub, Panels: panelStore, Charts: charts.New(database, clk, engine.Validate), Views: views.New(database, clk),
+		Knowledge: kstore, Retriever: retriever, Bundles: bundles,
+		Causes: causeStore, CauseWords: causeWords, Watch: watches, AI: aiStore, AIRunner: aiRunner, Assist: assist, Offsite: offsiteStore,
+		Heartbeat: heartbeats, HealthReports: healthReports,
+		StatusPages: statusStore, StatusLimit: &statuspages.Limiter{Clock: clk},
+		StatusBuilder: &statuspages.Builder{DB: database, Clock: clk, Inventory: inv, States: incidents, Series: engine},
+		RemoteWrite:   &remotewrite.Receiver{Writer: series, Clock: clk}, Traffic: traffic, Discovery: discoveries}
+	// Spec 066: vendor registry, rules and what they need to make hosts.
+	discoveries.OUI = &discovery.OUIUpdater{Store: discoveryStore, Dir: cfg.dataDir, Clock: clk, Log: log, Client: &http.Client{Timeout: 3 * time.Minute}}
+	discoveries.Inventory = inv
+	discoveries.Agents = agents // spec 070: ranges an agent scans
+	discoveries.PackageOK = func(id string) bool { p := pkgs.Get(id); return p != nil && p.Source == packages.SourceHost }
+	discoveries.HostsMade = func(ctx context.Context, hosts, withPackage []string) {
+		mon.apply(ctx)
+		for _, h := range withPackage {
+			restAPI.PackageChanged(ctx, h)
+		}
+	}
+	restAPI.Register()
+	(&promapi.API{Engine: engine, Authenticate: restAPI.Authenticate, PanelMay: restAPI.PanelMay, Metadata: collector.Metadata, Clock: clk, Log: log}).Register(srv.Handle)
+	srv.Fallback(webui.Handler(srv.NotFound(), catalog))
+	agents.Register(srv.Handle)
+	dist.Register(srv.Handle)
+	srv.OnShutdown(agents.CloseAll)
+	srv.OnShutdown(hub.CloseAll)
+	srv.Wrap(metrics.Instrument)
+	srv.Wrap(server.HSTS(func() bool { return !certs.Info().SelfSigned })) // spec 082: only on TLS
+
+	ln, err := listen(cfg, certs, agents, log)
+	if err != nil {
+		return err
+	}
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- srv.Serve(ln) }()
+
+	var result error
+	select {
+	case err := <-serveErr:
+		return err
+	case <-ctx.Done():
+	case <-restart:
+		result = errRestart
+	}
+	log.Info("stopping")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	// A failed HTTP shutdown does not skip the ordered stop below; the error is returned at the end.
+	var shutdownErr error
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Error("shutting down the server failed", "err", err)
+		shutdownErr = err
+	}
+	// An intentional stop is announced, and the shutdown waits a little for it (FR-029).
+	if err := notifier.EnqueueLifecycle(shutdownCtx, "stopping", 0); err != nil {
+		log.Error("queueing the stop message failed", "err", err)
+	}
+	notifier.Flush(shutdownCtx, 10*time.Second)
+	scheduler.Stop()
+	stopMonitoring()
+	monitors.Wait()
+	collector.Stop() // marks every series stale before the storage closes
+	// The readers write series too, and mark theirs stale when they stop: they stop here, before the
+	// storage closes, not in their deferred Stop, which runs after it (the deferred calls then find
+	// nothing left to stop).
+	readers.Stop()
+	coolReaders.Stop()
+	plugReaders.Stop()
+	stopCollect()
+	<-rollupsDone // a rollup block being written is finished or abandoned before closing
+	<-automaticDone
+	backups.Wait()
+	if err := series.Close(); err != nil {
+		return err
+	}
+	if err := database.Close(); err != nil {
+		return err
+	}
+	if err := lifecycle.Stop(cfg.dataDir, clk.Now()); err != nil {
+		return err
+	}
+	return errors.Join(result, shutdownErr)
+}
+
+// historyRetention is how long the audit log and incidents are kept: the history setting, or the
+// total retention while it follows that (ADR-0007).
+func historyRetention(store *settings.Store) func(context.Context) (time.Duration, error) {
+	return func(ctx context.Context) (time.Duration, error) {
+		s, err := store.Get(ctx)
+		if err != nil {
+			return 0, err
+		}
+		return s.HistoryRetention(), nil
+	}
+}
+
+// storeRetention reads the retention settings at each rollup run (ADR-0003).
+func storeRetention(store *settings.Store) func(context.Context) (tsstore.Retention, error) {
+	return func(ctx context.Context) (tsstore.Retention, error) {
+		s, err := store.Get(ctx)
+		if err != nil {
+			return tsstore.Retention{}, err
+		}
+		return tsstore.Retention{RawDays: int(s.RawRetentionDays), TotalDays: int(s.TotalRetentionDays)}, nil
+	}
+}
+
+// queryLimits reads the query limits from the settings at each query (ADR-0010).
+func queryLimits(store *settings.Store) func(context.Context) (query.Limits, error) {
+	return func(ctx context.Context) (query.Limits, error) {
+		s, err := store.Get(ctx)
+		if err != nil {
+			return query.Limits{}, err
+		}
+		return query.Limits{
+			Timeout:     time.Duration(s.QueryTimeoutS) * time.Second,
+			MaxSamples:  int(s.QueryMaxSamples),
+			Concurrency: int(s.QueryConcurrency),
+		}, nil
+	}
+}
+
+// listen opens the HTTPS listener, or plain HTTP when explicitly asked (FR-001a, FR-001b).
+func listen(cfg config, certs *tlscert.Store, agents *agentsrv.Service, log *slog.Logger) (net.Listener, error) {
+	ln, err := net.Listen("tcp", cfg.listen)
+	if err != nil {
+		return nil, fmt.Errorf("listen %s: %w", cfg.listen, err)
+	}
+	if cfg.insecureHTTP {
+		log.Warn("serving plain HTTP without TLS; use this only behind a reverse proxy that terminates TLS",
+			"listen", cfg.listen)
+		log.Warn("agents connect with mutual TLS and cannot pass a proxy that terminates TLS; they need Epiak's own TLS port")
+		return ln, nil
+	}
+	info := certs.Info()
+	log.Info("serving HTTPS", "listen", cfg.listen, "self_signed", info.SelfSigned,
+		"fingerprint_sha256", info.Fingerprint, "public_key_pin", info.PublicKeyPin, "not_after", info.NotAfter)
+	return tls.NewListener(ln, agents.TLSConfig(&tls.Config{MinVersion: tls.VersionTLS12}, certs.GetCertificate)), nil
+}
+
+// checkDataDir creates the data directory and refuses to start when it is not writable, instead
+// of starting half-working (spec edge case).
+func checkDataDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("data directory %s: %w", dir, err)
+	}
+	probe, err := os.CreateTemp(dir, ".write-test-*")
+	if err != nil {
+		return fmt.Errorf("data directory %s is not writable: %w", dir, err)
+	}
+	name := probe.Name()
+	_ = probe.Close()
+	if err := os.Remove(name); err != nil {
+		return fmt.Errorf("data directory %s: %w", dir, err)
+	}
+	return nil
+}

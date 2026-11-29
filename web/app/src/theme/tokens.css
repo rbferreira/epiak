@@ -1,0 +1,337 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* Theme tokens (ADR-0014, docs/design/DESIGN.md). Gray from light gray to charcoal; the frame is
+   the darkest tone; severity colors only on what is open now, always next to their names. Light by
+   default, dark from the system or the device's choice (Settings › Appearance). */
+:root {
+  --bg: #d6d7d5;
+  --panel: #f3f3f2;
+  --raised: #fafaf9;
+  --line: #c6c7c4;
+  --line-2: #898c8a;
+  --dim: #a4a6a9;
+  --muted: #565a5e;
+  --text: #222426;
+  --strong: #0e0f10;
+
+  --bar: #2a2c2f;
+  --bar-glass: rgba(42, 44, 47, 0.84);
+  --bar-fg: #ececeb;
+  --bar-muted: #b9bcc0;
+  --bar-hi: rgba(255, 255, 255, 0.09);
+  --on-crit: #ffffff;
+  --crit-fill: #bd2631;
+
+  --crit: #bd2631;
+  --high: #b84a00;
+  --med: #876400;
+  --low: #3b65a8;
+  --up: #276d45;
+  --maint: #5a45c8;
+
+  /* Chart series: history, never alarms. This order keeps neighbours apart for color-blind readers
+     (checked on the panel, both themes); a seventh series folds into Other. */
+  --s1: #3475c4;
+  --s2: #af4d80;
+  --s3: #428731;
+  --s4: #825eb9;
+  --s5: #976b03;
+  --s6: #00896c;
+  --l-cyan: #0b7a99;
+  --l-indigo: #4a53c9;
+  --l-plum: #9440ab;
+  --l-mauve: #9a6a85;
+  --l-brown: #85603f;
+  --l-slate: #5f6f80;
+  /* Magnitude (heatmaps): one blue, light to dark; zero is --well. */
+  --seq-1: #b5cdeb;
+  --seq-2: #8fb4e4;
+  --seq-3: #6598d8;
+  --seq-4: #407bc5;
+  --seq-5: #2460a8;
+  --seq-6: #164781;
+
+  --graticule: rgba(0, 0, 0, 0.05);
+  --well: rgba(0, 0, 0, 0.05);
+  --float-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  /* The lift of a panel: a hairline under its 1px border, not a cast shadow (DESIGN.md §6). */
+  --lift: 0 1px 2px rgba(20, 22, 25, 0.08);
+  /* The outer edge of a panel: in the light theme it is the border's own gray (no ring); in the dark
+     theme it is near-black, so a panel stands off its surroundings (DESIGN.md §6). */
+  --rim: transparent;
+  /* The glow of something open or needing action: critical and high only, one rule everywhere
+     (DESIGN.md §6). The container tokens ring and halo a card; the -edge tokens halo only the bar
+     that carries the severity. Dark theme only: the light theme has none. */
+  --glow-crit: 0 0 0 0 transparent;
+  --glow-high: 0 0 0 0 transparent;
+  --glow-crit-edge: 0 0 0 0 transparent;
+  --glow-high-edge: 0 0 0 0 transparent;
+  --glow-r: 0px;
+  --glow-a: 0%;
+
+  --font: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  --radius: 0;
+  --gap: 18px;
+  --bar-h: 48px;
+  --rail-w: 76px;
+  --stripe-w: 11px;
+  --stripe-gap: 6px;
+  /* The height of buttons, fields and choices: compact on a desk, a finger's size on a phone. */
+  --control-h: 32px;
+  /* The height of a row in a table or list: dense on a desk, a finger's size under a coarse pointer. */
+  --row-h: 36px;
+
+  /* Motion (spec 085, DESIGN.md §10): three durations, four curves, one distance. Nothing else
+     writes a time or a curve. Fast is the answer to the hand (hover, press, a colour, any exit);
+     base is something that opens or follows the pointer (a menu, a toggle, the hover highlight);
+     slow is something that travels or grows (a knob, a dialog, the row that opens). */
+  --dur-fast: 250ms;
+  --dur-base: 320ms;
+  --dur-slow: 400ms;
+  /* The tap: a press shows at once and lets go over --dur-fast. */
+  --dur-press: 70ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);         /* the standard: whatever answers the user */
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);          /* exits only */
+  --ease-emph: cubic-bezier(0.05, 0.7, 0.1, 1);   /* something arriving: starts fast, settles */
+  --ease-glide: cubic-bezier(0.65, 0, 0.35, 1);   /* a travel from A to B: the segmented knob */
+  --ease-spring: var(--ease-glide);               /* a 4% overshoot where linear() exists, below */
+  --shift: 4px;   /* how far a menu or a dialog moves as it appears */
+  --press: 1px;   /* how far a button goes down when pressed */
+  --press-scale: 0.975;   /* and how much it draws in */
+  --wait: 300ms;  /* a loading message waits this long, so a fast load does not blink */
+  --step: 25ms;   /* the delay between items that arrive one after the other */
+  --pulse: 1.6s;  /* the one loop: the dot of an alert nobody took (DESIGN.md §4) */
+  /* The light of a hover: a step of the strongest gray over whatever surface, never a colour. */
+  --wash: color-mix(in srgb, var(--strong) 7%, transparent);
+  /* A filled button under the pointer: one step from --strong toward the canvas. */
+  --strong-hover: color-mix(in srgb, var(--strong) 84%, var(--bg));
+  color-scheme: light;
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ease-spring: linear(0, 0.073, 0.236, 0.426, 0.606, 0.756, 0.869, 0.948, 0.998, 1.025, 1.037, 1.038,
+      1.034, 1.027, 1.02, 1.013, 1.008, 1.004, 1.001, 1, 1);
+  }
+}
+/* Reduced motion: every time instant, every distance zero. 0.01 ms, not 0: an exit that waits for
+   its animationend still gets it. */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0.01ms; --dur-base: 0.01ms; --dur-slow: 0.01ms; --dur-press: 0.01ms; --shift: 0px; --press: 0px; --press-scale: 1; --step: 0ms; }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131416;
+    --panel: #2a2d30;
+    --raised: #35383c;
+    --line: #3a3d42;
+    --line-2: #7f848b;
+    --dim: #55585d;
+    --muted: #a2a6ab;
+    --text: #e2e3e5;
+    --strong: #f5f5f4;
+    --bar: #08090a;
+    --bar-glass: rgba(8, 9, 10, 0.82);
+    --bar-fg: #ececeb;
+    --bar-muted: #8f9297;
+    --bar-hi: rgba(255, 255, 255, 0.08);
+    --crit-fill: #cf3f46;
+    --crit: #f87b7e;
+    --high: #f58a38;
+    --med: #f2c230;
+    --low: #7ea6da;
+    --up: #63b486;
+    --maint: #aba2e6;
+    --s1: #5294e6;
+    --s2: #d06b9e;
+    --s3: #60a750;
+    --s4: #a07cdb;
+    --s5: #bd8708;
+    --s6: #12a7a7;
+    --l-cyan: #3cb7d8;
+    --l-indigo: #7f88ee;
+    --l-plum: #bf7bd6;
+    --l-mauve: #c298ae;
+    --l-brown: #b8906a;
+    --l-slate: #9aabbd;
+    --seq-1: #314968;
+    --seq-2: #395f8f;
+    --seq-3: #4576b4;
+    --seq-4: #578ed4;
+    --seq-5: #77abec;
+    --seq-6: #a1c7f8;
+    --graticule: rgba(255, 255, 255, 0.04);
+    --well: rgba(0, 0, 0, 0.2);
+    --float-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    --rim: #060707;
+    --lift: 0 0 0 1px var(--rim), 0 2px 5px rgba(0, 0, 0, 0.5);
+    --glow-crit: 0 0 0 1px color-mix(in srgb, var(--crit) 24%, transparent), 0 0 10px color-mix(in srgb, var(--crit) 12%, transparent);
+    --glow-high: 0 0 0 1px color-mix(in srgb, var(--high) 24%, transparent), 0 0 10px color-mix(in srgb, var(--high) 12%, transparent);
+    --glow-crit-edge: 0 0 8px color-mix(in srgb, var(--crit) 32%, transparent);
+    --glow-high-edge: 0 0 8px color-mix(in srgb, var(--high) 32%, transparent);
+    --glow-r: 8px;
+    --glow-a: 32%;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #131416;
+  --panel: #2a2d30;
+  --raised: #35383c;
+  --line: #3a3d42;
+  --line-2: #7f848b;
+  --dim: #55585d;
+  --muted: #a2a6ab;
+  --text: #e2e3e5;
+  --strong: #f5f5f4;
+  --bar: #08090a;
+  --bar-glass: rgba(8, 9, 10, 0.82);
+  --bar-fg: #ececeb;
+  --bar-muted: #8f9297;
+  --bar-hi: rgba(255, 255, 255, 0.08);
+  --crit-fill: #cf3f46;
+  --crit: #f87b7e;
+  --high: #f58a38;
+  --med: #f2c230;
+  --low: #7ea6da;
+  --up: #63b486;
+  --maint: #aba2e6;
+  --s1: #5294e6;
+  --s2: #d06b9e;
+  --s3: #60a750;
+  --s4: #a07cdb;
+  --s5: #bd8708;
+  --s6: #12a7a7;
+  --l-cyan: #3cb7d8;
+  --l-indigo: #7f88ee;
+  --l-plum: #bf7bd6;
+  --l-mauve: #c298ae;
+  --l-brown: #b8906a;
+  --l-slate: #9aabbd;
+  --seq-1: #314968;
+  --seq-2: #395f8f;
+  --seq-3: #4576b4;
+  --seq-4: #578ed4;
+  --seq-5: #77abec;
+  --seq-6: #a1c7f8;
+  --graticule: rgba(255, 255, 255, 0.04);
+  --well: rgba(0, 0, 0, 0.2);
+  --float-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  --rim: #060707;
+  --lift: 0 0 0 1px var(--rim), 0 2px 5px rgba(0, 0, 0, 0.5);
+  --glow-crit: 0 0 0 1px color-mix(in srgb, var(--crit) 24%, transparent), 0 0 10px color-mix(in srgb, var(--crit) 12%, transparent);
+  --glow-high: 0 0 0 1px color-mix(in srgb, var(--high) 24%, transparent), 0 0 10px color-mix(in srgb, var(--high) 12%, transparent);
+  --glow-crit-edge: 0 0 8px color-mix(in srgb, var(--crit) 32%, transparent);
+  --glow-high-edge: 0 0 8px color-mix(in srgb, var(--high) 32%, transparent);
+  --glow-r: 8px;
+  --glow-a: 32%;
+  color-scheme: dark;
+}
+
+/* A QR code is dark on light in both themes: not every authenticator app reads one inverted
+   (spec 089, DESIGN.md §2). */
+:root {
+  --code-ink: #000000;
+  --code-paper: #ffffff;
+}
+
+/* The names of spec 004, kept so every screen follows the new palette. New code uses the names
+   above. */
+:root {
+  --surface: var(--panel);
+  --surface-2: var(--raised);
+  --fg: var(--text);
+  --accent: var(--strong);
+  --accent-fg: var(--bg);
+  --focus: var(--strong);
+  --danger: var(--crit);
+  --state-up: var(--up);
+  --state-down: var(--crit);
+  --state-impacted: var(--med);
+  --state-maintenance: var(--maint);
+  --state-unknown: var(--muted);
+  --sev-critical: var(--crit);
+  --sev-high: var(--high);
+  --sev-medium: var(--med);
+  --sev-low: var(--low);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  accent-color: var(--strong); /* checkboxes and radios in the palette, not the browser's blue */
+  font: 400 15px/1.45 var(--font);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+/* The grid background, a device choice (Settings › Appearance). */
+:root[data-grid="on"] body {
+  background-image:
+    linear-gradient(var(--graticule) 1px, transparent 1px),
+    linear-gradient(90deg, var(--graticule) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+a { color: var(--strong); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+button, input, select, textarea { font: inherit; color: inherit; border-radius: 0; }
+/* One base button, so a plain <button> never falls back to the browser's look. Only buttons
+   without a class take it: a classed button (search, period, pickers) keeps its own type. */
+:where(button:not([class])) {
+  min-height: var(--control-h);
+  padding: 0 14px;
+  border: 1px solid var(--strong);
+  background: var(--raised);
+  color: var(--strong);
+  font: 500 13px/1 var(--font);
+  letter-spacing: 0;
+  cursor: pointer;
+}
+button:not([class]):hover:not(:disabled) { background: color-mix(in srgb, var(--strong) 11%, var(--raised)); box-shadow: inset 0 0 0 1px var(--strong); }
+button:disabled { opacity: 0.6; cursor: default; }
+button { cursor: pointer; }
+input, select, textarea { background: var(--raised); }
+h1, h2, h3 { line-height: 1.2; text-wrap: balance; margin: 0; }
+:where(#main) h1 { font: 600 22px/1.2 var(--font); color: var(--strong); }
+code, kbd, samp, pre { font-family: var(--mono); }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+/* The net under the tokens: whatever does not take its time from them still stops. A loop runs
+   once and ends; an exit still ends, so what waits for it unmounts. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Touch sizes follow the pointer, not the width: a narrow window on a desk stays dense. */
+@media (pointer: coarse) {
+  :root { --control-h: 44px; --row-h: 48px; }
+}
+
+/* Print (spec 054): the report goes to paper, so the light palette is white paper with dark text,
+   whatever the screen is. `:root:root` outranks the dark themes' selectors, which come earlier. */
+@media print {
+  :root:root {
+    --bg: #ffffff;
+    --panel: #ffffff;
+    --raised: #f4f4f3;
+    --well: #ececea;
+    --line: #c6c7c4;
+    --line-2: #898c8a;
+    --dim: #a4a6a9;
+    --muted: #565a5e;
+    --text: #222426;
+    --strong: #0e0f10;
+  }
+}

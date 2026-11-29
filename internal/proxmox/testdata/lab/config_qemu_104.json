@@ -1,0 +1,8 @@
+{
+ "data": {
+  "agent": "1",
+  "name": "Cooolify",
+  "net0": "bridge=vmbr0,firewall=1",
+  "onboot": 1
+ }
+}

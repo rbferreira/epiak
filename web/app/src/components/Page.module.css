@@ -1,0 +1,65 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The screens before a session (login, first start, a panel's messages): a card on the canvas,
+   topped by a piece of the frame with the name in it and the 45-degree cut (DESIGN.md §4). */
+.primary { composes: primary from "./Button.module.css"; }
+.secondary { composes: secondary from "./Button.module.css"; }
+.center {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.card {
+  position: relative;
+  width: min(420px, 100%);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top: 0;
+  padding: 0 24px 26px;
+  display: grid;
+  gap: 18px;
+}
+.band {
+  display: flex;
+  align-items: center;
+  height: var(--bar-h);
+  margin: 0 -24px;
+  padding: 0 calc(var(--bar-h) + 16px) 0 24px;
+  background: var(--bar);
+  color: var(--bar-fg);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--bar-h)) 100%, 0 100%);
+  font: 600 15px/1 var(--font);
+  letter-spacing: 0.22em;
+}
+/* The screen's heading stays below the name: a step, not a title. */
+.card h1 { font-size: 19px; font-weight: 600; }
+.brand { display: flex; align-items: center; gap: 10px; font: 600 13px/1 var(--font); letter-spacing: 0.22em; text-transform: uppercase; color: var(--strong); }
+.brand img { width: 24px; height: 24px; }
+.form { display: grid; gap: 14px; }
+.field { display: grid; gap: 6px; }
+.field label { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.field input {
+  min-height: var(--control-h);
+  padding: 8px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 0;
+  background: var(--raised);
+  color: var(--strong);
+}
+.error { color: var(--crit); margin: 0; }
+.muted { color: var(--muted); margin: 0; }
+.secret {
+  font-family: var(--mono);
+  font-size: 17px;
+  padding: 12px;
+  background: var(--raised);
+  border: 1px solid var(--line-2);
+  color: var(--strong);
+  word-break: break-all;
+  user-select: all;
+}
+.row { display: flex; gap: 10px; flex-wrap: wrap; }
+.row > * { flex: 1 1 140px; }

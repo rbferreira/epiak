@@ -1,0 +1,73 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 088
+  version: 0.88.0
+paths:
+  /checks/test:
+    post:
+      summary: Run a check once with the values in the form, storing nothing (admin)
+      description: |
+        The body is what creating a check takes, and optionally the id of the check being edited.
+        The input is validated by the same rules as creation. One probe runs with the check's own
+        timeout, never longer than 15 seconds. Nothing is written but one audit entry (check.test: who,
+        the kind, the address without its query string or credentials, and whether it was up). One
+        test in flight per user (sessions and tokens together), four in all, twelve per user per
+        minute; over any of them the answer is 429. A speed check cannot be tested.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckTestInput" }
+      responses:
+        "200":
+          description: The run happened; the answer says how it went, up or down
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CheckTestResult" }
+        "400": { description: A field is invalid (a speed check is not testable: invalid_choice on type), with the same code and field creation answers (auth_incomplete when the address changed and no secret was typed again) }
+        "403": { description: A viewer, or an API token with read scope }
+        "404": { description: The id names no check }
+        "429": { description: "check_test_busy (a test of this user is already running, or four are running in all) or check_test_rate (twelve tests in the last minute; the message says how long to wait)" }
+components:
+  schemas:
+    CheckTestInput:
+      type: object
+      description: The fields of POST /checks, and the id of the check being edited.
+      required: [name, type]
+      properties:
+        id:
+          type: integer
+          description: |
+            The check being edited. Its host is used (a check's host cannot change) and its stored
+            secret is opened only while the address is the stored one: url for http and speed,
+            address and port for tcp and tls, address for ping, name and server for dns. A different
+            type is a different address.
+        name: { type: string }
+        type: { enum: [ping, tcp, dns, http, tls, speed] }
+        host: { type: string }
+        params: { type: object, description: As for creation, including json_path, json_op and json_value }
+        secret: { type: string, description: The password or token, when it is typed again }
+        interval_s: { type: integer }
+        timeout_s: { type: integer, description: One run may take at most min(timeout_s, 15) seconds }
+    CheckTestResult:
+      type: object
+      required: [state, latency_ms, reason, detail]
+      properties:
+        state: { enum: [up, down] }
+        latency_ms: { type: number }
+        reason:
+          description: Why it failed, as Epiak carries every coded failure; null when it is up.
+          oneOf:
+            - type: object
+              required: [code, params]
+              properties:
+                code: { type: string, description: "http_json_equals, http_status, timeout, refused, …" }
+                params: { type: array, items: { type: string } }
+            - { type: "null" }
+        detail:
+          type: object
+          properties:
+            reason_text: { type: string, description: The reason in the reader's language, as the check page shows it }
+            json_found:
+              type: string
+              maxLength: 101
+              description: The value at the JSON path, cut at 100 characters, when the path finds something

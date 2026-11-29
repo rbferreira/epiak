@@ -1,0 +1,8 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The way back from a detail page, set as Settings' crumbs (SettingsFrame.module.css). */
+.back { display: flex; margin-bottom: -8px; font: 600 12px/1.2 var(--font); letter-spacing: 0; }
+.back a { color: var(--muted); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; }
+.back a:hover, .back a:focus-visible { color: var(--strong); }
+.back svg { transform: rotate(180deg); }

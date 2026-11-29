@@ -1,0 +1,71 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The pieces every configuration form shares (spec 006): dialogs, the conflict panel, field
+   errors, secrets and label rows. Square, tokens only (DESIGN.md §4 Buttons and inputs). */
+.overlay { position: fixed; inset: 0; z-index: 60; background: rgb(0 0 0 / 0.45); }
+.dialog {
+  position: fixed;
+  z-index: 61;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 20px;
+  display: grid;
+  gap: 14px;
+}
+.dialog h2 { margin: 0; font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
+.dialog p { margin: 0; color: var(--text); }
+.consequences { margin: 0; padding-left: 18px; display: grid; gap: 4px; color: var(--text); font-size: 14px; }
+.buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.wide { width: min(640px, calc(100vw - 32px)); }
+.plan { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: 14px; color: var(--text); }
+.planHead { margin: 0; font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
+.danger { composes: danger from "../components/Button.module.css"; }
+
+.fieldError { margin: 0; font-size: 13px; color: var(--crit); }
+.example { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
+.unit { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+.inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+.conflict { display: grid; gap: 10px; padding: 12px 14px; border-left: 3px solid var(--strong); background: var(--panel); }
+.conflict table { border-collapse: collapse; font-size: 13.5px; }
+.conflict th, .conflict td { padding: 4px 10px 4px 0; text-align: left; vertical-align: top; }
+.conflict td { font-family: var(--mono); color: var(--strong); overflow-wrap: anywhere; }
+
+.secret { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.secretState { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+
+.labels { display: grid; gap: 6px; }
+
+/* A message as it will be sent: the channel's own text, wrapped, in the reading font. */
+.preview { margin: 0; padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.5 var(--font); color: var(--strong); background: var(--raised); border: 1px solid var(--line); }
+.labelRow { display: grid; grid-template-columns: minmax(0, 160px) minmax(0, 220px) auto; justify-content: start; gap: 6px; align-items: center; }
+.labelRow input { min-height: var(--control-h); padding: 4px 10px; font: 14px var(--mono); border: 1px solid var(--line-2); border-radius: 0; background: var(--raised); color: var(--strong); min-width: 0; }
+
+@media (max-width: 760px) {
+  .labelRow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+}
+
+/* The label editor of spec 021: a key and a value that offer what is in use, then "remove"; the
+   message for a key that breaks the rule sits right under its row. */
+.labelBlock { display: grid; gap: 4px; }
+.pairRow { display: grid; grid-template-columns: minmax(0, 180px) minmax(0, 240px) auto; justify-content: start; gap: 6px; align-items: start; }
+.pairRow input { min-height: var(--control-h); padding: 4px 10px; font: 14px var(--mono); border: 1px solid var(--line-2); border-radius: 0; background: var(--raised); color: var(--strong); min-width: 0; max-width: none; }
+.pairRow input[aria-invalid] { border-color: var(--crit); }
+@media (max-width: 760px) {
+  .pairRow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .pairRow button { grid-column: 1 / -1; }
+}
+
+/* The bulk bar (FR-008): stays in view while the list scrolls; a bottom sheet on a phone. */
+.bulk { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 12px 14px; background: var(--panel); border: 1px solid var(--strong); }
+.bulk select, .bulk input { min-height: var(--control-h); padding: 4px 8px; font-size: 14px; border: 1px solid var(--line-2); border-radius: 0; background: var(--raised); color: var(--strong); }
+@media (max-width: 760px) {
+  .bulk { position: sticky; top: auto; bottom: 0; }
+}

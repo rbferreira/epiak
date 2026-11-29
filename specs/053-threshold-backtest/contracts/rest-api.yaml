@@ -1,0 +1,57 @@
+# Spec 053: the threshold backtest, a read-only route on the thresholds of spec 002 and 006.
+openapi: 3.1.0
+info: { title: "Epiak API, spec 053", version: "0.0.0" }
+paths:
+  /thresholds/{id}/backtest:
+    get:
+      summary: Estimate the incidents a threshold's values would have opened over the last 30 days.
+      description: >
+        Read-only. Runs the threshold's expression as a range query over 30 days at a 5-minute step
+        and counts, per series, the runs of breach that last at least for_s (with the margin of the
+        threshold), as the evaluator does. Host overrides apply, as they do in the evaluator. Also
+        returns the incidents the threshold really opened in the same window (merged ones left out).
+        The series walked are capped; series_truncated says when the cap was reached. Query limits
+        (timeout, samples) apply.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+        - name: value
+          in: query
+          required: true
+          description: The threshold value to test, in the threshold's unit.
+          schema: { type: number }
+        - name: for_s
+          in: query
+          required: true
+          description: How long, in seconds, a breach must last. From 0 to 86400.
+          schema: { type: integer, minimum: 0, maximum: 86400 }
+        - name: margin
+          in: query
+          required: false
+          description: Margin to test, in the threshold's unit. Absent: the threshold's stored margin, or the default for its unit (ADR-0005).
+          schema: { type: number, minimum: 0 }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [threshold_id, value, for_s, margin, from, to, window_days, step_s, estimated_incidents, real_incidents, series, series_truncated]
+                properties:
+                  threshold_id: { type: integer, format: int64 }
+                  value: { type: number }
+                  for_s: { type: integer }
+                  margin: { type: number, description: The margin the estimate used. }
+                  from: { type: string, format: date-time }
+                  to: { type: string, format: date-time }
+                  window_days: { type: integer, const: 30 }
+                  step_s: { type: integer, const: 300 }
+                  estimated_incidents: { type: integer, description: Incidents the given values would have opened; an estimate. }
+                  real_incidents: { type: integer, description: Incidents the threshold really opened in the window, merged ones left out. }
+                  series: { type: integer, description: Series walked for the estimate (at most 300). }
+                  series_truncated: { type: boolean, description: More series than the cap; the estimate counts the first 300. }
+        "400":
+          description: invalid_input: value or for_s missing or out of range, or margin negative.
+        "401":
+          description: Not signed in.
+        "404":
+          description: Unknown threshold.

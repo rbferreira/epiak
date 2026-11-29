@@ -1,0 +1,305 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package plugin
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/rbferreira/epiak/internal/clock"
+	"github.com/rbferreira/epiak/internal/i18n"
+	"github.com/rbferreira/epiak/internal/store"
+)
+
+// Key is the incident engine's object of a plugin: down when its discovery fails or is too slow,
+// as an unreachable Proxmox VE cluster is (spec 005, spec 012).
+func Key(name string) string { return "plugin:" + name }
+
+// Snapshot is one successful discovery of a plugin.
+type Snapshot struct {
+	At      time.Time
+	Objects []Object
+}
+
+// Status is a plugin's reader state, kept in memory and answered by the API.
+type Status struct {
+	Health         string     `json:"health"` // up, down or unknown
+	LastReadAt     *time.Time `json:"last_read_at"`
+	LastDurationMs int64      `json:"last_duration_ms"`
+	LastError      string     `json:"last_error" i18n:"coded"`
+	LastErrorCode  string     `json:"last_error_code,omitempty"` // the code of LastError, set by the API
+	Objects        int        `json:"objects"`
+	Series         int        `json:"series"`         // series its last read wrote (spec 074)
+	SeriesDropped  int        `json:"series_dropped"` // samples it left out: over the cap, another prefix, no host
+}
+
+// Hooks are what the manager asks of the rest of Epiak: the same two seams the Proxmox VE and
+// Coolify readers use.
+type Hooks struct {
+	// Sync brings the inventory in step with a discovery and returns each object's host, by id.
+	Sync func(ctx context.Context, name string, s *Snapshot) (map[string]string, error)
+	// Report tells the incident engine whether the plugin works.
+	Report func(key string, failing bool, reason string, at time.Time)
+	// Sink stores the objects' metrics as series (spec 074); nil stores none.
+	Sink Sink
+}
+
+// reader runs one active plugin until stopped.
+type reader struct {
+	cfg      Resolved
+	interval time.Duration
+	key      string
+	m        *Manager
+	cancel   context.CancelFunc
+	done     chan struct{}
+	module   *Module
+
+	mu     sync.Mutex
+	status Status
+	prev   map[string][]string // the series the last read wrote, by key
+}
+
+func (r *reader) stop() {
+	r.cancel()
+	<-r.done
+	r.writeSeries(context.Background(), r.m.clock.Now(), nil) // a stopped plugin's series end
+}
+
+// writeSeries appends samples at the read's time and ends, with a stale marker, every series of
+// the previous read that is not among them: an object that left, or all of them when the read
+// failed, so that the screens show "no data", not old values.
+func (r *reader) writeSeries(ctx context.Context, at time.Time, samples []Sample) {
+	sink := r.m.hooks.Sink
+	r.mu.Lock()
+	prev := r.prev
+	r.mu.Unlock()
+	if sink == nil || (len(samples) == 0 && len(prev) == 0) {
+		return
+	}
+	app := sink.Appender(ctx)
+	ts := at.UnixMilli()
+	cur := make(map[string][]string, len(samples))
+	for _, s := range samples {
+		if _, err := app.Append(0, store.Labels(s.Labels...), ts, s.Value); err != nil {
+			r.m.log.Warn("plugin: a series was refused", "plugin", r.cfg.Name, "series", s.Key(), "err", err)
+			continue
+		}
+		cur[s.Key()] = s.Labels
+	}
+	for k, l := range prev {
+		if _, ok := cur[k]; !ok {
+			_, _ = app.Append(0, store.Labels(l...), ts, store.StaleNaN)
+		}
+	}
+	if err := app.Commit(); err != nil {
+		r.m.log.Error("plugin: storing the series failed", "plugin", r.cfg.Name, "err", err)
+	}
+	r.mu.Lock()
+	r.prev = cur
+	r.mu.Unlock()
+}
+
+func (r *reader) run(ctx context.Context) {
+	defer close(r.done)
+	defer func() {
+		if r.module != nil {
+			r.module.Close()
+		}
+	}()
+	t := r.m.clock.NewTicker(r.interval)
+	defer t.Stop()
+	for {
+		r.read(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C():
+		}
+	}
+}
+
+func (r *reader) discover(ctx context.Context) ([]Object, error) {
+	if r.module == nil {
+		mod, err := Load(ctx, r.cfg.Name, r.cfg.Module, r.cfg.Limits, r.m.log)
+		if err != nil {
+			return nil, err
+		}
+		r.module = mod
+	}
+	return r.module.Discover(ctx, r.cfg.AllSettings(), r.cfg.Env())
+}
+
+func (r *reader) read(ctx context.Context) {
+	clk := r.m.clock
+	start := clk.Now()
+	objs, err := r.discover(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	var series SeriesResult
+	if err == nil {
+		var hosts map[string]string
+		if h := r.m.hooks.Sync; h != nil {
+			var serr error
+			if hosts, serr = h(ctx, r.cfg.Name, &Snapshot{At: start, Objects: objs}); serr != nil {
+				r.m.log.Error("plugin: keeping the inventory in step failed", "plugin", r.cfg.Name, "err", serr)
+			}
+		}
+		series = SeriesOf(r.cfg.Name, objs, hosts, MaxSeries)
+	}
+	r.writeSeries(ctx, start, series.Samples)
+	dur := clk.Now().Sub(start)
+	r.mu.Lock()
+	at := start
+	r.status = Status{Health: "up", LastReadAt: &at, LastDurationMs: dur.Milliseconds(), Objects: len(objs),
+		Series: len(series.Samples), SeriesDropped: series.Dropped}
+	if err != nil {
+		r.status.Health, r.status.LastError, r.status.Objects = "down", FailureReason(err), 0
+	}
+	r.mu.Unlock()
+	if err != nil {
+		r.m.log.Warn("plugin: discovery failed", "plugin", r.cfg.Name, "err", err)
+	}
+	if rep := r.m.hooks.Report; rep != nil {
+		reason := ""
+		if err != nil {
+			reason = FailureReason(err)
+		}
+		rep(Key(r.cfg.Name), err != nil, reason, start)
+	}
+}
+
+// FailureReason is the coded reason of a failed discovery ("@code|param|…", translated where it
+// is read, see i18n.Coded): a known failure has a message of its own; any other is the plugin's
+// own text as a parameter of "the plugin reports a problem".
+func FailureReason(err error) string {
+	code, detail := FailureCode(err)
+	switch code {
+	case FailTimeout, FailMemory, FailTooLarge:
+		return i18n.Coded(code)
+	case HTTPRefusedHost:
+		return i18n.Coded("plugin_host_not_approved", detail)
+	}
+	if detail == "" {
+		detail = err.Error()
+	}
+	return i18n.Coded("plugin", code+": "+detail)
+}
+
+// Manager runs one reader per active plugin.
+type Manager struct {
+	store *Store
+	clock clock.Clock
+	log   *slog.Logger
+	hooks Hooks
+
+	mu      sync.Mutex
+	base    context.Context
+	readers map[string]*reader
+}
+
+// NewManager returns a Manager; Start begins reading.
+func NewManager(store *Store, clk clock.Clock, log *slog.Logger, hooks Hooks) *Manager {
+	return &Manager{store: store, clock: clk, log: log, hooks: hooks, readers: map[string]*reader{}}
+}
+
+// Start runs the active plugins until ctx ends.
+func (m *Manager) Start(ctx context.Context) error {
+	m.mu.Lock()
+	m.base = ctx
+	m.mu.Unlock()
+	return m.Reload(ctx)
+}
+
+// Reload starts, restarts or stops readers to match the stored plugins. Before Start it does
+// nothing.
+func (m *Manager) Reload(ctx context.Context) error {
+	m.mu.Lock()
+	started := m.base != nil
+	m.mu.Unlock()
+	if !started {
+		return nil
+	}
+	cs, err := m.store.Active(ctx)
+	if err != nil {
+		return err
+	}
+	want := map[string]Resolved{}
+	for _, c := range cs {
+		want[c.Name] = c
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for name, r := range m.readers {
+		if c, ok := want[name]; !ok || resolvedKey(c) != r.key {
+			r.stop()
+			delete(m.readers, name)
+		}
+	}
+	for name, c := range want {
+		if _, running := m.readers[name]; running {
+			continue
+		}
+		rctx, cancel := context.WithCancel(m.base)
+		r := &reader{cfg: c, interval: time.Duration(c.Limits.IntervalS) * time.Second, key: resolvedKey(c),
+			m: m, cancel: cancel, done: make(chan struct{})}
+		r.status.Health = "unknown"
+		m.readers[name] = r
+		go r.run(rctx)
+	}
+	return nil
+}
+
+// resolvedKey changes whenever something the reader was started with changes, secrets and module
+// included, so that it restarts.
+func resolvedKey(c Resolved) string {
+	b, _ := json.Marshal(struct {
+		Config
+		Describe Describe
+		Settings map[string]any
+		Secrets  map[string]string
+	}{c.Config, c.Describe, c.Settings, c.Secrets})
+	return string(b)
+}
+
+// Stop ends every reader.
+func (m *Manager) Stop() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for name, r := range m.readers {
+		r.stop()
+		delete(m.readers, name)
+	}
+}
+
+// Status returns a plugin's reader state.
+func (m *Manager) Status(name string) Status {
+	m.mu.Lock()
+	r, ok := m.readers[name]
+	m.mu.Unlock()
+	if !ok {
+		return Status{Health: "unknown"}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.status
+}
+
+// TestOnce runs the plugin's test once on a runtime of its own, with its stored settings and
+// approved hosts, whether or not it is active. Nothing is changed.
+func (s *Store) TestOnce(ctx context.Context, name string, log *slog.Logger) (Resolved, TestResult, error) {
+	r, err := s.Resolve(ctx, name)
+	if err != nil {
+		return r, TestResult{}, err
+	}
+	mod, err := Load(ctx, name, r.Module, r.Limits, log)
+	if err != nil {
+		return r, TestResult{}, err
+	}
+	defer mod.Close()
+	return r, mod.Test(ctx, r.AllSettings(), r.Env()), nil
+}

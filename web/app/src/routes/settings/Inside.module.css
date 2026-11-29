@@ -1,0 +1,16 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* Settings › Epiak itself (spec 018): a panel per measure. Gray everywhere; the medium color only
+   on a value past its budget (DESIGN.md §2). */
+.list { display: grid; gap: 16px; }
+.measure { display: grid; gap: 12px; padding: 16px 18px; background: var(--panel); border: 1px solid var(--line); min-width: 0; }
+.top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+.name { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
+.value { font: 500 28px/1 var(--mono); color: var(--strong); font-variant-numeric: tabular-nums; }
+.value[data-over="true"] { color: var(--med); }
+.state { font: 500 12.5px/1.3 var(--mono); color: var(--med); }
+.budget { font: 400 12.5px/1.35 var(--mono); color: var(--muted); }
+.hint { margin: 0; font-size: 13px; color: var(--muted); max-width: 80ch; }
+.note { margin: 0; padding: 10px 14px; border: 1px solid var(--line); background: var(--panel); font: 400 13px/1.4 var(--mono); color: var(--muted); }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); }

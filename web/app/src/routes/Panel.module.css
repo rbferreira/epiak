@@ -1,0 +1,94 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* Read from across a room: large type, few words, state at a glance. Sizes follow the screen.
+   DESIGN.md: always solid; color only on what is open; the top band ends in the frame's cut. */
+.message {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  gap: 14px;
+  padding: 24px;
+  max-width: 560px;
+  margin: 0 auto;
+}
+.wall {
+  min-height: 100dvh;
+  padding: clamp(16px, 2.5vw, 40px);
+  display: grid;
+  align-content: start;
+  gap: clamp(16px, 2vw, 32px);
+  font-size: clamp(16px, 1.4vw, 28px);
+}
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin: calc(-1 * clamp(16px, 2.5vw, 40px)) calc(-1 * clamp(16px, 2.5vw, 40px)) 0;
+  padding: 0.7em calc(clamp(16px, 2.5vw, 40px) + 3em) 0.7em clamp(16px, 2.5vw, 40px);
+  background: var(--bar);
+  color: var(--bar-fg);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 2.6em) 100%, 0 100%);
+}
+.verdict {
+  margin: 0;
+  font-size: clamp(26px, 3.2vw, 64px);
+  font-weight: 600;
+  line-height: 1.1;
+  padding-left: 0.4em;
+  border-left: 0.18em solid var(--crit);
+  color: var(--bar-fg);
+}
+.wall[data-ok] .verdict { border-left-color: var(--bar-muted); }
+.fresh, .stale { margin: 0; color: var(--bar-muted); font-family: var(--mono); }
+.stale { color: var(--bar-fg); font-weight: 600; padding: 4px 10px; border: 2px solid var(--med); }
+
+.incidents { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.incidents li {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.6em 1em;
+  padding: 0.6em 0.8em;
+  border: 1px solid var(--line);
+  border-left: 6px solid var(--c, var(--crit));
+  background: var(--panel);
+}
+.incidents li[data-severity="high"] { --c: var(--high); }
+.incidents li[data-severity="medium"] { --c: var(--med); }
+.incidents li[data-severity="low"] { --c: var(--low); }
+.incidents strong { font-family: var(--mono); }
+.taken { color: var(--muted); }
+
+.tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 13vw, 260px), 1fr));
+  gap: 8px;
+}
+.tiles li {
+  display: grid;
+  gap: 4px;
+  padding: 0.6em 0.8em;
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--line-2);
+  background: var(--panel);
+  min-width: 0;
+}
+.tiles li[data-state="down"] { border-top-color: var(--state-down); }
+.tiles li[data-state="impacted"], .tiles li[data-problems] { border-top-color: var(--state-impacted); }
+.tiles li[data-state="maintenance"] { border-top-color: var(--state-maintenance); }
+.tiles li[data-state="unknown"] { border-top-color: var(--state-unknown); }
+.name { font-family: var(--mono); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.problems { color: var(--state-impacted); font-weight: 600; font-size: 0.85em; }
+
+@media (max-width: 640px) {
+  .incidents li { grid-template-columns: auto minmax(0, 1fr); }
+}
+/* State and severity keep their names, at a size read from the room. */
+.tiles li > span:nth-child(2) { font-size: 0.8em; }
+.incidents li > span:first-child { font-size: 0.7em; }

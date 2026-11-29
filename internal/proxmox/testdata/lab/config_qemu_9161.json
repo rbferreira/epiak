@@ -1,0 +1,7 @@
+{
+ "data": {
+  "agent": "enabled=1",
+  "name": "edge-cp",
+  "net0": "bridge=vmbr0"
+ }
+}

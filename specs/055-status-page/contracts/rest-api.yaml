@@ -1,0 +1,44 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 055 scope)
+  version: v1
+  description: |
+    Routes added by spec 055, under /api/v1 with the conventions of specs 001 to 010. The admin
+    routes are for administrators and refuse panel sessions. The two public routes need no login,
+    set no cookie, answer Cache-Control no-store, are limited to 30 requests per minute per address
+    (429 with Retry-After), and answer 404 for an unknown, malformed or revoked secret alike.
+servers:
+  - url: https://epiak.example.com/api/v1
+paths:
+  /status-pages:
+    get:
+      summary: The status pages, newest first, revoked ones included until pruned (never their secrets)
+      responses:
+        "200": { description: The pages }
+    post:
+      summary: Publish a page. The answer carries its link, once
+      responses:
+        "201": { description: Created, with link and public_address_missing }
+  /status-pages/{id}:
+    patch:
+      summary: Change name, open and entries; rotate true issues a new link (the old one stops at once), answered once
+      responses:
+        "200": { description: The page, with link when rotated }
+    delete:
+      summary: Revoke a page; its link stops working at once
+      responses:
+        "204": { description: Revoked }
+  /public/status/{slug}:
+    get:
+      summary: The public page behind a secret
+      responses:
+        "200": { description: "name, generated_at, entries[{name, state, uptime_percent, days, incidents[{title, opened_at}]}]" }
+        "404": { description: Unknown, malformed or revoked }
+        "429": { description: Too many requests }
+  /public/status:
+    get:
+      summary: The page that is open without a secret, when an administrator chose one
+      responses:
+        "200": { description: As the page behind a secret }
+        "404": { description: None is open }
+        "429": { description: Too many requests }

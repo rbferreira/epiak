@@ -1,0 +1,525 @@
+# Copyright The Epiak Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# The Linux package (spec 005): a host's own agent or node_exporter. About 120 series on the lab
+# VM instead of 349 (research R3); the charts of spec 004's host page; the thresholds of R7.
+# Version 5 adds the docker collector (spec 081): nothing on a host with no engine socket, about
+# 15 series per running container on one that has (epiak_docker_*, epiak_container_*, kept by
+# epiak_.* below). An agent from before it gets the package without it.
+# Version 6 adds the system signals (spec 087): the kernel's OOM kill counter and clock state
+# (vmstat, timex: two series), and Epiak's own system and updates collectors (about five series on a
+# healthy host, epiak_kernel_taint, epiak_reboot_required, epiak_last_shutdown_clean,
+# epiak_updates_*, epiak_system_source), with seven thresholds. An agent that does not know a
+# collector gets the package without it, and the thresholds stay quiet.
+# Version 7 adds the container rules (spec 081, part 2): five thresholds on the epiak_container_*
+# series, held while Docker is down, and says how the system signals' rules close when their
+# series end. The collectors and keep rules do not change.
+# Version 8 adds the listeners and firewall collectors (spec 087, part 2): the sockets the host
+# listens on and its firewall's services and files reach the server in the agent's results, not as
+# series (the collectors only say, in epiak_system_source, whether they could read); the server
+# writes the series of the three rules at the end from what it observes (epiak_port_exposed,
+# epiak_firewall_reduced, epiak_firewall_changed).
+id: linux
+version: 8
+source: host
+
+collectors: [cpu, meminfo, filesystem, diskstats, netdev, loadavg, stat, pressure, hwmon, textfile, systemd_failed, docker, vmstat, timex, system, updates, listeners, firewall]
+
+keep:
+  # CPU per core, the five modes the charts and thresholds read.
+  - name: node_cpu_seconds_total
+    match: { mode: "idle|user|system|iowait|steal" }
+  - name: "node_memory_(MemTotal|MemAvailable|MemFree|Buffers|Cached|SwapTotal|SwapFree)_bytes"
+  # Real filesystems only.
+  - name: "node_filesystem_(size_bytes|avail_bytes|files|files_free|readonly|device_error)"
+    drop: { fstype: "tmpfs|devtmpfs|overlay|squashfs|ramfs|nsfs|tracefs|autofs|fuse\\..*" }
+  # Whole disks only: no partitions, device-mapper children, loops or optical drives.
+  - name: "node_disk_(read_bytes|written_bytes|reads_completed|writes_completed|io_time_seconds)_total"
+    drop: { device: "dm-.*|loop.*|sr.*|ram.*|zd.*|[a-z]+[0-9]+|nvme[0-9]+n[0-9]+p[0-9]+|mmcblk[0-9]+p[0-9]+" }
+  # Physical interfaces only.
+  - name: "node_network_(receive|transmit)_(bytes|errs|drop)_total"
+    drop: { device: "lo|veth.*|docker.*|br-.*|virbr.*|vmbr.*|tap.*|fwbr.*|fwln.*|fwpr.*|cali.*|flannel.*|cni.*|tailscale.*|wg.*" }
+  - name: "node_(load1|load5|load15|boot_time_seconds|procs_running|procs_blocked)"
+  - name: "node_pressure_.*"
+  - name: node_scrape_collector_success
+  # Kernel OOM kills and whether the clock is synchronised (spec 087); the collectors read nothing else.
+  - name: "node_vmstat_oom_kill"
+  - name: "node_timex_sync_status"
+  # Temperatures from the hardware sensors (CPU package and cores, NVMe), with the chips' names.
+  - name: "node_hwmon_(temp_celsius|chip_names)"
+  # Files the host's own scripts leave in the textfile directory: SMART (smart_metrics.sh writes
+  # node_disk_* under these names) and the pve3 NIC watchdog, plus the collector's own error.
+  - name: "node_disk_(temperature_celsius|rpm|reallocated_sectors|crc_errors_total)"
+  - name: "nic_watchdog_.*"
+  - name: node_textfile_scrape_error
+  - name: "epiak_.*"
+
+charts:
+  - id: cpu
+    group: overview
+    unit: ratio
+    series:
+      - expr: 'clamp(1 - avg by (host) (rate(node_cpu_seconds_total{host="$host",mode="idle"}[$window])), 0, 1)'
+        label: cpu
+
+  # The same CPU split by what it was busy with: the five modes the package keeps (idle is the
+  # CPU chart's complement). iowait and steal are the ones that explain a slow host.
+  - id: cpu_modes
+    group: overview
+    unit: ratio
+    series:
+      - expr: 'clamp(avg by (host) (rate(node_cpu_seconds_total{host="$host",mode="user"}[$window])), 0, 1)'
+        label: user
+      - expr: 'clamp(avg by (host) (rate(node_cpu_seconds_total{host="$host",mode="system"}[$window])), 0, 1)'
+        label: system
+      - expr: 'clamp(avg by (host) (rate(node_cpu_seconds_total{host="$host",mode="iowait"}[$window])), 0, 1)'
+        label: iowait
+      - expr: 'clamp(avg by (host) (rate(node_cpu_seconds_total{host="$host",mode="steal"}[$window])), 0, 1)'
+        label: steal
+
+  - id: memory
+    group: overview
+    unit: bytes
+    series:
+      - expr: 'node_memory_MemTotal_bytes{host="$host"} - node_memory_MemAvailable_bytes{host="$host"}'
+        label: used
+      - expr: 'node_memory_MemTotal_bytes{host="$host"}'
+        label: total
+
+  # Where the memory went: what programs hold, the page cache, buffers and what is free. The
+  # kernel gives the cache back when programs ask, which is why "used" above is total - available.
+  - id: memory_breakdown
+    group: overview
+    unit: bytes
+    series:
+      - expr: 'clamp_min(node_memory_MemTotal_bytes{host="$host"} - node_memory_MemFree_bytes{host="$host"} - node_memory_Buffers_bytes{host="$host"} - node_memory_Cached_bytes{host="$host"}, 0)'
+        label: apps
+      - expr: 'node_memory_Cached_bytes{host="$host"}'
+        label: cache
+      - expr: 'node_memory_Buffers_bytes{host="$host"}'
+        label: buffers
+      - expr: 'node_memory_MemFree_bytes{host="$host"}'
+        label: free
+      - expr: 'node_memory_MemTotal_bytes{host="$host"}'
+        label: total
+
+  # A host with no swap has no series, so the card is not drawn.
+  - id: swap
+    group: overview
+    unit: bytes
+    series:
+      - expr: '(node_memory_SwapTotal_bytes{host="$host"} - node_memory_SwapFree_bytes{host="$host"}) and on (host) (node_memory_SwapTotal_bytes{host="$host"} > 0)'
+        label: used
+      - expr: 'node_memory_SwapTotal_bytes{host="$host"} > 0'
+        label: total
+
+  - id: load
+    group: overview
+    unit: none
+    series:
+      - expr: 'node_load1{host="$host"}'
+        label: load1
+      - expr: 'node_load5{host="$host"}'
+        label: load5
+      - expr: 'node_load15{host="$host"}'
+        label: load15
+
+  - id: uptime
+    group: overview
+    unit: seconds
+    series:
+      - expr: 'time() - node_boot_time_seconds{host="$host"}'
+        label: uptime
+
+  # The hottest valid sensor of each kind of chip (coretemp, nvme, acpitz…), named by the chip's
+  # own name. A reading of 0 or past 150 is a chip with no sensor behind it, not a temperature.
+  - id: temperature
+    group: overview
+    unit: celsius
+    series:
+      - expr: 'max by (chip_name) ((node_hwmon_temp_celsius{host="$host"} > 0 < 150) * on (host, chip) group_left (chip_name) node_hwmon_chip_names{host="$host"})'
+
+  - id: filesystems
+    group: storage
+    unit: ratio
+    series:
+      - expr: '1 - node_filesystem_avail_bytes{host="$host"} / node_filesystem_size_bytes{host="$host"}'
+
+  # Inodes in use per filesystem; a filesystem that reports none (btrfs, zfs) has no line.
+  - id: inodes
+    group: storage
+    unit: ratio
+    series:
+      - expr: '1 - node_filesystem_files_free{host="$host"} / (node_filesystem_files{host="$host"} > 0)'
+
+  - id: disk
+    group: storage
+    unit: bytes_per_second
+    series:
+      - expr: 'sum by (host) (rate(node_disk_read_bytes_total{host="$host"}[$window]))'
+        label: read
+      - expr: 'sum by (host) (rate(node_disk_written_bytes_total{host="$host"}[$window]))'
+        label: written
+
+  # Operations per second.
+  - id: disk_iops
+    group: storage
+    unit: none
+    series:
+      - expr: 'sum by (host) (rate(node_disk_reads_completed_total{host="$host"}[$window]))'
+        label: read
+      - expr: 'sum by (host) (rate(node_disk_writes_completed_total{host="$host"}[$window]))'
+        label: written
+
+  # How much of the time each disk had an operation in flight: near 100% is a saturated disk.
+  - id: disk_util
+    group: storage
+    unit: ratio
+    series:
+      - expr: 'clamp(rate(node_disk_io_time_seconds_total{host="$host"}[$window]), 0, 1)'
+
+  # SMART, from the textfile the host's own script writes; a host without it has no card.
+  - id: disk_temperature
+    group: storage
+    unit: celsius
+    series:
+      - expr: 'node_disk_temperature_celsius{host="$host"}'
+
+  # SMART counters that should stay flat: a disk that grows either is dying or has a bad cable.
+  - id: disk_errors
+    group: storage
+    unit: none
+    series:
+      - expr: 'node_disk_reallocated_sectors{host="$host"}'
+        label: reallocated
+      - expr: 'node_disk_crc_errors_total{host="$host"}'
+        label: crc
+
+  - id: network
+    group: network
+    unit: bytes_per_second
+    series:
+      - expr: 'sum by (host) (rate(node_network_receive_bytes_total{host="$host"}[$window]))'
+        label: in
+      - expr: 'sum by (host) (rate(node_network_transmit_bytes_total{host="$host"}[$window]))'
+        label: out
+
+  # Packets with errors, per second.
+  - id: network_errors
+    group: network
+    unit: none
+    series:
+      - expr: 'sum by (host) (rate(node_network_receive_errs_total{host="$host"}[$window]))'
+        label: in
+      - expr: 'sum by (host) (rate(node_network_transmit_errs_total{host="$host"}[$window]))'
+        label: out
+
+  # Packets dropped, per second.
+  - id: network_drops
+    group: network
+    unit: none
+    series:
+      - expr: 'sum by (host) (rate(node_network_receive_drop_total{host="$host"}[$window]))'
+        label: in
+      - expr: 'sum by (host) (rate(node_network_transmit_drop_total{host="$host"}[$window]))'
+        label: out
+
+  # Pressure stall information: the share of time something waited ("waiting": some task) or
+  # everything stalled ("stalled": all tasks). Hosts without the kernel's PSI have no cards.
+  - id: pressure_cpu
+    group: pressure
+    unit: ratio
+    series:
+      - expr: 'clamp(rate(node_pressure_cpu_waiting_seconds_total{host="$host"}[$window]), 0, 1)'
+        label: waiting
+
+  - id: pressure_io
+    group: pressure
+    unit: ratio
+    series:
+      - expr: 'clamp(rate(node_pressure_io_waiting_seconds_total{host="$host"}[$window]), 0, 1)'
+        label: waiting
+      - expr: 'clamp(rate(node_pressure_io_stalled_seconds_total{host="$host"}[$window]), 0, 1)'
+        label: stalled
+
+  - id: pressure_memory
+    group: pressure
+    unit: ratio
+    series:
+      - expr: 'clamp(rate(node_pressure_memory_waiting_seconds_total{host="$host"}[$window]), 0, 1)'
+        label: waiting
+      - expr: 'clamp(rate(node_pressure_memory_stalled_seconds_total{host="$host"}[$window]), 0, 1)'
+        label: stalled
+
+  - id: processes
+    group: pressure
+    unit: none
+    series:
+      - expr: 'node_procs_running{host="$host"}'
+        label: running
+      - expr: 'node_procs_blocked{host="$host"}'
+        label: blocked
+
+  # One container's charts (spec 081, T030): drawn on the container's own page, never on the
+  # host's. "$container" is the name Epiak knows it by across recreations. A limit is a reference
+  # line, drawn only when the container has one.
+  - id: container_cpu
+    for: container
+    unit: none
+    series:
+      - expr: 'sum(rate(epiak_container_cpu_seconds_total{host="$host",container="$container"}[$window]))'
+        label: cpu
+      - expr: 'epiak_container_cpu_limit_cpus{host="$host",container="$container"}'
+        label: limit
+
+  - id: container_memory
+    for: container
+    unit: bytes
+    series:
+      - expr: 'epiak_container_memory_working_set_bytes{host="$host",container="$container"}'
+        label: used
+      - expr: 'epiak_container_memory_limit_bytes{host="$host",container="$container"}'
+        label: limit
+
+  - id: container_network
+    for: container
+    unit: bytes_per_second
+    series:
+      - expr: 'rate(epiak_container_network_receive_bytes_total{host="$host",container="$container"}[$window])'
+        label: in
+      - expr: 'rate(epiak_container_network_transmit_bytes_total{host="$host",container="$container"}[$window])'
+        label: out
+
+  # Exits nobody asked for (what a restart loop is made of) and kills for memory, per step.
+  - id: container_restarts
+    for: container
+    unit: none
+    series:
+      - expr: 'increase(epiak_container_exits_total{host="$host",container="$container"}[$window])'
+        label: exits
+      - expr: 'increase(epiak_container_oom_kills_total{host="$host",container="$container"}[$window])'
+        label: oom_kills
+
+thresholds:
+  - name: filesystem_used
+    # A network filesystem is watched on the machine that serves it, not on every client that
+    # mounts it: one full volume is one incident, not one per mount.
+    expr: '100 * (1 - node_filesystem_avail_bytes{fstype!~"nfs.*|cifs|smb3?|9p|ceph|glusterfs"} / node_filesystem_size_bytes{fstype!~"nfs.*|cifs|smb3?|9p|ceph|glusterfs"})'
+    op: ">"
+    unit: percent
+    value: 90
+    for_s: 300
+    severity: medium
+    labels: [mountpoint]
+  - name: inodes_used
+    expr: '100 * (1 - node_filesystem_files_free{fstype!~"nfs.*|cifs|smb3?|9p|ceph|glusterfs"} / (node_filesystem_files{fstype!~"nfs.*|cifs|smb3?|9p|ceph|glusterfs"} > 0))'
+    op: ">"
+    unit: percent
+    value: 90
+    for_s: 600
+    severity: medium
+    labels: [mountpoint]
+  - name: memory_available
+    expr: '100 * node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes'
+    op: "<"
+    unit: percent
+    value: 5
+    for_s: 600
+    severity: high
+  - name: swap_used
+    expr: '100 * (1 - node_memory_SwapFree_bytes / (node_memory_SwapTotal_bytes > 0))'
+    op: ">"
+    unit: percent
+    value: 80
+    for_s: 900
+    severity: medium
+  - name: cpu_busy
+    expr: 'clamp(100 * (1 - avg by (host) (rate(node_cpu_seconds_total{mode="idle"}[5m]))), 0, 100)'
+    op: ">"
+    unit: percent
+    value: 95
+    for_s: 900
+    severity: medium
+  - name: unit_failed
+    expr: 'epiak_systemd_unit_failed'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 60
+    severity: high
+    labels: [unit]
+  - name: filesystem_error
+    expr: 'max by (host, mountpoint) (node_filesystem_device_error or node_filesystem_readonly{mountpoint="/"})'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 60
+    severity: high
+    labels: [mountpoint]
+  # Temperature of the hottest valid sensor of the host (spec 013). Hosts with no sensors have no
+  # series, so nothing opens; a reading of 0 or past 150 is not a temperature and is ignored. A
+  # container's agent sends no sensors: its node's agent does.
+  - name: temperature_high
+    expr: 'max by (host) (node_hwmon_temp_celsius > 0 < 150)'
+    op: ">"
+    unit: "°C"
+    value: 85
+    for_s: 300
+    severity: high
+  - name: temperature_critical
+    expr: 'max by (host) (node_hwmon_temp_celsius > 0 < 150)'
+    op: ">"
+    unit: "°C"
+    value: 95
+    for_s: 60
+    severity: critical
+
+  # System signals (spec 087). Each series is absent where the host cannot say, and absent is quiet:
+  # an old agent, a container (whose kernel is the node's) or a distribution without the source
+  # opens nothing. The ones that are "something happened in the last N minutes" are windows: the
+  # expression keeps returning a value until the window passes, and the incident closes by itself.
+  - name: oom_kill
+    expr: 'round(increase(node_vmstat_oom_kill[30m]))'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 0
+    severity: medium
+  - name: oom_kill_many
+    expr: 'round(increase(node_vmstat_oom_kill[30m]))'
+    op: ">"
+    unit: ""
+    value: 2
+    for_s: 0
+    severity: critical
+  # A reboot is a mark on the charts; only one the machine did not choose is an incident. For an hour.
+  - name: reboot_unclean
+    expr: '(time() - node_boot_time_seconds < bool 3600) * on (host) (1 - epiak_last_shutdown_clean)'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 0
+    severity: critical
+  # The kernel's fault flags, one series per flag set; they stay until the next boot.
+  - name: kernel_fault
+    expr: 'epiak_kernel_taint'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 0
+    severity: medium
+    labels: [flag]
+    missing: recovered # the flags go with the boot
+  # A daemon takes minutes to synchronise after a boot, so the clock is given a quarter of an hour.
+  - name: clock_unsynced
+    expr: '1 - node_timex_sync_status'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 900
+    severity: medium
+  # "Required" is a fact; "required for a week" is a thing forgotten. The age is the marker's.
+  - name: reboot_required
+    expr: '(time() - epiak_reboot_required_since_timestamp_seconds) / 86400'
+    op: ">"
+    unit: d
+    value: 7
+    for_s: 0
+    severity: info
+    missing: recovered # the marker's age is sent only while a reboot is required
+  - name: security_updates
+    expr: '(time() - epiak_updates_security_since_timestamp_seconds) / 86400'
+    op: ">"
+    unit: d
+    value: 7
+    for_s: 0
+    severity: info
+    missing: recovered # the age is sent only while security updates are pending
+
+  # Containers (spec 081, FR-023), one series per container. While Docker is down the agent sends
+  # only epiak_docker_up 0: the incidents are held, not closed for missing data; the engine's own
+  # state is the docker:<host> object. A container's series is missing with Docker up when the
+  # container went away: its incident closes as removed. Windows close by themselves.
+  - name: container_restart_loop
+    expr: 'round(increase(epiak_container_exits_total[30m]))'
+    op: ">"
+    unit: ""
+    value: 2
+    for_s: 0
+    severity: high
+    labels: [container]
+    missing: removed
+    held_while: 'epiak_docker_up == 0'
+  # The exit code of a container that stopped by itself; 0 while it runs, so its incident recovers.
+  # An exit asked for (docker stop) or of unknown cause (the events could not be read) is not one.
+  # The last exit code is sent only while the container is stopped, but stays readable for the
+  # query's five-minute look-back: the exit counts only while the container's newest state is
+  # "not running", so a restart recovers at once.
+  - name: container_exited
+    expr: 'max by (host, container) ((epiak_container_last_exit_code > 0 and on (host, container) epiak_container_exit_requested == 0 and on (host, container) epiak_container_running == 0) or epiak_container_running * 0)'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 60
+    severity: high
+    labels: [container]
+    missing: removed
+    held_while: 'epiak_docker_up == 0'
+  - name: container_oom_killed
+    expr: 'round(increase(epiak_container_oom_kills_total[15m]))'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 0
+    severity: medium
+    labels: [container]
+    missing: removed
+    held_while: 'epiak_docker_up == 0'
+  # A container that stops has no health: its incident closes for missing data, and exited takes over.
+  - name: container_unhealthy
+    expr: '1 - epiak_container_healthy'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 120
+    severity: high
+    labels: [container]
+    held_while: 'epiak_docker_up == 0'
+  - name: container_image_changed
+    expr: 'time() - epiak_container_image_changed_timestamp_seconds < bool 3600'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 0
+    severity: info
+    labels: [container]
+    missing: removed
+    held_while: 'epiak_docker_up == 0'
+
+  # Ports and the firewall (spec 087, part 2). The series are written by the server while the
+  # condition holds, and once with 0 when it stops: a new port that a connect from the server
+  # reached and nobody accepted (for a week at most, the time a port is "new"), a firewall that
+  # stopped or lost rules, and a firewall configuration that changed.
+  - name: port_exposed
+    expr: 'epiak_port_exposed'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 0
+    severity: medium
+    labels: [proto, port]
+  - name: firewall_reduced
+    expr: 'epiak_firewall_reduced'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 0
+    severity: medium
+    labels: [reason]
+  - name: firewall_changed
+    expr: 'epiak_firewall_changed'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 0
+    severity: info

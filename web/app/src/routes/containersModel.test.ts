@@ -1,0 +1,227 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+import { describe, expect, it } from "vitest";
+import type { TFunction } from "i18next";
+import {
+  actionsOf,
+  COLLAPSE,
+  containerLines,
+  facts,
+  groupByHost,
+  headerOf,
+  imageShort,
+  matches,
+  needsSomeone,
+  reasons,
+  shown,
+  sorted,
+  span,
+  stateText,
+  tally,
+  usageByContainer,
+  usageQueries,
+  visible,
+  type ContainerEvent,
+  type ContainerInfo,
+} from "./containersModel";
+
+const base: ContainerInfo = {
+  host: "web1",
+  name: "web",
+  image: "nginx:1.27",
+  state: "running",
+  restart_count: 0,
+  expected: false,
+  first_seen: "2026-11-01T00:00:00Z",
+  last_seen: "2026-11-29T12:00:00Z",
+  started_at: "2026-11-26T12:00:00Z",
+};
+const c = (over: Partial<ContainerInfo>): ContainerInfo => ({ ...base, ...over });
+
+// A catalog that echoes the key and its parameters, so the tests read the choice of words.
+const t = ((key: string, o?: Record<string, unknown>) => (o ? `${key} ${JSON.stringify(o)}` : key)) as unknown as TFunction;
+const now = Date.parse("2026-11-29T12:00:00Z");
+
+describe("reasons", () => {
+  it("is empty for a running container with nothing wrong", () => {
+    expect(reasons(base)).toEqual([]);
+    expect(needsSomeone(base)).toBe(false);
+  });
+  it("says each thing that needs someone, in order", () => {
+    expect(reasons(c({ incident: 4, health: "unhealthy" }))).toEqual(["incident", "unhealthy"]);
+    expect(reasons(c({ state: "restarting" }))).toEqual(["restarting"]);
+    expect(reasons(c({ state: "exited", exit_code: 137, exit_requested: false, oom_killed: true }))).toEqual(["exited", "oom"]);
+  });
+  it("does not blame a container someone stopped, or one that finished cleanly", () => {
+    expect(reasons(c({ state: "exited", exit_code: 143, exit_requested: true }))).toEqual([]);
+    expect(reasons(c({ state: "exited", exit_code: 0, exit_requested: false }))).toEqual([]);
+    expect(reasons(c({ state: "exited", exit_code: 1 }))).toEqual([]); // how it exited is not known
+  });
+  it("flags a gone container only when it was expected", () => {
+    expect(reasons(c({ state: "gone" }))).toEqual([]);
+    expect(reasons(c({ state: "gone", expected: true }))).toEqual(["vanished"]);
+  });
+});
+
+describe("sorted and tally", () => {
+  const list = [
+    c({ name: "z-stopped", state: "exited", exit_code: 0, exit_requested: true }),
+    c({ name: "b-ok" }),
+    c({ name: "a-ok" }),
+    c({ name: "m-bad", health: "unhealthy" }),
+    c({ name: "gone", state: "gone" }),
+  ];
+  it("puts what needs someone first, then running by name, then the rest", () => {
+    expect(sorted(list).map((x) => x.name)).toEqual(["m-bad", "a-ok", "b-ok", "gone", "z-stopped"]);
+  });
+  it("counts running and stopped apart, a gone container is neither", () => {
+    expect(tally(list)).toEqual({ running: 3, stopped: 1, attention: 1 });
+  });
+});
+
+describe("matches", () => {
+  it("searches the name, image, host and Compose project, ignoring case and accents", () => {
+    const x = c({ name: "Café-web", compose_project: "shop" });
+    expect(matches(x, "cafe")).toBe(true);
+    expect(matches(x, "NGINX")).toBe(true);
+    expect(matches(x, "web1")).toBe(true);
+    expect(matches(x, "shop web")).toBe(true);
+    expect(matches(x, "redis")).toBe(false);
+    expect(matches(x, "  ")).toBe(true);
+  });
+});
+
+describe("span and stateText", () => {
+  it("writes one unit", () => {
+    expect([span(5), span(125), span(7200), span(3 * 86400 + 5000)]).toEqual(["5 s", "2 min", "2 h", "3 d"]);
+  });
+  it("words each state", () => {
+    expect(stateText(base, now, t)).toBe('containers.state_running_for {"span":"3 d"}');
+    expect(stateText(c({ state: "restarting" }), now, t)).toBe("containers.state_restarting");
+    expect(stateText(c({ state: "exited", finished_at: "2026-11-29T10:00:00Z", exit_code: 137, exit_requested: false }), now, t)).toBe(
+      'containers.state_exited_code {"span":"2 h","code":137}',
+    );
+    expect(stateText(c({ state: "exited", finished_at: "2026-11-29T10:00:00Z", exit_code: 137, exit_requested: true }), now, t)).toBe(
+      'containers.state_stopped {"span":"2 h"}',
+    );
+    expect(stateText(c({ state: "exited", finished_at: "2026-11-29T11:59:00Z", exit_code: 0 }), now, t)).toBe('containers.state_exited {"span":"1 min"}');
+    expect(stateText(c({ state: "gone", gone_at: "2026-11-28T12:00:00Z" }), now, t)).toBe('containers.state_gone {"span":"1 d"}');
+    expect(stateText(c({ state: "mystery" }), now, t)).toBe("containers.state_unknown");
+  });
+});
+
+describe("imageShort", () => {
+  it("leaves repository and tag", () => {
+    expect(imageShort("nginx:1.27")).toBe("nginx:1.27");
+    expect(imageShort("ghcr.io/org/app:2.0")).toBe("org/app:2.0");
+    expect(imageShort("registry.example.com:5000/app@sha256:" + "a".repeat(64))).toBe("app");
+    expect(imageShort("myorg/app:1")).toBe("myorg/app:1");
+    expect(imageShort("sha256:" + "ab".repeat(32))).toBe("abababababab");
+  });
+});
+
+describe("facts", () => {
+  it("is the image alone for a plain container", () => {
+    expect(facts(base, undefined, t)).toEqual(["nginx:1.27"]);
+  });
+  it("adds only what there is to say", () => {
+    const out = facts(c({ compose_project: "shop", health: "healthy", expected: true }), 3, t);
+    expect(out).toEqual([
+      "nginx:1.27",
+      'containers.fact_compose {"project":"shop"}',
+      "containers.health_healthy",
+      'containers.fact_restarts {"count":3}',
+      "containers.fact_expected",
+    ]);
+  });
+});
+
+describe("actionsOf", () => {
+  it("gives the switch to operators, forget only for a gone container, the incident to all", () => {
+    expect(actionsOf(base, false)).toEqual({ toggle: null, forget: false, incident: null });
+    expect(actionsOf(base, true)).toEqual({ toggle: "expect", forget: false, incident: null });
+    expect(actionsOf(c({ expected: true, state: "gone", incident: 9 }), true)).toEqual({ toggle: "unexpect", forget: true, incident: 9 });
+    expect(actionsOf(c({ state: "gone" }), false).forget).toBe(false);
+  });
+});
+
+describe("headerOf and shown", () => {
+  const h = { engine: { state: "ok" as const, kind: "docker" as const, version: "27.1", cgroup_v2: true, omitted: 2 }, containers: [base, c({ name: "x", state: "exited" })] };
+  it("says the engine, the counts and what was left out", () => {
+    expect(headerOf(h)).toEqual({ engine: "Docker 27.1", running: 1, stopped: 1, omitted: 2, note: "" });
+  });
+  it("explains an engine that cannot be read, and missing usage", () => {
+    expect(headerOf({ ...h, engine: { ...h.engine, state: "unreachable" } }).note).toBe("unreachable");
+    expect(headerOf({ ...h, engine: { ...h.engine, state: "unknown" } }).note).toBe("unknown");
+    expect(headerOf({ ...h, engine: { ...h.engine, cgroup_v2: false } }).note).toBe("cgroup_v1");
+    expect(headerOf({ ...h, engine: { ...h.engine, kind: "podman", version: "4.9" } }).engine).toBe("Podman 4.9");
+  });
+  it("has no section for a host that never reported an engine", () => {
+    expect(shown(undefined)).toBe(false);
+    expect(shown({ engine: { state: "none", cgroup_v2: false, omitted: 0 }, containers: [] })).toBe(false);
+    expect(shown(h)).toBe(true);
+    expect(shown({ engine: { state: "unknown", cgroup_v2: false, omitted: 0 }, containers: [base] })).toBe(true);
+  });
+});
+
+describe("visible", () => {
+  const many = Array.from({ length: COLLAPSE + 5 }, (_, i) => c({ name: `c${String(i).padStart(2, "0")}`, health: i === 3 ? "unhealthy" : undefined }));
+  it("lists every row up to the collapse", () => {
+    expect(visible(many.slice(0, COLLAPSE), "", false).rows).toHaveLength(COLLAPSE);
+  });
+  it("above it folds all but what needs someone, until all are asked for", () => {
+    const v = visible(many, "", false);
+    expect(v.rows.map((x) => x.name)).toEqual(["c03"]);
+    expect(v.folded).toBe(COLLAPSE + 4);
+    expect(visible(many, "", true).rows).toHaveLength(COLLAPSE + 5);
+  });
+  it("a search lists what it finds", () => {
+    expect(visible(many, "c1", false).rows.length).toBe(10);
+  });
+});
+
+describe("groupByHost", () => {
+  it("puts the hosts with a problem first, then by name", () => {
+    const g = groupByHost([c({ host: "b" }), c({ host: "a" }), c({ host: "z", health: "unhealthy" })]);
+    expect(g.map((x) => [x.host, x.attention])).toEqual([["z", 1], ["a", 0], ["b", 0]]);
+  });
+});
+
+describe("usage", () => {
+  it("asks once for every container, limited to a host when given", () => {
+    expect(usageQueries().cpu).toBe("sum by (host, container) (rate(epiak_container_cpu_seconds_total[5m]))");
+    expect(usageQueries('we"b').memory).toBe('epiak_container_memory_working_set_bytes{host="we\\"b"}');
+  });
+  it("lays the answers out by host and container", () => {
+    const m = usageByContainer({
+      cpu: [{ metric: { host: "web1", container: "web" }, value: 0.25 }],
+      memory: [{ metric: { host: "web1", container: "web" }, value: 1000 }],
+      limit: [{ metric: { host: "web1", container: "web" }, value: 4000 }],
+      exits: [{ metric: { host: "web1", container: "db" }, value: 2 }],
+    });
+    expect(m.get("web1/web")).toEqual({ cpu: 0.25, memory: 1000, limit: 4000 });
+    expect(m.get("web1/db")).toEqual({ exits24h: 2 });
+  });
+});
+
+describe("containerLines", () => {
+  const since = new Date("2026-11-28T12:00:00Z");
+  const ev = (container: string, at: string, kind: ContainerEvent["kind"] = "container_exited", host = "web1"): ContainerEvent => ({ host, at, kind, container, detail: {} });
+  it("makes one line for a host, kind and hour, newest first", () => {
+    const lines = containerLines(
+      [ev("a", "2026-11-29T10:05:00Z"), ev("b", "2026-11-29T10:40:00Z"), ev("a", "2026-11-29T10:20:00Z"), ev("a", "2026-11-29T08:00:00Z"), ev("c", "2026-11-29T10:10:00Z", "container_image_changed")],
+      since,
+    );
+    expect(lines.map((l) => [l.kind, l.count, l.containers])).toEqual([
+      ["container_exited", 3, ["b", "a"]],
+      ["container_image_changed", 1, ["c"]],
+      ["container_exited", 1, ["a"]],
+    ]);
+  });
+  it("leaves out what is older than the window, and caps the lines", () => {
+    expect(containerLines([ev("a", "2026-11-01T00:00:00Z")], since)).toEqual([]);
+    const flood = Array.from({ length: 40 }, (_, i) => ev("a", "2026-11-29T10:00:00Z", "container_exited", `h${i}`));
+    expect(containerLines(flood, since)).toHaveLength(12);
+  });
+});

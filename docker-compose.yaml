@@ -1,0 +1,60 @@
+# Copyright The Epiak Authors
+# SPDX-License-Identifier: Apache-2.0
+
+# Epiak with Docker Compose (spec 029):
+#   cp .env.example .env    # then set the two passwords
+#   docker compose up -d --build
+# Then open https://<this machine>:8443 and log in as admin with EPIAK_ADMIN_PASSWORD.
+services:
+  epiak:
+    build: .
+    image: epiak:local
+    restart: unless-stopped
+    ports:
+      - "8443:8443"
+    environment:
+      # Unattended install: with both set, no one-time first-start password is made and nothing has
+      # to be read from the log (docs/guide/install.md).
+      EPIAK_ADMIN_PASSWORD: ${EPIAK_ADMIN_PASSWORD:?set EPIAK_ADMIN_PASSWORD in .env}
+      EPIAK_BACKUP_PASSWORD: ${EPIAK_BACKUP_PASSWORD:?set EPIAK_BACKUP_PASSWORD in .env}
+    volumes:
+      - epiak-data:/var/lib/epiak
+    # Ping: unprivileged ICMP sockets through this sysctl, or raw sockets through NET_RAW (the binary
+    # holds it as permitted and raises it when needed). Either one is enough: a platform that ignores
+    # the sysctl still pings through the capability.
+    # 0 65534, not 0 2147483647: inside an unprivileged LXC (a Proxmox CT running Docker) only gids up
+    # to 65535 exist, the kernel refuses the larger range, and the container keeps 65534 65534, which
+    # allows nobody. The image runs as gid 65532.
+    sysctls:
+      net.ipv4.ping_group_range: "0 65534"
+    # NET_RAW is the only capability Epiak uses; the others Docker grants by default are dropped.
+    # no-new-privileges is not set: it would stop the binary from raising NET_RAW, and ping would then
+    # depend on the sysctl alone, which some platforms ignore.
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_RAW
+    # Epiak writes only to its volume, so the image stays read-only. SQLite still needs a writable
+    # temporary directory once its cache overflows (VACUUM of a backup without history, indexes built
+    # by a migration on large tables): /tmp, in memory.
+    read_only: true
+    tmpfs:
+      - /tmp
+    # No curl in the image: the binary checks itself (Coolify and `docker ps` show the result).
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/epiak", "healthcheck"]
+      interval: 30s
+      timeout: 6s
+      start_period: 30s
+      retries: 3
+    stop_grace_period: 30s
+    # Docker keeps a container's log until the container is removed, with no limit: months of request
+    # lines would fill the disk. Three files of 10 MB keep the recent days for `docker compose logs`.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  epiak-data:

@@ -1,0 +1,20 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+.box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border: 1px solid var(--line-2);
+  border-radius: 0;
+  background: var(--raised);
+}
+.text {
+  font-family: var(--mono);
+  font-size: 13px;
+  padding: 10px 12px;
+  color: var(--strong);
+  word-break: break-all;
+  user-select: all;
+}
+.copy { composes: quiet from "./Button.module.css"; align-self: stretch; border-left: 1px solid var(--line-2); }
+.done { display: inline-flex; align-items: center; gap: 6px; }

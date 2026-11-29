@@ -1,0 +1,55 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 083
+  version: 0.83.0
+  description: >
+    Five interface touches. The overview carries the first sentence of each open incident's probable
+    cause, and a new read answers the last results of the checks for a heartbeat strip. Errors and
+    authentication are as in specs 001 and 004.
+paths:
+  /overview:
+    get:
+      summary: The overview, as in spec 004, with a cause on each open incident
+      description: >
+        Each entry of `incidents` may carry `cause`: the first sentence (at most 160 characters) of
+        its probable cause, in the reader's language. The model's text when one was written, else the
+        rules' best candidate. Absent when the incident has no cause.
+        The answer also carries `checks`: how many checks there are in all (a host's own and the
+        standalone ones), for the calm panel's "watched" fact.
+      responses:
+        "200": { description: The overview }
+  /incidents:
+    get:
+      summary: The incidents, as in spec 002, in the order asked for
+      parameters:
+        - { name: sort, in: query, schema: { type: string, enum: [opened, resolved], default: opened }, description: "opened: newest opened first; resolved: the one that ended last first (the overview's last incident)" }
+      responses:
+        "400": { description: "invalid_choice: an unknown sort" }
+  /checks/heartbeats:
+    get:
+      summary: The last results of the checks, for a strip of bars
+      description: >
+        An object keyed by check id. For each check that has run, `at` (Unix seconds, oldest first),
+        `state` (one letter per result: `u` up, `d` down, `m` a result inside a maintenance window)
+        and `ms` (how long each took, in milliseconds), three arrays of the same length. Read from
+        the scheduled runs the scheduler wrote; a check that has not run yet is absent. Disabled
+        checks are absent.
+      parameters:
+        - { name: ids, in: query, schema: { type: string }, description: "comma-separated check ids, at most 3000, read 300 at a time; every enabled check by default (also capped at 3000)" }
+        - { name: limit, in: query, schema: { type: integer, default: 30, minimum: 1, maximum: 60 } }
+      responses:
+        "200":
+          description: Results by check id
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: object
+                  required: [at, state, ms]
+                  properties:
+                    host: { type: string, description: "present when the check is the host check of that host" }
+                    at: { type: array, items: { type: integer } }
+                    state: { type: string }
+                    ms: { type: array, items: { type: integer } }
+        "400": { description: "invalid_input: a bad id or limit, or too many ids" }

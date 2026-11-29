@@ -1,0 +1,207 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 008 scope)
+  version: v1
+  description: |
+    One route added by spec 008, under the same /api/v1 prefix and conventions as specs 001 to 004:
+    authentication, the Error schema. Readable by every role (viewer and up) and by API tokens; not
+    by a panel session (panel_read_only), since a panel shows only the overview.
+
+    The response carries aggregates only, never a list of incidents (FR-015). Field meanings and
+    counting rules are in data-model.md and research.md R2-R3.
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /insights:
+    get:
+      summary: How incidents behaved over a period, against the previous period of the same length
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date-time } }
+        - name: tz
+          in: query
+          description: "local (Epiak's time zone), utc, or an IANA zone name such as America/Sao_Paulo"
+          schema: { type: string, default: local }
+        - { name: search, in: query, schema: { type: string } }
+        - { name: label, in: query, description: "key=value", schema: { type: string } }
+        - { name: label_key, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Report" }
+        "400":
+          description: invalid_period or invalid_input
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: epiak_session }
+    token: { type: http, scheme: bearer }
+  schemas:
+    Error:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string }
+        message: { type: string }
+    Figure:
+      type: object
+      required: [value, previous]
+      properties:
+        value: { type: [number, "null"] }
+        previous: { type: [number, "null"] }
+    Duration:
+      type: object
+      required: [mean_s, median_s, p90_s, count, previous_mean_s]
+      properties:
+        mean_s: { type: [number, "null"] }
+        median_s: { type: [number, "null"] }
+        p90_s: { type: [number, "null"] }
+        count: { type: integer }
+        previous_mean_s: { type: [number, "null"] }
+    Bucketed:
+      type: object
+      required: [bucket]
+      properties:
+        bucket: { type: string, description: "YYYY-MM-DD, or YYYY-MM-DDTHH:00 for hourly buckets" }
+    ObjectRow:
+      type: object
+      required: [object, name, incidents, down_s, recover_mean_s, between_mean_s, fix_did_not_hold, last_opened_at, open_now, removed]
+      properties:
+        object: { type: string }
+        name: { type: string }
+        incidents: { type: integer }
+        down_s: { type: number }
+        recover_mean_s: { type: [number, "null"] }
+        between_mean_s: { type: [number, "null"] }
+        fix_did_not_hold: { type: [number, "null"] }
+        last_opened_at: { type: string, format: date-time }
+        open_now: { type: boolean }
+        removed: { type: boolean }
+    LabelRow:
+      type: object
+      required: [value, incidents, down_s, recover_mean_s, between_mean_s, fix_did_not_hold, open_now]
+      properties:
+        value: { type: [string, "null"], description: "null is the row of objects without the key" }
+        incidents: { type: integer }
+        down_s: { type: number }
+        recover_mean_s: { type: [number, "null"] }
+        between_mean_s: { type: [number, "null"] }
+        fix_did_not_hold: { type: [number, "null"] }
+        open_now: { type: integer, description: "objects of this value with an incident open now" }
+    Report:
+      type: object
+      required: [range, overview, reliability, by_object, label_keys]
+      properties:
+        range:
+          type: object
+          required: [from, to, previous_from, clamped_from, granularity, tz, filtered]
+          properties:
+            from: { type: string, format: date-time }
+            to: { type: string, format: date-time }
+            previous_from: { type: [string, "null"], format: date-time }
+            clamped_from: { type: [string, "null"], format: date-time }
+            granularity: { type: string, enum: [hour, day] }
+            tz: { type: string }
+            filtered: { type: boolean }
+        overview:
+          type: object
+          required: [opened, resolved, open_now, series, by_hour, by_weekday, by_weekday_hour, by_severity, top_objects, top_labels, noise]
+          properties:
+            opened: { $ref: "#/components/schemas/Figure" }
+            resolved: { $ref: "#/components/schemas/Figure" }
+            open_now: { type: integer }
+            series:
+              type: array
+              items:
+                allOf:
+                  - $ref: "#/components/schemas/Bucketed"
+                  - type: object
+                    properties: { opened: { type: integer }, resolved: { type: integer }, previous_opened: { type: [integer, "null"], description: "openings in the bucket at the same offset of the period before; null with no comparison" } }
+            by_hour: { type: array, items: { type: integer }, minItems: 24, maxItems: 24 }
+            by_weekday: { type: array, items: { type: integer }, minItems: 7, maxItems: 7, description: "0 is Monday" }
+            by_weekday_hour:
+              type: array
+              description: "openings by weekday (0 is Monday) and hour of day, in the reader's zone: the heatmap"
+              minItems: 7
+              maxItems: 7
+              items: { type: array, items: { type: integer }, minItems: 24, maxItems: 24 }
+            by_severity:
+              type: array
+              items: { type: object, properties: { severity: { type: string }, count: { type: integer } } }
+            top_objects:
+              type: array
+              maxItems: 10
+              items: { type: object, properties: { object: { type: string }, name: { type: string }, count: { type: integer } } }
+            top_labels:
+              type: array
+              maxItems: 10
+              items: { type: object, properties: { label: { type: string }, count: { type: integer } } }
+            noise:
+              type: object
+              required: [impacts_joined, unstable_changes, unstable_incidents, short_failures, micro_outage_incidents, maintenance_silenced, messages_sent]
+              properties:
+                impacts_joined: { $ref: "#/components/schemas/Figure" }
+                unstable_changes: { $ref: "#/components/schemas/Figure" }
+                unstable_incidents: { $ref: "#/components/schemas/Figure" }
+                short_failures: { $ref: "#/components/schemas/Figure" }
+                micro_outage_incidents: { $ref: "#/components/schemas/Figure" }
+                maintenance_silenced: { $ref: "#/components/schemas/Figure" }
+                messages_sent: { $ref: "#/components/schemas/Figure" }
+        reliability:
+          type: object
+          required: [recover, take, take_by_severity, between_failures, fix_did_not_hold, taken_share, per_day, trend]
+          properties:
+            recover: { $ref: "#/components/schemas/Duration" }
+            take: { $ref: "#/components/schemas/Duration" }
+            take_by_severity:
+              type: array
+              items:
+                type: object
+                properties:
+                  severity: { type: string }
+                  take: { $ref: "#/components/schemas/Duration" }
+                  taken_share: { $ref: "#/components/schemas/Figure" }
+            between_failures: { $ref: "#/components/schemas/Duration" }
+            fix_did_not_hold:
+              allOf:
+                - $ref: "#/components/schemas/Figure"
+                - type: object
+                  properties: { failed: { type: integer }, resolved: { type: integer } }
+            taken_share:
+              allOf:
+                - $ref: "#/components/schemas/Figure"
+                - type: object
+                  properties: { taken: { type: integer }, notified: { type: integer } }
+            per_day: { $ref: "#/components/schemas/Figure" }
+            trend:
+              type: array
+              items:
+                allOf:
+                  - $ref: "#/components/schemas/Bucketed"
+                  - type: object
+                    properties:
+                      recover_mean_s: { type: [number, "null"] }
+                      take_mean_s: { type: [number, "null"] }
+        by_object: { type: array, items: { $ref: "#/components/schemas/ObjectRow" } }
+        label_keys: { type: array, items: { type: string } }
+        by_label:
+          type: object
+          required: [key, carrying_share, rows, series]
+          properties:
+            key: { type: string }
+            carrying_share: { type: [number, "null"] }
+            rows: { type: array, items: { $ref: "#/components/schemas/LabelRow" } }
+            series:
+              type: array
+              items:
+                allOf:
+                  - $ref: "#/components/schemas/Bucketed"
+                  - type: object
+                    properties: { counts: { type: object, additionalProperties: { type: integer } } }

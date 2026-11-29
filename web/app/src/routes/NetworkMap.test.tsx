@@ -1,0 +1,129 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const getMock = vi.fn();
+vi.mock("../api/client", async (orig) => ({
+  ...(await orig<typeof import("../api/client")>()),
+  get: (...a: unknown[]) => getMock(...a),
+}));
+
+import NetworkMap from "./NetworkMap";
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
+
+beforeEach(() => {
+  getMock.mockReset();
+  getMock.mockImplementation((path: string) => {
+    if (path === "/me") return Promise.resolve({ username: "admin", role: "admin", kind: "user" });
+    if (path === "/hosts") {
+      return Promise.resolve([
+        { name: "ucg", address: "192.0.2.1", plugin: { plugin: "unifi", id: "gateway/1" } },
+        { name: "pve1", address: "192.0.2.10", proxmox: { id: "node/pve1" } },
+        { name: "vm1", address: "192.0.2.11", proxmox: { id: "qemu/101" }, runs_on: "pve1" },
+      ]);
+    }
+    if (path === "/overview") {
+      return Promise.resolve({
+        counts: {},
+        objects: [
+          { key: "host:ucg", name: "ucg", kind: "host", state: "up", problems: 0 },
+          { key: "host:pve1", name: "pve1", kind: "host", state: "up", problems: 0 },
+          { key: "host:vm1", name: "vm1", kind: "host", state: "down", problems: 1 },
+        ],
+        incidents: [
+          {
+            id: 42,
+            root: "host:vm1",
+            root_name: "vm1",
+            severity: "critical",
+            state: "open",
+            reason: "ICMP timeout",
+            maintenance: false,
+            impacted_count: 0,
+            acknowledged_by: null,
+            opened_at: "2026-11-17T10:00:00Z",
+          },
+        ],
+      });
+    }
+    if (path === "/discovery/devices") {
+      return Promise.resolve({
+        devices: [{ id: 9, address: "192.0.2.50", names: ["printer.test"], state: "new", type: "printer" }],
+      });
+    }
+    if (path === "/discovery/ranges") return Promise.resolve({ ranges: [] });
+    if (path === "/labels") return Promise.resolve({ labels: [] });
+    return Promise.resolve({});
+  });
+});
+
+function mount() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={["/network-map"]}>
+        <NetworkMap />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("NetworkMap hybrid screen", () => {
+  it("shows idle summary with open alerts & facets, inspects selected nodes with impact chain, collapses/focuses branches, and renders minimap", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+
+    await waitFor(() => expect(container.querySelector('a[href="/hosts/vm1"]')).not.toBeNull());
+    await waitFor(() => expect(container.querySelector('a[href*="192.0.2.50"]')).not.toBeNull());
+
+    // Idle side panel lists open alerts and facets, and minimap is rendered.
+    const summarySide = screen.getByRole("complementary", { name: "netmap.side_summary" });
+    expect(summarySide).toHaveTextContent("vm1");
+    expect(screen.getByRole("button", { name: "netmap.minimap_hide" })).toBeInTheDocument();
+
+    // Clicking vm1 in the idle alerts list selects it and switches side panel to Node details + impact chain.
+    await user.click(summarySide.querySelector("button[data-alert='critical']") as HTMLElement);
+    const details = screen.getByRole("complementary", { name: "netmap.details" });
+    expect(details).toHaveTextContent("ICMP timeout");
+    expect(details).toHaveTextContent("netmap.path_impact");
+    expect(details.querySelector('a[href="/hosts/vm1"]')).not.toBeNull();
+    expect(details.querySelector('a[href="/incidents/42"]')).not.toBeNull();
+
+    // Clicking ancestor pve1 in the impact chain jumps selection to pve1.
+    await user.click(screen.getByRole("button", { name: "pve1" }));
+    expect(screen.getByRole("complementary", { name: "netmap.details" })).toHaveTextContent("pve1");
+
+    // Focusing pve1's branch shows the focus breadcrumb trail, and exiting restores the whole map.
+    await user.click(screen.getByRole("button", { name: "netmap.focus_branch" }));
+    expect(screen.getByRole("navigation", { name: "netmap.focus_trail" })).toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: /netmap\.exit_focus/ })[0] as HTMLElement);
+    expect(screen.queryByRole("navigation", { name: "netmap.focus_trail" })).toBeNull();
+
+    // Clearing selection returns the side panel to Summary and filters; hiding & reopening side panel works.
+    await user.click(screen.getByRole("button", { name: /netmap\.clear_selection/ }));
+    expect(screen.getByRole("complementary", { name: "netmap.side_summary" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "netmap.side_collapse" }));
+    expect(screen.queryByRole("complementary", { name: "netmap.side_summary" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /netmap\.side_expand/ }));
+    expect(screen.getByRole("complementary", { name: "netmap.side_summary" })).toBeInTheDocument();
+
+    // Monitored-only hides Found devices; Horizontal, Radial, and Alerts-only colour mode render cleanly.
+    await user.click(screen.getByRole("button", { name: "netmap.filter_monitored" }));
+    expect(container.querySelector('a[href*="192.0.2.50"]')).toBeNull();
+    await user.click(screen.getByRole("radio", { name: "netmap.view_tree_down" }));
+    expect(container.querySelector('a[href="/hosts/vm1"]')).not.toBeNull();
+    await user.click(screen.getByRole("radio", { name: "netmap.view_radial" }));
+    expect(container.querySelector('a[href="/hosts/vm1"]')).not.toBeNull();
+    await user.click(screen.getByRole("radio", { name: "netmap.color_none" }));
+    expect(screen.queryByRole("list", { name: "netmap.facets" })).toBeNull();
+  });
+});

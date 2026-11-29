@@ -1,0 +1,6 @@
+# In-tree markers of tools/checklab (`make checklab`): one regular expression per line (Go syntax;
+# (?i) for case-insensitive), # starts a comment. The repository carries no real name on purpose:
+# a maintainer keeps the private markers (lab addresses, personal domain, host and person names) in
+# a file outside the tree and names it in EPIAK_LAB_MARKERS; both files are read.
+# Examples must use reserved values: 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, 2001:db8::/32,
+# example.com, example.test.

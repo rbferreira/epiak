@@ -1,0 +1,70 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The presence section of a host (spec 048). Tokens only (DESIGN.md §2, §4); square cells. */
+
+.section { display: grid; gap: 8px; }
+.subheading {
+  margin: 0;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line-2);
+  font: 600 12.5px/1.2 var(--font);
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.lede { margin: 0; color: var(--muted); font: 400 13px/1.45 var(--font); }
+
+/* One column per clock hour: 168 cells across the card, with a row of return marks above. */
+.strip { display: grid; gap: 4px; min-width: 0; }
+.marks,
+.cells,
+.axis { display: grid; grid-template-columns: repeat(168, minmax(0, 1fr)); column-gap: 1px; }
+.axis { grid-template-columns: 1fr auto; column-gap: 0; font: 400 11.5px/1.2 var(--mono); color: var(--muted); }
+.marks { height: 8px; }
+.mark {
+  justify-self: center;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--up);
+}
+.cells { height: 28px; }
+.cells > span { min-width: 0; }
+.online { background: var(--dim); }
+.gone { background: var(--strong); }
+.none { box-shadow: inset 0 0 0 1px var(--dim); }
+
+@media (max-width: 520px) {
+  .marks,
+  .cells { column-gap: 0; }
+}
+
+.legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font: 400 12px/1.4 var(--font);
+  color: var(--muted);
+}
+.legend li { display: inline-flex; align-items: center; gap: 6px; }
+.swatchOnline,
+.swatchGone,
+.swatchNone { display: inline-block; width: 10px; height: 10px; }
+.swatchOnline { background: var(--dim); }
+.swatchGone { background: var(--strong); }
+.swatchNone { box-shadow: inset 0 0 0 1px var(--dim); }
+.swatchReturn {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--up);
+}
+
+.summary { margin: 0; font: 400 12.5px/1.5 var(--mono); color: var(--text); }
+
+.charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(400px, 100%), 1fr)); gap: 10px; grid-auto-rows: 1fr; }

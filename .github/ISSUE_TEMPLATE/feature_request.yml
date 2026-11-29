@@ -1,0 +1,37 @@
+name: Feature request
+description: Something Epiak should do that it does not do yet.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Epiak is built from specifications: a request that is accepted becomes a spec before it
+        becomes code. The clearer the problem, the faster that goes. For a half-formed idea,
+        Discussions, under Ideas, is the better place.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what happens today? Describe it in terms of what you see, not of the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: How it could work, in the web interface and in the API if you know. Optional.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today instead
+      description: A workaround, another tool, or nothing.
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Would you work on it?
+      options:
+        - "No, I am only asking"
+        - "Yes, with guidance"
+        - "Yes, I can do it"
+    validations:
+      required: true

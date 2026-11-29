@@ -1,0 +1,31 @@
+{
+ "data": [
+  {
+   "content": "backup",
+   "ctime": 1761350400,
+   "format": "tar.zst",
+   "size": 812345678,
+   "subtype": "lxc",
+   "vmid": 129,
+   "volid": "local:backup/vzdump-lxc-129-2026_10_25-00_00_00.tar.zst"
+  },
+  {
+   "content": "backup",
+   "ctime": 1761264000,
+   "format": "tar.zst",
+   "size": 801234567,
+   "subtype": "lxc",
+   "vmid": 129,
+   "volid": "local:backup/vzdump-lxc-129-2026_10_24-00_00_00.tar.zst"
+  },
+  {
+   "content": "backup",
+   "ctime": 1761177600,
+   "format": "vma.zst",
+   "size": 9123456789,
+   "subtype": "qemu",
+   "vmid": 104,
+   "volid": "local:backup/vzdump-qemu-104-2026_10_23-00_00_00.vma.zst"
+  }
+ ]
+}

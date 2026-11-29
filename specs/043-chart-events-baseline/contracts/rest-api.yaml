@@ -1,0 +1,35 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 043
+  version: 0.43.0
+  description: >
+    The events of an object, for its charts. Errors and authentication are as in specs 002 and 004.
+paths:
+  /chart-events:
+    get:
+      summary: What happened to an object in a range
+      description: >
+        Read permission. Oldest first, at most 500. Entries that come from the audit log
+        (config_change) are included only for an administrator. The UI words each event from its
+        kind and detail.
+      parameters:
+        - { name: object, in: query, required: true, schema: { type: string }, description: "host:<name> or check:<id>" }
+        - { name: from, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date-time } }
+      responses:
+        "200":
+          description: Events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [at, kind]
+                  properties:
+                    at: { type: string, format: date-time }
+                    until: { type: [string, "null"], format: date-time, description: "Only for a stretch (maintenance); null while it goes on" }
+                    kind: { type: string, enum: [incident_opened, incident_resolved, maintenance, action_run, agent_update, config_change] }
+                    actor: { type: string }
+                    detail: { type: object }
+        "400": { description: invalid_input on object, from or to; out_of_range when the range is over 400 days }

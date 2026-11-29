@@ -1,0 +1,41 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 046 scope)
+  version: v1
+  description: |
+    Routes added by spec 046, under /api/v1 with the conventions of specs 001 to 010. The heartbeat
+    fields are written through PATCH /settings (spec 038 pattern) and read from GET /settings and
+    GET /status. Administrators only for writes and for the test. The URL is never written to the
+    audit log and carries no credentials.
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /settings/heartbeat/test:
+    post:
+      summary: Send one GET to the saved heartbeat URL now, whether the heartbeat is on or off
+      responses:
+        "200":
+          description: The result of the send
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HeartbeatStatus" }
+        "400":
+          description: No URL saved (field heartbeat_url)
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: epiak_session }
+    token: { type: http, scheme: bearer }
+  schemas:
+    HeartbeatStatus:
+      type: object
+      required: [enabled, configured]
+      properties:
+        enabled: { type: boolean }
+        configured: { type: boolean, description: "a URL is saved" }
+        last_at: { type: string, format: date-time, nullable: true }
+        last_ok: { type: boolean, nullable: true, description: "null until the first send since start" }
+        last_status: { type: integer, nullable: true, description: "HTTP status when the server answered" }
+        last_error: { type: string, description: "short reason, never the URL" }

@@ -1,0 +1,176 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* Saved views (spec 047): a secondary button and a panel under it, tokens only (DESIGN.md §4). */
+
+.wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.toggle { composes: secondary from "./Button.module.css"; }
+
+.panel {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  width: min(90vw, 420px);
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--float-shadow);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.apply {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--control-h);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 4px 6px;
+  background: transparent;
+  border: 0;
+  color: var(--strong);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.apply[aria-current="true"] .name {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.name {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.small {
+  min-height: var(--control-h);
+  padding: 0 8px;
+  background: transparent;
+  color: var(--strong);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.small:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.rename,
+.save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.save {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.field {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.label {
+  font-size: 12px;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+.input {
+  min-height: var(--control-h);
+  min-width: 0;
+  flex: 1;
+  padding: 0 8px;
+  background: var(--raised);
+  color: var(--strong);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 14px;
+}
+
+.input:focus-visible,
+.toggle:focus-visible,
+.apply:focus-visible,
+.small:focus-visible,
+.primary:focus-visible {
+  outline: 2px solid var(--strong);
+  outline-offset: 2px;
+}
+
+.primary { composes: primary from "../components/Button.module.css"; justify-self: start; }
+
+.hint,
+.muted {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--crit);
+}
+
+@media (max-width: 600px) {
+  .panel {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    width: auto;
+    top: auto;
+    bottom: 16px;
+    max-height: 70vh;
+    overflow: auto;
+  }
+}

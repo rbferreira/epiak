@@ -1,0 +1,46 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 091
+  version: 0.91.0
+  description: >
+    The rollup job's failing windows in the status. Errors and authentication are as in specs 001
+    and 004. Read-only: nothing is written.
+paths:
+  /status:
+    get:
+      summary: Storage overview (as in spec 001, FR-019), with the failing rollup windows
+      responses:
+        "200":
+          description: >
+            As before; storage.rollups gains `failing`, left out when no window fails. backlog now
+            counts every due window left unbuilt at the end of a run, the failing ones and those
+            waiting for them included.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  storage:
+                    type: object
+                    properties:
+                      rollups:
+                        type: object
+                        properties:
+                          last_run: { type: [string, "null"], format: date-time }
+                          last_success: { type: [string, "null"], format: date-time }
+                          last_error: { type: string }
+                          backlog: { type: integer }
+                          failing:
+                            type: array
+                            description: Oldest first.
+                            items:
+                              type: object
+                              required: [level, resolution, window_start, error, attempts, since, next_try]
+                              properties:
+                                level: { type: integer, minimum: 0, maximum: 8 }
+                                resolution: { type: string, examples: ["1m"] }
+                                window_start: { type: string, format: date-time }
+                                error: { type: string }
+                                attempts: { type: integer, minimum: 1 }
+                                since: { type: string, format: date-time, description: first failure }
+                                next_try: { type: string, format: date-time }

@@ -1,0 +1,6 @@
+nr_free_pages 12345
+pgpgin 99
+pswpin 3
+pgfault 1000
+pgmajfault 4
+oom_kill 7

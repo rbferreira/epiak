@@ -1,0 +1,139 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 092
+  version: 0.92.0
+  description: >
+    Checks run from several vantages (ADR-0021). A check gains `vantages` and `vantage_rule` on its
+    existing create and update (the check editor is their screen); its view gains the vantages'
+    states and warnings. One read is added: the agents that can be vantages, with what each one's
+    host file allows, as the agent reported it. Nothing here edits what an agent allows: that is the
+    host's file. Errors and authentication are as in specs 001 and 004. The agent's protocol gains
+    the request `probe` and `Results.probes` / `Results.probe_policy` (see agentproto), which are
+    not part of this API.
+paths:
+  /checks:
+    post:
+      summary: Create a check (spec 002), now with vantages
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckVantageInput" }
+      responses:
+        "201": { description: The check, with the fields of CheckVantageView }
+        "400":
+          description: >
+            invalid_field with one of the codes vantage_required, vantage_agent_unknown,
+            vantage_agent_too_old, vantage_agent_off, vantage_kind_not_allowed,
+            vantage_secret_not_allowed, vantage_request_not_allowed, vantage_content_not_allowed,
+            vantage_speed, vantage_reserved_name, vantage_rule (field `vantages` or `vantage_rule`)
+  /checks/{id}:
+    patch:
+      summary: Update a check; `vantages` and `vantage_rule` are optional, absent means unchanged
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckVantageInput" }
+      responses:
+        "200": { description: The check, with the fields of CheckVantageView }
+        "400": { description: As for POST /checks }
+    get:
+      summary: A check, with the fields of CheckVantageView
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: The check
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CheckVantageView" }
+  /agents/vantages:
+    get:
+      summary: The agents that could run checks for the server, and what each allows
+      description: >
+        Every host with an enrolled agent. `eligible` is false with a `reason` when the agent cannot
+        be chosen: agent_too_old (it never announced the feature), off (no host file), ignored (the
+        file is not root's or does not parse; `file_reason` says why). The policy is the agent's last
+        report, read-only.
+      responses:
+        "200":
+          description: The agents, by host name
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/VantageAgent" }
+components:
+  schemas:
+    CheckVantageInput:
+      type: object
+      description: The fields added to the check's input; the others are unchanged (spec 002).
+      properties:
+        vantages:
+          type: array
+          minItems: 1
+          items: { type: string, description: '"server", or "agent:<host>"' }
+          example: ["server", "agent:edge"]
+        vantage_rule: { type: string, enum: [all, any], default: all }
+    CheckVantageView:
+      type: object
+      description: The fields added to the check's view.
+      required: [vantages, vantage_rule]
+      properties:
+        vantages:
+          type: array
+          items: { type: string }
+        vantage_rule: { type: string, enum: [all, any] }
+        vantage_warnings:
+          type: array
+          description: Agents whose scope does not cover the check's target, as far as the server can tell.
+          items:
+            type: object
+            required: [vantage, code]
+            properties:
+              vantage: { type: string }
+              code: { type: string, enum: [vantage_outside_scope, vantage_port_not_allowed, vantage_name_unlisted] }
+        vantage_status:
+          type: array
+          description: Only when the check has more than the server; the last round of each vantage.
+          items: { $ref: "#/components/schemas/VantageStatus" }
+    VantageStatus:
+      type: object
+      required: [vantage, state]
+      properties:
+        vantage: { type: string }
+        state: { type: string, enum: [up, down, unknown] }
+        last_result_at: { type: [string, "null"], format: date-time }
+        latency_ms: { type: [number, "null"] }
+        last_error: { type: string, description: A coded reason (@code|param…) }
+    VantageAgent:
+      type: object
+      required: [host, eligible, connected]
+      properties:
+        host: { type: string }
+        connected: { type: boolean }
+        eligible: { type: boolean }
+        reason: { type: string, enum: [agent_too_old, off, ignored] }
+        file_reason: { type: string, description: The code the agent gave for an ignored file }
+        policy: { $ref: "#/components/schemas/ProbePolicy" }
+    ProbePolicy:
+      type: object
+      description: What the host file allows, as the agent reported it (agentproto.ProbePolicy).
+      properties:
+        state: { type: string, enum: [on, off, ignored] }
+        reason: { type: string }
+        path: { type: string }
+        targets: { type: array, items: { type: string } }
+        ports: { type: array, items: { type: integer } }
+        kinds: { type: array, items: { type: string, enum: [ping, tcp, dns, http, tls] } }
+        allow:
+          type: object
+          properties:
+            secrets: { type: boolean }
+            requests: { type: boolean }
+            content: { type: boolean }
+            loopback: { type: boolean }
+            link_local: { type: boolean }
+            metadata: { type: boolean }
+        runs_per_minute: { type: integer }

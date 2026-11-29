@@ -1,0 +1,76 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// The maintenance screen's views (spec 079): what runs now and what is planned, apart from the
+// windows that are over.
+
+export interface Listed {
+  id?: number;
+  object: string;
+  kind: string;
+  ends_at?: string | null;
+  active_now?: boolean;
+  next_start?: string | null;
+}
+
+export const maintenanceViews = ["current", "ended", "all"] as const;
+export type MaintenanceView = (typeof maintenanceViews)[number];
+
+// A window's place: running now, planned (it runs again), or over.
+export type Phase = "now" | "next" | "ended";
+export const phases: readonly Phase[] = ["now", "next", "ended"];
+
+export const phaseOf = (w: Listed): Phase => (w.active_now ? "now" : w.next_start ? "next" : "ended");
+
+export const inView = (w: Listed, v: MaintenanceView) => v === "all" || (v === "ended") === (phaseOf(w) === "ended");
+
+export function viewCounts(ws: readonly Listed[]): Record<MaintenanceView, number> & Record<Phase, number> {
+  const out = { current: 0, ended: 0, all: ws.length, now: 0, next: 0 };
+  for (const w of ws) {
+    const p = phaseOf(w);
+    out[p]++;
+    if (p !== "ended") out.current++;
+  }
+  return out;
+}
+
+// openOn is the view without one chosen: what runs and is planned when there is any, all otherwise.
+export const openOn = (ws: readonly Listed[]): MaintenanceView => (viewCounts(ws).current > 0 ? "current" : "all");
+
+const time = (s?: string | null) => (s ? new Date(s).getTime() : 0);
+
+// phaseGroups are a view's windows in the fixed order now, next, ended: what ends first, what starts
+// first, what ended last on top.
+export function phaseGroups<W extends Listed>(ws: readonly W[], v: MaintenanceView, name: (object: string) => string): { phase: Phase; windows: W[] }[] {
+  const out: { phase: Phase; windows: W[] }[] = [];
+  for (const p of phases) {
+    const these = ws.filter((w) => inView(w, v) && phaseOf(w) === p);
+    if (these.length === 0) continue;
+    these.sort((a, b) => {
+      const d =
+        p === "now" ? (time(a.ends_at) || Infinity) - (time(b.ends_at) || Infinity) : p === "next" ? time(a.next_start) - time(b.next_start) : time(b.ends_at) - time(a.ends_at);
+      return (Number.isNaN(d) ? 0 : d) || name(a.object).localeCompare(name(b.object));
+    });
+    out.push({ phase: p, windows: these });
+  }
+  return out;
+}
+
+// objectLink is the page of what a window is for.
+export function objectLink(object: string): string | undefined {
+  const [kind, ...rest] = object.split(":");
+  const id = rest.join(":");
+  if (!id) return undefined;
+  if (kind === "host") return `/hosts/${encodeURIComponent(id)}`;
+  if (kind === "check") return `/checks/${encodeURIComponent(id)}`;
+  return undefined;
+}
+
+// until is a short relative time ahead: "in 3 d", "in 2 h".
+export function until(iso: string, now: number, lang: string): string {
+  const s = Math.max(0, Math.round((new Date(iso).getTime() - now) / 1000));
+  const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "always", style: "short" });
+  if (s < 3600) return rtf.format(Math.max(1, Math.ceil(s / 60)), "minute");
+  if (s < 86400) return rtf.format(Math.round(s / 3600), "hour");
+  return rtf.format(Math.round(s / 86400), "day");
+}

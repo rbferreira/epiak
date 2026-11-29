@@ -1,0 +1,112 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+.chart {
+  margin: 0;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--lift);
+  padding: 0 0 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  /* A narrow card (a phone, a third of a screen) drops what its title row cannot hold. */
+  container: chart / inline-size;
+}
+/* In a grid the rows are as tall as the tallest card (grid-auto-rows: 1fr in the grids), the legend
+   is capped, and the plot grows into the spare height, so every card has one size and no hole
+   opens inside one. */
+/* A one-line title row on --raised: the name, the time of the values shown, the actions. */
+.head { display: flex; align-items: center; gap: 8px 10px; min-height: 34px; padding: 3px 8px 3px 12px; background: var(--raised); border-bottom: 1px solid var(--line); }
+.title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
+.reset { composes: secondary from "../components/Button.module.css"; min-height: 24px; padding: 0 8px; font-size: 12px; }
+/* On a touch screen the chart's buttons are as large as a control (DESIGN.md §8). */
+@media (pointer: coarse) {
+  .reset { min-height: var(--control-h); min-width: var(--control-h); }
+}
+.body { display: contents; }
+/* A chart with its legend as a table: the table beside the plot, under it in a narrow card. */
+.split { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: 0 10px; min-width: 0; padding-right: 12px; }
+.table { align-self: center; border-collapse: collapse; font: 400 12.5px/1.3 var(--mono); font-variant-numeric: tabular-nums; }
+.table th, .table td { padding: 3px 0 3px 14px; text-align: right; white-space: nowrap; color: var(--text); font-weight: 400; }
+.table thead th { font: 600 11.5px/1.2 var(--font); letter-spacing: 0; color: var(--muted); border-bottom: 1px solid var(--line); }
+.table tbody th, .table thead th:first-child { text-align: left; padding-left: 0; }
+.table tbody th { display: flex; align-items: center; gap: 8px; }
+.table tbody tr + tr > * { border-top: 1px solid var(--line); }
+.table i { width: 14px; flex: none; border-top: 2px solid; }
+.table i.ref { border-top: 2px dashed var(--line-2); }
+.table a { color: var(--strong); text-decoration: none; font-weight: 500; }
+.table a:hover { text-decoration: underline; }
+.strong { color: var(--strong) !important; font-weight: 500 !important; }
+@container chart (max-width: 640px) {
+  .split { grid-template-columns: minmax(0, 1fr); padding: 0 12px 4px; }
+  .table { align-self: stretch; }
+}
+.plot { position: relative; flex: 1 0 auto; min-width: 0; touch-action: pan-y; margin: 0 6px; }
+/* The canvas is laid over its box, so it never pushes the box (and the card) taller than the row. */
+.plot > :global(.uplot) { position: absolute; top: 0; left: 0; }
+.note { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
+.foot { margin: 0 12px; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 11px; color: var(--muted); }
+.foot:empty { display: none; }
+.warn { color: var(--state-impacted); }
+
+/* uPlot's own legend and selection, in the theme's grays. */
+.plot :global(.u-legend) { font-size: 12px; color: var(--muted); }
+.plot :global(.u-select) { background: color-mix(in srgb, var(--fg) 12%, transparent); }
+.plot :global(.u-legend .u-marker) { border-radius: 0; }
+
+/* The period of a chart that offers one (the overview's CPU): small, side by side. */
+.ranges { display: flex; gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.ranges button { height: 28px; padding: 0 10px; border: 0; background: var(--panel); color: var(--muted); font: 500 12.5px/1 var(--mono); cursor: pointer; }
+.ranges button:hover { color: var(--strong); }
+.ranges button[aria-pressed="true"] { background: var(--strong); color: var(--bg); }
+
+/* The legend, Grafana-like and compact: per line a swatch, its name, its value right next to it in
+   medium weight and, only when it moved, its lowest and highest at the right edge in small muted
+   text. A list longer than three lines scrolls inside its cap, so no card grows for it. */
+.legend {
+  list-style: none;
+  margin: 0;
+  padding: 2px 12px 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 1px 18px;
+  grid-auto-rows: max-content;
+  align-content: start;
+  max-height: 66px;
+  scrollbar-width: thin;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.item { display: grid; grid-template-columns: 14px minmax(0, max-content) auto minmax(max-content, 1fr); align-items: baseline; gap: 0 8px; min-width: 0; min-height: 20px; }
+.item i { width: 14px; border-top: 2px solid; align-self: center; }
+.item i.ref { border-top: 2px dashed var(--line-2); }
+.who { font: 400 12px/1.3 var(--mono); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.val { font: 500 12.5px/1.3 var(--mono); font-variant-numeric: tabular-nums; color: var(--strong); text-align: left; }
+.range { font: 400 11px/1.3 var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; text-align: right; justify-self: end; }
+.at { font: 400 11px/1 var(--mono); color: var(--muted); white-space: nowrap; }
+
+/* In a narrow card the lowest and highest are left out, so the name keeps its room and the list its rows. */
+@media (max-width: 520px) {
+  .range { display: none; }
+}
+
+/* In a narrow card the title keeps its room: the time label goes (the legend's values say it on
+   hover), and the panel button shortens itself (ShowOnPanel.module.css). */
+@container chart (max-width: 520px) {
+  .at { display: none; }
+}
+
+/* The two toggles of spec 043, Events and Baseline: small, side by side, pressed = filled. */
+.toggles { display: flex; gap: 1px; background: var(--line); border: 1px solid var(--line); flex: none; }
+.toggle { height: 24px; padding: 0 8px; border: 0; background: var(--panel); color: var(--muted); font: 600 11.5px/1 var(--font); letter-spacing: 0; cursor: pointer; }
+.toggle:hover { color: var(--strong); }
+.toggle[aria-pressed="true"] { background: var(--strong); color: var(--bg); }
+@media (pointer: coarse) {
+  .toggle { min-height: var(--control-h); min-width: var(--control-h); }
+}
+/* The label of an event under the cursor: a floating thing, so it casts a shadow (DESIGN.md). */
+.tip { position: absolute; z-index: 2; margin: 4px 0 0 6px; max-width: min(320px, 80%); padding: 6px 8px; display: grid; gap: 2px; pointer-events: none; background: var(--raised); border: 1px solid var(--line-2); box-shadow: var(--float-shadow); font: 400 12px/1.3 var(--font); color: var(--strong); }
+.tip[data-flip] { transform: translateX(calc(-100% - 12px)); }
+.tip time { font: 400 11px/1.2 var(--mono); color: var(--muted); }

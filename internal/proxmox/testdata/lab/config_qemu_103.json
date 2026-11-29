@@ -1,0 +1,7 @@
+{
+ "data": {
+  "agent": "1",
+  "name": "Win11",
+  "net0": "bridge=vmbr0,firewall=1"
+ }
+}

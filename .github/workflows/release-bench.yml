@@ -1,0 +1,39 @@
+name: release-bench
+
+# Resource benchmark of ADR-0011 on release tags and on demand. A release over any limit fails.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "small or standard"
+        default: small
+      minutes:
+        description: "collection time"
+        default: "20"
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+      - name: Small profile
+        if: github.event_name == 'push' || inputs.profile == 'small'
+        env:
+          MINUTES: ${{ inputs.minutes || '20' }}
+        run: sudo env "PATH=$PATH" bench/run/run.sh small "$MINUTES"
+      - name: Standard profile
+        if: github.event_name == 'push' || inputs.profile == 'standard'
+        env:
+          MINUTES: ${{ inputs.minutes || '20' }}
+        run: sudo env "PATH=$PATH" bench/run/run.sh standard "$MINUTES"

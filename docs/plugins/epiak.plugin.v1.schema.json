@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/rbferreira/epiak/docs/plugins/epiak.plugin.v1.schema.json",
+  "title": "epiak.plugin/v1",
+  "description": "The JSON a plugin module and Epiak exchange (ADR-0017, spec 067): the answers of describe, test and discover, and the request and answer of the host function epiak.http. Each is a $defs entry.",
+  "$defs": {
+    "error": {
+      "description": "A failure the plugin reports (or epiak.http returns): a short lower-case code and a message for the administrator.",
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "type": "string", "minLength": 1 },
+        "message": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "describe": {
+      "description": "The answer of the export describe: what the plugin is and what it asks for.",
+      "type": "object",
+      "required": ["abi", "name", "version", "title", "settings", "hosts"],
+      "properties": {
+        "abi": { "const": "epiak.plugin/v1" },
+        "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,62}$" },
+        "version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 120 },
+        "settings": {
+          "type": "array",
+          "maxItems": 40,
+          "items": {
+            "type": "object",
+            "required": ["key", "type", "label", "required"],
+            "properties": {
+              "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,40}$" },
+              "type": { "enum": ["string", "secret", "url", "fingerprint", "int", "bool"] },
+              "label": { "type": "string", "maxLength": 120 },
+              "required": { "type": "boolean" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "hosts": {
+          "description": "Keys of settings of type url whose host the plugin reaches. Epiak lets the plugin call only these hosts, once the administrator approved them.",
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "settings": {
+      "description": "The input of test and discover: the settings the administrator configured, by key. A string for string, secret, url and fingerprint; a number for int; a boolean for bool. A setting with no value is absent.",
+      "type": "object"
+    },
+    "testAnswer": {
+      "description": "The answer of the optional export test. A plugin without the export is tested through discover. The kit answers {ok:false, error:{code:test_not_implemented}} when the plugin has no Test, and Epiak then runs discover.",
+      "oneOf": [
+        { "type": "object", "required": ["ok"], "properties": { "ok": { "const": true } }, "additionalProperties": false },
+        { "type": "object", "required": ["ok", "error"], "properties": { "ok": { "const": false }, "error": { "$ref": "#/$defs/error" } }, "additionalProperties": false }
+      ]
+    },
+    "object": {
+      "description": "Something a plugin found. Epiak turns it into a host, a dependency on its parent and the host's state.",
+      "type": "object",
+      "required": ["id", "kind", "name"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Stable across runs within one plugin instance; unique in one answer." },
+        "kind": { "enum": ["node", "guest", "container", "application", "service", "device"], "description": "device: a client a network controller sees (vlan, switch and port apply)." },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "state": { "enum": ["up", "down", "stopped", "unknown"], "default": "unknown" },
+        "parent": { "type": "string", "maxLength": 200, "description": "The id of the node a guest runs on, or the server an application runs on; an object of the same answer." },
+        "addresses": { "type": "array", "maxItems": 16, "items": { "type": "string", "description": "An IP address or a host name." } },
+        "labels": { "type": "object", "maxProperties": 32, "additionalProperties": { "type": "string" } },
+        "identifiers": {
+          "type": "object",
+          "maxProperties": 16,
+          "description": "mac, machine-id, hostname, and plugin-namespaced keys that contain a dot, such as proxmox.vmid.",
+          "propertyNames": { "anyOf": [{ "enum": ["mac", "machine-id", "hostname"] }, { "pattern": "\\." }] },
+          "additionalProperties": { "type": "string" }
+        },
+        "metrics": { "type": "string", "maxLength": 1048576, "description": "Prometheus exposition format. Stored as series (spec 074): names must start with the plugin name and \"_\"; host, plugin and id labels are set by Epiak; at most 20 000 series per read." },
+        "vlan": { "type": "integer", "minimum": 0, "maximum": 4094 },
+        "switch": { "type": "string" },
+        "port": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "discoverAnswer": {
+      "description": "The answer of the export discover: the objects, or an error.",
+      "oneOf": [
+        { "type": "object", "required": ["objects"], "properties": { "objects": { "type": "array", "maxItems": 10000, "items": { "$ref": "#/$defs/object" } } }, "additionalProperties": false },
+        { "type": "object", "required": ["error"], "properties": { "error": { "$ref": "#/$defs/error" } }, "additionalProperties": false }
+      ]
+    },
+    "httpRequest": {
+      "description": "The request a plugin hands to the host function epiak.http. Only hosts the administrator approved; redirects only to approved hosts.",
+      "type": "object",
+      "required": ["url"],
+      "properties": {
+        "method": { "enum": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"], "default": "GET" },
+        "url": { "type": "string", "pattern": "^https?://" },
+        "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+        "body": { "type": "string", "contentEncoding": "base64" }
+      },
+      "additionalProperties": false
+    },
+    "httpAnswer": {
+      "description": "What epiak.http answers: the status, the headers (names lower-case) and the whole body, or an error (host_not_approved, bad_request, response_too_large, unreachable, tls_unverified). An answer over the cap fails the call whatever the plugin does next.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["status"],
+          "properties": {
+            "status": { "type": "integer" },
+            "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+            "body": { "type": "string", "contentEncoding": "base64" }
+          },
+          "additionalProperties": false
+        },
+        { "type": "object", "required": ["error"], "properties": { "error": { "$ref": "#/$defs/error" } }, "additionalProperties": false }
+      ]
+    }
+  }
+}

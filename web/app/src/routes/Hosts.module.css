@@ -1,0 +1,280 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The Hosts list (spec 078, after the devices found list of spec 077, DESIGN.md §4 "A list of
+   things"): counters that are the views, one line of tools, rows of two lines grouped by where the
+   host comes from. Colour only on what needs attention (DESIGN.md §2). */
+
+/* ---- Head ---- */
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; }
+.lead { margin: 6px 0 0; font-size: 13.5px; color: var(--muted); }
+.headActions { display: flex; flex-wrap: wrap; gap: 10px; }
+.short { display: none; }
+
+/* ---- Views: a row of counters, each one a toggle button ---- */
+.counters {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  box-shadow: var(--lift);
+}
+.counter {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 14px 11px;
+  border: 0;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.counter:hover, .counter:active { background: var(--raised); }
+.counter:focus-visible { outline: 2px solid var(--strong); outline-offset: -2px; }
+.counter[aria-pressed="true"] { background: var(--raised); }
+/* The pressed counter's rule slides to the one chosen once the mark is ready (DESIGN.md §10). */
+.counters:not([data-glide]) .counter[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--strong); }
+.counterMark { z-index: 2; }
+.counterMark::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--strong); }
+.counter[data-alert]::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--med); }
+.label { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
+.counter[aria-pressed="true"] .label { color: var(--strong); }
+.counter[data-alert] .label, .counter[data-alert] .big { color: var(--med); }
+.big { font: 500 26px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--strong); }
+.zero { color: var(--muted); }
+.context { font: 400 12px/1.25 var(--mono); color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.counter[data-alert] .context { color: var(--text); }
+
+/* ---- Tools: one line on a desk ---- */
+.tools { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; justify-content: space-between; }
+.filters { flex: 1 1 auto; display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: end; min-width: 0; }
+.search { flex: 0 1 340px; min-width: 220px; }
+.labelPick { flex: 0 1 220px; min-width: 160px; }
+.shape { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.segs { position: relative; display: flex; }
+.seg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--control-h);
+  padding: 0 14px;
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--strong);
+  font: 600 12.5px/1 var(--font);
+  letter-spacing: 0;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.segs .seg + .seg { border-left: 0; }
+.segs .seg { position: relative; z-index: 1; }
+.seg:hover { border-color: var(--strong); }
+.seg:not([aria-pressed="true"]):hover { background: var(--wash); }
+.seg:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
+.seg[aria-pressed="true"] { background: var(--strong); border-color: var(--strong); color: var(--bg); }
+/* The list/tree choice slides like the segmented choice (DESIGN.md §10). */
+.segMark { z-index: 0; background: var(--strong); }
+.segs[data-glide] .seg[aria-pressed="true"] { background: transparent; }
+.notice { margin: 0; padding: 8px 12px; border-left: 3px solid var(--line-2); background: var(--panel); color: var(--muted); font-size: 13px; }
+.empty { margin: 0; padding: 22px 18px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); color: var(--muted); font-size: 14px; }
+.more { display: flex; justify-content: center; }
+
+/* ---- The list ---- */
+.wrap { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); }
+.table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+.colCheck { width: 40px; }
+.colState { width: 170px; }
+.colHow { width: 180px; }
+.colNow { width: 300px; }
+.colActions { width: 56px; }
+.table thead th {
+  padding: 9px 12px;
+  text-align: left;
+  font: 600 12px/1.2 var(--font);
+  letter-spacing: 0;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.table td { padding: 8px 12px; vertical-align: middle; border-bottom: 1px solid var(--line); min-width: 0; transition: background-color var(--dur-fast) var(--ease-out); }
+.pick { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; min-height: 20px; cursor: pointer; }
+.table input[type="checkbox"] { margin: 0; width: 15px; height: 15px; accent-color: var(--strong); cursor: pointer; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.group th {
+  padding: 8px 12px 7px;
+  text-align: left;
+  background: var(--raised);
+  border-bottom: 1px solid var(--line);
+  font: 600 13.5px/1.2 var(--font);
+  letter-spacing: 0;
+  color: var(--strong);
+}
+tbody + tbody .group th { border-top: 1px solid var(--line); }
+.count { margin-left: 6px; font: 500 12px/1 var(--mono); letter-spacing: 0; color: var(--muted); }
+.groupContext { margin-left: 10px; font: 400 12px/1 var(--mono); letter-spacing: 0; text-transform: none; color: var(--muted); }
+.groupContext::before { content: "·"; margin-right: 10px; color: var(--dim); }
+
+.row:hover td { background: color-mix(in srgb, var(--raised) 55%, transparent); transition-duration: 0s; }
+.row[data-picked] td { background: var(--raised); }
+/* A rule on the left marks what needs attention: the one colour of a calm row. */
+.row[data-attention] td:first-child { box-shadow: inset 3px 0 0 var(--med); }
+.row[data-silent] .name { color: var(--muted); }
+
+.line1 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; color: var(--text); font-size: 13.5px; line-height: 1.35; }
+.sub { display: block; margin-top: 2px; font: 400 12px/1.3 var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.name {
+  min-width: 0;
+  max-width: 100%;
+  font: 600 14.5px/1.3 var(--font);
+  color: var(--strong);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+a.name:hover { text-decoration: underline; text-underline-offset: 3px; }
+a.name:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
+.meta { display: flex; flex-wrap: nowrap; margin-top: 3px; font: 400 12px/1.35 var(--mono); color: var(--muted); min-width: 0; overflow: hidden; }
+.meta span { white-space: nowrap; flex: none; }
+.meta span:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.meta span + span::before { content: "·"; margin: 0 7px; color: var(--dim); }
+
+/* A reason for attention: the word and its value, in the colour of its level. */
+.badge {
+  display: inline-block;
+  padding: 0 6px;
+  font: 600 10px/17px var(--font);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-decoration: none;
+  border: 1px solid currentColor;
+  color: var(--med);
+}
+.badge[data-level="critical"] { color: var(--crit); }
+.badge[data-level="high"] { color: var(--high); }
+.badge[data-level="low"], .badge[data-level="info"] { color: var(--low); }
+a.badge:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+a.badge:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
+
+/* The numbers now: three short meters side by side. */
+.numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.number { display: grid; gap: 5px; min-width: 0; }
+.numberHead { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.numberName { font: 600 11px/1 var(--font); letter-spacing: 0; color: var(--muted); }
+/* Spec 083: the last hour of CPU, in the neutral gray; the colour of an open CPU incident only. */
+.spark { display: block; width: 100%; height: 14px; color: var(--muted); }
+.spark[data-level="critical"] { color: var(--crit); }
+.spark[data-level="high"] { color: var(--high); }
+.spark[data-level="medium"] { color: var(--med); }
+.spark[data-level="low"] { color: var(--low); }
+@media (max-width: 899px) {
+  .spark { display: none; }
+}
+.numberValue { font: 400 12.5px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.number[data-level="warn"] .numberValue { color: var(--med); font-weight: 600; }
+.number[data-level="crit"] .numberValue { color: var(--crit); font-weight: 600; }
+.note { font: 400 12px/1.35 var(--mono); color: var(--muted); }
+
+/* ---- The row's menu ---- */
+.cellActions { text-align: right; }
+.menuWrap { position: relative; display: inline-block; }
+.menuButton { composes: icon from "../components/Button.module.css"; }
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 5;
+  min-width: 190px;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  text-align: left;
+  background: var(--raised);
+  border: 1px solid var(--line-2);
+  box-shadow: var(--float-shadow);
+}
+.menu a { position: relative; z-index: 1; display: block; padding: 8px 14px; color: var(--text); text-decoration: none; font-size: 13.5px; white-space: nowrap; }
+.menu a:hover, .menu a:focus-visible { background: var(--panel); color: var(--strong); outline: none; }
+.menuMark { background: var(--panel); }
+.menu[data-glide] a:is(:hover, :focus-visible) { background: none; }
+
+/* ---- Narrower windows ---- */
+@media (max-width: 1239px) {
+  .colState { width: 140px; }
+  .colHow { width: 120px; }
+  .colNow { width: 240px; }
+  .numbers { gap: 10px; }
+}
+
+/* A phone: each host is a block, its name and badges, the meta line, then state, numbers and the
+   last data on one line; the menu at the right. */
+@media (max-width: 760px) {
+  .lead { display: none; }
+  /* The full words stay for a screen reader; the short ones are what fits. */
+  .long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .short { display: inline; }
+  .counters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .counter:last-of-type { grid-column: span 2; }
+  .big { font-size: 22px; }
+  .counter { padding: 8px 10px 9px; }
+  .label { letter-spacing: 0; }
+  .context { display: none; }
+  .search, .labelPick { flex: 1 1 100%; }
+  /* The fields keep their names for a screen reader; the placeholder and the choice say them here. */
+  .search label, .labelPick label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .shape { width: 100%; flex-wrap: nowrap; }
+  .segs { flex: 1; }
+  .segs .seg { flex: 1; padding: 0 8px; }
+  .table, .table tbody { display: block; }
+  .table colgroup, .table thead { display: none; }
+  .group, .group th { display: block; }
+  .groupContext { display: none; }
+  /* A host is a block: the name and its badges, the meta line, then the state and the numbers on one
+     line; the menu at the right. */
+  .row {
+    display: grid;
+    grid-template-columns: 28px max-content minmax(0, 1fr) max-content;
+    grid-template-areas:
+      "check host host actions"
+      ". state now now";
+    align-items: start;
+    gap: 4px 10px;
+    padding: 10px 12px 10px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .table:not([data-picking]) .row { grid-template-columns: 0 max-content minmax(0, 1fr) max-content; column-gap: 0; }
+  .table:not([data-picking]) .cellNow { padding-left: 10px !important; }
+  .row td { display: block; padding: 0; border: 0; background: none !important; box-shadow: none !important; }
+  .row[data-attention] { box-shadow: inset 3px 0 0 var(--med); }
+  .row[data-picked] { background: var(--raised); }
+  .cellCheck { grid-area: check; padding-top: 3px !important; }
+  .cellHost { grid-area: host; min-width: 0; }
+  .cellState { grid-area: state; }
+  .cellState .sub { display: none; }
+  .cellHow { display: none !important; }
+  .cellNow { grid-area: now; min-width: 0; align-self: center; }
+  .cellActions { grid-area: actions; }
+  .meta { font-size: 11.5px; }
+  .numbers { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 12px; }
+  .number { display: block; }
+  .number [role="meter"] { display: none; }
+  .numberHead { justify-content: flex-start; gap: 5px; }
+  .note { display: block; text-align: right; }
+}
+
+/* Touch: targets of 44 px (DESIGN.md §8). */
+@media (pointer: coarse) {
+  .pick { min-width: 44px; min-height: 44px; margin: -12px; }
+  .table input[type="checkbox"] { width: 20px; height: 20px; }
+  .menuButton { width: 44px; height: 44px; }
+  .counter { min-height: var(--row-h); }
+  .seg { min-height: 44px; }
+}

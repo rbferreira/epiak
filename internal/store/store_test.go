@@ -1,0 +1,116 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package store
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/prometheus/prometheus/model/labels"
+)
+
+var ctx = context.Background()
+
+func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+// readAll returns every sample of every series matching name, as series label string → values.
+func readAll(t *testing.T, s *Store, name string, mint, maxt int64) map[string][]float64 {
+	t.Helper()
+	q, err := s.Queryable().Querier(mint, maxt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = q.Close() }()
+	set := q.Select(ctx, true, nil, labels.MustNewMatcher(labels.MatchEqual, "__name__", name))
+	out := map[string][]float64{}
+	for set.Next() {
+		series := set.At()
+		it := series.Iterator(nil)
+		for it.Next() != 0 {
+			_, v := it.At()
+			out[series.Labels().String()] = append(out[series.Labels().String()], v)
+		}
+	}
+	if err := set.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestAppendAndReadBack(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(Config{RawDir: dir, ArchiveDir: dir + "-rollups", Log: quiet()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := time.Now().Add(-time.Hour).UnixMilli()
+	a := s.Appender(ctx)
+	l := labels.FromStrings("__name__", "node_load1", "job", "node-a", "instance", "192.0.2.10:9100")
+	var ref uint64
+	for i := range 10 {
+		if ref, err = a.Append(ref, l, base+int64(i)*60_000, float64(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := a.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	got := readAll(t, s, "node_load1", base, base+10*60_000)
+	if vals := got[l.String()]; len(vals) != 10 || vals[9] != 9 {
+		t.Fatalf("read back %v", got)
+	}
+
+	// The write-ahead log brings the samples back after a restart.
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s2, err := Open(Config{RawDir: dir, ArchiveDir: dir + "-rollups", Log: quiet()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s2.Close() }()
+	if vals := readAll(t, s2, "node_load1", base, base+10*60_000)[l.String()]; len(vals) != 10 {
+		t.Fatalf("after reopen: %v", vals)
+	}
+}
+
+func TestOutOfOrderWindow(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(Config{RawDir: dir, ArchiveDir: dir + "-rollups", Log: quiet()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	now := time.Now().UnixMilli()
+	l := labels.FromStrings("__name__", "m")
+	a := s.Appender(ctx)
+	if _, err := a.Append(0, l, now, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	// A sample two hours old, as an agent's buffer replays it while other hosts advance the head,
+	// is accepted (spec 003, research R10)...
+	other := labels.FromStrings("__name__", "m", "host", "other")
+	a = s.Appender(ctx)
+	if _, err := a.Append(0, other, now+60_000, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Append(0, l, now-120*60_000, 2); err != nil {
+		t.Fatalf("2 h out of order: %v", err)
+	}
+	if err := a.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	// ...one of three hours is not.
+	a = s.Appender(ctx)
+	if _, err := a.Append(0, l, now-180*60_000, 3); err == nil {
+		t.Fatal("3 h out of order accepted")
+	}
+	_ = a.Rollback()
+}

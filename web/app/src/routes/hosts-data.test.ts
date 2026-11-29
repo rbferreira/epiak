@@ -1,0 +1,238 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+import { describe, expect, it } from "vitest";
+import {
+  asSortKey,
+  barWidth,
+  grouped,
+  groupCounts,
+  hostCounts,
+  hostViewCounts,
+  inHostView,
+  isCoolifyServer,
+  isServer,
+  labelKeysOf,
+  labelSortKey,
+  labelValue,
+  needsAttention,
+  nextSort,
+  originOf,
+  phoneLine,
+  readHostsState,
+  sortRows,
+  writeHostsState,
+  type HostInfo,
+} from "./hosts-data";
+import type { OverviewRow } from "./overview-data";
+
+const row = (name: string, state: string): OverviewRow => ({ key: "host:" + name, name, kind: "host", state, problems: 0 });
+
+describe("hostCounts", () => {
+  it("counts maintenance as neither up nor down", () => {
+    const hosts = [row("a", "up"), row("b", "up"), row("c", "down"), row("d", "maintenance"), row("e", "maintenance"), row("f", "impacted"), row("g", "unknown")];
+    expect(hostCounts(hosts)).toEqual({ total: 7, up: 2, down: 1, maintenance: 2, disabled: 0, impacted: 1 });
+  });
+  it("counts a disabled host apart: neither up nor down", () => {
+    const hosts = [row("a", "up"), row("b", "disabled"), row("c", "disabled"), row("d", "down")];
+    expect(hostCounts(hosts)).toEqual({ total: 4, up: 1, down: 1, maintenance: 0, disabled: 2, impacted: 0 });
+  });
+  it("is all zeros with no hosts", () => {
+    expect(hostCounts([])).toEqual({ total: 0, up: 0, down: 0, maintenance: 0, disabled: 0, impacted: 0 });
+  });
+});
+
+describe("hosts state in the URL", () => {
+  it("round-trips search, label, view and sort", () => {
+    const state = { search: "web", label: "site=a", view: "maintenance" as const, sort: ["cpu", true] as const };
+    const q = writeHostsState(state);
+    expect(q.toString()).toBe("q=web&label=site%3Da&view=maintenance&sort=-cpu");
+    expect(readHostsState(q)).toEqual(state);
+  });
+  it("is empty by default and ignores an unknown sort or view", () => {
+    expect(writeHostsState(readHostsState(new URLSearchParams()))).toEqual(new URLSearchParams());
+    expect(readHostsState(new URLSearchParams("sort=bogus")).sort).toBeNull();
+    expect(readHostsState(new URLSearchParams("sort=name")).sort).toEqual(["name", false]);
+    expect(readHostsState(new URLSearchParams("view=bogus")).view).toBeNull();
+  });
+  it("reads the old problems toggle as the attention view", () => {
+    expect(readHostsState(new URLSearchParams("problems=1")).view).toBe("attention");
+  });
+});
+
+describe("nextSort", () => {
+  it("starts a number high to low and a name low to high, then flips", () => {
+    expect(nextSort(null, "disk")).toEqual(["disk", true]);
+    expect(nextSort(null, "name")).toEqual(["name", false]);
+    expect(nextSort(["disk", true], "disk")).toEqual(["disk", false]);
+    expect(nextSort(["disk", true], "cpu")).toEqual(["cpu", true]);
+  });
+});
+
+describe("sortRows", () => {
+  const rows = [{ name: "a", v: 5 }, { name: "b", v: undefined }, { name: "c", v: 9 }, { name: "d", v: 5 }];
+  const value = (r: { v: number | undefined }) => r.v;
+  it("sorts high to low with no data last", () => {
+    expect(sortRows(rows, ["cpu", true], value).map((r) => r.name)).toEqual(["c", "a", "d", "b"]);
+  });
+  it("sorts low to high with no data still last, ties by name", () => {
+    expect(sortRows(rows, ["cpu", false], value).map((r) => r.name)).toEqual(["a", "d", "c", "b"]);
+  });
+});
+
+describe("needsAttention", () => {
+  it("is a host down, impacted, unknown, with failing parts, an open alert or a number past its limit", () => {
+    expect(needsAttention(row("a", "up"), undefined)).toBe(false);
+    expect(needsAttention(row("a", "down"), undefined)).toBe(true);
+    expect(needsAttention(row("a", "impacted"), undefined)).toBe(true);
+    expect(needsAttention(row("a", "unknown"), undefined)).toBe(true);
+    expect(needsAttention({ ...row("a", "up"), problems: 1 }, undefined)).toBe(true);
+    expect(needsAttention({ ...row("a", "up"), alerts: [380] }, undefined)).toBe(true);
+    expect(needsAttention(row("a", "up"), { disk: 92 })).toBe(true);
+    expect(needsAttention(row("a", "up"), { cpu: 3 })).toBe(false);
+  });
+  it("is never a host in maintenance or disabled: nobody has to look at it now", () => {
+    expect(needsAttention(row("a", "maintenance"), { disk: 99 })).toBe(false);
+    expect(needsAttention(row("a", "disabled"), { disk: 99 })).toBe(false);
+  });
+});
+
+describe("views", () => {
+  const rows = [
+    row("ok", "up"),
+    row("full", "up"),
+    { ...row("swap", "up"), alerts: [380] },
+    row("down", "down"),
+    row("maint", "maintenance"),
+    row("off", "disabled"),
+  ];
+  const metrics = new Map([["full", { disk: 92 }]]);
+  it("split the rows: each in one of attention, up, maintenance and disabled", () => {
+    expect(hostViewCounts(rows, metrics)).toEqual({ attention: 3, up: 1, maintenance: 1, disabled: 1, all: 6 });
+    for (const r of rows) {
+      const m = metrics.get(r.name);
+      const views = (["attention", "up", "maintenance", "disabled"] as const).filter((v) => inHostView(r, m, v));
+      expect(views).toHaveLength(1);
+    }
+  });
+});
+
+describe("origins and groups (spec 078)", () => {
+  const info = (name: string, extra: Partial<HostInfo> = {}): HostInfo => ({ name, depends_on: [], ...extra });
+  const hosts: Record<string, HostInfo> = {
+    pve1: info("pve1", { proxmox: { cluster: "homelab", id: "node/pve1" } }),
+    cloudflare: info("cloudflare", { proxmox: { cluster: "homelab", id: "lxc/102" }, runs_on: "pve1" }),
+    localhost: info("localhost", { coolify: { instance: "coolify", id: "server/abc" } }),
+    grafana: info("grafana", { coolify: { instance: "coolify", id: "application/x" } }),
+    "ap-lobby": info("ap-lobby", { plugin: { plugin: "unifi", id: "ap/1c" } }),
+    internet: info("internet"),
+  };
+  const rows = [
+    row("internet", "up"),
+    row("grafana", "up"),
+    { ...row("site", "up"), kind: "check" as const, key: "check:1" },
+    row("ap-lobby", "up"),
+    row("cloudflare", "up"),
+    row("pve1", "up"),
+    row("localhost", "up"),
+  ];
+  it("groups Proxmox, Coolify, plugins, hand-added hosts, then checks, keeping the order inside", () => {
+    const gs = grouped(rows, (r) => originOf(r, hosts[r.name]));
+    expect(gs.map((g) => g.key)).toEqual(["proxmox:homelab", "coolify:coolify", "plugin:unifi", "manual:", "checks:"]);
+    expect(gs[0]?.rows.map((r) => r.name)).toEqual(["cloudflare", "pve1"]);
+    expect(gs[1]?.rows.map((r) => r.name)).toEqual(["grafana", "localhost"]);
+  });
+  it("knows the servers: a Proxmox node and a Coolify server, a Coolify server on Proxmox being a guest there", () => {
+    const cool = info("app-node1", { proxmox: { cluster: "homelab", id: "lxc/117" }, coolify: { instance: "coolify", id: "server/x" } });
+    expect(["pve1", "cloudflare", "localhost", "grafana", "internet"].filter((n) => isServer(hosts[n]))).toEqual(["pve1", "localhost"]);
+    expect([isServer(cool), isCoolifyServer(cool)]).toEqual([false, true]);
+  });
+});
+
+describe("barWidth", () => {
+  it("keeps a bar inside its track", () => {
+    expect([barWidth(-3), barWidth(42), barWidth(130)]).toEqual([0, 42, 100]);
+  });
+});
+
+describe("phoneLine", () => {
+  const names = { cpu: "CPU", memory: "Mem", disk: "Disk" };
+  it("writes the numbers on one line with the fullest disk's mount and each part's level", () => {
+    const parts = phoneLine({ cpu: 12.2, memory: 79.4, disk: 94.4, diskMount: "/mnt/data" }, names);
+    expect(parts.map((p) => p.text).join(" · ")).toBe("CPU 12% · Mem 79% · Disk 94% /mnt/data");
+    expect(parts.map((p) => p.level)).toEqual(["ok", "ok", "warn"]);
+  });
+  it("leaves out what has no data and is empty without any", () => {
+    expect(phoneLine({ memory: 40 }, names).map((p) => p.text)).toEqual(["Mem 40%"]);
+    expect(phoneLine(undefined, names)).toEqual([]);
+  });
+});
+
+describe("sorting by label and by what a host runs on (spec 021)", () => {
+  const labelled = (name: string, labels?: Record<string, string>): OverviewRow => ({ ...row(name, "up"), labels });
+  const rows = [
+    labelled("web1", { projeto: "shop", env: "prod" }),
+    labelled("web2", { projeto: "lab" }),
+    labelled("db1", { env: "prod" }),
+    labelled("web3", { projeto: "shop" }),
+    labelled("old"),
+    labelled("web10", { projeto: "10" }),
+    labelled("web9", { projeto: "9" }),
+  ];
+  const by = (key: "label:projeto" | "label:env", desc = false) =>
+    sortRows(rows, [key, desc], (r, k) => labelValue(r, k)).map((r) => r.name);
+
+  it("groups the rows by the value of the key, those without it last, ties by name", () => {
+    expect(by("label:projeto")).toEqual(["web9", "web10", "web2", "web1", "web3", "db1", "old"]);
+    expect(by("label:env")).toEqual(["db1", "web1", "old", "web10", "web2", "web3", "web9"]);
+  });
+  it("reverses the values but keeps the rows without the key last", () => {
+    expect(by("label:projeto", true)).toEqual(["web1", "web3", "web2", "web10", "web9", "db1", "old"]);
+  });
+  it("orders what a host runs on, text with digits as numbers", () => {
+    const hosts = [{ name: "a", on: "node10" }, { name: "b", on: "node2" }, { name: "c", on: undefined }, { name: "d", on: "node2" }];
+    expect(sortRows(hosts, ["runs_on", false], (r) => r.on).map((r) => r.name)).toEqual(["b", "d", "a", "c"]);
+  });
+  it("keeps the label sort in the URL and reads it back", () => {
+    const state = { search: "", label: "env=prod", view: null, sort: ["label:projeto", true] as const };
+    const q = writeHostsState(state);
+    expect(q.toString()).toBe("label=env%3Dprod&sort=-label%3Aprojeto");
+    expect(readHostsState(q)).toEqual(state);
+    expect(readHostsState(new URLSearchParams("sort=runs_on")).sort).toEqual(["runs_on", false]);
+  });
+  it("knows a label sort from a column and refuses a bare 'label:'", () => {
+    expect(asSortKey("label:site")).toBe("label:site");
+    expect(asSortKey("label:")).toBeNull();
+    expect(asSortKey("labels")).toBeNull();
+    expect(labelSortKey(["label:site", false])).toBe("site");
+    expect(labelSortKey(["cpu", true])).toBeNull();
+    expect(labelSortKey(null)).toBeNull();
+  });
+  it("lists the keys the rows carry, sorted", () => {
+    expect(labelKeysOf(rows)).toEqual(["env", "projeto"]);
+    expect(labelKeysOf([])).toEqual([]);
+  });
+  it("starts a label or parent sort low to high", () => {
+    expect(nextSort(null, "label:site")).toEqual(["label:site", false]);
+    expect(nextSort(["runs_on", false], "runs_on")).toEqual(["runs_on", true]);
+  });
+});
+
+describe("groupCounts", () => {
+  it("leaves out a count of zero", () => {
+    expect(groupCounts("proxmox", 0, 1)).toEqual([{ key: "hosts.ctx_guests", count: 1 }]);
+    expect(groupCounts("coolify", 0, 3)).toEqual([{ key: "hosts.ctx_apps", count: 3 }]);
+    expect(groupCounts("coolify", 2, 0)).toEqual([{ key: "hosts.ctx_servers", count: 2 }]);
+  });
+  it("keeps both when both are there, nodes before guests", () => {
+    expect(groupCounts("proxmox", 2, 5)).toEqual([
+      { key: "hosts.ctx_nodes", count: 2 },
+      { key: "hosts.ctx_guests", count: 5 },
+    ]);
+  });
+  it("says nothing for the other kinds", () => {
+    expect(groupCounts("manual", 0, 4)).toEqual([]);
+    expect(groupCounts("plugin", 1, 4)).toEqual([]);
+    expect(groupCounts("checks", 0, 4)).toEqual([]);
+  });
+});

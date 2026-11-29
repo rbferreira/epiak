@@ -1,0 +1,248 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 004 scope)
+  version: v1
+  description: |
+    Routes added or changed by spec 004, under the same /api/v1 prefix and conventions as specs 001
+    to 003: authentication, CSRF header, If-Match on PATCH and DELETE, the Error schema.
+
+    Permissions: reading needs a viewer; /me/charts belongs to the caller whatever their role;
+    panels need an administrator, except the claim, which needs no authentication but a valid code.
+
+    A panel session (research R11) may call only GET /overview, GET /events, GET /me and GET
+    /incidents/{id} for an incident on the overview. Every other route answers 403 with code
+    panel_read_only.
+
+    Changed elsewhere:
+    - GET /me gains csrf_token (sessions only) and kind ("user" or "panel").
+    - The User object gains utc (boolean); PATCH /users/{id} accepts it from the user themself,
+      like language.
+    - Scraped series of a target attached to a host carry the label host (data-model.md).
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+  - panel: []
+paths:
+  /overview:
+    get:
+      summary: Counts by state, open incidents, and a row per host and standalone check
+      responses:
+        "200":
+          description: Overview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Overview" }
+  /events:
+    get:
+      summary: >
+        Server-Sent Events stream of state, incident and config changes (research R4). No replay:
+        after a reconnect, refetch, then apply events. A comment every 15 s. At most 64 streams at
+        once; more get 503 with code too_many_streams. At most 16 per account or API token and 32 per
+        panel access (spec 033); more get 429 with code too_many_own_streams.
+      responses:
+        "200":
+          description: text/event-stream; event names state, incident, config, bye
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /me/charts:
+    get:
+      summary: The caller's pinned charts, in order
+      responses:
+        "200":
+          description: Pinned charts
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/PinnedChart" } }
+    post:
+      summary: Pin a chart; it goes last. 409 too_many_charts past 50
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PinnedChartInput" }
+      responses:
+        "201":
+          description: Pinned
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PinnedChart" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /me/charts/order:
+    put:
+      summary: Reorder the caller's charts; the body is every id, in the new order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [ids], properties: { ids: { type: array, items: { type: integer } } } }
+      responses:
+        "204": { description: Reordered }
+        "400": { $ref: "#/components/responses/Error" }
+  /me/charts/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    patch:
+      summary: Change a chart's title or period
+      parameters:
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, maxLength: 100 }
+                period: { $ref: "#/components/schemas/Period" }
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PinnedChart" }
+        "404": { $ref: "#/components/responses/Error" }
+        "412": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Unpin
+      parameters:
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Removed }
+        "404": { $ref: "#/components/responses/Error" }
+  /panels:
+    get:
+      summary: Panel accesses, newest first, revoked ones included for 90 days
+      responses:
+        "200":
+          description: Panels
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Panel" } }
+    post:
+      summary: >
+        Create a panel access. The response carries, once, the link with the one-time code in its
+        fragment, valid for 10 minutes. Without a public address set, the link is relative and
+        public_address_missing is true.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [name], properties: { name: { type: string, maxLength: 60 } } }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/Panel" }
+                  - type: object
+                    properties:
+                      link: { type: string, example: "https://epiak.example.com/panel#k3P..." }
+                      public_address_missing: { type: boolean }
+        "409": { $ref: "#/components/responses/Error" }
+  /panels/claim:
+    post:
+      summary: >
+        Exchange a one-time code for a panel session (Set-Cookie epiak_panel). A used, expired,
+        revoked or unknown code gets 401 with code panel_code_refused.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [code], properties: { code: { type: string } } }
+      responses:
+        "204": { description: Claimed; the cookie is set }
+        "401": { $ref: "#/components/responses/Error" }
+  /panels/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    delete:
+      summary: Revoke; the panel's open event streams get bye (revoked) and close
+      responses:
+        "204": { description: Revoked }
+        "404": { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: epiak_session }
+    token: { type: http, scheme: bearer }
+    panel: { type: apiKey, in: cookie, name: epiak_panel }
+  responses:
+    Error:
+      description: Error, as in specs 001 to 003
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      properties:
+        code: { type: string }
+        message: { type: string }
+        fields: { type: object }
+    Period: { type: string, enum: ["1h", "6h", "24h", "7d", "30d", "1y", "5y"] }
+    PinnedChartInput:
+      type: object
+      required: [title, kind, period]
+      properties:
+        title: { type: string, maxLength: 100 }
+        kind: { type: string, enum: [host, query] }
+        host: { type: string, description: "kind host" }
+        chart: { type: string, enum: [cpu, memory, filesystems, disk, network, load], description: "kind host" }
+        expr: { type: string, maxLength: 4000, description: "kind query" }
+        unit: { type: string, enum: [none, percent, bytes, bytes_per_second, seconds], description: "kind query" }
+        period: { $ref: "#/components/schemas/Period" }
+    PinnedChart:
+      allOf:
+        - { $ref: "#/components/schemas/PinnedChartInput" }
+        - type: object
+          properties:
+            id: { type: integer }
+            position: { type: integer }
+            created_at: { type: string, format: date-time }
+            version: { type: integer }
+    Panel:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        state: { type: string, enum: [waiting, expired, claimed, revoked] }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+        claimed_at: { type: [string, "null"], format: date-time }
+        last_seen_at: { type: [string, "null"], format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
+    Overview:
+      type: object
+      properties:
+        counts:
+          type: object
+          properties:
+            up: { type: integer }
+            down: { type: integer }
+            impacted: { type: integer }
+            maintenance: { type: integer }
+            unknown: { type: integer }
+        incidents: { type: array, items: { type: object, description: "as GET /incidents" } }
+        objects:
+          type: array
+          items:
+            type: object
+            properties:
+              key: { type: string, example: "host:web1" }
+              name: { type: string }
+              kind: { type: string, enum: [host, check, target], description: "target: a collection target with no host" }
+              state: { type: string }
+              since: { type: string, format: date-time }
+              labels: { type: object, additionalProperties: { type: string } }
+              incident: { type: integer, description: "open incident on this object, if any" }
+              problems: { type: integer, description: "for a host that is up: its checks, targets and agent that are not" }
+              has_host_check: { type: boolean, description: "hosts only (spec 038): whether the host has a host check; without one, GET /availability?host= answers host_without_check" }
+              alerts: { type: array, items: { type: integer }, description: "hosts only (spec 078): the open incidents rooted on the host's threshold series" }

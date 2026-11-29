@@ -1,0 +1,79 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 076 scope)
+  version: v1
+  description: |
+    One read route under /api/v1, with the conventions of specs 001 to 010. Any signed-in reader;
+    panel sessions are refused. The formula is in spec.md: every point lost is in `losses`, with the
+    figure it came from, and the points of a host's losses add up to 100 minus its score.
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /health-score:
+    get:
+      summary: The health score of the network and of every host
+      responses:
+        "200":
+          description: The scores
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthScore" }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: epiak_session }
+    token: { type: http, scheme: bearer }
+  schemas:
+    HealthScore:
+      type: object
+      required: [network, hosts, partial, at]
+      properties:
+        at: { type: string, format: date-time }
+        partial:
+          type: array
+          description: "what could not be read and so was not counted; the score is without it"
+          items: { type: string, enum: [latency, temperature] }
+        network:
+          type: object
+          required: [score, scored, excluded, total_weight, worst]
+          properties:
+            score: { type: [integer, "null"], description: "0 to 100; null when no host has a score" }
+            scored: { type: integer }
+            excluded: { type: integer, description: "hosts left out: maintenance, disabled, unknown" }
+            total_weight: { type: integer }
+            worst:
+              type: array
+              maxItems: 3
+              description: "the hosts that cost the network most; lost = weight x (100 - score) / total_weight"
+              items:
+                type: object
+                properties:
+                  host: { type: string }
+                  score: { type: integer }
+                  weight: { type: integer }
+                  lost: { type: number }
+                  top: { $ref: "#/components/schemas/Loss" }
+        hosts:
+          type: array
+          items:
+            type: object
+            required: [host, weight, score, losses]
+            properties:
+              host: { type: string }
+              severity: { type: string, description: "of the host check; absent without one" }
+              weight: { type: integer }
+              score: { type: [integer, "null"], description: "null when left out" }
+              excluded: { type: string, enum: [maintenance, disabled, unknown] }
+              losses: { type: array, items: { $ref: "#/components/schemas/Loss" } }
+    Loss:
+      type: object
+      required: [kind, points]
+      properties:
+        kind: { type: string, enum: [down, availability, latency, temperature] }
+        points: { type: integer }
+        value: { type: number, description: "availability %, latency now (median of the last hour) in seconds, temperature (5 minute average) in Celsius" }
+        usual: { type: number, description: "latency: the figure the ratio was taken against, in seconds: the median of the last 7 days, or 0.005 when that is smaller (floor)" }
+        ratio: { type: number, description: "latency: now over usual (usual as shown here)" }
+        floor: { type: boolean, description: "latency: usual is the 5 ms minimum the ratio was taken against, not the median" }

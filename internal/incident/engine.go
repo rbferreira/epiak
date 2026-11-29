@@ -1,0 +1,1474 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// Package incident is the incident engine of ADR-0005 (spec 002, research R6): it turns raw
+// results into incidents, following dependencies, flapping, micro-outages, reminders,
+// acknowledgment and maintenance, and queues their notifications in the same transaction that
+// records them. It does no I/O besides the database: checks, collection and thresholds call
+// Report, and the notifier sends what was queued.
+package incident
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"log/slog"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/rbferreira/epiak/internal/clock"
+	"github.com/rbferreira/epiak/internal/db"
+	"github.com/rbferreira/epiak/internal/events"
+	"github.com/rbferreira/epiak/internal/inventory"
+)
+
+// Settings are the engine's adjustable numbers (data-model.md, settings).
+type Settings struct {
+	FlapChanges    int
+	FlapWindow     time.Duration
+	FlapQuiet      time.Duration
+	RemindCritical time.Duration
+	RemindHigh     time.Duration
+	BlipCount      int
+	BlipWindow     time.Duration
+	BlipSeverity   string
+
+	// Spec 042: an object opening its EscalationCount-th incident inside EscalationWindow opens it
+	// one severity level higher. EscalationCount 0 is off.
+	EscalationCount  int
+	EscalationWindow time.Duration
+}
+
+// DefaultSettings are the defaults of ADR-0005 and the clarifications of spec 002.
+var DefaultSettings = Settings{FlapChanges: 4, FlapWindow: 30 * time.Minute, FlapQuiet: 30 * time.Minute,
+	RemindCritical: 30 * time.Minute, RemindHigh: 2 * time.Hour, BlipCount: 15, BlipWindow: 30 * time.Minute,
+	BlipSeverity: inventory.Medium, EscalationWindow: 24 * time.Hour}
+
+// Event kinds sent to the notifier (contracts/templates.md).
+const (
+	EventOpened       = "opened"
+	EventReminder     = "reminder"
+	EventUnstable     = "unstable"
+	EventStillDown    = "still_down"
+	EventAcknowledged = "acknowledged"
+	EventResolved     = "resolved"
+	EventMerged       = "merged"
+	// EventCause is not the engine's: the model's probable cause arrived after the opening, and the
+	// opening message is edited to carry it (spec 010). It has no template of its own.
+	EventCause = "cause"
+	// EventWatch is not the engine's either: a watch of a fix started or ended (spec 090), said as
+	// a reply to the opening.
+	EventWatch = "watch"
+)
+
+// Resolutions.
+const (
+	Recovered = "recovered"
+	Merged    = "merged"
+	Removed   = "removed"
+	NoData    = "no_data"
+	// Disabled closes the incidents of a host that was disabled (spec 020); the closing line of
+	// the timeline names who did it.
+	Disabled = "disabled"
+	// InMaintenance closes an incident that an older version opened in maintenance (spec 032): no
+	// incident exists while its object is in maintenance; it opens again if the failure outlasts it.
+	InMaintenance = "maintenance"
+)
+
+// Muter says that an object's failures do not count right now: a guest that is stopped on purpose
+// (spec 020, "stopped is normal"). The engine reads a failing result of such an object, and of what
+// depends on it, as a passing one. Running says that a reader has just seen the machine running:
+// an on-demand host that does not answer is off, and so silent, unless a reader says otherwise.
+type Muter interface {
+	Muted(key string, at time.Time) bool
+	Running(key string, at time.Time) bool
+}
+
+// Notifier queues the notifications of an event inside the engine's transaction, and is told
+// when that transaction has committed, so the senders look at once.
+type Notifier interface {
+	Enqueue(ctx context.Context, tx *sql.Tx, kind string, inc Snapshot) error
+	Committed()
+}
+
+// Maintenance tells whether an object has an active window of its own; the engine adds its
+// ancestors.
+type Maintenance interface {
+	Active(key string, at time.Time) bool
+}
+
+// Impact is an object listed in an incident.
+type Impact struct {
+	Object      string     `json:"object"`
+	Name        string     `json:"name"`
+	Since       time.Time  `json:"since"`
+	RecoveredAt *time.Time `json:"recovered_at"`
+}
+
+// Snapshot is an incident as notifications and the API see it.
+type Snapshot struct {
+	ID             int64      `json:"id"`
+	Root           string     `json:"root"`
+	RootName       string     `json:"root_name"`
+	Severity       string     `json:"severity"`
+	State          string     `json:"state"`
+	Reason         string     `json:"reason" i18n:"coded"`
+	Maintenance    bool       `json:"maintenance"`
+	ImpactedCount  int        `json:"impacted_count"`
+	AcknowledgedBy *string    `json:"acknowledged_by"`
+	AcknowledgedAt *time.Time `json:"acknowledged_at"`
+	OpenedAt       time.Time  `json:"opened_at"`
+	ResolvedAt     *time.Time `json:"resolved_at"`
+	Resolution     *string    `json:"resolution"`
+	MergedInto     *int64     `json:"merged_into"`
+	Changes        int        `json:"-"`
+	Impacted       []Impact   `json:"-"` // still failing, oldest first
+}
+
+type incident struct {
+	id           int64
+	root         string
+	rootName     string
+	severity     string
+	state        string // open or unstable
+	reason       string
+	maintenance  bool // opened in maintenance and not notified yet
+	notified     bool
+	recoveryS    int64 // the recovery time it closed after, for the "resolved" event; 0 if none
+	ackBy        string
+	ackAt        time.Time
+	openedAt     time.Time
+	restoredAt   time.Time // when Load brought it back after a restart; zero for one opened in this run
+	lastReminder time.Time
+	changes      int
+	impacts      map[string]*Impact
+}
+
+// objState is what the engine knows about one object.
+type objState struct {
+	failing   bool      // the last result failed
+	down      bool      // the last result failed before muting: an on-demand host that is off
+	since     time.Time // start of the current failure
+	confirmed bool      // the failure lasted the confirmation time
+	reason    string
+	waiting   bool      // confirmed, waiting for a pending ancestor
+	released  bool      // failing since a parent's incident ended: confirms after the node's ReleaseS
+	held      bool      // quiet and held by an ancestor's incident
+	deferred  bool      // confirmed while in maintenance: no incident until the maintenance ends (spec 032)
+	seen      bool      // reported since the engine started
+	lastAt    time.Time // the last result of any kind
+	badAt     time.Time // the last failing result, for the network's quiet time (spec 019)
+
+	// recovering: a confirmed failure that has started passing and is waiting out the node's
+	// RecoverS (spec 014). failing and confirmed stay set meanwhile, because the incident is open.
+	recovering bool
+	passSince  time.Time // the first passing result of the window
+	recoveredS int64     // the window just served, for the "resolved" event
+
+	changes    []time.Time // incident openings and closings, for flapping
+	lastChange time.Time
+	blips      []time.Time // short failures, for micro-outages
+}
+
+// Engine is the incident engine. All methods are safe for concurrent use.
+type Engine struct {
+	db     *db.DB
+	clock  clock.Clock
+	log    *slog.Logger
+	notify Notifier
+	maint  Maintenance
+	muter  Muter
+
+	mu       sync.Mutex
+	settings Settings
+	nodes    map[string]inventory.Node
+	extra    map[string]inventory.Node // added by Ensure (threshold series), kept across Reload
+	state    map[string]*objState
+	open     map[int64]*incident
+	byRoot   map[string]*incident
+	impactOf map[string]*incident
+	vantage  map[string]bool // keys some object's own incident waits on (Node.Vantage)
+
+	// Spec 020: the hosts that are disabled, from the last Reload; every object that belongs to one
+	// is not monitored. disabledBy holds who disabled a host until the next Reload closes its
+	// incidents, for their closing line.
+	disabledHosts map[string]bool
+	disabledBy    map[string]string
+
+	observe func(events.Event) // live changes for GET /events (spec 004); nil: none
+
+	// Spec 046: when Run last finished a tick (Unix nanoseconds, 0 before the first). A tick that
+	// hangs on the lock never stores, so Alive turns false.
+	ticked atomic.Int64
+}
+
+// aliveWithin is how old the last tick may be for the engine to count as running (six ticks).
+const aliveWithin = 30 * time.Second
+
+// Alive reports whether Run has finished a tick within the last 30 s: the engine loop is running
+// (spec 046, the heartbeat pings only then).
+func (e *Engine) Alive(now time.Time) bool {
+	last := e.ticked.Load()
+	return last != 0 && now.Sub(time.Unix(0, last)) <= aliveWithin
+}
+
+// Observe sets fn to receive every change of an object's state and of an incident, after it is
+// committed. fn runs with the engine locked: it must not block or call the engine.
+func (e *Engine) Observe(fn func(events.Event)) {
+	e.mu.Lock()
+	e.observe = fn
+	e.mu.Unlock()
+}
+
+// Graph returns a copy of the objects the engine knows and what each depends on, for knowledge
+// retrieval (spec 009, research R4).
+func (e *Engine) Graph() []inventory.Node {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := make([]inventory.Node, 0, len(e.nodes))
+	for _, n := range e.nodes {
+		n.Parents = slices.Clone(n.Parents)
+		out = append(out, n)
+	}
+	return out
+}
+
+// StateChange is the data of an events.State event.
+type StateChange struct {
+	Key   string     `json:"key"`
+	State string     `json:"state"` // up, down, impacted, unknown, maintenance
+	Since *time.Time `json:"since,omitempty"`
+}
+
+// IncidentChange is the data of an events.Incident event.
+type IncidentChange struct {
+	ID             int64   `json:"id"`
+	Root           string  `json:"root"`
+	RootName       string  `json:"root_name"`
+	State          string  `json:"state"` // open, unstable, resolved
+	Severity       string  `json:"severity"`
+	ImpactedCount  int     `json:"impacted_count"`
+	AcknowledgedBy *string `json:"acknowledged_by"`
+}
+
+// ObjectState is what the overview shows of one object (spec 004, research R5).
+type ObjectState struct {
+	State    string     `json:"state"` // up, down, impacted, unknown, maintenance, disabled
+	Since    *time.Time `json:"since,omitempty"`
+	Incident *int64     `json:"incident,omitempty"` // the open incident it is the root of, or impacted by
+	// Host is the host an object that appears on its own measures (a threshold's series), so a
+	// screen can show its incident on that host's row (spec 078).
+	Host string `json:"-"`
+}
+
+// objectState is key's state with the engine locked. Impacted is a failure held by an ancestor's
+// incident (Principle VII); State reports it as down, as before spec 004.
+func (e *Engine) objectState(key string, at time.Time) ObjectState {
+	var o ObjectState
+	o.Host = e.nodes[key].Host
+	if inc := e.byRoot[key]; inc != nil {
+		id := inc.id
+		o.Incident = &id
+	} else if inc := e.impactOf[key]; inc != nil {
+		id := inc.id
+		o.Incident = &id
+	}
+	s := e.state[key]
+	switch {
+	case e.disabled(key):
+		o.State = "disabled"
+	case e.inMaintenance(key, at), s != nil && e.offOnDemand(key, s.down, at):
+		o.State = "maintenance"
+	case s == nil:
+		o.State = "unknown"
+	case s.failing:
+		o.State = "down"
+		if e.impactOf[key] != nil {
+			o.State = "impacted"
+		}
+		since := s.since
+		o.Since = &since
+	default:
+		o.State = "up"
+	}
+	return o
+}
+
+// Objects returns the state of every known object, for the overview.
+func (e *Engine) Objects(at time.Time) map[string]ObjectState {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := make(map[string]ObjectState, len(e.nodes))
+	for key := range e.nodes {
+		out[key] = e.objectState(key, at)
+	}
+	return out
+}
+
+// New returns an Engine; Load must run before it is used.
+func New(database *db.DB, clk clock.Clock, log *slog.Logger, n Notifier, m Maintenance) *Engine {
+	return &Engine{db: database, clock: clk, log: log, notify: n, maint: m, settings: DefaultSettings,
+		nodes: map[string]inventory.Node{}, extra: map[string]inventory.Node{}, state: map[string]*objState{}, open: map[int64]*incident{},
+		byRoot: map[string]*incident{}, impactOf: map[string]*incident{}, vantage: map[string]bool{}, disabledHosts: map[string]bool{}, disabledBy: map[string]string{}}
+}
+
+// SetMuter sets who says that an object's failures do not count (spec 020). Call it before the
+// engine is used.
+func (e *Engine) SetMuter(m Muter) { e.muter = m }
+
+// DisabledBy records who disabled host, for the closing line of the incidents the next Reload
+// closes because of it. Call it before the change is applied.
+func (e *Engine) DisabledBy(host, by string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.disabledBy[host] = by
+}
+
+// HostRenamed brings the engine in line with a host's new name (spec 036). The incidents' rows
+// were moved in the database already, in the transaction of the rename: the engine rekeys what it
+// knows of the host's objects (the host, its agent and their micro-outages) and reads the open
+// incidents again. The next Reload brings the objects themselves.
+func (e *Engine) HostRenamed(ctx context.Context, from, to string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, kind := range []string{"host:", "agent:"} {
+		old, next := kind+from, kind+to
+		var keys []string
+		for key := range e.state {
+			if key == old || strings.HasPrefix(key, old+"/") {
+				keys = append(keys, key)
+			}
+		}
+		for _, key := range keys {
+			e.state[next+strings.TrimPrefix(key, old)] = e.state[key]
+			delete(e.state, key)
+		}
+	}
+	e.restore(ctx)
+}
+
+// nodeDisabled says whether n is not monitored: it is a disabled host's own object, or belongs to
+// one (spec 020).
+func (e *Engine) nodeDisabled(n inventory.Node) bool {
+	return n.Disabled || (n.Host != "" && e.disabledHosts[n.Host])
+}
+
+// disabled says whether key is a known object that is not monitored.
+func (e *Engine) disabled(key string) bool {
+	n, ok := e.nodes[key]
+	return ok && e.nodeDisabled(n)
+}
+
+// muted says whether key or one of its ancestors is muted at the given time: stopped on purpose,
+// or an on-demand host that is off (spec 020: stopped is normal for it, whether or not a reader can
+// tell). failing is key's own result.
+func (e *Engine) muted(key string, failing bool, at time.Time) bool {
+	base := key
+	for _, s := range []string{"/blips", "/notice"} {
+		if b, ok := strings.CutSuffix(key, s); ok {
+			base = b
+			break
+		}
+	}
+	if e.mutedOne(base, failing, at) {
+		return true
+	}
+	for _, a := range e.ancestors(base) {
+		s := e.state[a]
+		if e.mutedOne(a, s != nil && s.down, at) {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *Engine) mutedOne(key string, down bool, at time.Time) bool {
+	if e.muter != nil && e.muter.Muted(key, at) {
+		return true
+	}
+	return e.offOnDemand(key, down, at)
+}
+
+// offOnDemand says whether key is an on-demand host that is off: its last result failed and no
+// reader has just seen it running. A host that is on is monitored; one that is off raises nothing,
+// even while the reader that would say "stopped" cannot read (#259).
+func (e *Engine) offOnDemand(key string, down bool, at time.Time) bool {
+	if !down || !e.nodes[key].OnDemand {
+		return false
+	}
+	return e.muter == nil || !e.muter.Running(key, at)
+}
+
+// BlipKey is the key of an object's micro-outages object.
+func BlipKey(key string) string { return key + "/blips" }
+
+// Reload replaces the known objects and settings. Open incidents whose root no longer exists
+// close as "object removed".
+func (e *Engine) Reload(ctx context.Context, nodes []inventory.Node, s Settings) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.settings = s
+	e.nodes = map[string]inventory.Node{}
+	e.disabledHosts = map[string]bool{}
+	for _, n := range nodes {
+		if n.Disabled && n.Host != "" {
+			e.disabledHosts[n.Host] = true
+		}
+	}
+	for _, n := range e.extra {
+		e.nodes[n.Key] = n
+	}
+	for _, n := range nodes {
+		e.nodes[n.Key] = n
+		if n.MicroOutages {
+			e.nodes[BlipKey(n.Key)] = inventory.Node{Key: BlipKey(n.Key), Name: n.Name, Parents: n.Parents, Vantage: n.Vantage, Severity: s.BlipSeverity, Host: n.Host}
+		}
+	}
+	e.vantage = map[string]bool{}
+	for _, n := range e.nodes {
+		for _, v := range n.Vantage {
+			e.vantage[v] = true
+		}
+	}
+	now := e.clock.Now()
+	defer clear(e.disabledBy)
+	return e.write(ctx, func(w *writer) error {
+		for _, inc := range e.openByAge() {
+			n, ok := e.nodes[inc.root]
+			switch {
+			case !ok:
+				if err := e.resolve(w, inc, now, Removed); err != nil {
+					return err
+				}
+			case e.nodeDisabled(n):
+				if err := e.resolveBy(w, inc, now, Disabled, e.disabledBy[n.Host]); err != nil {
+					return err
+				}
+			}
+		}
+		for key := range e.state {
+			if n, ok := e.nodes[key]; !ok || e.nodeDisabled(n) {
+				delete(e.state, key)
+				if inc := e.impactOf[key]; inc != nil {
+					if err := e.impactRecovered(w, inc, key, now); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// SelfAppearing starts the key of every object that appears on its own, a threshold's series.
+const SelfAppearing = "threshold:"
+
+// OpenRoots lists the roots of open incidents that start with prefix, for an evaluator to resume
+// after a restart.
+func (e *Engine) OpenRoots(prefix string) []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var out []string
+	for root := range e.byRoot {
+		if strings.HasPrefix(root, prefix) {
+			out = append(out, root)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// OpenRootNames is OpenRoots with the name each incident has for its root: after a restart, a
+// threshold's series is known by its key and this name only (its labels are not stored).
+func (e *Engine) OpenRootNames(prefix string) map[string]string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := map[string]string{}
+	for root, inc := range e.byRoot {
+		if strings.HasPrefix(root, prefix) {
+			out[root] = inc.rootName
+		}
+	}
+	return out
+}
+
+// Ensure adds or updates an object that appears on its own, such as a threshold series. It stays
+// known across Reload until Forget.
+func (e *Engine) Ensure(n inventory.Node) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.extra[n.Key] = n
+	e.nodes[n.Key] = n
+}
+
+// Forget removes an object added by Ensure. An incident still open on it closes with resolution.
+func (e *Engine) Forget(ctx context.Context, key, resolution string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	now := e.clock.Now()
+	err := e.write(ctx, func(w *writer) error {
+		if inc := e.byRoot[key]; inc != nil {
+			if err := e.resolve(w, inc, now, resolution); err != nil {
+				return err
+			}
+		}
+		if inc := e.impactOf[key]; inc != nil {
+			return e.impactRecovered(w, inc, key, now)
+		}
+		return nil
+	})
+	if err != nil {
+		e.log.Error("incident engine", "object", key, "err", err)
+	}
+	delete(e.extra, key)
+	delete(e.nodes, key)
+	delete(e.state, key)
+}
+
+func (e *Engine) st(key string) *objState {
+	s := e.state[key]
+	if s == nil {
+		s = &objState{}
+		e.state[key] = s
+	}
+	return s
+}
+
+// ancestors returns every object key reachable through Parents, nearest first.
+func (e *Engine) ancestors(key string) []string {
+	var out []string
+	seen := map[string]bool{key: true}
+	queue := slices.Clone(e.nodes[key].Parents)
+	for len(queue) > 0 {
+		k := queue[0]
+		queue = queue[1:]
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, k)
+		queue = append(queue, e.nodes[k].Parents...)
+	}
+	return out
+}
+
+func (e *Engine) inMaintenance(key string, at time.Time) bool {
+	if e.maint == nil {
+		return false
+	}
+	base := key // a notice or micro-outages object follows its check; a threshold keeps its hash
+	for _, s := range []string{"/blips", "/notice"} {
+		if b, ok := strings.CutSuffix(key, s); ok {
+			base = b
+			break
+		}
+	}
+	if e.maint.Active(base, at) {
+		return true
+	}
+	for _, a := range e.ancestors(base) {
+		if e.maint.Active(a, at) {
+			return true
+		}
+	}
+	return false
+}
+
+// State is an object's state for the API: up, down, unknown or maintenance.
+func (e *Engine) State(key string, at time.Time) string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if st := e.objectState(key, at).State; st != "impacted" {
+		return st
+	}
+	return "down"
+}
+
+// Report records one result of key. Results of unknown objects are ignored.
+func (e *Engine) Report(key string, failing bool, reason string, at time.Time) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	n, ok := e.nodes[key]
+	if !ok || e.nodeDisabled(n) {
+		return
+	}
+	down := failing
+	silenced := failing && e.muted(key, failing, at)
+	if silenced {
+		failing, reason = false, "" // stopped on purpose, or on demand and off (spec 020)
+	}
+	before := e.objectState(key, at).State
+	defer func() {
+		if e.observe == nil {
+			return
+		}
+		if now := e.objectState(key, at); now.State != before {
+			e.observe(events.Event{Type: events.State, Data: StateChange{Key: key, State: now.State, Since: now.Since}})
+		}
+	}()
+	err := e.write(context.Background(), func(w *writer) error {
+		s := e.st(key)
+		firstReport := !s.seen
+		s.seen = true
+		s.lastAt = at
+		s.down = down
+		if failing {
+			s.badAt = at
+			if !s.failing {
+				s.failing, s.since = true, at
+			}
+			s.recovering = false // a failure inside the recovery window starts it over
+			s.reason = reason
+			if s.confirmed || at.Sub(s.since) < confirmAfter(n, s) {
+				return nil // nothing decided: objects waiting on this one keep waiting
+			}
+			s.confirmed = true
+			if err := e.confirm(w, key, at); err != nil {
+				return err
+			}
+			return e.settleWaiting(w, at)
+		}
+		wasFailing, wasConfirmed := s.failing, s.confirmed
+		if n.RecoverS > 0 && !silenced {
+			// Silenced, it ends at once: stopped is normal, there is no recovery to wait out.
+			// The failure ends only after the object has passed for the whole recovery time. After a
+			// restart nothing was stored, so an object with an open incident starts a full window.
+			switch {
+			case s.recovering:
+				if at.Sub(s.passSince) < recoverAfter(n) {
+					return nil
+				}
+			case wasConfirmed:
+				s.recovering, s.passSince = true, at
+				return nil
+			case firstReport && !wasFailing && (e.byRoot[key] != nil || e.impactOf[key] != nil):
+				s.failing, s.confirmed, s.recovering, s.passSince = true, true, true, at
+				return nil
+			}
+			s.recoveredS = n.RecoverS
+		}
+		s.failing, s.confirmed, s.waiting, s.released, s.recovering = false, false, false, false, false
+		if wasFailing && !wasConfirmed && n.MicroOutages {
+			if err := e.blip(w, key, at); err != nil {
+				return err
+			}
+		}
+		// A recovery is a change from a confirmed failure, or the first result after a restart of
+		// an object that has an incident.
+		if wasConfirmed || firstReport && (e.byRoot[key] != nil || e.impactOf[key] != nil) {
+			if err := e.recover(w, key, at); err != nil {
+				return err
+			}
+		}
+		if !wasFailing {
+			if e.vantage[key] {
+				return e.settleWaiting(w, at) // a passing result is the evidence objects wait for (spec 019)
+			}
+			return nil // still up: nothing to settle
+		}
+		return e.settleWaiting(w, at)
+	})
+	if err != nil {
+		e.log.Error("incident engine", "object", key, "err", err)
+	}
+}
+
+// confirm handles an object whose failure is now confirmed (research R6, rules 1–3).
+func (e *Engine) confirm(w *writer, key string, at time.Time) error {
+	s := e.st(key)
+	if inc := e.byRoot[key]; inc != nil { // its own incident is open (unstable, or loaded after a restart)
+		return e.rootFailed(w, inc, at)
+	}
+	if inc := e.impactOf[key]; inc != nil {
+		return e.impacted(w, inc, key, at)
+	}
+	for _, a := range e.ancestors(key) {
+		if inc := e.byRoot[a]; inc != nil && e.failingNow(a) {
+			if e.nodes[key].Quiet {
+				s.held = true
+				return nil
+			}
+			return e.impacted(w, inc, key, at)
+		}
+		if inc := e.impactOf[a]; inc != nil && !e.nodes[key].Quiet {
+			return e.impacted(w, inc, key, at)
+		}
+	}
+	// Nothing opens while the object, or what it depends on, is in maintenance (spec 032): the failure
+	// is kept, and Tick opens the incident when the maintenance ends if it is still there. An
+	// incident that was open before the maintenance began was attached to above and stays as it is.
+	if e.inMaintenance(key, at) {
+		s.deferred = true
+		s.waiting = false
+		return nil
+	}
+	for _, a := range e.ancestors(key) {
+		if as := e.state[a]; as != nil && as.failing && !as.confirmed {
+			s.waiting = true
+			return nil
+		}
+	}
+	if e.awaitNetwork(key, at) {
+		s.waiting = true
+		return nil
+	}
+	return e.openOwn(w, key, at)
+}
+
+// The two waits of a server-side probe's failure before it opens an incident of its own (spec 019,
+// research R2). VantageWait bounds the wait for each vantage object to report after the failure
+// began; counted from the failure's start, so a probe that confirms after that long never waits.
+// VantageQuiet is how long after a vantage object last failed a probe's failure is still taken as
+// the network's: services need a moment to answer again once the path is back.
+const (
+	VantageWait  = 30 * time.Second
+	VantageQuiet = time.Minute
+)
+
+// awaitNetwork says whether key, about to open an incident of its own, must wait for the objects
+// of Epiak's path to the network (Node.Vantage): until each has reported since key began to fail,
+// so that a failure caused by the network is not announced before the network's own failure
+// is seen, and until each has been quiet for VantageQuiet, so that a probe that fails just after the
+// network returns is not announced for what the network did.
+func (e *Engine) awaitNetwork(key string, at time.Time) bool {
+	s := e.st(key)
+	for _, v := range e.nodes[key].Vantage {
+		if _, ok := e.nodes[v]; !ok {
+			continue
+		}
+		vs := e.state[v]
+		fresh := vs != nil && vs.seen && vs.lastAt.After(s.since)
+		if !fresh && at.Sub(s.since) < VantageWait {
+			return true
+		}
+		if vs != nil && !vs.badAt.IsZero() && at.Sub(vs.badAt) < VantageQuiet {
+			return true
+		}
+	}
+	return false
+}
+
+// failingNow says whether key is failing; an object not heard from since a restart counts as
+// failing while its incident is open.
+func (e *Engine) failingNow(key string) bool {
+	s := e.state[key]
+	return s == nil || s.failing
+}
+
+// settleWaiting re-evaluates objects waiting for an ancestor's outcome.
+func (e *Engine) settleWaiting(w *writer, at time.Time) error {
+	// Usually nothing waits, and sorting every key each time cost most of the engine's CPU with
+	// thousands of objects (benchmark of ADR-0011).
+	waiting := false
+	for _, s := range e.state {
+		if s.waiting {
+			waiting = true
+			break
+		}
+	}
+	if !waiting {
+		return nil
+	}
+	for _, key := range e.sortedKeys() {
+		s := e.state[key]
+		if !s.waiting {
+			continue
+		}
+		s.waiting = false
+		if err := e.confirm(w, key, at); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *Engine) sortedKeys() []string {
+	keys := make([]string, 0, len(e.state))
+	for k := range e.state {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// openOwn opens an incident on key, unless flapping turns it into an unstable one, and merges the
+// open incidents of its descendants into it.
+func (e *Engine) openOwn(w *writer, key string, at time.Time) error {
+	n := e.nodes[key]
+	s := e.st(key)
+	raised, count, err := e.escalate(w, key, n.Severity, at)
+	if err != nil {
+		return err
+	}
+	severity := n.Severity
+	if raised != "" {
+		severity = raised
+	}
+	inc := &incident{root: key, rootName: n.Name, severity: severity, state: "open", reason: s.reason,
+		openedAt: at, impacts: map[string]*Impact{}}
+	unstable := e.change(key, at)
+	if unstable {
+		inc.state = "unstable"
+		inc.changes = len(s.changes)
+	}
+	if err := w.insert(inc); err != nil {
+		return err
+	}
+	e.open[inc.id] = inc
+	e.byRoot[key] = inc
+	if err := w.event(inc, at, "opened", "", map[string]any{"reason": s.reason}); err != nil {
+		return err
+	}
+	if raised != "" {
+		if err := w.event(inc, at, "escalated", "", map[string]any{"from": n.Severity, "to": raised,
+			"count": count, "window_s": int64(e.settings.EscalationWindow / time.Second)}); err != nil {
+			return err
+		}
+	}
+	// Descendants already failing join before the opening is announced, so the first message
+	// lists them: open incidents merge, and those waiting for this outcome join or are held. An
+	// incident that opened before this root started failing is not explained by it and stays its
+	// own (#255): merged, it lost its acknowledgement and opened again, notified, at the recovery.
+	for _, other := range e.openByAge() {
+		if other == inc || !slices.Contains(e.ancestors(other.root), key) || e.nodes[other.root].Quiet {
+			continue
+		}
+		if other.openedAt.Before(s.since.Add(-explainedWithin)) {
+			continue
+		}
+		if err := e.merge(w, other, inc, at); err != nil {
+			return err
+		}
+	}
+	// Descendants failing but not confirmed yet are explained by this outage too: listing them now
+	// keeps the first message complete, whatever order the results arrive in.
+	for _, k := range e.sortedKeys() {
+		ds := e.state[k]
+		if !ds.failing || e.byRoot[k] != nil || e.impactOf[k] != nil || !e.descendsFrom(k, key) {
+			continue
+		}
+		ds.waiting = false
+		if e.nodes[k].Quiet {
+			ds.held = true
+			continue
+		}
+		if err := e.impacted(w, inc, k, at); err != nil {
+			return err
+		}
+	}
+	kind := EventOpened
+	if unstable {
+		kind = EventUnstable
+	}
+	return e.announce(w, inc, kind, at)
+}
+
+// explainedWithin is how long before a root's failure began a descendant's incident may have
+// opened and still be explained by it: probes run on their own schedules, so a descendant can
+// see the outage first. An incident older than that is a problem of its own.
+const explainedWithin = 5 * time.Minute
+
+// escalate decides whether the incident about to open on key is raised one level (spec 042): it
+// is when escalation is on and this is the EscalationCount-th real incident of key inside the
+// window, counting this one. It returns the raised severity ("" if not raised) and the count. The
+// earlier ones are read from the history, which survives restarts; merged incidents, those closed
+// because the object went away or was disabled or in maintenance, and those opened in maintenance
+// are not counted.
+func (e *Engine) escalate(w *writer, key, severity string, at time.Time) (string, int, error) {
+	if e.settings.EscalationCount < 2 || e.settings.EscalationWindow <= 0 {
+		return "", 0, nil
+	}
+	up, ok := map[string]string{inventory.Medium: inventory.High, inventory.High: inventory.Critical}[severity] // info stays panel only (ADR-0005)
+	if !ok {
+		return "", 0, nil
+	}
+	tx, err := w.tx()
+	if err != nil {
+		return "", 0, err
+	}
+	var prior int
+	err = tx.QueryRowContext(w.ctx, `SELECT COUNT(*) FROM incidents WHERE root = ? AND opened_at >= ? AND opened_at <= ?
+		AND maintenance = 0 AND merged_into IS NULL
+		AND IFNULL(resolution, '') NOT IN ('merged', 'removed', 'disabled', 'maintenance')`,
+		key, db.FormatTime(at.Add(-e.settings.EscalationWindow)), db.FormatTime(at)).Scan(&prior)
+	if err != nil {
+		return "", 0, fmt.Errorf("incident: escalation count: %w", err)
+	}
+	if prior+1 < e.settings.EscalationCount {
+		return "", prior + 1, nil
+	}
+	return up, prior + 1, nil
+}
+
+// announce notifies an event of inc. Nothing is sent for an incident opened in maintenance (until
+// the window ends) or of severity Info (panel only, ADR-0005), and nothing but an opening for an
+// incident whose opening was never sent.
+func (e *Engine) announce(w *writer, inc *incident, kind string, at time.Time) error {
+	if inc.maintenance || inc.severity == inventory.Info {
+		return nil
+	}
+	switch kind {
+	case EventOpened, EventUnstable:
+		if !inc.notified {
+			inc.notified = true
+			if err := w.update(inc); err != nil {
+				return err
+			}
+		}
+	default:
+		if !inc.notified {
+			return nil
+		}
+	}
+	if err := w.event(inc, at, "notified", "", map[string]any{"event": kind}); err != nil {
+		return err
+	}
+	return w.enqueue(kind, e.snapshot(inc))
+}
+
+// change records an incident opening or closing of key for flapping, and reports whether key is
+// now unstable. Changes in maintenance are not counted: restarts on purpose must not leave the
+// object unstable when the window ends (clarified).
+func (e *Engine) change(key string, at time.Time) bool {
+	n := e.nodes[key]
+	s := e.st(key)
+	if !n.Flapping || e.inMaintenance(key, at) {
+		return false
+	}
+	s.lastChange = at
+	s.changes = append(s.changes, at)
+	cut := at.Add(-e.settings.FlapWindow)
+	s.changes = slices.DeleteFunc(s.changes, func(t time.Time) bool { return !t.After(cut) })
+	return len(s.changes) >= e.settings.FlapChanges
+}
+
+// rootFailed handles a new failure of the root of an open incident: a change while unstable.
+func (e *Engine) rootFailed(w *writer, inc *incident, at time.Time) error {
+	if inc.state != "unstable" {
+		return nil // still the same outage (for example after a restart)
+	}
+	s := e.st(inc.root)
+	s.lastChange = at
+	inc.changes++
+	if err := w.update(inc); err != nil {
+		return err
+	}
+	return w.event(inc, at, "change", "", map[string]any{"failing": true})
+}
+
+// recover handles key returning to normal.
+func (e *Engine) recover(w *writer, key string, at time.Time) error {
+	s := e.st(key)
+	s.held = false
+	if inc := e.impactOf[key]; inc != nil {
+		if err := e.impactRecovered(w, inc, key, at); err != nil {
+			return err
+		}
+	}
+	inc := e.byRoot[key]
+	if inc == nil {
+		return nil
+	}
+	if inc.state == "unstable" {
+		s.lastChange = at
+		inc.changes++
+		if err := w.update(inc); err != nil {
+			return err
+		}
+		return w.event(inc, at, "change", "", map[string]any{"failing": false})
+	}
+	if e.change(key, at) {
+		// The change that reaches the threshold is notified as "unstable" instead (clarified).
+		inc.state = "unstable"
+		inc.changes = len(s.changes)
+		if err := w.update(inc); err != nil {
+			return err
+		}
+		if err := w.event(inc, at, "unstable", "", nil); err != nil {
+			return err
+		}
+		if err := e.announce(w, inc, EventUnstable, at); err != nil {
+			return err
+		}
+		return e.releaseImpacts(w, inc, at)
+	}
+	inc.recoveryS, s.recoveredS = s.recoveredS, 0
+	return e.resolve(w, inc, at, Recovered)
+}
+
+// resolve closes inc and re-evaluates every object it was holding.
+func (e *Engine) resolve(w *writer, inc *incident, at time.Time, resolution string) error {
+	return e.resolveBy(w, inc, at, resolution, "")
+}
+
+// resolveBy is resolve with the name of the person whose action closes inc, for its closing line.
+func (e *Engine) resolveBy(w *writer, inc *incident, at time.Time, resolution, by string) error {
+	delete(e.open, inc.id)
+	if e.byRoot[inc.root] == inc {
+		delete(e.byRoot, inc.root)
+	}
+	if err := w.resolve(inc, at, resolution, 0); err != nil {
+		return err
+	}
+	detail := map[string]any{"resolution": resolution}
+	if inc.recoveryS > 0 {
+		detail["recovery_s"] = inc.recoveryS // closed after this many seconds of passing (spec 014)
+	}
+	if by != "" {
+		detail["by"] = by
+	}
+	if err := w.event(inc, at, "resolved", by, detail); err != nil {
+		return err
+	}
+	snap := e.snapshot(inc)
+	snap.ResolvedAt, snap.Resolution = &at, &resolution
+	inc.state = "resolved"
+	if inc.notified && !inc.maintenance && inc.severity != inventory.Info {
+		if err := w.event(inc, at, "notified", "", map[string]any{"event": EventResolved}); err != nil {
+			return err
+		}
+		if err := w.enqueue(EventResolved, snap); err != nil {
+			return err
+		}
+	}
+	return e.releaseImpacts(w, inc, at)
+}
+
+// releaseImpacts lets every object held by inc open or join another incident if it is still
+// failing (FR-013). Their last results are from the outage, so each must fail for its
+// confirmation time again before it counts: a guest still booting when its node is back is not
+// yet a problem of its own.
+func (e *Engine) releaseImpacts(w *writer, inc *incident, at time.Time) error {
+	for key, imp := range inc.impacts {
+		if e.impactOf[key] == inc {
+			delete(e.impactOf, key)
+		}
+		if imp.RecoveredAt == nil {
+			if err := w.impactRecovered(inc, key, at); err != nil {
+				return err
+			}
+		}
+		delete(inc.impacts, key)
+	}
+	for _, key := range e.sortedKeys() {
+		s := e.state[key]
+		if s.failing && s.confirmed && !s.recovering && e.byRoot[key] == nil && e.impactOf[key] == nil && e.descendsFrom(key, inc.root) {
+			s.held, s.waiting, s.confirmed, s.since, s.released = false, false, false, at, true
+		}
+	}
+	return nil
+}
+
+// confirmAfter is how long s must fail before it counts: its node's confirmation time, or its
+// release time when the failure outlived a parent's incident.
+func confirmAfter(n inventory.Node, s *objState) time.Duration {
+	d := n.ConfirmS
+	if s.released && n.ReleaseS > d {
+		d = n.ReleaseS
+	}
+	return time.Duration(d) * time.Second
+}
+
+// recoverAfter is how long s must pass before its failure ends: its node's recovery time.
+func recoverAfter(n inventory.Node) time.Duration { return time.Duration(n.RecoverS) * time.Second }
+
+func (e *Engine) descendsFrom(key, root string) bool { return slices.Contains(e.ancestors(key), root) }
+
+// merge folds other into into: its root and impacts become impacted (research R6, rule 3).
+func (e *Engine) merge(w *writer, other, into *incident, at time.Time) error {
+	delete(e.open, other.id)
+	delete(e.byRoot, other.root)
+	if err := w.resolve(other, at, Merged, into.id); err != nil {
+		return err
+	}
+	if err := w.event(other, at, "merged", "", map[string]any{"into": into.id}); err != nil {
+		return err
+	}
+	if other.notified && !other.maintenance {
+		snap := e.snapshot(other)
+		m := Merged
+		snap.ResolvedAt, snap.Resolution, snap.MergedInto = &at, &m, &into.id
+		if err := w.enqueue(EventMerged, snap); err != nil {
+			return err
+		}
+	}
+	if err := e.addImpact(w, into, other.root, other.rootName, other.openedAt); err != nil {
+		return err
+	}
+	for key, imp := range other.impacts {
+		delete(e.impactOf, key)
+		if imp.RecoveredAt == nil {
+			if err := e.addImpact(w, into, key, imp.Name, imp.Since); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// impacted adds key to inc as impacted.
+func (e *Engine) impacted(w *writer, inc *incident, key string, at time.Time) error {
+	return e.addImpact(w, inc, key, e.nodes[key].Name, at)
+}
+
+func (e *Engine) addImpact(w *writer, inc *incident, key, name string, since time.Time) error {
+	if imp := inc.impacts[key]; imp != nil {
+		if imp.RecoveredAt == nil {
+			return nil
+		}
+		imp.RecoveredAt = nil
+	} else {
+		inc.impacts[key] = &Impact{Object: key, Name: name, Since: since}
+	}
+	e.impactOf[key] = inc
+	if err := w.impact(inc, inc.impacts[key]); err != nil {
+		return err
+	}
+	return w.event(inc, since, "impacted", "", map[string]any{"object": key})
+}
+
+func (e *Engine) impactRecovered(w *writer, inc *incident, key string, at time.Time) error {
+	imp := inc.impacts[key]
+	if imp == nil || imp.RecoveredAt != nil {
+		return nil
+	}
+	imp.RecoveredAt = &at
+	if err := w.impactRecovered(inc, key, at); err != nil {
+		return err
+	}
+	return w.event(inc, at, "impact_recovered", "", map[string]any{"object": key})
+}
+
+// blip counts a short failure of key and fails its micro-outages object at the threshold.
+func (e *Engine) blip(w *writer, key string, at time.Time) error {
+	s := e.st(key)
+	cut := at.Add(-e.settings.BlipWindow)
+	s.blips = append(slices.DeleteFunc(s.blips, func(t time.Time) bool { return !t.After(cut) }), at)
+	if len(s.blips) < e.settings.BlipCount {
+		return nil
+	}
+	bk := BlipKey(key)
+	bs := e.st(bk)
+	bs.reason = fmt.Sprintf("@blips|%d|%d", len(s.blips), int(e.settings.BlipWindow.Seconds()))
+	if bs.failing {
+		if inc := e.byRoot[bk]; inc != nil && inc.reason != bs.reason {
+			inc.reason = bs.reason
+			return w.update(inc)
+		}
+		return nil
+	}
+	bs.failing, bs.since, bs.confirmed = true, at, true
+	return e.confirm(w, bk, at)
+}
+
+// Acknowledge records that by took incident id ("I'm on it"). It stops reminders; the
+// resolution is still notified. Acknowledging twice changes nothing.
+func (e *Engine) Acknowledge(ctx context.Context, id int64, by string) (Snapshot, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	inc := e.open[id]
+	if inc == nil {
+		return Snapshot{}, ErrNotOpen
+	}
+	if inc.ackBy != "" {
+		return e.snapshot(inc), nil
+	}
+	now := e.clock.Now()
+	err := e.write(ctx, func(w *writer) error {
+		inc.ackBy, inc.ackAt = by, now
+		if err := w.update(inc); err != nil {
+			return err
+		}
+		if err := w.event(inc, now, "acknowledged", by, nil); err != nil {
+			return err
+		}
+		return e.announce(w, inc, EventAcknowledged, now)
+	})
+	if err != nil {
+		return Snapshot{}, err // inc is stale: the engine read the incidents back from the database
+	}
+	return e.snapshot(inc), nil
+}
+
+// Tick runs everything driven by time: confirmations of objects that stopped reporting,
+// reminders, the end of maintenance, the end of instability and of micro-outages.
+func (e *Engine) Tick(ctx context.Context) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	now := e.clock.Now()
+	err := e.write(ctx, func(w *writer) error {
+		for _, key := range e.sortedKeys() {
+			s := e.state[key]
+			n, ok := e.nodes[key]
+			if ok && s.failing && !s.confirmed && now.Sub(s.since) >= confirmAfter(n, s) {
+				s.confirmed = true
+				if err := e.confirm(w, key, now); err != nil {
+					return err
+				}
+			}
+			// A recovery window that ran out with no failing result ends the failure.
+			if ok && s.recovering && now.Sub(s.passSince) >= recoverAfter(n) {
+				s.failing, s.confirmed, s.waiting, s.released, s.recovering = false, false, false, false, false
+				s.recoveredS = n.RecoverS
+				if err := e.recover(w, key, now); err != nil {
+					return err
+				}
+			}
+			// Micro-outages end after a quiet window.
+			if base, isBlip := strings.CutSuffix(key, "/blips"); isBlip && s.failing {
+				bs := e.st(base)
+				if len(bs.blips) == 0 || now.Sub(bs.blips[len(bs.blips)-1]) >= e.settings.BlipWindow {
+					s.failing, s.confirmed = false, false
+					if err := e.recover(w, key, now); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		if err := e.openDeferred(w, now); err != nil {
+			return err
+		}
+		for _, inc := range e.openByAge() {
+			if err := e.tickIncident(w, inc, now); err != nil {
+				return err
+			}
+		}
+		return e.settleWaiting(w, now)
+	})
+	if err != nil {
+		e.log.Error("incident engine tick", "err", err)
+	}
+}
+
+// openDeferred opens the incidents of failures confirmed in maintenance whose maintenance is over
+// and that are still failing, as ordinary incidents opened now (spec 032). What depends on
+// another goes after it, so the failing dependent joins its parent's incident instead of
+// announcing one of its own first.
+func (e *Engine) openDeferred(w *writer, now time.Time) error {
+	var due []string
+	for key, s := range e.state {
+		if !s.deferred {
+			continue
+		}
+		if _, ok := e.nodes[key]; !ok || !s.failing || !s.confirmed || e.byRoot[key] != nil || e.impactOf[key] != nil {
+			s.deferred = false
+			continue
+		}
+		if s.recovering || e.inMaintenance(key, now) {
+			continue
+		}
+		due = append(due, key)
+	}
+	sort.Slice(due, func(i, j int) bool {
+		ai, aj := len(e.ancestors(due[i])), len(e.ancestors(due[j]))
+		if ai != aj {
+			return ai < aj
+		}
+		return due[i] < due[j]
+	})
+	for _, key := range due {
+		s := e.state[key]
+		if !s.deferred || e.byRoot[key] != nil || e.impactOf[key] != nil {
+			s.deferred = false
+			continue
+		}
+		s.deferred = false
+		if err := e.confirm(w, key, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *Engine) tickIncident(w *writer, inc *incident, now time.Time) error {
+	if e.open[inc.id] == nil {
+		return nil // resolved earlier in this tick
+	}
+	inMaint := e.inMaintenance(inc.root, now)
+	if inc.maintenance && inMaint {
+		// Opened in maintenance by an older version: there is no such incident now. Close it; the
+		// failure, if it outlasts the maintenance, opens an ordinary one then.
+		if s := e.state[inc.root]; s != nil && s.failing && s.confirmed {
+			s.deferred = true
+		}
+		return e.resolve(w, inc, now, InMaintenance)
+	}
+	if inc.maintenance && !inMaint {
+		inc.maintenance = false
+		if err := w.update(inc); err != nil {
+			return err
+		}
+		if err := w.event(inc, now, "maintenance_ended", "", nil); err != nil {
+			return err
+		}
+		kind := EventOpened
+		if inc.state == "unstable" {
+			kind = EventUnstable
+		}
+		inc.notified = false
+		if err := e.announce(w, inc, kind, now); err != nil {
+			return err
+		}
+	}
+	if inc.state == "unstable" {
+		// After a restart nothing is known of the root: decide only once it has reported, and count
+		// the quiet time from the restart. Creating its state here would also make failingNow false
+		// and release what the incident holds.
+		s := e.state[inc.root]
+		if s == nil || !s.seen {
+			return nil
+		}
+		quietSince := s.lastChange
+		if inc.restoredAt.After(quietSince) {
+			quietSince = inc.restoredAt
+		}
+		if now.Sub(quietSince) >= e.settings.FlapQuiet && !s.recovering {
+			s.changes = nil
+			if s.failing {
+				inc.state = "open"
+				inc.lastReminder = now
+				if err := w.update(inc); err != nil {
+					return err
+				}
+				if err := w.event(inc, now, "still_down", "", nil); err != nil {
+					return err
+				}
+				return e.announce(w, inc, EventStillDown, now)
+			}
+			return e.resolve(w, inc, now, Recovered)
+		}
+		return nil
+	}
+	interval := time.Duration(0)
+	switch inc.severity {
+	case inventory.Critical:
+		interval = e.settings.RemindCritical
+	case inventory.High:
+		interval = e.settings.RemindHigh
+	}
+	if interval == 0 || !inc.notified || inc.ackBy != "" || inMaint || !e.nodes[inc.root].Reminders {
+		return nil
+	}
+	last := inc.lastReminder
+	if last.IsZero() {
+		last = inc.openedAt
+	}
+	if now.Sub(last) < interval {
+		return nil
+	}
+	inc.lastReminder = now
+	if err := w.update(inc); err != nil {
+		return err
+	}
+	if err := w.event(inc, now, "reminder", "", nil); err != nil {
+		return err
+	}
+	return e.announce(w, inc, EventReminder, now)
+}
+
+// Run ticks every 5 s until ctx ends.
+func (e *Engine) Run(ctx context.Context) {
+	t := e.clock.NewTicker(5 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C():
+			e.Tick(ctx)
+			e.ticked.Store(e.clock.Now().UnixNano())
+		}
+	}
+}
+
+func (e *Engine) openByAge() []*incident {
+	out := make([]*incident, 0, len(e.open))
+	for _, inc := range e.open {
+		out = append(out, inc)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].id < out[j].id })
+	return out
+}
+
+func (e *Engine) snapshot(inc *incident) Snapshot {
+	s := Snapshot{ID: inc.id, Root: inc.root, RootName: inc.rootName, Severity: inc.severity, State: inc.state,
+		Reason: inc.reason, Maintenance: inc.maintenance, OpenedAt: inc.openedAt, Changes: inc.changes}
+	if inc.ackBy != "" {
+		by, at := inc.ackBy, inc.ackAt
+		s.AcknowledgedBy, s.AcknowledgedAt = &by, &at
+	}
+	for _, imp := range inc.impacts {
+		if imp.RecoveredAt == nil {
+			s.Impacted = append(s.Impacted, *imp)
+		}
+	}
+	sort.Slice(s.Impacted, func(i, j int) bool {
+		if !s.Impacted[i].Since.Equal(s.Impacted[j].Since) {
+			return s.Impacted[i].Since.Before(s.Impacted[j].Since)
+		}
+		return s.Impacted[i].Name < s.Impacted[j].Name
+	})
+	s.ImpactedCount = len(s.Impacted)
+	return s
+}
+
+// OpenOfHost returns the open incidents rooted at an object that belongs to host: what disabling
+// the host would close (spec 020).
+func (e *Engine) OpenOfHost(host string) []Snapshot {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var out []Snapshot
+	for _, inc := range e.openByAge() {
+		if e.nodes[inc.root].Host == host {
+			out = append(out, e.snapshot(inc))
+		}
+	}
+	return out
+}
+
+// Open returns the open incidents, for status and tests.
+func (e *Engine) Open() []Snapshot {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var out []Snapshot
+	for _, inc := range e.openByAge() {
+		out = append(out, e.snapshot(inc))
+	}
+	return out
+}
+
+// Excused reports whether what key, or a machine it depends on, does at is expected and so not
+// counted against it: a maintenance window, or an on-demand host that is off (#259). The check
+// loop writes it as the maintenance label of the time it observed, so availability leaves that
+// time out, as it leaves out a window.
+//
+// For an on-demand host, and what depends on it, a failure the engine has not confirmed yet is
+// excused too. A reader that vouches for the machine for a few minutes after its last read (a
+// normal shutdown) makes the host look "on" while the checks already fail, and a service check can
+// run before its host's check has run again: those first failing runs are the machine going off,
+// not an outage. A failure that lasts past the confirmation is not excused here, and is monitored.
+func (e *Engine) Excused(key string, at time.Time) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.inMaintenance(key, at) {
+		return true
+	}
+	onDemand := false
+	for _, k := range append([]string{key}, e.ancestors(key)...) {
+		if !e.nodes[k].OnDemand {
+			continue
+		}
+		onDemand = true
+		if s := e.state[k]; s != nil && e.offOnDemand(k, s.down, at) {
+			return true
+		}
+	}
+	if s := e.state[key]; onDemand && s != nil && s.failing && !s.confirmed {
+		return true
+	}
+	return false
+}

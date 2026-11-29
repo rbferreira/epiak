@@ -1,0 +1,86 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The Settings index (DESIGN.md §4 Pages): a grid of cards per group, each a section and its sentence.
+   It uses the width of the window; a phone gets one column. */
+section.indexPage { max-width: none; gap: 8px; }
+.indexGroup { display: grid; gap: 12px; margin-top: 18px; }
+.indexHeading { margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--line-2); font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
+.index { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: var(--gap); margin: 0; padding: 0; list-style: none; }
+.index li { display: flex; min-width: 0; }
+.entry { flex: 1; display: grid; align-content: start; gap: 6px; padding: 16px 18px 18px; min-height: 96px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--line-2); box-shadow: var(--lift); color: var(--text); text-decoration: none; min-width: 0; }
+.entry strong { font: 600 15.5px/1.25 var(--font); color: var(--strong); }
+.entry span { font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.entry:hover, .entry:focus-visible { background: var(--raised); border-color: var(--line-2); border-top-color: var(--strong); }
+
+/* Maintenance (spec 006 story 3): the next runs of a window being edited, and the 30-day calendar,
+   one row per window, a square mark on each day it runs (maintenance's color, DESIGN.md §2). */
+.runs li { overflow-wrap: anywhere; }
+.runs { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; }
+.calendarWrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); }
+.calendar { border-collapse: collapse; font-size: 12px; }
+.calendar th, .calendar td { padding: 4px 3px; text-align: center; border-bottom: 1px solid var(--line); }
+.calendar thead th { font: 500 11px var(--mono); color: var(--muted); }
+.calendar tbody th { text-align: left; padding-right: 12px; white-space: nowrap; font-weight: 500; }
+.calendar td { min-width: 18px; }
+.mark { display: inline-block; width: 10px; height: 10px; background: var(--maint); }
+
+.wrap { overflow-wrap: anywhere; }
+
+/* Settings > Labels (spec 021, spec 030): one list per key; a row is the tag as it will look, how
+   many hosts carry it, and the swatches to pick its colour from. */
+.labelsForm { display: grid; gap: 16px; }
+.labelRows { display: grid; margin: 0; padding: 0; list-style: none; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); align-content: start; }
+.labelRow { display: grid; grid-template-columns: minmax(140px, 220px) 90px minmax(0, 1fr); align-items: center; gap: 6px 20px; padding: 10px 16px; }
+.labelRow + .labelRow { border-top: 1px solid var(--line); }
+.labelTag { min-width: 0; overflow: hidden; }
+.labelCount { font: 500 13px/1.3 var(--mono); color: var(--muted); white-space: nowrap; }
+.swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.pick { position: relative; display: inline-flex; padding: 3px; border: 1px solid transparent; cursor: pointer; }
+.pick input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.pick:hover { border-color: var(--line-2); }
+.pick:has(input:checked) { border-color: var(--strong); box-shadow: inset 0 0 0 1px var(--panel), 0 0 0 1px var(--strong); }
+.pick:has(input:focus-visible) { outline: 2px solid var(--strong); outline-offset: 2px; }
+/* Any colour (issue #190): the system picker behind a swatch, and the code beside it. */
+.custom { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; padding-left: 10px; border-left: 1px solid var(--line); }
+.customSwatch { background: conic-gradient(#e5484d, #f5a524, #3fb950, #1fb6c9, #4c7dff, #a35bd6, #e5484d); }
+.customSwatch[data-color] { background: var(--label-color); }
+.pickedCustom { border-color: var(--strong); box-shadow: inset 0 0 0 1px var(--panel), 0 0 0 1px var(--strong); }
+.hex { width: 11ch; min-height: 26px; padding: 2px 6px; border: 1px solid var(--line-2); background: var(--raised); color: var(--strong); font: 400 12.5px/1 var(--mono); }
+.noColor { background: linear-gradient(to top right, transparent calc(50% - 1px), var(--line-2) calc(50% - 1px), var(--line-2) calc(50% + 1px), transparent calc(50% + 1px)); border: 1px solid var(--line-2); }
+.colorName { margin-left: 8px; min-width: 7em; font-size: 13px; color: var(--muted); }
+.rowError { grid-column: 1 / -1; }
+@media (max-width: 760px) {
+  .labelRow { grid-template-columns: minmax(0, 1fr) auto; }
+  .swatches { grid-column: 1 / -1; }
+}
+
+/* The audit log and the filters above it. */
+.filters { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: start; }
+.audit { width: 100%; border-collapse: collapse; font-size: 13px; }
+.audit th, .audit td { padding: 8px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.audit thead th { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
+.audit td:first-child, .audit td:nth-child(3) { font-family: var(--mono); white-space: nowrap; }
+.auditLog td:nth-child(3) { min-width: 14em; }
+.actionName { display: block; font-family: var(--font); white-space: normal; }
+.actionCode { display: block; font: 400 11.5px/1.3 var(--mono); color: var(--muted); }
+.calendarWrap:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
+
+/* Settings › AI (spec 010): a request shown as it will be sent. */
+.request { margin: 0; padding: 12px 14px; max-height: 420px; overflow: auto; font: 400 12px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+
+/* Settings › AI, the monthly cap (spec 015): a plain 4 px meter with a tick at 80%, as the table cells
+   of DESIGN.md §4; it turns --med at the warning and --crit once the cap is reached. */
+.capBlock { display: grid; gap: 8px; }
+.capValue { margin: 0; font: 500 16px/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--strong); }
+.capBlock[data-state="warning"] .capValue { color: var(--med); }
+.capBlock[data-state="reached"] .capValue { color: var(--crit); }
+.meter { position: relative; height: 4px; max-width: 420px; background: var(--well); }
+.meter span { position: absolute; inset: 0 auto 0 0; background: var(--dim); }
+.capBlock[data-state="warning"] .meter span { background: var(--med); }
+.capBlock[data-state="reached"] .meter span { background: var(--crit); }
+.meter i { position: absolute; top: -3px; bottom: -3px; width: 1.5px; background: var(--text); opacity: 0.4; }
+
+/* The prompt to set up two-factor sign-in (spec 089): a plain note with a rule, not an alert. */
+.prompt { margin: 0; padding: 10px 14px; border-left: 3px solid var(--strong); background: var(--panel); box-shadow: var(--lift); font-size: 14px; color: var(--text); }
+.prompt a { color: var(--strong); font-weight: 600; }

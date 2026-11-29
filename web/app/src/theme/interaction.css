@@ -1,0 +1,93 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* Hover, press and appearing, the same everywhere (spec 085, DESIGN.md §10). Every rule here has
+   no specificity (:where), so a component's own rule always wins. Only colour, background, border,
+   opacity and translate change; the focus ring (outline) is never in a transition, so keyboard
+   focus is drawn at once. */
+
+:where(button, a, summary, select, input, textarea, label, [role="button"], [role="option"], [role="menuitem"], [role="radio"], [role="tab"]) {
+  transition-property: color, background-color, border-color, box-shadow, opacity, translate, scale;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-out);
+}
+
+/* A press: the button goes down 1 px and shows it at once (--dur-press); it lets go over
+   --dur-fast, so the press is felt and the release is smooth. Not a button that opens something
+   (it opens), not one that toggles a state (its new state is the answer), not a disabled one. */
+:where(button:not(:disabled, [aria-haspopup], [aria-expanded], [aria-pressed], [role="radio"], [role="tab"], [role="option"])):active {
+  translate: 0 var(--press);
+  transition-duration: var(--dur-press);
+}
+
+/* Something that appears: a fade and a few pixels from where it comes. Exit is a step faster and
+   leaves by the same way. --from-x/--from-y say where from (a menu under its button comes from
+   above). */
+@keyframes epiak-enter {
+  from {
+    opacity: 0;
+    translate: calc(var(--from-x, 0) * var(--shift)) calc(var(--from-y, -1) * var(--shift));
+  }
+}
+@keyframes epiak-exit {
+  to {
+    opacity: 0;
+    translate: calc(var(--from-x, 0) * var(--shift)) calc(var(--from-y, -1) * var(--shift));
+  }
+}
+@keyframes epiak-fade-in { from { opacity: 0; } }
+@keyframes epiak-fade-out { to { opacity: 0; } }
+
+/* Radix menus and dialogs carry data-state (and a menu data-side); Radix waits for the exit to
+   end before it unmounts. An overlay says data-motion="fade". */
+:where([role="menu"], [role="dialog"])[data-state="open"] {
+  animation: epiak-enter var(--dur-base) var(--ease-emph);
+}
+:where([role="menu"], [role="dialog"])[data-state="closed"] {
+  animation: epiak-exit var(--dur-fast) var(--ease-in) forwards;
+}
+:where([data-side="top"]) { --from-y: 1; }
+:where([data-side="bottom"]) { --from-y: -1; }
+:where([data-side="right"]) { --from-x: -1; --from-y: 0; }
+:where([data-side="left"]) { --from-x: 1; --from-y: 0; }
+/* A dialog rises into place. */
+:where([role="dialog"]:not([data-motion], [data-side])) { --from-y: 1; }
+
+/* Our own floating things (a row's menu, a picker's panel) say data-state too. */
+:where([data-motion="pop"])[data-state="open"] { animation: epiak-enter var(--dur-base) var(--ease-emph); }
+:where([data-motion="pop"])[data-state="closed"] { animation: epiak-exit var(--dur-fast) var(--ease-in) forwards; }
+:where([data-motion="fade"])[data-state="open"] { animation: epiak-fade-in var(--dur-base) var(--ease-out); }
+:where([data-motion="fade"])[data-state="closed"] { animation: epiak-fade-out var(--dur-fast) var(--ease-in) forwards; }
+
+/* A theme change: where the browser has view transitions the old page cross-fades into the new
+   one; elsewhere, while the switch is applied, nothing transitions, so no control fades on its own
+   behind the others (theme.ts). */
+::view-transition-old(root), ::view-transition-new(root) {
+  animation-duration: var(--dur-slow);
+  animation-timing-function: var(--ease-out);
+}
+:root[data-switching] *, :root[data-switching] *::before, :root[data-switching] *::after {
+  transition: none !important;
+}
+
+/* Something that opens in place (the edit form below a row) grows to its height instead of
+   jumping to it: a one-cell grid whose row goes from 0fr to 1fr. */
+@keyframes epiak-grow { from { grid-template-rows: 0fr; opacity: 0; } }
+:where([data-motion="grow"]) { display: grid; grid-template-rows: 1fr; animation: epiak-grow var(--dur-slow) var(--ease-emph); }
+/* Clipped only while it grows: afterwards a list that opens inside the form is not cut. */
+@keyframes epiak-clip { from, to { overflow: hidden; } }
+:where([data-motion="grow"]) > * { min-height: 0; animation: epiak-clip var(--dur-slow) linear; }
+
+/* A loading message waits a moment before it shows, so a fast load does not blink. Not motion:
+   with reduced motion it still waits. */
+:where([data-motion="wait"]) { animation: epiak-fade-in var(--dur-base) var(--ease-out) var(--wait) both; }
+
+/* A confirmation (saved, copied): its check mark draws in, then the word stays. The path of the
+   check icon is 20 units long. */
+@keyframes epiak-draw { from { stroke-dashoffset: 20; } }
+:where([data-motion="draw"]) path { stroke-dasharray: 20; animation: epiak-draw var(--dur-slow) var(--ease-out) both; }
+:where([data-motion="draw"]) { animation: epiak-fade-in var(--dur-base) var(--ease-out); }
+
+/* A number that changes in a counter cross-fades in; tabular figures keep its width. */
+@keyframes epiak-tick { from { opacity: 0.25; } }
+:where([data-tick]) { animation: epiak-tick var(--dur-slow) var(--ease-out); }

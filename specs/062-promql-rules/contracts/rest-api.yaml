@@ -1,0 +1,127 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 062
+  version: 0.62.0
+  description: >
+    Alert rules written in PromQL, apart from the package thresholds. Errors and authentication
+    are as in specs 002 and 004. Reads need read permission, writes need admin; every write is
+    audited (rule.create, rule.update, rule.delete).
+paths:
+  /alert-rules:
+    get:
+      summary: Every rule, by name
+      responses:
+        "200":
+          description: Rules
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Rule" } }
+    post:
+      summary: Write a rule
+      description: >
+        The expression is parsed and run now within the query limits; the answer carries how many
+        series it returns.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RuleInput" }
+      responses:
+        "201":
+          description: Created; ETag is the version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RuleWithCheck" }
+        "400": { description: invalid_input, or rule_expr_invalid when the expression does not parse or run }
+        "409": { description: name_taken }
+  /alert-rules/check:
+    post:
+      summary: Run an expression now without saving it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expr]
+              properties: { expr: { type: string } }
+      responses:
+        "200":
+          description: How many series it returns now, and up to 10 of them
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Check" }
+        "400": { description: rule_expr_invalid }
+  /alert-rules/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: One rule; ETag is the version
+      responses:
+        "200":
+          description: The rule
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Rule" }
+        "404": { description: not_found }
+    patch:
+      summary: Change fields of a rule
+      description: Needs If-Match with the version. A new expression is run again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                expr: { type: string }
+                for_s: { type: integer }
+                severity: { type: string }
+                labels: { type: object, additionalProperties: { type: string } }
+                enabled: { type: boolean }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RuleWithCheck" }
+        "400": { description: invalid_input or rule_expr_invalid }
+        "404": { description: not_found }
+        "409": { description: version_conflict or name_taken }
+        "428": { description: if_match_required }
+    delete:
+      summary: Delete a rule; its open incidents close
+      responses:
+        "204": { description: Deleted }
+        "404": { description: not_found }
+components:
+  schemas:
+    RuleInput:
+      type: object
+      required: [name, expr, severity]
+      properties:
+        name: { type: string, maxLength: 100 }
+        expr: { type: string, maxLength: 2000, description: "PromQL returning the series in breach" }
+        for_s: { type: integer, minimum: 0, maximum: 86400 }
+        severity: { type: string, enum: [critical, high, medium, info] }
+        labels: { type: object, additionalProperties: { type: string }, description: "At most 10" }
+        enabled: { type: boolean, default: true }
+    Rule:
+      allOf:
+        - $ref: "#/components/schemas/RuleInput"
+        - type: object
+          properties:
+            id: { type: integer }
+            version: { type: integer }
+    Check:
+      type: object
+      properties:
+        series: { type: integer }
+        sample: { type: array, items: { type: object, additionalProperties: { type: string } } }
+    RuleWithCheck:
+      allOf:
+        - $ref: "#/components/schemas/Rule"
+        - type: object
+          properties:
+            check: { $ref: "#/components/schemas/Check" }

@@ -1,0 +1,301 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The L-shaped frame (ADR-0014, DESIGN.md §4). The top bar and the side bar are one dark shape;
+   each ends in a 45-degree cut followed by two parallel stripes. The cut geometry is all here:
+   H is the top bar's height with the phone's safe area, W the side bar's width, w and g a
+   stripe's width and the gap between stripes. */
+.shell {
+  --H: calc(var(--bar-h) + env(safe-area-inset-top, 0px));
+  --W: calc(var(--rail-w) + env(safe-area-inset-left, 0px));
+  --w: var(--stripe-w);
+  --g: var(--stripe-gap);
+  min-height: 100dvh;
+}
+.skip { position: absolute; left: -9999px; }
+.skip:focus { left: 16px; top: 8px; z-index: 40; background: var(--panel); padding: 8px 12px; }
+
+.bar { background: var(--bar); color: var(--bar-fg); }
+:root[data-bar="glass"] .bar {
+  background: var(--bar-glass);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-bar="glass"] .bar { background: var(--bar); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-bar="glass"] .bar { background: var(--bar); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* ---- Top bar ---- */
+.top {
+  position: fixed;
+  z-index: 30;
+  top: 0;
+  left: 0;
+  width: calc(100% - 2 * (var(--w) + var(--g)));
+  height: var(--H);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-right: calc(var(--H) + 6px);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--H)) 100%, 0 100%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.stripeTop {
+  position: fixed;
+  z-index: 30;
+  top: 0;
+  height: var(--H);
+  width: calc(var(--H) + var(--w));
+  clip-path: polygon(var(--H) 0, 100% 0, var(--w) 100%, 0 100%);
+}
+.stripeTop.stripeA { right: calc(var(--w) + var(--g)); }
+.stripeTop.stripeB { right: 0; }
+
+.corner {
+  width: var(--W);
+  padding-left: env(safe-area-inset-left, 0px);
+  height: 100%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+  color: var(--bar-fg);
+}
+.brand { font: 600 12px/1 var(--font); letter-spacing: 0.2em; padding-left: 0.2em; white-space: nowrap; }
+.live { display: flex; align-items: center; --muted: var(--bar-muted); --fg: var(--bar-fg); --text: var(--bar-fg); }
+
+.alerts {
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 24px 0 7px;
+  background: var(--crit-fill);
+  color: var(--on-crit);
+  text-decoration: none;
+  font: 600 11.5px/1 var(--font);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+}
+/* The one glow of the frame: the button is clipped to its cut, so the glow sits on a wrapper. */
+.alertGlow { display: inline-flex; filter: drop-shadow(0 0 var(--glow-r) color-mix(in srgb, var(--crit-fill) var(--glow-a), transparent)); }
+.alerts:hover { filter: brightness(1.08); }
+.alerts:active { translate: 0 var(--press); }
+.alerts:focus-visible { outline: 2px solid var(--bar-fg); outline-offset: 2px; }
+.alerts.calm {
+  background: var(--bar-hi);
+  color: var(--bar-fg);
+  padding-left: 12px;
+  letter-spacing: 0.1em;
+}
+.alertCount {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  background: var(--on-crit);
+  color: var(--crit-fill);
+  font: 500 12px/1 var(--mono);
+  letter-spacing: 0;
+}
+.split {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 10px;
+  border-left: 1px solid color-mix(in srgb, var(--on-crit) 40%, transparent);
+  font: 500 11.5px/1 var(--mono);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.split > span { display: inline-flex; align-items: center; gap: 6px; }
+.diamond { width: 7px; height: 7px; background: currentColor; transform: rotate(45deg); }
+
+.search {
+  flex: 0 1 380px;
+  min-width: 0;
+  margin-left: auto;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px 0 12px;
+  border: 0;
+  background: var(--bar-hi);
+  color: var(--bar-fg);
+  font-size: 13px;
+  text-align: left;
+  cursor: text;
+}
+.search:hover { color: var(--bar-fg); background: color-mix(in srgb, var(--bar-fg) 13%, transparent); }
+.searchText { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.kbd { font: 500 10.5px/1 var(--mono); border: 1px solid color-mix(in srgb, var(--bar-fg) 20%, transparent); padding: 4px 6px; }
+
+/* ---- Side bar ---- */
+.rail {
+  position: fixed;
+  z-index: 29;
+  left: 0;
+  top: var(--H);
+  bottom: calc(2 * (var(--w) + var(--g)));
+  width: var(--W);
+  padding: 10px 0 calc(var(--W) + 6px) env(safe-area-inset-left, 0px);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--W)), 0 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.places { position: relative; flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; overflow-y: auto; scrollbar-width: none; }
+.stripeSide {
+  position: fixed;
+  z-index: 29;
+  left: 0;
+  width: var(--W);
+  height: calc(var(--W) + var(--w));
+  clip-path: polygon(0 var(--W), 100% 0, 100% var(--w), 0 100%);
+}
+.stripeSide.stripeA { bottom: calc(var(--w) + var(--g)); }
+.stripeSide.stripeB { bottom: 0; }
+
+.place {
+  position: relative;
+  width: 66px;
+  min-height: 52px;
+  padding: 9px 0 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  color: var(--bar-muted);
+  text-decoration: none;
+  font: 600 10.5px/1.1 var(--font);
+  letter-spacing: 0;
+  text-align: center;
+  flex: none;
+}
+.more { border: 0; background: none; font: 600 10.5px/1.1 var(--font); letter-spacing: 0; cursor: pointer; }
+.place:hover { color: var(--bar-fg); }
+.place:active { translate: 0 var(--press); }
+.place.here { color: var(--bar-fg); background: var(--bar-hi); box-shadow: inset 2px 0 0 var(--bar-fg); }
+/* The sliding marks (DESIGN.md §10): the current place's travels along the rail like the
+   segmented knob; a fainter one follows the mouse. While they work, the place's own mark steps
+   aside. */
+.place { z-index: 1; }
+.placeMark { background: var(--bar-hi); box-shadow: inset 2px 0 0 var(--bar-fg); }
+.placeHover { background: color-mix(in srgb, var(--bar-fg) 5%, transparent); }
+.places[data-glide] .place.here, .tabbar[data-glide] .place.here { background: none; box-shadow: none; }
+.tabMark { background: var(--bar-hi); box-shadow: inset 0 2px 0 var(--bar-fg); }
+.place:focus-visible { outline: 2px solid var(--bar-fg); outline-offset: -2px; }
+.count {
+  position: absolute;
+  top: 4px;
+  right: 10px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  background: var(--crit-fill);
+  color: var(--on-crit);
+  font: 500 10px/17px var(--mono);
+  letter-spacing: 0;
+}
+.me {
+  width: 66px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--bar-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  flex: none;
+}
+.me:hover, .me[data-state="open"] { color: var(--bar-fg); }
+.me:focus-visible { outline: 2px solid var(--bar-fg); outline-offset: -2px; }
+.avatar {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--bar-fg) 25%, transparent);
+  font: 500 11px/1 var(--mono);
+  color: var(--bar-fg);
+}
+.meName { font: 500 10px/1.1 var(--mono); max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.menu {
+  position: relative;
+  min-width: 210px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line-2);
+  box-shadow: var(--float-shadow);
+  padding: 4px;
+  z-index: 50;
+}
+.item { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; outline: none; font-size: 14px; }
+.item[data-highlighted] { background: var(--raised); color: var(--strong); }
+/* The highlight glides between the items (DESIGN.md §10). */
+.menuMark { background: var(--raised); }
+.menu[data-glide] .item[data-highlighted] { background: none; }
+.sep { height: 1px; background: var(--line); margin: 4px 0; }
+
+/* ---- Content ---- */
+.main {
+  padding: calc(var(--H) + 20px) max(22px, env(safe-area-inset-right, 0px)) 56px calc(var(--W) + 22px);
+  width: 100%;
+  min-width: 0;
+}
+
+/* `epiak demo`: one quiet line above every screen (DESIGN.md: no colour, nothing is open) */
+.demo { margin: 0 0 16px; padding: 8px 12px; border: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+
+/* ---- Phone ---- */
+.tabbar { display: none; }
+
+@media (max-width: 1100px) {
+  .split { display: none; }
+}
+/* Short windows on a desk: tighter places, so they fit without scrolling. */
+@media (max-height: 720px) and (pointer: fine) {
+  .place { min-height: 42px; padding: 5px 0 4px; gap: 3px; }
+  .me { padding: 4px 0; gap: 4px; }
+}
+@media (max-width: 760px) {
+  .rail, .stripeSide { display: none; }
+  .corner { width: auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); }
+  .top { gap: 10px; }
+  .live :global([role="status"]) { font-size: 0; gap: 0; }
+  .alertWord, .kbd { display: none; }
+  .searchText { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .search { flex: 0 0 34px; justify-content: center; padding: 0; }
+  .main {
+    padding: calc(var(--H) + 14px) max(14px, env(safe-area-inset-right, 0px))
+      calc(env(safe-area-inset-bottom, 0px) + 80px) max(14px, env(safe-area-inset-left, 0px));
+  }
+  .tabbar {
+    display: flex;
+    position: fixed;
+    z-index: 30;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 4px max(8px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 4px)
+      max(8px, env(safe-area-inset-left, 0px));
+  }
+  /* Its labels are small and sit over whatever scrolls beneath: the bottom bar stays solid even when
+     the frame is glass, so they keep their contrast on any page. */
+  :root[data-bar="glass"] .tabbar.bar { background: var(--bar); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  /* Anchors and focused fields stop short of the fixed bar. */
+  :global(html) { scroll-padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); }
+  .tabbar .place { flex: 1; width: auto; min-height: 52px; }
+  .tabbar .place.here { box-shadow: inset 0 2px 0 var(--bar-fg); }
+}

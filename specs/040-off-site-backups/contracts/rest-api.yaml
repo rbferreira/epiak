@@ -1,0 +1,105 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 040 scope)
+  version: v1
+  description: |
+    Routes added by spec 040, under /api/v1 with the conventions of specs 001 to 010:
+    authentication, CSRF for sessions, the Error schema, field errors, `If-Match` versions on writes
+    to an existing target (428 if_match_required, 409 version_conflict). Panel sessions are refused.
+
+    Roles: administrator only. The secret (the S3 secret access key, or the SFTP password or private
+    key) is write-only: responses carry `secret_set`, never the secret, and neither the audit log
+    nor the configuration export holds it.
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /settings/backup-offsite:
+    get:
+      summary: The off-site target (kind none when there is none), with the outcome of the latest copy
+      responses:
+        "200": { description: The target, content: { application/json: { schema: { $ref: "#/components/schemas/Offsite" } } } }
+    put:
+      summary: Set the target. Without If-Match only when none exists. An omitted secret keeps the sealed one, for the same address and account only. Kind none removes the target
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/OffsiteInput" } } }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/Offsite" } } } }
+  /settings/backup-offsite/test:
+    post:
+      summary: |
+        Try a target as typed. Writes a small file and removes it; the saved secret is used when the
+        body has none and the address and account are the saved ones. An SFTP body with no
+        host_key_fingerprint only reads the server's host key and answers it (ok false), without
+        signing in. A host key other than the given fingerprint answers 502 offsite_host_key_changed.
+        Any other refusal answers 502 offsite_test_failed with the target's own words in detail.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/OffsiteInput" } } }
+      responses:
+        "200":
+          description: The test passed, or the host key is here to confirm
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean }
+                  host_key: { type: string, description: "SHA256:… fingerprint of the server's host key" }
+                  host_key_type: { type: string, description: ssh-ed25519, ssh-rsa… }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: epiak_session }
+    token: { type: http, scheme: bearer }
+  schemas:
+    S3:
+      type: object
+      required: [endpoint, bucket, access_key_id]
+      properties:
+        endpoint: { type: string, description: "http(s)://host[:port], no path", maxLength: 500 }
+        region: { type: string, description: "default us-east-1", maxLength: 500 }
+        bucket: { type: string, maxLength: 500 }
+        prefix: { type: string, description: "key prefix; slashes at the ends are dropped", maxLength: 500 }
+        access_key_id: { type: string, maxLength: 500 }
+        path_style: { type: boolean, description: "endpoint/bucket/key instead of bucket.endpoint/key" }
+    SFTP:
+      type: object
+      required: [host, username, auth, directory, host_key_fingerprint]
+      properties:
+        host: { type: string, maxLength: 500 }
+        port: { type: integer, minimum: 1, maximum: 65535, description: default 22 }
+        username: { type: string, maxLength: 500 }
+        auth: { type: string, enum: [password, key] }
+        directory: { type: string, description: remote directory, made when missing, maxLength: 500 }
+        host_key_fingerprint: { type: string, description: "SHA256:…, required: there is no trust on first use" }
+    OffsiteInput:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [none, s3, sftp] }
+        s3: { $ref: "#/components/schemas/S3" }
+        sftp: { $ref: "#/components/schemas/SFTP" }
+        secret: { type: string, writeOnly: true, maxLength: 16384, description: "the secret access key, the SFTP password, or the private key (unencrypted, OpenSSH or PEM)" }
+    Offsite:
+      type: object
+      required: [kind, secret_set, version]
+      properties:
+        kind: { type: string, enum: [none, s3, sftp] }
+        s3: { $ref: "#/components/schemas/S3" }
+        sftp: { $ref: "#/components/schemas/SFTP" }
+        secret_set: { type: boolean }
+        version: { type: integer }
+        last:
+          type: object
+          description: the latest copy since the target was set; absent before the first
+          required: [at, ok, size_bytes]
+          properties:
+            at: { type: string, format: date-time }
+            ok: { type: boolean }
+            file: { type: string }
+            size_bytes: { type: integer }
+            error: { type: string, description: "the target's own words when ok is false" }

@@ -1,0 +1,65 @@
+openapi: 3.1.0
+info:
+  title: Epiak API — additions of spec 006 (configuration screens)
+  version: v1
+  description: >
+    Two read-only checks the configuration screens need before a save. Neither stores anything or
+    is recorded; each takes the permission of the write it previews (operator for maintenance,
+    administrator for TLS). Errors use the Error schema of spec 001.
+servers:
+  - url: /api/v1
+paths:
+  /maintenance/preview:
+    post:
+      summary: The next runs of a maintenance window that is not saved
+      description: >
+        Takes the body of POST /maintenance and answers, in the server's time zone, its next five
+        runs from now and every run in the next 31 days (at most 64), or the same field errors a
+        create would give.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../../002-checks-incidents/contracts/rest-api.yaml#/components/schemas/MaintenanceInput'
+      responses:
+        '200':
+          description: The next runs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runs]
+                properties:
+                  runs:
+                    type: array
+                    maxItems: 64
+                    items:
+                      type: object
+                      required: [starts_at, ends_at]
+                      properties:
+                        starts_at: { type: string, format: date-time }
+                        ends_at: { type: string, format: date-time }
+        '400': { description: A field is invalid (invalid_cron, out_of_range…) }
+        '403': { description: A viewer }
+  /tls/check:
+    post:
+      summary: Check a certificate and key without installing them
+      description: >
+        The same validation as PUT /tls (they parse, the key matches, the certificate is valid
+        now); answers what PUT /tls would install.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [certificate_pem, key_pem]
+              properties:
+                certificate_pem: { type: string }
+                key_pem: { type: string, writeOnly: true }
+      responses:
+        '200':
+          description: The certificate as GET /tls describes one
+        '400': { description: The certificate or key is invalid, or they do not match }
+        '403': { description: Not an administrator }

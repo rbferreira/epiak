@@ -1,0 +1,91 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The timeline view of the Incidents screen: the line is in the middle, the cards alternate. */
+.line { --axis: 50%; list-style: none; margin: 0; padding: 14px 18px 8px; position: relative; }
+.line::before { content: ""; position: absolute; top: 14px; bottom: 8px; left: var(--axis); width: 1px; background: var(--line-2); }
+.dayRow { list-style: none; position: relative; }
+.days { list-style: none; margin: 0; padding: 0; }
+
+/* The day sits on the line, as a label that hides it behind. */
+.day {
+  position: relative;
+  z-index: 1;
+  width: fit-content;
+  margin: 8px auto 10px;
+  padding: 3px 10px;
+  border: 1px solid var(--line-2);
+  background: var(--raised);
+  font: 600 10.5px/1.2 var(--font);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--strong);
+}
+
+.row {
+  --c: var(--muted);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  padding: 5px 0;
+  animation: cardIn 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 25ms);
+}
+.row[data-severity="critical"] { --c: var(--crit); }
+.row[data-severity="high"] { --c: var(--high); }
+.row[data-severity="medium"] { --c: var(--med); }
+.row[data-severity="low"] { --c: var(--low); }
+.row[data-side="right"] .card { grid-column: 2; margin-left: 26px; }
+.row[data-side="left"] .card { grid-column: 1; margin-right: 26px; text-align: right; }
+@keyframes cardIn { from { opacity: 0; transform: translateY(6px); } }
+
+/* The symbol on the line (DESIGN.md §4). */
+.mark { position: absolute; z-index: 1; left: var(--axis); top: 16px; width: 11px; height: 11px; margin-left: -5.5px; border: 1.5px solid var(--muted); background: var(--panel); transform: rotate(45deg); }
+.row[data-kind="opened"] .mark { background: var(--c); border-color: var(--c); }
+.row[data-kind="acknowledged"] .mark { transform: none; width: 10px; height: 10px; margin-left: -5px; top: 16.5px; background: var(--strong); border-color: var(--strong); }
+.row[data-kind="resolved"] .mark { transform: none; border-radius: 50%; background: var(--up); border-color: var(--up); }
+
+.card { position: relative; padding: 8px 12px; border: 1px solid var(--line); background: var(--raised); min-width: 0; }
+/* The tick from the line to the card (issue #192). The row draws it, not the card: it runs from the
+   axis, under the marker, to the card's outer edge (the card's margin is its length), at the
+   marker's own centre height: top 16 px + half of 11 px = 21.5 px, a 1 px line from 21 px. */
+.row::before { content: ""; position: absolute; top: 21px; width: 26px; height: 1px; background: var(--line-2); }
+.row[data-side="right"]::before { left: var(--axis); }
+.row[data-side="left"]::before { right: var(--axis); }
+.card time { display: block; font: 500 12px/1.4 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.card p { margin: 2px 0 0; font-size: 13.5px; color: var(--text); overflow-wrap: anywhere; }
+.name { font-weight: 600; color: var(--strong); text-decoration: none; }
+.name:hover { text-decoration: underline; }
+.card small { display: block; margin-top: 3px; font: 400 12px/1.4 var(--mono); color: var(--muted); }
+.card small::first-letter { text-transform: uppercase; }
+.row[data-open] small { color: var(--c); font-weight: 600; }
+.row:not([data-open]) p, .row:not([data-open]) .name { color: var(--muted); }
+.members { margin-left: 10px; padding: 0; border: 0; background: none; font: 500 12px/1.4 var(--mono); color: var(--text); text-decoration: underline; cursor: pointer; }
+.members:hover { color: var(--strong); }
+.memberList { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 4px; font: 400 12px/1.5 var(--mono); }
+.row[data-side="left"] .memberList { justify-content: flex-end; }
+.memberList a { color: var(--text); }
+.count { color: var(--strong); }
+
+.more { display: block; width: 100%; padding: 10px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); font: 500 12.5px/1.2 var(--mono); cursor: pointer; }
+.more:hover { background: var(--raised); color: var(--strong); }
+
+/* A phone: the line at the left edge, every card on its right. */
+@media (max-width: 640px) {
+  .line { --axis: 23px; padding: 12px 12px 6px; }
+  .day { margin-left: 0; }
+  .row { grid-template-columns: minmax(0, 1fr); }
+  .row[data-side] .card { grid-column: 1; margin: 0 0 0 28px; text-align: left; }
+  .row[data-side="left"] .memberList { justify-content: flex-start; }
+  .row[data-side]::before { left: 11px; right: auto; width: 17px; }
+  .mark { left: 11px; }
+  .more { min-height: 44px; }
+}
+
+/* What is still open pulses, with the severity's glow, so it reads as in progress (issue #191).
+   The global reduced-motion rule stops the pulse; the glow is dark-theme only, like every glow. */
+@keyframes pulse { 50% { opacity: 0.25; } } /* as the overview's */
+.row[data-open] .mark {
+  filter: drop-shadow(0 0 calc(var(--glow-r) * 0.75) color-mix(in srgb, var(--c) var(--glow-a), transparent));
+  animation: pulse 1.6s ease-in-out infinite;
+}

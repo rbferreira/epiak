@@ -1,0 +1,225 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 005
+  version: 0.5.0
+  description: >
+    Routes and fields this spec adds to the API of specs 001 to 004. Everything here is also what
+    the UI uses (Principle III). Errors, authentication, versions (If-Match) and pagination are as
+    in spec 002.
+paths:
+  /packages:
+    get:
+      summary: The packages shipped with this Epiak
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Package" } }
+  /packages/{id}:
+    get:
+      summary: One package, with its charts and thresholds
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Package" } } } }
+  /hosts/{name}:
+    get:
+      summary: "Spec 002's host, with the fields below added"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { description: "the host of spec 002" }
+                  - type: object
+                    properties:
+                      package: { type: [string, "null"], description: "linux, or null for none" }
+                      package_chosen_by: { type: string, enum: [auto, admin] }
+                      proxmox:
+                        type: [object, "null"]
+                        properties:
+                          cluster: { type: string }
+                          id: { type: string, example: "qemu/104" }
+                          created: { type: boolean, description: "false when the reader adopted a host added by hand" }
+                      services: { type: array, items: { type: string }, description: "from the agent's heartbeat" }
+                      suggestion: { type: [string, "null"], enum: [add_proxmox_cluster, update_agent, null] }
+                      charts: { type: array, items: { $ref: "#/components/schemas/Chart" } }
+    patch:
+      summary: "Spec 002's host update, which now also takes package"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                package:
+                  type: [string, "null"]
+                  description: >
+                    A package id, or null for none: the administrator's choice (package_chosen_by
+                    becomes admin). The string "auto" gives the choice back to Epiak.
+  /hosts/{name}/package-preview:
+    get:
+      summary: >
+        What a package would cost this host (FR-006). From no package the count is exact: the
+        package's keep rules applied to the series the agent sends; from a package it is estimated
+        with the lab VM's ratio. Disk is ADR-0011's 16.5 GB per 108,000 series over five years.
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+        - { name: package, in: query, required: true, schema: { type: string, description: "a host package's id, or none" } }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  series_now: { type: integer }
+                  series_after: { type: integer }
+                  container_series: { type: integer, description: "of series_now, those of the host's containers (spec 081): counted as they are, never scaled by the lab VM's ratio" }
+                  disk_now_bytes: { type: integer, description: "over the total retention, ADR-0011's formula" }
+                  disk_after_bytes: { type: integer }
+                  asks_confirmation: { type: boolean, description: "true when series_after > series_now" }
+  /thresholds/{id}/hosts/{name}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+      - { name: name, in: path, required: true, schema: { type: string } }
+    get:
+      summary: The values a host uses for a threshold, and whether they are its own
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Override" } } } }
+    put:
+      summary: Set a host's own values (FR-005); fields left out keep the package's
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/OverrideInput" } } } }
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Override" } } } } }
+    delete:
+      summary: Back to the package's values
+      responses: { "204": { description: removed } }
+  /proxmox/clusters:
+    get:
+      summary: Proxmox VE clusters and what their readers see
+      responses:
+        "200": { content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Cluster" } } } } }
+    post:
+      summary: Add a cluster; its nodes and guests appear at the first read (FR-008)
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/ClusterInput" } } } }
+      responses:
+        "201": { content: { application/json: { schema: { $ref: "#/components/schemas/Cluster" } } } }
+        "422": { description: "cluster_unreachable, token_refused, token_not_read_only, tls_unknown (with the fingerprint to confirm)" }
+  /proxmox/test:
+    post:
+      summary: >
+        The form's test, before the cluster is saved: the first contact (with the same 422 codes as
+        adding it), then one read, and what its first read would add and adopt. Nothing changes.
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/ClusterInput" } } } }
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/ClusterTest" } } } }
+        "422": { description: "as POST /proxmox/clusters" }
+  /proxmox/clusters/{name}:
+    parameters: [{ name: name, in: path, required: true, schema: { type: string } }]
+    get:
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Cluster" } } } } }
+    patch:
+      summary: A new address, token or certificate is contacted again before it is saved; If-Match required
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/ClusterInput" } } } }
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Cluster" } } } } }
+    delete:
+      summary: Stop reading the cluster; the hosts it created are removed, history kept; adopted hosts stay
+      responses: { "204": { description: removed } }
+  /proxmox/clusters/{name}/test:
+    post:
+      summary: Read the stored cluster once now and say what was found, without changing anything
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/ClusterTest" } } } }
+components:
+  schemas:
+    Package:
+      type: object
+      properties:
+        id: { type: string }
+        version: { type: integer }
+        source: { type: string, enum: [host, proxmox] }
+        series_estimate: { type: integer, description: "on the lab VM, for the host source" }
+        charts: { type: array, items: { $ref: "#/components/schemas/Chart" } }
+        thresholds: { type: array, items: { type: object, description: "spec 002's Threshold" } }
+    Chart:
+      type: object
+      properties:
+        id: { type: string, example: cpu }
+        package: { type: string }
+        unit: { type: string, enum: [none, ratio, percent, bytes, bytes_per_second, seconds] }
+        series:
+          type: array
+          items:
+            type: object
+            properties:
+              expr: { type: string, description: "$host filled; $window left to the client" }
+              label: { type: string }
+    Override:
+      type: object
+      properties:
+        threshold_id: { type: integer }
+        host: { type: string }
+        own: { type: boolean, description: "false: the package's values" }
+        value: { type: number }
+        for_s: { type: integer }
+        margin: { type: [number, "null"] }
+        severity: { type: string }
+        enabled: { type: boolean }
+        version: { type: integer }
+    OverrideInput:
+      type: object
+      properties:
+        value: { type: number }
+        for_s: { type: integer }
+        margin: { type: [number, "null"] }
+        severity: { type: string, enum: [critical, high, medium, info] }
+        enabled: { type: boolean }
+    Cluster:
+      type: object
+      properties:
+        name: { type: string }
+        url: { type: string }
+        url_has_credentials: { type: boolean, description: "see Channel (spec 034)" }
+        token_id: { type: string }
+        has_secret: { type: boolean }
+        tls_fingerprint: { type: [string, "null"] }
+        interval_s: { type: integer }
+        enabled: { type: boolean }
+        version: { type: integer }
+        tls_ca_pem: { type: string }
+        status:
+          type: object
+          description: the reader's state, in memory; "unknown" before its first read
+          properties:
+            health: { type: string, enum: [up, down, unknown] }
+            last_read_at: { type: [string, "null"], format: date-time }
+            last_duration_ms: { type: integer }
+            last_error: { type: string, description: "tls_unknown, token_refused, token_not_read_only, or the error's text" }
+            version: { type: string, description: "Proxmox VE's" }
+            nodes: { type: integer }
+            guests: { type: integer }
+            storages: { type: integer }
+            series: { type: integer }
+            slow_read_at: { type: [string, "null"], format: date-time, description: "start at boot, addresses, backups: every 15 minutes" }
+            slow_errors: { type: [array, "null"], items: { type: string }, description: "the requests of the last slow read that failed" }
+    ClusterTest:
+      type: object
+      properties:
+        version: { type: string }
+        nodes: { type: integer }
+        guests: { type: integer }
+        storages: { type: integer }
+        would_add: { type: array, items: { type: string } }
+        would_adopt: { type: array, items: { type: string } }
+    ClusterInput:
+      type: object
+      required: [name, url, token_id, secret]
+      properties:
+        name: { type: string }
+        url: { type: string, example: "https://192.0.2.10:8006" }
+        token_id: { type: string, example: "epiak@pve!monitor" }
+        secret: { type: string, writeOnly: true }
+        tls_fingerprint: { type: string, description: "the SHA-256 shown by a first try" }
+        tls_ca_pem: { type: string }
+        interval_s: { type: integer, minimum: 30, maximum: 600, default: 60 }
+        enabled: { type: boolean, default: true }

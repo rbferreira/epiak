@@ -1,0 +1,290 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The overview (spec 007, DESIGN.md §4 and §5). Severity colors only on what is open; everything
+   else in grays. */
+.page { display: grid; gap: var(--gap); min-width: 0; }
+.error { color: var(--crit); margin: 0; }
+.muted { color: var(--muted); margin: 0; }
+
+/* ---- Panels ---- */
+.panel { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); min-width: 0; display: flex; flex-direction: column; }
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 9px 14px;
+  background: var(--raised);
+  border-bottom: 1px solid var(--line);
+}
+.head h2 { font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
+.hint { font: 400 12.5px/1.3 var(--mono); color: var(--muted); }
+.foot { margin-top: auto; padding: 7px 14px; border-top: 1px solid var(--line); display: flex; gap: 12px; }
+.footLink { font: 500 12.5px/1.2 var(--mono); color: var(--text); text-decoration: none; }
+.footLink:hover { color: var(--strong); text-decoration: underline; }
+.calm { margin: 0; padding: 14px; color: var(--muted); }
+.notice { margin: 0; padding: 10px 18px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13.5px; }
+
+/* ---- Counters ---- */
+.counters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  box-shadow: var(--lift);
+}
+.counterLink { color: inherit; text-decoration: none; }
+.counterLink:hover { background: var(--raised); }
+.counter { position: relative; background: var(--panel); padding: 9px 14px 10px; display: grid; gap: 4px; min-width: 0; }
+.counter[data-severity]::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--c); }
+.counter[data-severity="critical"] { --c: var(--crit); }
+.counter[data-severity="critical"]::before { box-shadow: var(--glow-crit-edge); }
+.counter[data-severity="high"] { --c: var(--high); }
+.counter[data-severity="high"]::before { box-shadow: var(--glow-high-edge); }
+.counter[data-severity="medium"] { --c: var(--med); }
+.label { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
+.counter[data-severity] .label { color: var(--c); }
+.value { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.big { font: 500 26px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--strong); }
+.counter[data-severity] .big { color: var(--c); }
+.zero { color: var(--muted); font-weight: 500; }
+.of { font: 500 16px/1 var(--mono); color: var(--muted); }
+.context { font: 400 12.5px/1.25 var(--mono); color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.counter[data-severity] .context { color: var(--text); }
+
+/* ---- Alerts and timeline, side by side ---- */
+/* Side by side the two panels are one block (issue #287): the same height, at least the timeline's
+   page of eight lines, so one alert or none leaves no hole beside a full timeline. The feet sit at the
+   bottom (margin-top: auto) and an empty panel says so in its middle. */
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap); align-items: stretch; }
+.pair > .panel { min-height: 0; }
+.pair .calm { display: grid; place-items: center; text-align: center; }
+/* No alert: the line says so and the facts under it take the rest of the panel (spec 083). */
+.pair .calm:has(+ .facts) { flex: none; place-items: start; text-align: left; padding-bottom: 10px; }
+
+.alerts { list-style: none; margin: 0; padding: 0; }
+.alert {
+  --c: var(--muted);
+  position: relative;
+  padding: 7px 14px 7px 18px;
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "main act" "cause act" "meta act";
+  column-gap: 12px;
+  row-gap: 1px;
+  align-items: center;
+}
+.alertMain { grid-area: main; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; min-width: 0; }
+.alertAct { grid-area: act; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.cause { grid-area: cause; margin: 0; font-size: 13px; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
+.causeLabel { font: 600 12px/1 var(--font); letter-spacing: 0; color: var(--muted); }
+.alert > .error { grid-column: 1 / -1; }
+.alert::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--c); }
+.alert[data-severity="critical"] { --c: var(--crit); }
+/* An open alert's bar glows faintly in its colour, critical and high only (DESIGN.md: only what is open glows). */
+.alert[data-severity="critical"]::before { box-shadow: var(--glow-crit-edge); }
+.alert[data-severity="high"]::before { box-shadow: var(--glow-high-edge); }
+.alert[data-severity="high"] { --c: var(--high); }
+.alert[data-severity="medium"] { --c: var(--med); }
+.alert[data-severity="low"] { --c: var(--low); }
+.sev { font: 600 10.5px/1 var(--font); letter-spacing: 0.14em; text-transform: uppercase; color: var(--c); }
+.alertName { font: 600 15px/1.3 var(--font); color: var(--strong); text-decoration: none; overflow-wrap: anywhere; }
+.alertName:hover { text-decoration: underline; }
+.take, .openBtn, .more { margin-left: auto; min-height: 34px; padding: 0 14px; }
+.take { composes: primary from "../components/Button.module.css"; }
+.openBtn { composes: secondary from "../components/Button.module.css"; }
+.more { composes: secondary from "../components/Button.module.css"; }
+/* On the overview a button sits beside the alert, at a desktop's size; a finger gets 44 px below. */
+.alertAct .take, .alertAct .openBtn { min-height: 28px; padding: 0 12px; margin-left: 0; }
+.reason { margin: 0; font-size: 14px; color: var(--text); overflow-wrap: anywhere; }
+.meta { grid-area: meta; margin: 0; display: flex; flex-wrap: wrap; gap: 0 14px; font: 400 12px/1.5 var(--mono); color: var(--muted); }
+.meta b { color: var(--text); font-weight: 600; }
+.nobody { color: var(--c); font-weight: 600; display: inline-flex; align-items: center; gap: 7px; }
+.nobody::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c); animation: pulse var(--pulse) var(--ease-glide) infinite; }
+@keyframes pulse { 50% { opacity: 0.25; } }
+
+.timeline { list-style: none; margin: 0; padding: 3px 14px; }
+.timeline li {
+  --c: var(--muted);
+  position: relative;
+  display: grid;
+  grid-template-columns: 46px 16px minmax(0, 1fr);
+  gap: 12px;
+  padding: 5px 0;
+}
+.timeline li::after { content: ""; position: absolute; left: 65px; top: 0; bottom: 0; width: 1px; background: var(--line-2); }
+.timeline li:first-child::after { top: 12px; }
+.timeline li:last-child::after { bottom: calc(100% - 12px); }
+.timeline li[data-severity="critical"] { --c: var(--crit); }
+.timeline li[data-severity="high"] { --c: var(--high); }
+.timeline li[data-severity="medium"] { --c: var(--med); }
+.timeline li[data-severity="low"] { --c: var(--low); }
+.timeline time { font: 500 13px/1.4 var(--mono); color: var(--text); font-variant-numeric: tabular-nums; }
+.diamond { position: relative; z-index: 1; width: 11px; height: 11px; margin: 4px 0 0 2px; border: 1.5px solid var(--muted); background: var(--panel); transform: rotate(45deg); }
+.timeline li[data-kind="opened"] .diamond { background: var(--c); border-color: var(--c); }
+/* The symbols of DESIGN.md §4: a square for someone taking it, a green dot for its resolution. */
+.timeline li[data-kind="acknowledged"] .diamond { transform: none; width: 10px; height: 10px; margin: 5px 0 0 2px; background: var(--strong); border-color: var(--strong); }
+.timeline li[data-kind="resolved"] .diamond { transform: none; border-radius: 50%; background: var(--up); border-color: var(--up); }
+.timeline p { margin: 0; font-size: 13.5px; color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+.evName { font-weight: 600; color: var(--strong); text-decoration: none; }
+.evName:hover { text-decoration: underline; }
+.timeline small { display: block; margin-top: 0; font: 400 12px/1.4 var(--mono); color: var(--muted); }
+/* The severity starts the detail line with a capital, as in "Critical · open, 1 day ago". */
+.timeline p small::first-letter { text-transform: uppercase; }
+.timeline time small { margin-top: 1px; font-size: 11px; }
+.timeline li[data-open] p small { color: var(--c); font-weight: 600; }
+.timeline li[data-done] time, .timeline li[data-done] p, .timeline li[data-done] .evName { color: var(--muted); }
+
+/* ---- Gauges ---- */
+.gauges { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.gauges > * + * { border-left: 1px solid var(--line); }
+.gauges > div { padding: 10px 14px; gap: 12px; }
+.gaugeMain { font: 500 15px/1.2 var(--mono); color: var(--strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- Table ---- */
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tools input, .tools select { min-height: 34px; padding: 4px 10px; border: 1px solid var(--line-2); background: var(--raised); font-size: 13.5px; }
+.tools input { width: min(240px, 100%); }
+.table { width: 100%; border-collapse: collapse; min-width: 760px; }
+.table th {
+  text-align: left;
+  font: 600 12px/1 var(--font);
+  letter-spacing: 0;
+  color: var(--muted);
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.table td { padding: 10px 18px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.table tbody tr:last-child td { border-bottom: 0; }
+.pick { display: inline-grid; place-items: center; }
+.since { font: 500 13px/1.3 var(--mono); color: var(--text); white-space: nowrap; }
+.since[data-old] { color: var(--crit); font-weight: 600; }
+
+/* A checkbox's target is a finger's size on a phone (DESIGN.md §8). */
+@media (max-width: 760px) {
+  .pick { width: 44px; height: 44px; }
+}
+
+/* ---- First steps ---- */
+.first { display: grid; gap: 14px; max-width: 640px; }
+.steps { margin: 0; padding-left: 1.4em; display: grid; gap: 14px; }
+.steps li { display: grid; gap: 2px; }
+.steps span { color: var(--muted); }
+
+@media (max-width: 1240px) {
+  .counters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  .pair > .panel { min-height: 0; }
+  .pair .calm { place-items: start; text-align: left; }
+  .gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gauges > :nth-child(3) { border-left: 0; }
+  .gauges > :nth-child(n + 3) { border-top: 1px solid var(--line); }
+}
+@media (max-width: 760px) {
+  .counters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .big { font-size: 26px; }
+  .gauges { grid-template-columns: minmax(0, 1fr); }
+  .gauges > * + * { border-left: 0; border-top: 1px solid var(--line); }
+  .alert { padding-left: 18px; grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "cause" "meta" "act"; row-gap: 3px; align-items: start; }
+  .alertAct { justify-content: flex-start; margin-top: 6px; }
+  .alertAct .take, .alertAct .openBtn { margin-left: 0; }
+  .timeline li { grid-template-columns: 42px 16px minmax(0, 1fr); }
+  .timeline li::after { left: 61px; }
+}
+
+/* ---- Incidents screen ---- */
+.title { font: 600 22px/1.2 var(--font); color: var(--strong); }
+.titleRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.filters input { width: min(240px, 100%); min-height: var(--control-h); padding: 4px 10px; border: 1px solid var(--line-2); background: var(--raised); font-size: 13.5px; }
+.filters > div[role="radiogroup"] { max-width: 100%; overflow-x: auto; }
+.resolved { list-style: none; margin: 0; padding: 0; }
+.resolved li { border-bottom: 1px solid var(--line); box-shadow: inset 4px 0 0 var(--up); }
+.resolved li:last-child { border-bottom: 0; }
+.resolvedRow {
+  display: grid;
+  grid-template-columns: 130px 80px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 11px 18px;
+  color: var(--text);
+  text-decoration: none;
+}
+.resolvedRow:hover { background: var(--raised); }
+.resolvedRow time { font: 500 12.5px/1.4 var(--mono); color: var(--muted); }
+.resolvedSev { font: 600 12px/1.4 var(--font); letter-spacing: 0; color: var(--muted); }
+.resolvedWhat { min-width: 0; overflow-wrap: anywhere; }
+.resolvedWhat b { font-weight: 600; color: var(--strong); margin-right: 8px; }
+.resolvedFor { font: 400 12.5px/1.4 var(--mono); color: var(--muted); white-space: nowrap; }
+@media (max-width: 760px) {
+  .resolvedRow { grid-template-columns: minmax(0, 1fr) auto; }
+  .resolvedWhat { grid-column: 1 / -1; }
+}
+
+/* Knowledge drafts waiting (spec 009): a neutral line, not an alert. */
+.review { margin: 0; padding: 6px 14px; background: var(--panel); border: 1px solid var(--line); font: 500 13px/1.3 var(--mono); }
+.review a { color: var(--text); }
+.review a:hover { color: var(--strong); }
+
+/* "See more" under a list, and the button that opens the members of a grouped timeline line. */
+.seeMore {
+  min-height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font: 500 12.5px/1 var(--mono);
+  text-align: left;
+  cursor: pointer;
+}
+.seeMore:hover { background: var(--raised); color: var(--strong); }
+.count { font: 500 13px/1 var(--mono); color: var(--strong); }
+.members { margin-left: 8px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.members:hover { color: var(--strong); }
+.memberList { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 2px; font: 400 12px/1.5 var(--mono); }
+.memberList a { color: var(--muted); }
+.memberList a:hover { color: var(--strong); }
+
+/* A finger needs 44 px (DESIGN.md §8), on a phone or any touch screen. */
+@media (pointer: coarse) {
+  .take, .openBtn, .more, .alertAct .take, .alertAct .openBtn, .seeMore { min-height: 44px; min-width: 44px; }
+  .tools input, .tools select, .filters input { min-height: 44px; }
+  .pick { min-width: 44px; min-height: 44px; }
+  .resolvedRow { min-height: 44px; }
+}
+
+/* Two counters a row on a phone: an odd last one takes the whole row instead of leaving a blank cell. */
+@media (max-width: 760px) {
+  .counter:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+
+/* What is still open pulses, with the severity's glow, so it reads as in progress (issue #191).
+   The global reduced-motion rule stops the pulse; the glow is dark-theme only, like every glow. */
+.timeline li[data-open] .diamond {
+  filter: drop-shadow(0 0 calc(var(--glow-r) * 0.75) color-mix(in srgb, var(--c) var(--glow-a), transparent));
+  animation: pulse var(--pulse) var(--ease-glide) infinite; /* the same pulse as "nobody on it yet" */
+}
+
+/* Spec 056: the forecasts list, under the alerts; a plain list, not an alert. */
+.forecasts { list-style: none; margin: 0; padding: 4px 14px 10px; display: grid; gap: 6px; }
+.forecast { font-size: 14px; color: var(--text); overflow-wrap: anywhere; }
+
+/* Spec 083: the calm facts under few alerts, or none. Each is as tall as what it says: the panel is
+   its content, and the pair stretches to the taller of the two, with the feet at the bottom; type
+   only, no colour. */
+.facts { flex: none; margin: 0; display: grid; grid-auto-rows: auto; border-top: 1px solid var(--line); }
+.fact { padding: 9px 14px; display: grid; align-content: start; gap: 3px; border-bottom: 1px solid var(--line); min-width: 0; }
+.fact:last-child { border-bottom: 0; }
+.fact dt { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
+.fact dd { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; min-width: 0; }
+.factBig { font: 500 22px/1.1 var(--mono); font-variant-numeric: tabular-nums; color: var(--strong); }
+.factText { font-size: 14px; color: var(--text); overflow-wrap: anywhere; min-width: 0; }
+@media (max-width: 1240px) {
+  .facts { grid-auto-rows: auto; }
+}

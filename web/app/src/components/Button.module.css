@@ -1,0 +1,147 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The buttons of Epiak, one language (spec 085, DESIGN.md §4 and §10). A module's own class
+   composes one of these (`composes: secondary from "../components/Button.module.css"`) and adds
+   only what is its own (width, alignment); it never restates a colour, a border or a time.
+
+   Rank comes from weight, border, fill and contrast, never from hue:
+     primary    a --strong fill, one per screen
+     secondary  a --strong border on a --raised face
+     quiet      a faint fill, no border
+     danger     a secondary written in --crit, never filled
+     icon       a secondary that is a square
+
+   What moves: on hover a square of ink sweeps in from the left (its edge cut at 45 degrees, the
+   motif of the frame), the border sharpens by a pixel and a small arrow marked data-arrow nudges
+   2 px. On press the button goes down and draws in 2.5%, at once, and lets go over --dur-fast. A
+   busy button (aria-busy) carries a line that runs along its foot. Nothing moves the layout, only
+   transform, opacity and a colour change; the focus ring is the browser's and is never animated. */
+
+.base {
+  --ink-w: 14px; /* how far the cut leans */
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  /* overflow: hidden would let a flex row squeeze a button below its label (a chart's "+ Panel" on a
+     phone was cut): a button is never narrower than what it says. */
+  min-width: max-content;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--control-h);
+  padding: 0 16px;
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  background: var(--face);
+  color: var(--on);
+  font: 500 13px/1 var(--font);
+  letter-spacing: 0;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 0 var(--edge);
+  transition-property: color, background-color, border-color, box-shadow, translate, scale, opacity;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-out);
+}
+/* The ink: one square, cut at 45 degrees on its leading edge, waiting off to the left. */
+.base::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(var(--ink-w) * -1) 0 0;
+  z-index: -1;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--ink-w)) 100%, 0 100%);
+  transform: translateX(-102%);
+  transition: transform var(--dur-fast) var(--ease-in), background-color var(--dur-fast) var(--ease-out);
+  pointer-events: none;
+}
+/* The busy line, along the foot. At rest it is out of sight. */
+.base::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 2px;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+}
+.base > svg { flex: none; transition: translate var(--dur-base) var(--ease-out); }
+
+@media (hover: hover) {
+  .base:hover:not(:disabled, [aria-disabled="true"]) { box-shadow: inset 0 0 0 1px var(--edge); }
+  .base:hover:not(:disabled, [aria-disabled="true"])::before { transform: translateX(0); transition: transform var(--dur-base) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
+  .base:hover:not(:disabled, [aria-disabled="true"]) > :global([data-arrow]) { translate: 2px 0; }
+}
+.base:active:not(:disabled, [aria-disabled="true"]) {
+  scale: var(--press-scale);
+  transition-duration: var(--dur-press);
+}
+.base:active:not(:disabled, [aria-disabled="true"])::before {
+  transform: translateX(0);
+  background: var(--ink-press);
+  transition-duration: var(--dur-press);
+}
+.base:disabled, .base[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+
+/* Busy: the button that does the work (a primary, or a removal's confirm) is not dimmed, and a
+   line runs along its foot while it waits. The others of a group only dim, as disabled. The loop
+   lives as long as the wait; with reduced motion it is a still line. */
+.primary[aria-busy="true"], .danger[aria-busy="true"] { opacity: 1; cursor: progress; }
+.primary[aria-busy="true"]::after, .danger[aria-busy="true"]::after { opacity: 0.85; width: 35%; animation: busy 1.2s var(--ease-glide) infinite; }
+@keyframes busy {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(286%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .primary[aria-busy="true"]::after, .danger[aria-busy="true"]::after { animation: none; width: 100%; opacity: 0.5; }
+}
+
+/* ---- The kinds ---- */
+.primary {
+  composes: base;
+  --face: var(--strong);
+  --edge: var(--strong);
+  --on: var(--bg);
+  --ink: color-mix(in srgb, var(--strong) 78%, var(--bg));
+  --ink-press: color-mix(in srgb, var(--strong) 64%, var(--bg));
+  font-weight: 600;
+}
+.secondary {
+  composes: base;
+  --face: var(--raised);
+  --edge: var(--strong);
+  --on: var(--strong);
+  --ink: color-mix(in srgb, var(--strong) 11%, transparent);
+  --ink-press: color-mix(in srgb, var(--strong) 20%, transparent);
+}
+.quiet {
+  composes: base;
+  --face: var(--wash);
+  --edge: transparent;
+  --on: var(--strong);
+  --ink: color-mix(in srgb, var(--strong) 12%, transparent);
+  --ink-press: color-mix(in srgb, var(--strong) 22%, transparent);
+  padding: 0 12px;
+}
+.quiet:hover:not(:disabled) { box-shadow: none; }
+/* Written in --crit, outlined, never filled; after .secondary so it wins. */
+.danger {
+  --edge: var(--crit);
+  --on: var(--crit);
+  --ink: color-mix(in srgb, var(--crit) 12%, transparent);
+  --ink-press: color-mix(in srgb, var(--crit) 22%, transparent);
+}
+/* A square with an icon in it (a row's menu, a disclosure). */
+.icon {
+  composes: secondary;
+  width: var(--control-h);
+  padding: 0;
+}
+/* The one it opened stays marked. */
+.icon[aria-expanded="true"] { background-color: color-mix(in srgb, var(--strong) 11%, var(--raised)); box-shadow: inset 0 0 0 1px var(--edge); }
+/* A smaller step for a row of a list (one action per row), same language. */
+.compact { padding: 0 12px; }
+a.base { display: inline-flex; }

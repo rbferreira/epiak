@@ -1,0 +1,48 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* Spec 072: "Ask in plain language" above Explore's query. Tokens only, square edges (DESIGN.md). */
+.box {
+  display: grid;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.box h2 { margin: 0; font: 600 15px/1.3 var(--font); color: var(--strong); }
+.box h3 { margin: 0 0 6px; font: 600 13px/1.3 var(--font); color: var(--strong); }
+.box h4 { margin: 10px 0 4px; font: 600 12.5px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
+.question,
+.query {
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  resize: vertical;
+}
+.query { font-family: var(--mono); font-size: 15px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hint { margin: 0; color: var(--muted); }
+.secondary { composes: secondary from "./Button.module.css"; }
+.secondary[aria-pressed="true"] { --edge: var(--strong); box-shadow: inset 0 0 0 1px var(--strong); }
+.error { margin: 0; color: var(--danger, var(--strong)); }
+.review { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--line); }
+.pre {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 13px/1.5 var(--mono);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.proposal { display: grid; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.sample { margin: 0; padding: 0; list-style: none; font: 13px/1.5 var(--mono); overflow-wrap: anywhere; }
+.sample li { padding: 2px 0; }

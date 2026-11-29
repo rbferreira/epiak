@@ -1,0 +1,115 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// Live updates through GET /events (research R4). Events only say that something changed: the
+// screens refetch what they show, so a reconnect needs no replay.
+import { useQueryClient } from "@tanstack/react-query";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { PREFIX } from "./client";
+
+export type LiveStatus = "connecting" | "live" | "offline";
+
+const LiveContext = createContext<LiveStatus>("connecting");
+
+// useLive is the state of the stream, for the "not live" notice and the polling pace (FR-008).
+export function useLive(): LiveStatus {
+  return useContext(LiveContext);
+}
+
+// refetchEvery is how often a screen refreshes on its own: rarely while live (changes that only
+// time makes, such as a maintenance window starting), every 30 s when not (FR-008).
+export function refetchEvery(status: LiveStatus): number {
+  return status === "live" ? 60_000 : 30_000;
+}
+
+interface Props {
+  children: ReactNode;
+  // onBye is told why the server closed the stream: a session that ended, a revoked panel.
+  onBye?: (reason: string) => void;
+}
+
+function byeReason(data: string): string {
+  try {
+    return String(JSON.parse(data).reason ?? "");
+  } catch {
+    return "";
+  }
+}
+
+// batchKeys collects the query keys of changes that come close together and hands all of them to
+// flush once, after delay ms of quiet. A later change must not drop an earlier one's keys.
+export function batchKeys(flush: (keys: string[][]) => void, delay: number) {
+  const pending = new Map<string, string[]>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return {
+    add(keys: string[][]) {
+      for (const k of keys) pending.set(JSON.stringify(k), k);
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const out = [...pending.values()];
+        pending.clear();
+        flush(out);
+      }, delay);
+    },
+    cancel() {
+      clearTimeout(timer);
+      pending.clear();
+    },
+  };
+}
+
+export function LiveProvider({ children, onBye }: Props) {
+  const qc = useQueryClient();
+  const [status, setStatus] = useState<LiveStatus>("connecting");
+
+  useEffect(() => {
+    let source: EventSource | null = null;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+
+    // A burst of changes (a node and its guests) refetches once.
+    const batch = batchKeys((keys) => {
+      for (const queryKey of keys) void qc.invalidateQueries({ queryKey });
+    }, 300);
+    const changed = batch.add;
+
+    const open = () => {
+      if (stopped) return;
+      source = new EventSource(PREFIX + "/events", { withCredentials: true });
+      source.onopen = () => {
+        setStatus("live");
+        changed([["overview"], ["incidents"], ["incident"], ["knowledge"]]); // what changed while away
+      };
+      source.onerror = () => {
+        setStatus("offline");
+        source?.close();
+        clearTimeout(retry);
+        retry = setTimeout(open, 5_000);
+      };
+      source.addEventListener("state", () => changed([["overview"], ["host"], ["check"]]));
+      source.addEventListener("incident", () => changed([["overview"], ["incidents"], ["incident"], ["host"]]));
+      source.addEventListener("config", () => changed([["overview"], ["host"], ["check"]]));
+      source.addEventListener("knowledge", () => changed([["knowledge"]]));
+      source.addEventListener("bye", (ev) => {
+        const reason = byeReason((ev as MessageEvent<string>).data);
+        source?.close();
+        setStatus("offline");
+        if (reason === "slow" || reason === "shutdown") {
+          clearTimeout(retry);
+          retry = setTimeout(open, reason === "slow" ? 1_000 : 5_000);
+        } else {
+          onBye?.(reason);
+        }
+      });
+    };
+    open();
+    return () => {
+      stopped = true;
+      clearTimeout(retry);
+      batch.cancel();
+      source?.close();
+    };
+  }, [qc, onBye]);
+
+  return <LiveContext.Provider value={status}>{children}</LiveContext.Provider>;
+}

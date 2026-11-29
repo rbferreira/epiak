@@ -1,0 +1,35 @@
+# Spec 056: predictive alerts, read-only forecasts of filesystems reaching their threshold.
+openapi: 3.1.0
+info: { title: "Epiak API, spec 056", version: "0.0.0" }
+paths:
+  /forecasts:
+    get:
+      parameters:
+        - name: host
+          in: query
+          required: false
+          schema: { type: string }
+          description: Only the forecasts of this host.
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 200
+                description: Imminent forecasts only, nearest first. Empty when none or no data.
+                items:
+                  type: object
+                  required: [host, threshold, mountpoint, value, limit, slope_per_day, r2, crosses_at, computed_at]
+                  properties:
+                    host: { type: string }
+                    threshold: { type: string, description: "The package threshold, e.g. linux filesystem_used." }
+                    mountpoint: { type: string, description: "The mountpoint or volume the forecast is for." }
+                    value: { type: number, description: "Current used percentage." }
+                    limit: { type: number, description: "The threshold value in percent." }
+                    slope_per_day: { type: number, description: "Percentage points per day." }
+                    r2: { type: number }
+                    crosses_at: { type: string, format: date-time }
+                    computed_at: { type: string, format: date-time }
+        "401": { description: Not signed in. }
+        "403": { description: No permission to read. }

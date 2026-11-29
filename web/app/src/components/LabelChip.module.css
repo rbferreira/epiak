@@ -1,0 +1,22 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* A label tag (DESIGN.md §4, "Label tags"). Text stays --text. An administrator's colour is a 7 px
+   square before the value, from the chart series tokens, and square on purpose: a state is a
+   round dot. Green and gold are not offered, because up is green and medium and high are amber.
+   Never a fill, never the text. */
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; border: 1px solid var(--line-2); font: 500 11.5px/1.6 var(--font); color: var(--text); white-space: nowrap; max-width: 100%; }
+.chip[data-color]::before { content: ""; flex: none; width: 7px; height: 7px; background: var(--label-color); }
+:is(.chip, .swatch)[data-color="blue"] { --label-color: var(--s1); }
+:is(.chip, .swatch)[data-color="magenta"] { --label-color: var(--s2); }
+:is(.chip, .swatch)[data-color="violet"] { --label-color: var(--s4); }
+:is(.chip, .swatch)[data-color="teal"] { --label-color: var(--s6); }
+.key { color: var(--muted); }
+:is(.chip, .swatch)[data-color="cyan"] { --label-color: var(--l-cyan); }
+:is(.chip, .swatch)[data-color="indigo"] { --label-color: var(--l-indigo); }
+:is(.chip, .swatch)[data-color="plum"] { --label-color: var(--l-plum); }
+:is(.chip, .swatch)[data-color="mauve"] { --label-color: var(--l-mauve); }
+:is(.chip, .swatch)[data-color="brown"] { --label-color: var(--l-brown); }
+:is(.chip, .swatch)[data-color="slate"] { --label-color: var(--l-slate); }
+/* The same square, alone: a swatch to pick in Settings > Labels (spec 030). */
+.swatch { display: inline-block; flex: none; width: 18px; height: 18px; background: var(--label-color, transparent); }

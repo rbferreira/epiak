@@ -1,0 +1,97 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The Panels tab (spec 024, spec 028): a card for each live panel in a grid that uses the width,
+   what it shows as a segmented control, a miniature of it, and its board. Color only on what is
+   open: the one dot is "in use". */
+.page { display: grid; gap: var(--gap); }
+.head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; }
+.head h1 { font: 600 22px/1.2 var(--font); color: var(--strong); margin: 0; }
+.lead { margin: 6px 0 0; max-width: 78ch; font-size: 14px; color: var(--muted); }
+.hint { margin: 0; font-size: 13px; color: var(--muted); }
+
+/* Empty state: the three steps. */
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: var(--gap); }
+.steps li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; align-items: start; padding: 16px 18px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); }
+.steps b { grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--line-2); font: 600 13px/1 var(--mono); color: var(--strong); }
+.steps strong { color: var(--strong); }
+.steps span { font-size: 13.5px; color: var(--muted); }
+
+/* The cards. */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(460px, 100%), 1fr)); gap: var(--gap); align-items: start; }
+.card { display: grid; gap: 14px; padding: 16px 18px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); min-width: 0; }
+.cardHead { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; min-width: 0; }
+.cardHead h2 { margin: 0; font: 600 17px/1.2 var(--font); color: var(--strong); overflow-wrap: anywhere; }
+.badge { display: inline-flex; align-items: center; gap: 7px; flex: none; padding: 3px 8px; border: 1px solid var(--line-2); font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); white-space: nowrap; }
+.badge i { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--muted); }
+.badge[data-state="claimed"] { color: var(--strong); }
+.badge[data-state="claimed"] i { background: var(--up); border-color: var(--up); }
+.note { margin: 0; padding: 8px 12px; border-left: 3px solid var(--line-2); background: var(--raised); font-size: 13.5px; color: var(--text); }
+.shows { display: grid; gap: 6px; justify-items: start; }
+.shows > div { width: 100%; max-width: 420px; }
+
+/* The miniature: 16:9, what the wall shows, drawn as boxes. */
+.mini { display: grid; grid-template-rows: auto minmax(0, 1fr); align-content: stretch; gap: 6px; aspect-ratio: 16 / 9; padding: 8px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
+.miniOverview { display: grid; place-items: center; min-height: 26px; border: 1px dashed var(--line-2); font: 600 12px/1 var(--font); letter-spacing: 0; color: var(--muted); }
+.miniOverview[data-alone] { min-height: 0; }
+/* Alone, the overview (or the empty note) fills the screen it stands for. */
+.mini:has(> :only-child) { grid-template-rows: minmax(0, 1fr); }
+.miniTiles { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; min-height: 0; }
+.miniTiles li { display: grid; grid-template-rows: auto 1fr; gap: 2px; min-width: 0; padding: 4px 6px; background: var(--panel); border: 1px solid var(--line); color: var(--dim); }
+.miniTiles span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 10px/1.3 var(--mono); color: var(--muted); }
+.miniTiles svg { width: 100%; height: 100%; min-height: 10px; max-height: 26px; color: var(--muted); }
+.miniMore { display: grid; place-items: center; font: 500 10.5px/1 var(--mono); color: var(--muted); border-style: dashed !important; background: transparent !important; }
+.miniEmpty { margin: 0; align-self: center; justify-self: center; font-size: 13px; color: var(--muted); }
+
+/* The board. */
+.board { display: grid; gap: 8px; }
+.boardHead { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.boardHead h3 { margin: 0; font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
+.rows { list-style: none; margin: 0; padding: 0; display: grid; border: 1px solid var(--line); max-height: 280px; overflow: auto; }
+.rows li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 6px 4px 10px; background: var(--raised); min-width: 0; }
+.rows li + li { border-top: 1px solid var(--line); }
+.rowTitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.rowTitle small { margin-left: 8px; font: 400 12px/1 var(--mono); color: var(--muted); }
+.tools { display: flex; flex: none; gap: 4px; }
+.tool { composes: secondary from "../components/Button.module.css"; min-height: 28px; min-width: 28px; padding: 0 6px; }
+.toolText { padding: 0 9px; font: 600 12px/1 var(--font); letter-spacing: 0; }
+.cardFoot { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.seen { font: 400 12.5px/1.4 var(--mono); color: var(--muted); }
+
+/* The revoked ones, folded away. */
+.revoked { border: 1px solid var(--line); background: var(--panel); }
+.revoked summary { padding: 10px 16px; cursor: pointer; font: 600 12.5px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
+.revoked summary:hover { color: var(--strong); }
+.revoked ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.revoked li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 16px; }
+.revoked li + li { border-top: 1px solid var(--line); }
+.revoked li .seen { margin-left: auto; }
+
+/* The dialogs: a new panel, and the chart picker. */
+.overlay { position: fixed; inset: 0; background: rgb(0 0 0 / 0.45); }
+.dialog { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; display: grid; gap: 16px; padding: 22px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); }
+.dialog h2 { margin: 0; font: 600 15.5px/1.3 var(--font); color: var(--strong); }
+.newForm { display: grid; gap: 16px; }
+.dialogButtons { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.dialogButtons .hint { margin-right: auto; }
+.made { display: grid; gap: 12px; }
+.tv { margin: 0; padding: 10px 12px; border-left: 3px solid var(--strong); background: var(--raised); color: var(--strong); font-weight: 600; }
+.picker { width: min(640px, calc(100vw - 32px)); grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
+.search { display: grid; gap: 6px; }
+.search label { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.search input { min-height: var(--control-h); padding: 4px 10px; font-size: 14px; border: 1px solid var(--line-2); border-radius: 0; background: var(--raised); color: var(--strong); }
+.pickList { display: grid; gap: 12px; align-content: start; min-height: 120px; max-height: 46dvh; overflow: auto; border: 1px solid var(--line); padding: 8px; background: var(--bg); }
+.pickGroup { display: grid; gap: 2px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.pickGroup legend { padding: 0 0 4px; font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
+.pick { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 34px; padding: 4px 10px; background: var(--panel); border: 1px solid var(--line); cursor: pointer; }
+.pick[data-on] { border-color: var(--strong); box-shadow: inset 3px 0 0 var(--strong); }
+.pick[data-disabled] { cursor: default; color: var(--muted); }
+.pick span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick small { font: 500 12px/1 var(--font); letter-spacing: 0; color: var(--muted); }
+
+@media (max-width: 640px) {
+  .cards { grid-template-columns: minmax(0, 1fr); }
+  .head > button { width: 100%; }
+  .card { padding: 14px; }
+  .shows > div { max-width: none; }
+}

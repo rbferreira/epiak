@@ -1,0 +1,36 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The public status page (spec 055): narrow, quiet, readable on a phone. Color only on what is
+   open: a state's dot and the days that were not fully up. */
+.page { display: grid; gap: 16px; max-width: 760px; margin: 0 auto; padding: 20px 16px 40px; align-content: start; }
+.head { display: flex; align-items: center; }
+.title { margin: 0; font: 600 24px/1.2 var(--font); color: var(--strong); overflow-wrap: anywhere; }
+.verdict { margin: 0; padding: 10px 14px; border: 1px solid var(--line); border-left: 3px solid var(--line-2); background: var(--panel); font-size: 14.5px; color: var(--strong); }
+.verdict[data-ok="true"] { border-left-color: var(--up); }
+.rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.row { display: grid; gap: 8px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); min-width: 0; }
+.rowHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.rowHead h2 { margin: 0; font: 600 16px/1.25 var(--font); color: var(--strong); overflow-wrap: anywhere; }
+.state { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--text); white-space: nowrap; }
+.state i { width: 9px; height: 9px; border-radius: 50%; background: var(--state-unknown); }
+.state[data-state="operational"] i { background: var(--state-up); }
+.state[data-state="degraded"] i { background: var(--high); }
+.state[data-state="down"] i { background: var(--state-down); }
+.state[data-state="down"] { color: var(--state-down); font-weight: 600; }
+.state[data-state="maintenance"] i { background: var(--state-maintenance); border-radius: 1px; }
+.state[data-state="unknown"] i { background: transparent; border: 1.5px solid var(--state-unknown); }
+.strip { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; height: 28px; }
+.strip li { background: var(--line); min-width: 0; }
+.strip li[data-level="ok"] { background: var(--up); }
+.strip li[data-level="partial"] { background: var(--high); }
+.strip li[data-level="bad"] { background: var(--state-down); }
+.uptime { display: flex; justify-content: space-between; gap: 8px; margin: 0; font-size: 12.5px; color: var(--muted); }
+.uptime b { font: 600 13px/1.2 var(--mono); color: var(--strong); }
+.incidents { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.incidents li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 8px 12px; border-left: 3px solid var(--state-down); background: var(--raised); font-size: 13.5px; }
+.incidents time { color: var(--muted); }
+.gone { display: grid; gap: 6px; padding: 24px 0; }
+.gone h1 { margin: 0; font: 600 20px/1.2 var(--font); color: var(--strong); }
+.gone p { margin: 0; color: var(--muted); }
+.foot { margin: 0; font-size: 12.5px; color: var(--muted); }

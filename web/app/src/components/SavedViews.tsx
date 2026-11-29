@@ -1,0 +1,193 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { del, get, patch, post } from "../api/client";
+import {
+  filterOf,
+  hasFilter,
+  isCurrent,
+  nameProblem,
+  NAME_MAX,
+  showMenu,
+  sortedViews,
+  type SavedView,
+  type ViewFilter,
+} from "./saved-views";
+import s from "./SavedViews.module.css";
+
+const KEY = ["saved-views"];
+
+// SavedViews is the menu of saved filters (spec 047): the search text and label of the object list
+// and of Insights, kept under a name for the person who saved them. It draws nothing until there is
+// a filter to save or a view to choose, so a person without views sees the screen as before.
+export function SavedViews({ filter, onApply }: { filter: ViewFilter; onApply: (f: ViewFilter) => void }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const list = useQuery({ queryKey: KEY, queryFn: () => get<SavedView[]>("/me/views") });
+  const views = list.data ?? [];
+  const [name, setName] = useState("");
+  const [editing, setEditing] = useState<number | null>(null);
+  const [editName, setEditName] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const reload = () => qc.invalidateQueries({ queryKey: KEY });
+
+  const create = useMutation({
+    mutationFn: () => post<SavedView>("/me/views", { name: name.trim(), search: filter.search.trim(), label: filter.label }),
+    onSuccess: () => {
+      setName("");
+      setErr(null);
+      void reload();
+    },
+    onError: (e) => setErr((e as Error).message),
+  });
+  const rename = useMutation({
+    mutationFn: (v: SavedView) => patch<SavedView>(`/me/views/${v.id}`, { name: editName.trim() }, { ifMatch: v.version }),
+    onSuccess: () => {
+      setEditing(null);
+      setErr(null);
+      void reload();
+    },
+    // A stale version or a name taken: the list is fetched again, so the person sees what is saved.
+    onError: (e) => {
+      setErr((e as Error).message);
+      void reload();
+    },
+  });
+  const remove = useMutation({
+    mutationFn: (v: SavedView) => del(`/me/views/${v.id}`, { ifMatch: v.version }),
+    onSuccess: () => {
+      setErr(null);
+      void reload();
+    },
+    onError: (e) => {
+      setErr((e as Error).message);
+      void reload();
+    },
+  });
+
+  if (!showMenu(filter, views.length)) return null;
+
+  const taken = views.map((v) => v.name);
+  const problem = name.trim() === "" ? null : nameProblem(name, taken);
+  const canSave = hasFilter(filter) && name.trim() !== "" && nameProblem(name, taken) === null && !create.isPending;
+  const current = views.find((v) => isCurrent(v, filter));
+  const close = (e: KeyboardEvent) => {
+    if (e.key === "Escape") setOpen(false);
+  };
+
+  return (
+    <div className={s.wrap}>
+      <button type="button" className={s.toggle} aria-expanded={open} aria-controls="saved-views-panel" onClick={() => setOpen(!open)}>
+        {current ? current.name : t("views.button")}
+      </button>
+      {open && (
+        <div id="saved-views-panel" className={s.panel} role="region" aria-label={t("views.button")} onKeyDown={close}>
+          {views.length === 0 ? (
+            <p className={s.muted}>{t("views.none")}</p>
+          ) : (
+            <ul className={s.list}>
+              {sortedViews(views).map((v) => (
+                <li key={v.id} className={s.row}>
+                  {editing === v.id ? (
+                    <form
+                      className={s.rename}
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (nameProblem(editName, taken, v.name) === null) rename.mutate(v);
+                      }}
+                    >
+                      <input
+                        className={s.input}
+                        value={editName}
+                        maxLength={NAME_MAX}
+                        aria-label={t("views.new_name")}
+                        onChange={(e) => setEditName(e.target.value)}
+                        autoFocus
+                      />
+                      <button type="submit" className={s.small} disabled={rename.isPending}>
+                        {t("views.save_name")}
+                      </button>
+                      <button type="button" className={s.small} onClick={() => setEditing(null)}>
+                        {t("views.cancel")}
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className={s.apply}
+                        aria-current={isCurrent(v, filter) ? "true" : undefined}
+                        onClick={() => onApply(filterOf(v))}
+                      >
+                        <span className={s.name}>{v.name}</span>
+                        {v.search && <span className={s.mono}>{v.search}</span>}
+                        {v.label && <span className={s.mono}>{v.label}</span>}
+                      </button>
+                      <button
+                        type="button"
+                        className={s.small}
+                        onClick={() => {
+                          setEditing(v.id);
+                          setEditName(v.name);
+                          setErr(null);
+                        }}
+                      >
+                        {t("views.rename")}
+                      </button>
+                      <button
+                        type="button"
+                        className={s.small}
+                        disabled={remove.isPending}
+                        onClick={() => {
+                          if (window.confirm(t("views.delete_confirm", { name: v.name }))) remove.mutate(v);
+                        }}
+                      >
+                        {t("views.delete")}
+                      </button>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {hasFilter(filter) && (
+            <form
+              className={s.save}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (canSave) create.mutate();
+              }}
+            >
+              <label className={s.field}>
+                <span className={s.label}>{t("views.name")}</span>
+                <input
+                  className={s.input}
+                  value={name}
+                  maxLength={NAME_MAX}
+                  aria-describedby="saved-views-hint"
+                  aria-invalid={problem ? true : undefined}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+              <p id="saved-views-hint" className={problem ? s.error : s.hint}>
+                {problem ? t(`views.err_${problem}`) : t("views.name_hint")}
+              </p>
+              <button type="submit" className={s.primary} disabled={!canSave}>
+                {t("views.save")}
+              </button>
+            </form>
+          )}
+          {err && (
+            <p className={s.error} role="alert">
+              {err}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

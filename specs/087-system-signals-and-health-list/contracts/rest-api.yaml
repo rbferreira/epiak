@@ -1,0 +1,103 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 087
+  version: 0.87.0
+  description: >
+    The health checks of a host, built on the server from its incidents and series. A read: no write
+    is added, so no screen is required for it. Errors and authentication are as in specs 001 and 004.
+    The agent's protocol gains `Results.events` (see agentproto), which is not part of this API.
+paths:
+  /hosts/{name}/ports:
+    get:
+      summary: The host's listening ports and firewall (part 2)
+      description: >
+        One row per protocol, bound address and port, as the agent last reported them, with what the
+        server observed (`reachable`: untested, yes, no, unknown; each address has its own, and a
+        bind on a specific address other than the host's is unknown) and whether an administrator
+        accepted the port. `gone_at` is set on a row missing from the agent's reports, kept for a
+        day in case it comes back. `docker` and `container` say that the engine publishes it.
+        `firewall` is null until the agent reports one.
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The listeners and the firewall }
+        "404": { description: "not_found: no such host" }
+  /hosts/{name}/ports/{proto}/{port}/accepted:
+    put:
+      summary: Accept a port, or take the acceptance back (role operator)
+      description: >
+        An accepted port stops raising the rule "new port reachable". Audited as host.port_accept or
+        host.port_unaccept. Screen: the Ports block of the host page. An accepted port is never
+        connected to. Only a port the host listens on (or did, less than a day ago), other than on
+        loopback, can be accepted.
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+        - { name: proto, in: path, required: true, schema: { type: string, enum: [tcp, udp] } }
+        - { name: port, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [accepted], properties: { accepted: { type: boolean } } }
+      responses:
+        "204": { description: Done, or already so }
+        "400": { description: "invalid_input" }
+        "404": { description: "not_found: no such host, or it does not listen on that port" }
+  /hosts/{name}/health:
+    get:
+      summary: The host's health checks
+      description: >
+        Facts, never sentences: the screen words them in the reader's language. An item whose source
+        does not apply to the host is left out. A host with nothing to say has `items: []`.
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The verdict and the items, in the order the screen draws them
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "404": { description: "not_found: no such host" }
+components:
+  schemas:
+    Health:
+      type: object
+      required: [attention, unknown, items, at]
+      properties:
+        attention: { type: integer, description: Items in state attention }
+        unknown: { type: integer, description: Items in state unknown }
+        at: { type: string, format: date-time }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Item" }
+    Item:
+      type: object
+      required: [id, state]
+      properties:
+        id:
+          type: string
+          enum: [agent, boot, oom, kernel, clock, updates, reboot_required, swap, ports, firewall]
+        state:
+          type: string
+          enum: [ok, note, attention, unknown]
+        severity:
+          type: string
+          enum: [critical, high, medium, info]
+          description: Only with state attention; the severity of the open incident
+        incident: { type: integer, description: The open incident of this item, when there is one }
+        chart: { type: string, description: A chart id of the host's package that shows it }
+        why:
+          type: string
+          enum: [no_marker, unsupported, unreadable, agent_old, baseline, not_collected, no_service]
+          description: Only with state unknown
+        since: { type: string, format: date-time }
+        value:
+          type: object
+          additionalProperties: true
+          description: >
+            The facts of the item. agent: version, connected, behind. boot: booted_at, uptime_s,
+            shutdown (clean, unclean, unknown). oom: kills_24h. kernel: flags (list). clock:
+            synchronised. updates: pending, security (absent when unknown), lists_age_s.
+            reboot_required: required, since. swap: total_bytes, used_percent. ports: listening, loopback,
+            new, exposed, udp, probe. firewall: active (absent when no service tells), ever_active, files,
+            reduced (list of reasons).

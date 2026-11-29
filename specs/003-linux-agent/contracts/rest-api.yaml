@@ -1,0 +1,222 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 003 scope)
+  version: v1
+  description: |
+    Routes added by spec 003, under the same /api/v1 prefix and conventions as specs 001 and 002:
+    authentication, CSRF header, If-Match on PATCH and DELETE, the Error schema.
+
+    Permissions: reading needs a viewer; running an action needs an operator; everything else
+    needs an administrator.
+
+    Local checks appear in GET /checks with type "local"; PATCH /checks/{id} changes only their
+    server-side settings (severity, confirm_s, flapping, micro_outages, reminders, enabled) and
+    refuses the others with code field_read_only.
+
+    The settings object gains agent_auto_update (data-model.md).
+
+    The agent's own endpoints (/agent/v1/...) and /install.sh are not part of this API: see
+    agent-protocol.md.
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /hosts/{name}/agent:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string } }
+    get:
+      summary: The host's agent, or 404 with code no_agent
+      responses:
+        "200":
+          description: Agent
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Agent" }
+        "404": { $ref: "#/components/responses/Error" }
+  /hosts/{name}/agent/install:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string } }
+    post:
+      summary: >
+        A new install command for the host: a single-use token valid for 1 hour. Asking again
+        for a host that has an agent repairs it: the new enrollment replaces the old credential.
+        When an agent binary is missing on the server, answers 409 with code agent_binaries_missing,
+        naming the directory and the files.
+      responses:
+        "201":
+          description: Install command
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InstallCommand" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /hosts/{name}/agent/update:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Update the host's agent to the server's version
+      responses:
+        "202":
+          description: Update started
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentUpdate" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /agents:
+    get:
+      summary: Every enrolled agent, with its version and whether it is behind the server
+      responses:
+        "200":
+          description: Agents
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Agent" } }
+  /agents/update:
+    post:
+      summary: Update every agent that is behind, in the two waves of FR-019
+      responses:
+        "202":
+          description: Updates started
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/AgentUpdate" } }
+  /agent-updates:
+    get:
+      summary: Recent agent updates, newest first
+      parameters:
+        - { name: host, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 1000, default: 100 } }
+      responses:
+        "200":
+          description: Updates
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/AgentUpdate" } }
+  /hosts/{name}/actions:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string } }
+    get:
+      summary: The actions the host's agent declared
+      responses:
+        "200":
+          description: Actions
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Action" } }
+        "404": { $ref: "#/components/responses/Error" }
+  /hosts/{name}/actions/{action}/run:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string } }
+      - { name: action, in: path, required: true, schema: { type: string } }
+    post:
+      summary: >
+        Run an action by its name. No body is read. An action the host does not declare is
+        refused with 404 and code unknown_action, and recorded.
+      responses:
+        "202":
+          description: Run started
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActionRun" }
+        "404": { $ref: "#/components/responses/Error" }
+  /action-runs:
+    get:
+      summary: Recent action runs, newest first
+      parameters:
+        - { name: host, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 1000, default: 100 } }
+      responses:
+        "200":
+          description: Runs
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/ActionRun" } }
+  /action-runs/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: One action run
+      responses:
+        "200":
+          description: Run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActionRun" }
+        "404": { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: epiak_session }
+    token: { type: http, scheme: bearer }
+  responses:
+    Error:
+      description: Error (spec 001 Error schema)
+  schemas:
+    InstallCommand:
+      type: object
+      properties:
+        command: { type: string, description: "the one line to run as root on the host" }
+        expires_at: { type: string, format: date-time }
+    Agent:
+      type: object
+      properties:
+        host: { type: string }
+        version: { type: string }
+        behind: { type: boolean, description: "older than the server" }
+        arch: { type: string, enum: [amd64, arm64] }
+        connected: { type: boolean }
+        enrolled_at: { type: string, format: date-time }
+        last_seen_at: { type: [string, "null"], format: date-time }
+        certificate_expires_at: { type: string, format: date-time }
+        clock_skew_ms: { type: integer }
+        buffer: { type: string, enum: [ok, buffering, unavailable] }
+        files:
+          type: array
+          items:
+            type: object
+            properties:
+              path: { type: string }
+              state: { type: string, enum: [loaded, ignored] }
+              reason: { type: string }
+        gaps:
+          type: array
+          description: the last 20 gaps, newest first
+          items:
+            type: object
+            properties:
+              from: { type: string, format: date-time }
+              to: { type: string, format: date-time }
+              samples: { type: integer }
+        update: { type: [string, "null"], description: "pending, downloading, trial or failed: <reason>" }
+    AgentUpdate:
+      type: object
+      properties:
+        id: { type: integer }
+        host: { type: string }
+        from_version: { type: string }
+        to_version: { type: string }
+        wave: { type: integer, description: "0 manual, 1 or 2 automatic" }
+        state: { type: string, enum: [pending, done, failed, rolled_back] }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: [string, "null"], format: date-time }
+        error: { type: string }
+    Action:
+      type: object
+      properties:
+        name: { type: string }
+        timeout_s: { type: integer }
+        file: { type: string }
+    ActionRun:
+      type: object
+      properties:
+        id: { type: integer }
+        host: { type: string }
+        action: { type: string }
+        requested_by: { type: string }
+        requested_at: { type: string, format: date-time }
+        finished_at: { type: [string, "null"], format: date-time }
+        state: { type: string, enum: [sent, running, done, timed_out, refused, agent_offline] }
+        exit_code: { type: [integer, "null"] }
+        output: { type: string, description: "first 4 KiB of combined output" }

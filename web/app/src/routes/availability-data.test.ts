@@ -1,0 +1,140 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+import { describe, expect, it } from "vitest";
+import { choiceBase, csv, chosenIn, duration, labelKeys, labelled, period, readLabels, reportObjects, runGate, withLabels, type Report } from "./availability-data";
+import type { OverviewRow } from "./overview-data";
+
+const report: Report = {
+  from: "2026-09-01T00:00:00Z",
+  to: "2026-10-01T00:00:00Z",
+  include_maintenance: false,
+  availability_percent: 99.95,
+  up_s: 2_590_000,
+  down_s: 1296,
+  maintenance_s: 7200,
+  no_data_s: 0,
+  incidents: [{ id: 1, opened_at: "2026-09-10T03:00:00Z", resolved_at: "2026-09-10T03:21:36Z", reason: "no reply" }],
+};
+
+describe("csv", () => {
+  it("writes the API's numbers, one line per object, quoting what needs it", () => {
+    expect(csv([{ name: 'web "1", main', kind: "host", report }])).toBe(
+      "object,kind,from,to,availability_percent,up_s,down_s,maintenance_s,no_data_s,incidents\n" +
+        '"web ""1"", main",host,2026-09-01T00:00:00Z,2026-10-01T00:00:00Z,99.95,2590000,1296,7200,0,1\n',
+    );
+  });
+});
+
+describe("period", () => {
+  it("last month is the whole previous calendar month", () => {
+    const [from, to] = period("last_month", new Date(2026, 9, 16, 15, 0));
+    expect([from.getMonth(), from.getDate(), to.getMonth(), to.getDate()]).toEqual([8, 1, 9, 1]);
+  });
+});
+
+describe("duration", () => {
+  it("reads as days, hours and minutes", () => {
+    expect(duration(1296)).toBe("22 min");
+    expect(duration(7200)).toBe("2 h");
+    expect(duration(3 * 86400 + 5400)).toBe("3 d 1 h");
+  });
+});
+
+describe("runGate", () => {
+  it("lets only the latest run deliver, and aborts the one it replaced", () => {
+    const g = runGate();
+    const a = g.begin();
+    const b = g.begin();
+    expect(a.current()).toBe(false);
+    expect(a.signal.aborted).toBe(true);
+    expect(b.current()).toBe(true);
+    expect(b.signal.aborted).toBe(false);
+  });
+  it("cancel ends the run in flight", () => {
+    const g = runGate();
+    const a = g.begin();
+    g.cancel();
+    expect(a.current()).toBe(false);
+    expect(a.signal.aborted).toBe(true);
+  });
+});
+
+describe("labels in the URL", () => {
+  it("reads each key=value once, keeping the value's own '='", () => {
+    const q = new URLSearchParams("label=env%3Dprod&label=site%3Dhome&label=env%3Dprod&label=note%3Da%3Db");
+    expect(readLabels(q)).toEqual(["env=prod", "site=home", "note=a=b"]);
+  });
+
+  it("ignores a parameter with no key, no '=' or no value", () => {
+    const q = new URLSearchParams("label==prod&label=env&label=site%3D&label=%20%20&label=env%3Dprod");
+    expect(readLabels(q)).toEqual(["env=prod"]);
+  });
+
+  it("writes exactly the given labels and keeps the other parameters", () => {
+    const q = new URLSearchParams("from=7d&label=env%3Ddev");
+    const out = withLabels(q, ["env=prod", "site=home"]);
+    expect(out.getAll("label")).toEqual(["env=prod", "site=home"]);
+    expect(out.get("from")).toBe("7d");
+    expect(withLabels(out, []).has("label")).toBe(false);
+    expect(readLabels(withLabels(q, ["env=prod", "site=home"]))).toEqual(["env=prod", "site=home"]);
+  });
+});
+
+describe("choosing hosts by label", () => {
+  const host = (name: string, labels?: Record<string, string>): OverviewRow => ({ key: "host:" + name, name, kind: "host", state: "up", problems: 0, labels });
+  const hosts = [
+    host("web1", { env: "prod", site: "home" }),
+    host("web2", { env: "prod" }),
+    host("db1", { env: "dev", site: "home" }),
+    host("nas", { env: "dev" }),
+    host("bare"),
+  ];
+  const names = (rows: OverviewRow[]) => rows.map((r) => r.name);
+
+  it("lists the hosts carrying a label, and no others", () => {
+    expect(names(labelled(hosts, ["env=prod"]))).toEqual(["web1", "web2"]);
+    expect(names(labelled(hosts, ["env=staging"]))).toEqual([]);
+    expect(names(labelled(hosts, ["env=prod "]))).toEqual([]);
+  });
+
+  it("combines several labels as a union, each host once", () => {
+    expect(names(labelled(hosts, ["env=prod", "site=home"]))).toEqual(["web1", "web2", "db1"]);
+  });
+
+  it("chooses nothing when no label is chosen", () => {
+    expect(labelled(hosts, [])).toEqual([]);
+  });
+
+  it("starts from every host until a choice is made, and from nothing once a label is chosen", () => {
+    const every = new Set(hosts.map((h) => h.key));
+    expect(choiceBase([], null, every)).toEqual(every);
+    expect(choiceBase(["env=prod"], null, every)).toEqual(new Set());
+    expect(choiceBase(["env=prod"], new Set(["host:nas"]), every)).toEqual(new Set(["host:nas"]));
+  });
+
+  it("is the ticked hosts plus the labelled ones", () => {
+    const every = new Set(hosts.map((h) => h.key));
+    expect(reportObjects(hosts, ["env=prod"], choiceBase(["env=prod"], null, every))).toEqual(new Set(["host:web1", "host:web2"]));
+    expect(reportObjects(hosts, ["env=prod"], choiceBase(["env=prod"], new Set(["host:nas"]), every))).toEqual(new Set(["host:nas", "host:web1", "host:web2"]));
+    expect(reportObjects(hosts, [], choiceBase([], new Set(["host:bare"]), every))).toEqual(new Set(["host:bare"]));
+  });
+});
+
+describe("the label toolbar", () => {
+  const host = (name: string, labels?: Record<string, string>): OverviewRow => ({ key: "host:" + name, name, kind: "host", state: "up", problems: 0, labels });
+  const hosts = [host("a", { papel: "rede", projeto: "shop" }), host("b", { papel: "rede" }), host("c", { papel: "hypervisor", projeto: "Coolify" }), host("d")];
+
+  it("groups the labels by key, with each value's host count, sorted", () => {
+    expect(labelKeys(hosts)).toEqual([
+      { key: "papel", values: [{ value: "hypervisor", label: "papel=hypervisor", count: 1 }, { value: "rede", label: "papel=rede", count: 2 }] },
+      { key: "projeto", values: [{ value: "Coolify", label: "projeto=Coolify", count: 1 }, { value: "shop", label: "projeto=shop", count: 1 }] },
+    ]);
+    expect(labelKeys([host("x")])).toEqual([]);
+  });
+
+  it("counts the chosen labels of a key", () => {
+    expect(chosenIn(["papel=rede", "papel=hypervisor", "projeto=Coolify"], "papel")).toBe(2);
+    expect(chosenIn(["papel=rede"], "pap")).toBe(0);
+  });
+});

@@ -1,0 +1,21 @@
+# Spec 013: one field on the host of specs 002 and 005.
+openapi: 3.1.0
+info: { title: "Epiak API, spec 013", version: "0.0.0" }
+paths:
+  /hosts/{name}:
+    get:
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  hosted_on:
+                    type: array
+                    items: { type: string }
+                    description: >
+                      The hosts this one runs on, nearest first (its Proxmox VE node, then the
+                      node's own host when that is a guest, and so on). Absent when it runs on
+                      none. Only on this route, not on the list. Sensors are read from the query
+                      API (node_hwmon_temp_celsius, node_hwmon_chip_names).

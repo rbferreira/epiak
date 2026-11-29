@@ -1,0 +1,89 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 036 scope)
+  version: v1
+  description: |
+    Renaming a host, under /api/v1 with the conventions of specs 001 to 010: authentication, the
+    Error schema. The rename itself is spec 002's `PATCH /hosts/{name}` with a body that carries
+    only `name`; this file adds the preview and the `renamed` field of that answer. Admin only.
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /hosts/{name}/rename-preview:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string } }
+    get:
+      summary: What renaming the host would carry
+      description: |
+        Counts per kind, and the pinned charts, panel charts and thresholds whose expression names
+        the host. `owner` is set when a Proxmox VE cluster or a Coolify server reads the host: its
+        name follows the source, and the rename is refused (409 host_owned).
+      responses:
+        "200":
+          description: The preview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RenamePreview" }
+        "403": { description: Not an admin (forbidden) }
+        "404": { description: No such host (not_found) }
+  /hosts/{name}:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string } }
+    patch:
+      summary: "Spec 002's change of a host; with only `name` in the body, a rename"
+      description: |
+        Needs `If-Match`. The new name follows the host-name rule and is unique among the hosts and
+        the old names of other hosts (409 name_taken). Reader-owned host: 409 host_owned. `name`
+        with another field: 400 invalid_input.
+      responses:
+        "200":
+          description: The host under its new name, with `renamed`
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  renamed: { $ref: "#/components/schemas/RenameResult" }
+components:
+  schemas:
+    Counts:
+      type: object
+      properties:
+        dependents: { type: integer }
+        checks: { type: integer }
+        windows: { type: integer }
+        overrides: { type: integer }
+        incidents: { type: integer }
+        open_incidents: { type: integer }
+        knowledge: { type: integer }
+        pinned_charts: { type: integer }
+        panel_charts: { type: integer }
+        history: { type: integer }
+        agent: { type: boolean }
+        vantage: { type: boolean }
+    Reference:
+      type: object
+      required: [kind, id, title]
+      properties:
+        kind: { type: string, enum: [pinned_chart, panel_chart, threshold] }
+        id: { type: integer }
+        title: { type: string }
+        panel: { type: string }
+    RenamePreview:
+      type: object
+      required: [counts, references]
+      properties:
+        owner: { type: string, enum: [proxmox, coolify] }
+        counts: { $ref: "#/components/schemas/Counts" }
+        references: { type: array, items: { $ref: "#/components/schemas/Reference" } }
+    RenameResult:
+      type: object
+      required: [from, to, counts, references]
+      properties:
+        from: { type: string }
+        to: { type: string }
+        counts: { $ref: "#/components/schemas/Counts" }
+        references: { type: array, items: { $ref: "#/components/schemas/Reference" } }

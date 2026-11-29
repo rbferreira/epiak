@@ -1,0 +1,73 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 064 scope)
+  version: v1
+  description: |
+    Dependencies suggested from the traffic an agent reports, under /api/v1 with the conventions of
+    specs 001 to 010: authentication, the Error schema.
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /hosts/{name}/dependency-suggestions:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string } }
+    get:
+      summary: Hosts this host was seen talking to, that it does not depend on yet
+      responses:
+        "200":
+          description: Suggestions, most connections first; empty when there are none
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Suggestion" }
+        "404": { description: No such host (not_found) }
+  /hosts/{name}/dependency-suggestions/accept:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Add the target to the host's depends_on
+      description: |
+        Audited as `host.update` with `source: traffic`. Admin only. 400 dependency_cycle when the
+        target depends on the host; 404 not_found when there is no such suggestion.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Target" }
+      responses:
+        "204": { description: Added }
+        "400": { description: Cycle (dependency_cycle) }
+        "403": { description: Not an admin (forbidden) }
+        "404": { description: No such host or suggestion (not_found) }
+  /hosts/{name}/dependency-suggestions/dismiss:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Do not suggest this pair again
+      description: Audited as `host.dependency_dismiss`. Admin only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Target" }
+      responses:
+        "204": { description: Dismissed }
+        "403": { description: Not an admin (forbidden) }
+        "404": { description: No such host (not_found) }
+components:
+  schemas:
+    Target:
+      type: object
+      required: [target]
+      properties:
+        target: { type: string, description: The host name }
+    Suggestion:
+      type: object
+      properties:
+        target: { type: string }
+        ports: { type: array, items: { type: integer }, description: Remote ports, busiest first }
+        connections: { type: integer, description: Most simultaneous connections seen, summed over the ports }

@@ -1,0 +1,7 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The two tabs of the Charts page: the sliding control of DESIGN.md §4. */
+.page { display: grid; gap: 18px; }
+.tabs { display: flex; }
+.tabs > div { min-width: min(280px, 100%); }

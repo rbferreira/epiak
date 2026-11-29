@@ -1,0 +1,752 @@
+# HELP windows_cpu_time_seconds_total Time that processor spent in different modes (dpc, idle, interrupt, privileged, user)
+# TYPE windows_cpu_time_seconds_total counter
+windows_cpu_time_seconds_total{core="0,0",mode="idle"} 152340.5
+windows_cpu_time_seconds_total{core="0,0",mode="user"} 20311.25
+windows_cpu_time_seconds_total{core="0,0",mode="privileged"} 9120.75
+windows_cpu_time_seconds_total{core="0,0",mode="dpc"} 210.5
+windows_cpu_time_seconds_total{core="0,0",mode="interrupt"} 98.25
+windows_cpu_time_seconds_total{core="0,1",mode="idle"} 152340.5
+windows_cpu_time_seconds_total{core="0,1",mode="user"} 20311.25
+windows_cpu_time_seconds_total{core="0,1",mode="privileged"} 9120.75
+windows_cpu_time_seconds_total{core="0,1",mode="dpc"} 210.5
+windows_cpu_time_seconds_total{core="0,1",mode="interrupt"} 98.25
+windows_cpu_time_seconds_total{core="0,2",mode="idle"} 152340.5
+windows_cpu_time_seconds_total{core="0,2",mode="user"} 20311.25
+windows_cpu_time_seconds_total{core="0,2",mode="privileged"} 9120.75
+windows_cpu_time_seconds_total{core="0,2",mode="dpc"} 210.5
+windows_cpu_time_seconds_total{core="0,2",mode="interrupt"} 98.25
+windows_cpu_time_seconds_total{core="0,3",mode="idle"} 152340.5
+windows_cpu_time_seconds_total{core="0,3",mode="user"} 20311.25
+windows_cpu_time_seconds_total{core="0,3",mode="privileged"} 9120.75
+windows_cpu_time_seconds_total{core="0,3",mode="dpc"} 210.5
+windows_cpu_time_seconds_total{core="0,3",mode="interrupt"} 98.25
+# HELP windows_cpu_interrupts_total Processor counter interrupts_total
+# TYPE windows_cpu_interrupts_total counter
+windows_cpu_interrupts_total{core="0,0"} 81234567
+windows_cpu_interrupts_total{core="0,1"} 81234567
+windows_cpu_interrupts_total{core="0,2"} 81234567
+windows_cpu_interrupts_total{core="0,3"} 81234567
+# HELP windows_cpu_dpcs_total Processor counter dpcs_total
+# TYPE windows_cpu_dpcs_total counter
+windows_cpu_dpcs_total{core="0,0"} 5234567
+windows_cpu_dpcs_total{core="0,1"} 5234567
+windows_cpu_dpcs_total{core="0,2"} 5234567
+windows_cpu_dpcs_total{core="0,3"} 5234567
+# HELP windows_cpu_clock_interrupts_total Processor counter clock_interrupts_total
+# TYPE windows_cpu_clock_interrupts_total counter
+windows_cpu_clock_interrupts_total{core="0,0"} 3234567
+windows_cpu_clock_interrupts_total{core="0,1"} 3234567
+windows_cpu_clock_interrupts_total{core="0,2"} 3234567
+windows_cpu_clock_interrupts_total{core="0,3"} 3234567
+# HELP windows_cpu_idle_break_events_total Processor counter idle_break_events_total
+# TYPE windows_cpu_idle_break_events_total counter
+windows_cpu_idle_break_events_total{core="0,0"} 9234567
+windows_cpu_idle_break_events_total{core="0,1"} 9234567
+windows_cpu_idle_break_events_total{core="0,2"} 9234567
+windows_cpu_idle_break_events_total{core="0,3"} 9234567
+# HELP windows_cpu_parking_status Parking Status represents whether a processor is parked or not
+# TYPE windows_cpu_parking_status gauge
+windows_cpu_parking_status{core="0,0"} 0
+windows_cpu_parking_status{core="0,1"} 0
+windows_cpu_parking_status{core="0,2"} 0
+windows_cpu_parking_status{core="0,3"} 0
+# HELP windows_cpu_processor_performance Processor Performance is the average performance of the processor while it is executing instructions
+# TYPE windows_cpu_processor_performance gauge
+windows_cpu_processor_performance{core="0,0"} 2812345
+windows_cpu_processor_performance{core="0,1"} 2812345
+windows_cpu_processor_performance{core="0,2"} 2812345
+windows_cpu_processor_performance{core="0,3"} 2812345
+# HELP windows_memory_available_bytes The amount of physical memory immediately available for allocation to a process or for system use. (AvailableBytes)
+# TYPE windows_memory_available_bytes gauge
+windows_memory_available_bytes 9122512896
+# HELP windows_memory_physical_total_bytes The amount of physical memory (PhysicalTotalBytes)
+# TYPE windows_memory_physical_total_bytes gauge
+windows_memory_physical_total_bytes 17050542080
+# HELP windows_memory_physical_free_bytes The amount of physical memory that is free (PhysicalFreeBytes)
+# TYPE windows_memory_physical_free_bytes gauge
+windows_memory_physical_free_bytes 4122512896
+# HELP windows_memory_cache_bytes Memory counter cache_bytes
+# TYPE windows_memory_cache_bytes gauge
+windows_memory_cache_bytes 3112345600
+# HELP windows_memory_cache_bytes_peak Memory counter cache_bytes_peak
+# TYPE windows_memory_cache_bytes_peak gauge
+windows_memory_cache_bytes_peak 3412345600
+# HELP windows_memory_cache_faults_total Memory counter cache_faults_total
+# TYPE windows_memory_cache_faults_total counter
+windows_memory_cache_faults_total 81234567
+# HELP windows_memory_commit_limit Memory counter commit_limit
+# TYPE windows_memory_commit_limit gauge
+windows_memory_commit_limit 23441215488
+# HELP windows_memory_committed_bytes Memory counter committed_bytes
+# TYPE windows_memory_committed_bytes gauge
+windows_memory_committed_bytes 9863847936
+# HELP windows_memory_demand_zero_faults_total Memory counter demand_zero_faults_total
+# TYPE windows_memory_demand_zero_faults_total counter
+windows_memory_demand_zero_faults_total 712345678
+# HELP windows_memory_free_and_zero_page_list_bytes Memory counter free_and_zero_page_list_bytes
+# TYPE windows_memory_free_and_zero_page_list_bytes gauge
+windows_memory_free_and_zero_page_list_bytes 2112345600
+# HELP windows_memory_modified_page_list_bytes Memory counter modified_page_list_bytes
+# TYPE windows_memory_modified_page_list_bytes gauge
+windows_memory_modified_page_list_bytes 212345600
+# HELP windows_memory_page_faults_total Memory counter page_faults_total
+# TYPE windows_memory_page_faults_total counter
+windows_memory_page_faults_total 1912345678
+# HELP windows_memory_pool_nonpaged_allocs_total Memory counter pool_nonpaged_allocs_total
+# TYPE windows_memory_pool_nonpaged_allocs_total counter
+windows_memory_pool_nonpaged_allocs_total 312345
+# HELP windows_memory_pool_nonpaged_bytes Memory counter pool_nonpaged_bytes
+# TYPE windows_memory_pool_nonpaged_bytes gauge
+windows_memory_pool_nonpaged_bytes 412345600
+# HELP windows_memory_pool_paged_allocs_total Memory counter pool_paged_allocs_total
+# TYPE windows_memory_pool_paged_allocs_total counter
+windows_memory_pool_paged_allocs_total 512345
+# HELP windows_memory_pool_paged_bytes Memory counter pool_paged_bytes
+# TYPE windows_memory_pool_paged_bytes gauge
+windows_memory_pool_paged_bytes 512345600
+# HELP windows_memory_standby_cache_core_bytes Memory counter standby_cache_core_bytes
+# TYPE windows_memory_standby_cache_core_bytes gauge
+windows_memory_standby_cache_core_bytes 1112345600
+# HELP windows_memory_standby_cache_normal_priority_bytes Memory counter standby_cache_normal_priority_bytes
+# TYPE windows_memory_standby_cache_normal_priority_bytes gauge
+windows_memory_standby_cache_normal_priority_bytes 3112345600
+# HELP windows_memory_swap_page_reads_total Memory counter swap_page_reads_total
+# TYPE windows_memory_swap_page_reads_total counter
+windows_memory_swap_page_reads_total 1234567
+# HELP windows_memory_swap_page_writes_total Memory counter swap_page_writes_total
+# TYPE windows_memory_swap_page_writes_total counter
+windows_memory_swap_page_writes_total 234567
+# HELP windows_memory_system_cache_resident_bytes Memory counter system_cache_resident_bytes
+# TYPE windows_memory_system_cache_resident_bytes gauge
+windows_memory_system_cache_resident_bytes 812345600
+# HELP windows_memory_system_code_resident_bytes Memory counter system_code_resident_bytes
+# TYPE windows_memory_system_code_resident_bytes gauge
+windows_memory_system_code_resident_bytes 12345600
+# HELP windows_memory_system_driver_resident_bytes Memory counter system_driver_resident_bytes
+# TYPE windows_memory_system_driver_resident_bytes gauge
+windows_memory_system_driver_resident_bytes 22345600
+# HELP windows_memory_transition_faults_total Memory counter transition_faults_total
+# TYPE windows_memory_transition_faults_total counter
+windows_memory_transition_faults_total 812345678
+# HELP windows_logical_disk_size_bytes Total space in bytes (LogicalDisk.Size)
+# TYPE windows_logical_disk_size_bytes gauge
+windows_logical_disk_size_bytes{volume="C:"} 254749986816
+windows_logical_disk_size_bytes{volume="D:"} 1000186310656
+windows_logical_disk_size_bytes{volume="HarddiskVolume1"} 104857600
+windows_logical_disk_size_bytes{volume="HarddiskVolume4"} 1073741824
+# HELP windows_logical_disk_free_bytes Free space in bytes (LogicalDisk.Size)
+# TYPE windows_logical_disk_free_bytes gauge
+windows_logical_disk_free_bytes{volume="C:"} 41234567168
+windows_logical_disk_free_bytes{volume="D:"} 612345678336
+windows_logical_disk_free_bytes{volume="HarddiskVolume1"} 70123520
+windows_logical_disk_free_bytes{volume="HarddiskVolume4"} 215678976
+# HELP windows_logical_disk_read_bytes_total The number of bytes transferred from the disk during read operations (LogicalDisk.DiskReadBytesPerSec)
+# TYPE windows_logical_disk_read_bytes_total counter
+windows_logical_disk_read_bytes_total{volume="C:"} 76424996044
+windows_logical_disk_read_bytes_total{volume="D:"} 300055893196
+windows_logical_disk_read_bytes_total{volume="HarddiskVolume1"} 31457280
+windows_logical_disk_read_bytes_total{volume="HarddiskVolume4"} 322122547
+# HELP windows_logical_disk_write_bytes_total The number of bytes transferred to the disk during write operations (LogicalDisk.DiskWriteBytesPerSec)
+# TYPE windows_logical_disk_write_bytes_total counter
+windows_logical_disk_write_bytes_total{volume="C:"} 50949997363
+windows_logical_disk_write_bytes_total{volume="D:"} 200037262131
+windows_logical_disk_write_bytes_total{volume="HarddiskVolume1"} 20971520
+windows_logical_disk_write_bytes_total{volume="HarddiskVolume4"} 214748364
+# HELP windows_logical_disk_idle_seconds_total Seconds that the disk was idle (LogicalDisk.PercentIdleTime)
+# TYPE windows_logical_disk_idle_seconds_total counter
+windows_logical_disk_idle_seconds_total{volume="C:"} 254749
+windows_logical_disk_idle_seconds_total{volume="D:"} 1000186
+windows_logical_disk_idle_seconds_total{volume="HarddiskVolume1"} 104
+windows_logical_disk_idle_seconds_total{volume="HarddiskVolume4"} 1073
+# HELP windows_logical_disk_read_seconds_total Seconds that the disk was busy servicing read requests (LogicalDisk.PercentDiskReadTime)
+# TYPE windows_logical_disk_read_seconds_total counter
+windows_logical_disk_read_seconds_total{volume="C:"} 2547
+windows_logical_disk_read_seconds_total{volume="D:"} 10001
+windows_logical_disk_read_seconds_total{volume="HarddiskVolume1"} 1
+windows_logical_disk_read_seconds_total{volume="HarddiskVolume4"} 10
+# HELP windows_logical_disk_write_seconds_total Seconds that the disk was busy servicing write requests (LogicalDisk.PercentDiskWriteTime)
+# TYPE windows_logical_disk_write_seconds_total counter
+windows_logical_disk_write_seconds_total{volume="C:"} 2547
+windows_logical_disk_write_seconds_total{volume="D:"} 10001
+windows_logical_disk_write_seconds_total{volume="HarddiskVolume1"} 1
+windows_logical_disk_write_seconds_total{volume="HarddiskVolume4"} 10
+# HELP windows_logical_disk_reads_total The number of read operations on the disk (LogicalDisk.DiskReadsPerSec)
+# TYPE windows_logical_disk_reads_total counter
+windows_logical_disk_reads_total{volume="C:"} 2547499
+windows_logical_disk_reads_total{volume="D:"} 10001863
+windows_logical_disk_reads_total{volume="HarddiskVolume1"} 1048
+windows_logical_disk_reads_total{volume="HarddiskVolume4"} 10737
+# HELP windows_logical_disk_writes_total The number of write operations on the disk (LogicalDisk.DiskWritesPerSec)
+# TYPE windows_logical_disk_writes_total counter
+windows_logical_disk_writes_total{volume="C:"} 1273749
+windows_logical_disk_writes_total{volume="D:"} 5000931
+windows_logical_disk_writes_total{volume="HarddiskVolume1"} 524
+windows_logical_disk_writes_total{volume="HarddiskVolume4"} 5368
+# HELP windows_logical_disk_requests_queued The number of requests outstanding on the disk at the time the performance data is collected (LogicalDisk.CurrentDiskQueueLength)
+# TYPE windows_logical_disk_requests_queued gauge
+windows_logical_disk_requests_queued{volume="C:"} 0
+windows_logical_disk_requests_queued{volume="D:"} 0
+windows_logical_disk_requests_queued{volume="HarddiskVolume1"} 0
+windows_logical_disk_requests_queued{volume="HarddiskVolume4"} 0
+# HELP windows_logical_disk_split_ios_total The number of I/Os to the disk were split into multiple I/Os (LogicalDisk.SplitIOPerSec)
+# TYPE windows_logical_disk_split_ios_total counter
+windows_logical_disk_split_ios_total{volume="C:"} 25474
+windows_logical_disk_split_ios_total{volume="D:"} 100018
+windows_logical_disk_split_ios_total{volume="HarddiskVolume1"} 10
+windows_logical_disk_split_ios_total{volume="HarddiskVolume4"} 107
+# HELP windows_logical_disk_info A metric with a constant '1' value labeled with logical disk information
+# TYPE windows_logical_disk_info gauge
+windows_logical_disk_info{volume="C:",volume_name="",file_system="NTFS"} 1
+windows_logical_disk_info{volume="D:",volume_name="",file_system="NTFS"} 1
+windows_logical_disk_info{volume="HarddiskVolume1",volume_name="",file_system="FAT32"} 1
+windows_logical_disk_info{volume="HarddiskVolume4",volume_name="",file_system="NTFS"} 1
+# HELP windows_net_bytes_received_total (Network.BytesReceivedPerSec)
+# TYPE windows_net_bytes_received_total counter
+windows_net_bytes_received_total{nic="Intel[R] Ethernet Connection [7] I219-V"} 91234567890
+windows_net_bytes_received_total{nic="Intel[R] Ethernet Connection [7] I219-V-WFP Native MAC Layer LightWeight Filter-0000"} 33756790119
+windows_net_bytes_received_total{nic="Intel[R] Ethernet Connection [7] I219-V-QoS Packet Scheduler-0000"} 33756790119
+windows_net_bytes_received_total{nic="Loopback Pseudo-Interface 1"} 33756790119
+windows_net_bytes_received_total{nic="isatap.{5C1A2B3D-4E5F-6071-8293-A4B5C6D7E8F9}"} 33756790119
+windows_net_bytes_received_total{nic="vEthernet [Default Switch]"} 33756790119
+windows_net_bytes_received_total{nic="Bluetooth Device [Personal Area Network]"} 33756790119
+# HELP windows_net_bytes_sent_total (Network.BytesSentPerSec)
+# TYPE windows_net_bytes_sent_total counter
+windows_net_bytes_sent_total{nic="Intel[R] Ethernet Connection [7] I219-V"} 12234567890
+windows_net_bytes_sent_total{nic="Intel[R] Ethernet Connection [7] I219-V-WFP Native MAC Layer LightWeight Filter-0000"} 4526790119
+windows_net_bytes_sent_total{nic="Intel[R] Ethernet Connection [7] I219-V-QoS Packet Scheduler-0000"} 4526790119
+windows_net_bytes_sent_total{nic="Loopback Pseudo-Interface 1"} 4526790119
+windows_net_bytes_sent_total{nic="isatap.{5C1A2B3D-4E5F-6071-8293-A4B5C6D7E8F9}"} 4526790119
+windows_net_bytes_sent_total{nic="vEthernet [Default Switch]"} 4526790119
+windows_net_bytes_sent_total{nic="Bluetooth Device [Personal Area Network]"} 4526790119
+# HELP windows_net_bytes_total (Network.BytesTotalPerSec)
+# TYPE windows_net_bytes_total counter
+windows_net_bytes_total{nic="Intel[R] Ethernet Connection [7] I219-V"} 103469135780
+windows_net_bytes_total{nic="Intel[R] Ethernet Connection [7] I219-V-WFP Native MAC Layer LightWeight Filter-0000"} 38283580238
+windows_net_bytes_total{nic="Intel[R] Ethernet Connection [7] I219-V-QoS Packet Scheduler-0000"} 38283580238
+windows_net_bytes_total{nic="Loopback Pseudo-Interface 1"} 38283580238
+windows_net_bytes_total{nic="isatap.{5C1A2B3D-4E5F-6071-8293-A4B5C6D7E8F9}"} 38283580238
+windows_net_bytes_total{nic="vEthernet [Default Switch]"} 38283580238
+windows_net_bytes_total{nic="Bluetooth Device [Personal Area Network]"} 38283580238
+# HELP windows_net_packets_received_total (Network.PacketsReceivedPerSec)
+# TYPE windows_net_packets_received_total counter
+windows_net_packets_received_total{nic="Intel[R] Ethernet Connection [7] I219-V"} 81234567
+windows_net_packets_received_total{nic="Intel[R] Ethernet Connection [7] I219-V-WFP Native MAC Layer LightWeight Filter-0000"} 30056789
+windows_net_packets_received_total{nic="Intel[R] Ethernet Connection [7] I219-V-QoS Packet Scheduler-0000"} 30056789
+windows_net_packets_received_total{nic="Loopback Pseudo-Interface 1"} 30056789
+windows_net_packets_received_total{nic="isatap.{5C1A2B3D-4E5F-6071-8293-A4B5C6D7E8F9}"} 30056789
+windows_net_packets_received_total{nic="vEthernet [Default Switch]"} 30056789
+windows_net_packets_received_total{nic="Bluetooth Device [Personal Area Network]"} 30056789
+# HELP windows_net_packets_sent_total (Network.PacketsSentPerSec)
+# TYPE windows_net_packets_sent_total counter
+windows_net_packets_sent_total{nic="Intel[R] Ethernet Connection [7] I219-V"} 41234567
+windows_net_packets_sent_total{nic="Intel[R] Ethernet Connection [7] I219-V-WFP Native MAC Layer LightWeight Filter-0000"} 15256789
+windows_net_packets_sent_total{nic="Intel[R] Ethernet Connection [7] I219-V-QoS Packet Scheduler-0000"} 15256789
+windows_net_packets_sent_total{nic="Loopback Pseudo-Interface 1"} 15256789
+windows_net_packets_sent_total{nic="isatap.{5C1A2B3D-4E5F-6071-8293-A4B5C6D7E8F9}"} 15256789
+windows_net_packets_sent_total{nic="vEthernet [Default Switch]"} 15256789
+windows_net_packets_sent_total{nic="Bluetooth Device [Personal Area Network]"} 15256789
+# HELP windows_net_packets_received_errors_total Total number of received packets that contained errors (Network.PacketsReceivedErrors)
+# TYPE windows_net_packets_received_errors_total counter
+windows_net_packets_received_errors_total{nic="Intel[R] Ethernet Connection [7] I219-V"} 0
+windows_net_packets_received_errors_total{nic="Intel[R] Ethernet Connection [7] I219-V-WFP Native MAC Layer LightWeight Filter-0000"} 0
+windows_net_packets_received_errors_total{nic="Intel[R] Ethernet Connection [7] I219-V-QoS Packet Scheduler-0000"} 0
+windows_net_packets_received_errors_total{nic="Loopback Pseudo-Interface 1"} 0
+windows_net_packets_received_errors_total{nic="isatap.{5C1A2B3D-4E5F-6071-8293-A4B5C6D7E8F9}"} 0
+windows_net_packets_received_errors_total{nic="vEthernet [Default Switch]"} 0
+windows_net_packets_received_errors_total{nic="Bluetooth Device [Personal Area Network]"} 0
+# HELP windows_net_packets_outbound_errors_total Total number of outbound packets that could not be transmitted because of errors (Network.PacketsOutboundErrors)
+# TYPE windows_net_packets_outbound_errors_total counter
+windows_net_packets_outbound_errors_total{nic="Intel[R] Ethernet Connection [7] I219-V"} 0
+windows_net_packets_outbound_errors_total{nic="Intel[R] Ethernet Connection [7] I219-V-WFP Native MAC Layer LightWeight Filter-0000"} 0
+windows_net_packets_outbound_errors_total{nic="Intel[R] Ethernet Connection [7] I219-V-QoS Packet Scheduler-0000"} 0
+windows_net_packets_outbound_errors_total{nic="Loopback Pseudo-Interface 1"} 0
+windows_net_packets_outbound_errors_total{nic="isatap.{5C1A2B3D-4E5F-6071-8293-A4B5C6D7E8F9}"} 0
+windows_net_packets_outbound_errors_total{nic="vEthernet [Default Switch]"} 0
+windows_net_packets_outbound_errors_total{nic="Bluetooth Device [Personal Area Network]"} 0
+# HELP windows_net_packets_received_discarded_total (Network.PacketsReceivedDiscarded)
+# TYPE windows_net_packets_received_discarded_total counter
+windows_net_packets_received_discarded_total{nic="Intel[R] Ethernet Connection [7] I219-V"} 12
+windows_net_packets_received_discarded_total{nic="Intel[R] Ethernet Connection [7] I219-V-WFP Native MAC Layer LightWeight Filter-0000"} 4
+windows_net_packets_received_discarded_total{nic="Intel[R] Ethernet Connection [7] I219-V-QoS Packet Scheduler-0000"} 4
+windows_net_packets_received_discarded_total{nic="Loopback Pseudo-Interface 1"} 4
+windows_net_packets_received_discarded_total{nic="isatap.{5C1A2B3D-4E5F-6071-8293-A4B5C6D7E8F9}"} 4
+windows_net_packets_received_discarded_total{nic="vEthernet [Default Switch]"} 4
+windows_net_packets_received_discarded_total{nic="Bluetooth Device [Personal Area Network]"} 4
+# HELP windows_net_packets_outbound_discarded_total (Network.PacketsOutboundDiscarded)
+# TYPE windows_net_packets_outbound_discarded_total counter
+windows_net_packets_outbound_discarded_total{nic="Intel[R] Ethernet Connection [7] I219-V"} 3
+windows_net_packets_outbound_discarded_total{nic="Intel[R] Ethernet Connection [7] I219-V-WFP Native MAC Layer LightWeight Filter-0000"} 1
+windows_net_packets_outbound_discarded_total{nic="Intel[R] Ethernet Connection [7] I219-V-QoS Packet Scheduler-0000"} 1
+windows_net_packets_outbound_discarded_total{nic="Loopback Pseudo-Interface 1"} 1
+windows_net_packets_outbound_discarded_total{nic="isatap.{5C1A2B3D-4E5F-6071-8293-A4B5C6D7E8F9}"} 1
+windows_net_packets_outbound_discarded_total{nic="vEthernet [Default Switch]"} 1
+windows_net_packets_outbound_discarded_total{nic="Bluetooth Device [Personal Area Network]"} 1
+# HELP windows_net_packets_received_unknown_total (Network.PacketsReceivedUnknown)
+# TYPE windows_net_packets_received_unknown_total counter
+windows_net_packets_received_unknown_total{nic="Intel[R] Ethernet Connection [7] I219-V"} 0
+windows_net_packets_received_unknown_total{nic="Intel[R] Ethernet Connection [7] I219-V-WFP Native MAC Layer LightWeight Filter-0000"} 0
+windows_net_packets_received_unknown_total{nic="Intel[R] Ethernet Connection [7] I219-V-QoS Packet Scheduler-0000"} 0
+windows_net_packets_received_unknown_total{nic="Loopback Pseudo-Interface 1"} 0
+windows_net_packets_received_unknown_total{nic="isatap.{5C1A2B3D-4E5F-6071-8293-A4B5C6D7E8F9}"} 0
+windows_net_packets_received_unknown_total{nic="vEthernet [Default Switch]"} 0
+windows_net_packets_received_unknown_total{nic="Bluetooth Device [Personal Area Network]"} 0
+# HELP windows_net_current_bandwidth_bytes (Network.CurrentBandwidth)
+# TYPE windows_net_current_bandwidth_bytes gauge
+windows_net_current_bandwidth_bytes{nic="Intel[R] Ethernet Connection [7] I219-V"} 125000000
+windows_net_current_bandwidth_bytes{nic="Intel[R] Ethernet Connection [7] I219-V-WFP Native MAC Layer LightWeight Filter-0000"} 125000000
+windows_net_current_bandwidth_bytes{nic="Intel[R] Ethernet Connection [7] I219-V-QoS Packet Scheduler-0000"} 125000000
+windows_net_current_bandwidth_bytes{nic="Loopback Pseudo-Interface 1"} 125000000
+windows_net_current_bandwidth_bytes{nic="isatap.{5C1A2B3D-4E5F-6071-8293-A4B5C6D7E8F9}"} 125000000
+windows_net_current_bandwidth_bytes{nic="vEthernet [Default Switch]"} 125000000
+windows_net_current_bandwidth_bytes{nic="Bluetooth Device [Personal Area Network]"} 125000000
+# HELP windows_service_state The state of the service, 1 if the current state is the labeled one (State)
+# TYPE windows_service_state gauge
+windows_service_state{service="EventLog",state="continue pending"} 0
+windows_service_state{service="EventLog",state="pause pending"} 0
+windows_service_state{service="EventLog",state="paused"} 0
+windows_service_state{service="EventLog",state="running"} 1
+windows_service_state{service="EventLog",state="start pending"} 0
+windows_service_state{service="EventLog",state="stop pending"} 0
+windows_service_state{service="EventLog",state="stopped"} 0
+windows_service_state{service="EventLog",state="unknown"} 0
+windows_service_state{service="Spooler",state="continue pending"} 0
+windows_service_state{service="Spooler",state="pause pending"} 0
+windows_service_state{service="Spooler",state="paused"} 0
+windows_service_state{service="Spooler",state="running"} 1
+windows_service_state{service="Spooler",state="start pending"} 0
+windows_service_state{service="Spooler",state="stop pending"} 0
+windows_service_state{service="Spooler",state="stopped"} 0
+windows_service_state{service="Spooler",state="unknown"} 0
+windows_service_state{service="W32Time",state="continue pending"} 0
+windows_service_state{service="W32Time",state="pause pending"} 0
+windows_service_state{service="W32Time",state="paused"} 0
+windows_service_state{service="W32Time",state="running"} 1
+windows_service_state{service="W32Time",state="start pending"} 0
+windows_service_state{service="W32Time",state="stop pending"} 0
+windows_service_state{service="W32Time",state="stopped"} 0
+windows_service_state{service="W32Time",state="unknown"} 0
+windows_service_state{service="WinRM",state="continue pending"} 0
+windows_service_state{service="WinRM",state="pause pending"} 0
+windows_service_state{service="WinRM",state="paused"} 0
+windows_service_state{service="WinRM",state="running"} 1
+windows_service_state{service="WinRM",state="start pending"} 0
+windows_service_state{service="WinRM",state="stop pending"} 0
+windows_service_state{service="WinRM",state="stopped"} 0
+windows_service_state{service="WinRM",state="unknown"} 0
+windows_service_state{service="Dnscache",state="continue pending"} 0
+windows_service_state{service="Dnscache",state="pause pending"} 0
+windows_service_state{service="Dnscache",state="paused"} 0
+windows_service_state{service="Dnscache",state="running"} 1
+windows_service_state{service="Dnscache",state="start pending"} 0
+windows_service_state{service="Dnscache",state="stop pending"} 0
+windows_service_state{service="Dnscache",state="stopped"} 0
+windows_service_state{service="Dnscache",state="unknown"} 0
+windows_service_state{service="LanmanServer",state="continue pending"} 0
+windows_service_state{service="LanmanServer",state="pause pending"} 0
+windows_service_state{service="LanmanServer",state="paused"} 0
+windows_service_state{service="LanmanServer",state="running"} 1
+windows_service_state{service="LanmanServer",state="start pending"} 0
+windows_service_state{service="LanmanServer",state="stop pending"} 0
+windows_service_state{service="LanmanServer",state="stopped"} 0
+windows_service_state{service="LanmanServer",state="unknown"} 0
+windows_service_state{service="MSSQLSERVER",state="continue pending"} 0
+windows_service_state{service="MSSQLSERVER",state="pause pending"} 0
+windows_service_state{service="MSSQLSERVER",state="paused"} 0
+windows_service_state{service="MSSQLSERVER",state="running"} 1
+windows_service_state{service="MSSQLSERVER",state="start pending"} 0
+windows_service_state{service="MSSQLSERVER",state="stop pending"} 0
+windows_service_state{service="MSSQLSERVER",state="stopped"} 0
+windows_service_state{service="MSSQLSERVER",state="unknown"} 0
+windows_service_state{service="windows_exporter",state="continue pending"} 0
+windows_service_state{service="windows_exporter",state="pause pending"} 0
+windows_service_state{service="windows_exporter",state="paused"} 0
+windows_service_state{service="windows_exporter",state="running"} 1
+windows_service_state{service="windows_exporter",state="start pending"} 0
+windows_service_state{service="windows_exporter",state="stop pending"} 0
+windows_service_state{service="windows_exporter",state="stopped"} 0
+windows_service_state{service="windows_exporter",state="unknown"} 0
+windows_service_state{service="Themes",state="continue pending"} 0
+windows_service_state{service="Themes",state="pause pending"} 0
+windows_service_state{service="Themes",state="paused"} 0
+windows_service_state{service="Themes",state="running"} 1
+windows_service_state{service="Themes",state="start pending"} 0
+windows_service_state{service="Themes",state="stop pending"} 0
+windows_service_state{service="Themes",state="stopped"} 0
+windows_service_state{service="Themes",state="unknown"} 0
+windows_service_state{service="Audiosrv",state="continue pending"} 0
+windows_service_state{service="Audiosrv",state="pause pending"} 0
+windows_service_state{service="Audiosrv",state="paused"} 0
+windows_service_state{service="Audiosrv",state="running"} 1
+windows_service_state{service="Audiosrv",state="start pending"} 0
+windows_service_state{service="Audiosrv",state="stop pending"} 0
+windows_service_state{service="Audiosrv",state="stopped"} 0
+windows_service_state{service="Audiosrv",state="unknown"} 0
+windows_service_state{service="BFE",state="continue pending"} 0
+windows_service_state{service="BFE",state="pause pending"} 0
+windows_service_state{service="BFE",state="paused"} 0
+windows_service_state{service="BFE",state="running"} 1
+windows_service_state{service="BFE",state="start pending"} 0
+windows_service_state{service="BFE",state="stop pending"} 0
+windows_service_state{service="BFE",state="stopped"} 0
+windows_service_state{service="BFE",state="unknown"} 0
+windows_service_state{service="CryptSvc",state="continue pending"} 0
+windows_service_state{service="CryptSvc",state="pause pending"} 0
+windows_service_state{service="CryptSvc",state="paused"} 0
+windows_service_state{service="CryptSvc",state="running"} 1
+windows_service_state{service="CryptSvc",state="start pending"} 0
+windows_service_state{service="CryptSvc",state="stop pending"} 0
+windows_service_state{service="CryptSvc",state="stopped"} 0
+windows_service_state{service="CryptSvc",state="unknown"} 0
+windows_service_state{service="Dhcp",state="continue pending"} 0
+windows_service_state{service="Dhcp",state="pause pending"} 0
+windows_service_state{service="Dhcp",state="paused"} 0
+windows_service_state{service="Dhcp",state="running"} 1
+windows_service_state{service="Dhcp",state="start pending"} 0
+windows_service_state{service="Dhcp",state="stop pending"} 0
+windows_service_state{service="Dhcp",state="stopped"} 0
+windows_service_state{service="Dhcp",state="unknown"} 0
+windows_service_state{service="wuauserv",state="continue pending"} 0
+windows_service_state{service="wuauserv",state="pause pending"} 0
+windows_service_state{service="wuauserv",state="paused"} 0
+windows_service_state{service="wuauserv",state="running"} 0
+windows_service_state{service="wuauserv",state="start pending"} 0
+windows_service_state{service="wuauserv",state="stop pending"} 0
+windows_service_state{service="wuauserv",state="stopped"} 1
+windows_service_state{service="wuauserv",state="unknown"} 0
+windows_service_state{service="GoogleUpdaterService140.0.7260.0",state="continue pending"} 0
+windows_service_state{service="GoogleUpdaterService140.0.7260.0",state="pause pending"} 0
+windows_service_state{service="GoogleUpdaterService140.0.7260.0",state="paused"} 0
+windows_service_state{service="GoogleUpdaterService140.0.7260.0",state="running"} 0
+windows_service_state{service="GoogleUpdaterService140.0.7260.0",state="start pending"} 0
+windows_service_state{service="GoogleUpdaterService140.0.7260.0",state="stop pending"} 0
+windows_service_state{service="GoogleUpdaterService140.0.7260.0",state="stopped"} 1
+windows_service_state{service="GoogleUpdaterService140.0.7260.0",state="unknown"} 0
+windows_service_state{service="GoogleUpdaterInternalService140.0.7260.0",state="continue pending"} 0
+windows_service_state{service="GoogleUpdaterInternalService140.0.7260.0",state="pause pending"} 0
+windows_service_state{service="GoogleUpdaterInternalService140.0.7260.0",state="paused"} 0
+windows_service_state{service="GoogleUpdaterInternalService140.0.7260.0",state="running"} 0
+windows_service_state{service="GoogleUpdaterInternalService140.0.7260.0",state="start pending"} 0
+windows_service_state{service="GoogleUpdaterInternalService140.0.7260.0",state="stop pending"} 0
+windows_service_state{service="GoogleUpdaterInternalService140.0.7260.0",state="stopped"} 1
+windows_service_state{service="GoogleUpdaterInternalService140.0.7260.0",state="unknown"} 0
+windows_service_state{service="CDPUserSvc_4f2a1",state="continue pending"} 0
+windows_service_state{service="CDPUserSvc_4f2a1",state="pause pending"} 0
+windows_service_state{service="CDPUserSvc_4f2a1",state="paused"} 0
+windows_service_state{service="CDPUserSvc_4f2a1",state="running"} 1
+windows_service_state{service="CDPUserSvc_4f2a1",state="start pending"} 0
+windows_service_state{service="CDPUserSvc_4f2a1",state="stop pending"} 0
+windows_service_state{service="CDPUserSvc_4f2a1",state="stopped"} 0
+windows_service_state{service="CDPUserSvc_4f2a1",state="unknown"} 0
+windows_service_state{service="BluetoothUserService_4f2a1",state="continue pending"} 0
+windows_service_state{service="BluetoothUserService_4f2a1",state="pause pending"} 0
+windows_service_state{service="BluetoothUserService_4f2a1",state="paused"} 0
+windows_service_state{service="BluetoothUserService_4f2a1",state="running"} 0
+windows_service_state{service="BluetoothUserService_4f2a1",state="start pending"} 0
+windows_service_state{service="BluetoothUserService_4f2a1",state="stop pending"} 0
+windows_service_state{service="BluetoothUserService_4f2a1",state="stopped"} 1
+windows_service_state{service="BluetoothUserService_4f2a1",state="unknown"} 0
+windows_service_state{service="edgeupdate",state="continue pending"} 0
+windows_service_state{service="edgeupdate",state="pause pending"} 0
+windows_service_state{service="edgeupdate",state="paused"} 0
+windows_service_state{service="edgeupdate",state="running"} 0
+windows_service_state{service="edgeupdate",state="start pending"} 0
+windows_service_state{service="edgeupdate",state="stop pending"} 0
+windows_service_state{service="edgeupdate",state="stopped"} 1
+windows_service_state{service="edgeupdate",state="unknown"} 0
+windows_service_state{service="sppsvc",state="continue pending"} 0
+windows_service_state{service="sppsvc",state="pause pending"} 0
+windows_service_state{service="sppsvc",state="paused"} 0
+windows_service_state{service="sppsvc",state="running"} 0
+windows_service_state{service="sppsvc",state="start pending"} 0
+windows_service_state{service="sppsvc",state="stop pending"} 0
+windows_service_state{service="sppsvc",state="stopped"} 1
+windows_service_state{service="sppsvc",state="unknown"} 0
+windows_service_state{service="BITS",state="continue pending"} 0
+windows_service_state{service="BITS",state="pause pending"} 0
+windows_service_state{service="BITS",state="paused"} 0
+windows_service_state{service="BITS",state="running"} 0
+windows_service_state{service="BITS",state="start pending"} 0
+windows_service_state{service="BITS",state="stop pending"} 0
+windows_service_state{service="BITS",state="stopped"} 1
+windows_service_state{service="BITS",state="unknown"} 0
+windows_service_state{service="MapsBroker",state="continue pending"} 0
+windows_service_state{service="MapsBroker",state="pause pending"} 0
+windows_service_state{service="MapsBroker",state="paused"} 0
+windows_service_state{service="MapsBroker",state="running"} 0
+windows_service_state{service="MapsBroker",state="start pending"} 0
+windows_service_state{service="MapsBroker",state="stop pending"} 0
+windows_service_state{service="MapsBroker",state="stopped"} 1
+windows_service_state{service="MapsBroker",state="unknown"} 0
+windows_service_state{service="RemoteRegistry",state="continue pending"} 0
+windows_service_state{service="RemoteRegistry",state="pause pending"} 0
+windows_service_state{service="RemoteRegistry",state="paused"} 0
+windows_service_state{service="RemoteRegistry",state="running"} 0
+windows_service_state{service="RemoteRegistry",state="start pending"} 0
+windows_service_state{service="RemoteRegistry",state="stop pending"} 0
+windows_service_state{service="RemoteRegistry",state="stopped"} 1
+windows_service_state{service="RemoteRegistry",state="unknown"} 0
+windows_service_state{service="sshd",state="continue pending"} 0
+windows_service_state{service="sshd",state="pause pending"} 0
+windows_service_state{service="sshd",state="paused"} 0
+windows_service_state{service="sshd",state="running"} 0
+windows_service_state{service="sshd",state="start pending"} 0
+windows_service_state{service="sshd",state="stop pending"} 0
+windows_service_state{service="sshd",state="stopped"} 1
+windows_service_state{service="sshd",state="unknown"} 0
+windows_service_state{service="Fax",state="continue pending"} 0
+windows_service_state{service="Fax",state="pause pending"} 0
+windows_service_state{service="Fax",state="paused"} 0
+windows_service_state{service="Fax",state="running"} 0
+windows_service_state{service="Fax",state="start pending"} 0
+windows_service_state{service="Fax",state="stop pending"} 0
+windows_service_state{service="Fax",state="stopped"} 1
+windows_service_state{service="Fax",state="unknown"} 0
+windows_service_state{service="Browser",state="continue pending"} 0
+windows_service_state{service="Browser",state="pause pending"} 0
+windows_service_state{service="Browser",state="paused"} 0
+windows_service_state{service="Browser",state="running"} 0
+windows_service_state{service="Browser",state="start pending"} 0
+windows_service_state{service="Browser",state="stop pending"} 0
+windows_service_state{service="Browser",state="stopped"} 1
+windows_service_state{service="Browser",state="unknown"} 0
+windows_service_state{service="TapiSrv",state="continue pending"} 0
+windows_service_state{service="TapiSrv",state="pause pending"} 0
+windows_service_state{service="TapiSrv",state="paused"} 0
+windows_service_state{service="TapiSrv",state="running"} 0
+windows_service_state{service="TapiSrv",state="start pending"} 0
+windows_service_state{service="TapiSrv",state="stop pending"} 0
+windows_service_state{service="TapiSrv",state="stopped"} 1
+windows_service_state{service="TapiSrv",state="unknown"} 0
+windows_service_state{service="WerSvc",state="continue pending"} 0
+windows_service_state{service="WerSvc",state="pause pending"} 0
+windows_service_state{service="WerSvc",state="paused"} 0
+windows_service_state{service="WerSvc",state="running"} 0
+windows_service_state{service="WerSvc",state="start pending"} 0
+windows_service_state{service="WerSvc",state="stop pending"} 0
+windows_service_state{service="WerSvc",state="stopped"} 1
+windows_service_state{service="WerSvc",state="unknown"} 0
+# HELP windows_service_start_mode The start mode of the service, 1 if the current start mode is the labeled one (StartMode)
+# TYPE windows_service_start_mode gauge
+windows_service_start_mode{service="EventLog",start_mode="auto"} 1
+windows_service_start_mode{service="EventLog",start_mode="boot"} 0
+windows_service_start_mode{service="EventLog",start_mode="disabled"} 0
+windows_service_start_mode{service="EventLog",start_mode="manual"} 0
+windows_service_start_mode{service="EventLog",start_mode="system"} 0
+windows_service_start_mode{service="Spooler",start_mode="auto"} 1
+windows_service_start_mode{service="Spooler",start_mode="boot"} 0
+windows_service_start_mode{service="Spooler",start_mode="disabled"} 0
+windows_service_start_mode{service="Spooler",start_mode="manual"} 0
+windows_service_start_mode{service="Spooler",start_mode="system"} 0
+windows_service_start_mode{service="W32Time",start_mode="auto"} 1
+windows_service_start_mode{service="W32Time",start_mode="boot"} 0
+windows_service_start_mode{service="W32Time",start_mode="disabled"} 0
+windows_service_start_mode{service="W32Time",start_mode="manual"} 0
+windows_service_start_mode{service="W32Time",start_mode="system"} 0
+windows_service_start_mode{service="WinRM",start_mode="auto"} 1
+windows_service_start_mode{service="WinRM",start_mode="boot"} 0
+windows_service_start_mode{service="WinRM",start_mode="disabled"} 0
+windows_service_start_mode{service="WinRM",start_mode="manual"} 0
+windows_service_start_mode{service="WinRM",start_mode="system"} 0
+windows_service_start_mode{service="Dnscache",start_mode="auto"} 1
+windows_service_start_mode{service="Dnscache",start_mode="boot"} 0
+windows_service_start_mode{service="Dnscache",start_mode="disabled"} 0
+windows_service_start_mode{service="Dnscache",start_mode="manual"} 0
+windows_service_start_mode{service="Dnscache",start_mode="system"} 0
+windows_service_start_mode{service="LanmanServer",start_mode="auto"} 1
+windows_service_start_mode{service="LanmanServer",start_mode="boot"} 0
+windows_service_start_mode{service="LanmanServer",start_mode="disabled"} 0
+windows_service_start_mode{service="LanmanServer",start_mode="manual"} 0
+windows_service_start_mode{service="LanmanServer",start_mode="system"} 0
+windows_service_start_mode{service="MSSQLSERVER",start_mode="auto"} 1
+windows_service_start_mode{service="MSSQLSERVER",start_mode="boot"} 0
+windows_service_start_mode{service="MSSQLSERVER",start_mode="disabled"} 0
+windows_service_start_mode{service="MSSQLSERVER",start_mode="manual"} 0
+windows_service_start_mode{service="MSSQLSERVER",start_mode="system"} 0
+windows_service_start_mode{service="windows_exporter",start_mode="auto"} 1
+windows_service_start_mode{service="windows_exporter",start_mode="boot"} 0
+windows_service_start_mode{service="windows_exporter",start_mode="disabled"} 0
+windows_service_start_mode{service="windows_exporter",start_mode="manual"} 0
+windows_service_start_mode{service="windows_exporter",start_mode="system"} 0
+windows_service_start_mode{service="Themes",start_mode="auto"} 1
+windows_service_start_mode{service="Themes",start_mode="boot"} 0
+windows_service_start_mode{service="Themes",start_mode="disabled"} 0
+windows_service_start_mode{service="Themes",start_mode="manual"} 0
+windows_service_start_mode{service="Themes",start_mode="system"} 0
+windows_service_start_mode{service="Audiosrv",start_mode="auto"} 1
+windows_service_start_mode{service="Audiosrv",start_mode="boot"} 0
+windows_service_start_mode{service="Audiosrv",start_mode="disabled"} 0
+windows_service_start_mode{service="Audiosrv",start_mode="manual"} 0
+windows_service_start_mode{service="Audiosrv",start_mode="system"} 0
+windows_service_start_mode{service="BFE",start_mode="auto"} 1
+windows_service_start_mode{service="BFE",start_mode="boot"} 0
+windows_service_start_mode{service="BFE",start_mode="disabled"} 0
+windows_service_start_mode{service="BFE",start_mode="manual"} 0
+windows_service_start_mode{service="BFE",start_mode="system"} 0
+windows_service_start_mode{service="CryptSvc",start_mode="auto"} 1
+windows_service_start_mode{service="CryptSvc",start_mode="boot"} 0
+windows_service_start_mode{service="CryptSvc",start_mode="disabled"} 0
+windows_service_start_mode{service="CryptSvc",start_mode="manual"} 0
+windows_service_start_mode{service="CryptSvc",start_mode="system"} 0
+windows_service_start_mode{service="Dhcp",start_mode="auto"} 1
+windows_service_start_mode{service="Dhcp",start_mode="boot"} 0
+windows_service_start_mode{service="Dhcp",start_mode="disabled"} 0
+windows_service_start_mode{service="Dhcp",start_mode="manual"} 0
+windows_service_start_mode{service="Dhcp",start_mode="system"} 0
+windows_service_start_mode{service="wuauserv",start_mode="auto"} 1
+windows_service_start_mode{service="wuauserv",start_mode="boot"} 0
+windows_service_start_mode{service="wuauserv",start_mode="disabled"} 0
+windows_service_start_mode{service="wuauserv",start_mode="manual"} 0
+windows_service_start_mode{service="wuauserv",start_mode="system"} 0
+windows_service_start_mode{service="GoogleUpdaterService140.0.7260.0",start_mode="auto"} 1
+windows_service_start_mode{service="GoogleUpdaterService140.0.7260.0",start_mode="boot"} 0
+windows_service_start_mode{service="GoogleUpdaterService140.0.7260.0",start_mode="disabled"} 0
+windows_service_start_mode{service="GoogleUpdaterService140.0.7260.0",start_mode="manual"} 0
+windows_service_start_mode{service="GoogleUpdaterService140.0.7260.0",start_mode="system"} 0
+windows_service_start_mode{service="GoogleUpdaterInternalService140.0.7260.0",start_mode="auto"} 0
+windows_service_start_mode{service="GoogleUpdaterInternalService140.0.7260.0",start_mode="boot"} 0
+windows_service_start_mode{service="GoogleUpdaterInternalService140.0.7260.0",start_mode="disabled"} 0
+windows_service_start_mode{service="GoogleUpdaterInternalService140.0.7260.0",start_mode="manual"} 1
+windows_service_start_mode{service="GoogleUpdaterInternalService140.0.7260.0",start_mode="system"} 0
+windows_service_start_mode{service="CDPUserSvc_4f2a1",start_mode="auto"} 1
+windows_service_start_mode{service="CDPUserSvc_4f2a1",start_mode="boot"} 0
+windows_service_start_mode{service="CDPUserSvc_4f2a1",start_mode="disabled"} 0
+windows_service_start_mode{service="CDPUserSvc_4f2a1",start_mode="manual"} 0
+windows_service_start_mode{service="CDPUserSvc_4f2a1",start_mode="system"} 0
+windows_service_start_mode{service="BluetoothUserService_4f2a1",start_mode="auto"} 0
+windows_service_start_mode{service="BluetoothUserService_4f2a1",start_mode="boot"} 0
+windows_service_start_mode{service="BluetoothUserService_4f2a1",start_mode="disabled"} 0
+windows_service_start_mode{service="BluetoothUserService_4f2a1",start_mode="manual"} 1
+windows_service_start_mode{service="BluetoothUserService_4f2a1",start_mode="system"} 0
+windows_service_start_mode{service="edgeupdate",start_mode="auto"} 1
+windows_service_start_mode{service="edgeupdate",start_mode="boot"} 0
+windows_service_start_mode{service="edgeupdate",start_mode="disabled"} 0
+windows_service_start_mode{service="edgeupdate",start_mode="manual"} 0
+windows_service_start_mode{service="edgeupdate",start_mode="system"} 0
+windows_service_start_mode{service="sppsvc",start_mode="auto"} 1
+windows_service_start_mode{service="sppsvc",start_mode="boot"} 0
+windows_service_start_mode{service="sppsvc",start_mode="disabled"} 0
+windows_service_start_mode{service="sppsvc",start_mode="manual"} 0
+windows_service_start_mode{service="sppsvc",start_mode="system"} 0
+windows_service_start_mode{service="BITS",start_mode="auto"} 1
+windows_service_start_mode{service="BITS",start_mode="boot"} 0
+windows_service_start_mode{service="BITS",start_mode="disabled"} 0
+windows_service_start_mode{service="BITS",start_mode="manual"} 0
+windows_service_start_mode{service="BITS",start_mode="system"} 0
+windows_service_start_mode{service="MapsBroker",start_mode="auto"} 1
+windows_service_start_mode{service="MapsBroker",start_mode="boot"} 0
+windows_service_start_mode{service="MapsBroker",start_mode="disabled"} 0
+windows_service_start_mode{service="MapsBroker",start_mode="manual"} 0
+windows_service_start_mode{service="MapsBroker",start_mode="system"} 0
+windows_service_start_mode{service="RemoteRegistry",start_mode="auto"} 1
+windows_service_start_mode{service="RemoteRegistry",start_mode="boot"} 0
+windows_service_start_mode{service="RemoteRegistry",start_mode="disabled"} 0
+windows_service_start_mode{service="RemoteRegistry",start_mode="manual"} 0
+windows_service_start_mode{service="RemoteRegistry",start_mode="system"} 0
+windows_service_start_mode{service="sshd",start_mode="auto"} 0
+windows_service_start_mode{service="sshd",start_mode="boot"} 0
+windows_service_start_mode{service="sshd",start_mode="disabled"} 0
+windows_service_start_mode{service="sshd",start_mode="manual"} 1
+windows_service_start_mode{service="sshd",start_mode="system"} 0
+windows_service_start_mode{service="Fax",start_mode="auto"} 0
+windows_service_start_mode{service="Fax",start_mode="boot"} 0
+windows_service_start_mode{service="Fax",start_mode="disabled"} 0
+windows_service_start_mode{service="Fax",start_mode="manual"} 1
+windows_service_start_mode{service="Fax",start_mode="system"} 0
+windows_service_start_mode{service="Browser",start_mode="auto"} 0
+windows_service_start_mode{service="Browser",start_mode="boot"} 0
+windows_service_start_mode{service="Browser",start_mode="disabled"} 1
+windows_service_start_mode{service="Browser",start_mode="manual"} 0
+windows_service_start_mode{service="Browser",start_mode="system"} 0
+windows_service_start_mode{service="TapiSrv",start_mode="auto"} 0
+windows_service_start_mode{service="TapiSrv",start_mode="boot"} 0
+windows_service_start_mode{service="TapiSrv",start_mode="disabled"} 0
+windows_service_start_mode{service="TapiSrv",start_mode="manual"} 1
+windows_service_start_mode{service="TapiSrv",start_mode="system"} 0
+windows_service_start_mode{service="WerSvc",start_mode="auto"} 0
+windows_service_start_mode{service="WerSvc",start_mode="boot"} 0
+windows_service_start_mode{service="WerSvc",start_mode="disabled"} 0
+windows_service_start_mode{service="WerSvc",start_mode="manual"} 1
+windows_service_start_mode{service="WerSvc",start_mode="system"} 0
+# HELP windows_service_info A metric with a constant '1' value labeled with service information
+# TYPE windows_service_info gauge
+windows_service_info{service="EventLog",display_name="Eventlog",process_id="1008",run_as="LocalSystem"} 1
+windows_service_info{service="Spooler",display_name="Spooler",process_id="1007",run_as="LocalSystem"} 1
+windows_service_info{service="W32Time",display_name="W32Time",process_id="1007",run_as="LocalSystem"} 1
+windows_service_info{service="WinRM",display_name="Winrm",process_id="1005",run_as="LocalSystem"} 1
+windows_service_info{service="Dnscache",display_name="Dnscache",process_id="1008",run_as="LocalSystem"} 1
+windows_service_info{service="LanmanServer",display_name="Lanmanserver",process_id="1012",run_as="LocalSystem"} 1
+windows_service_info{service="MSSQLSERVER",display_name="Mssqlserver",process_id="1011",run_as="LocalSystem"} 1
+windows_service_info{service="windows_exporter",display_name="Windows_Exporter",process_id="1016",run_as="LocalSystem"} 1
+windows_service_info{service="Themes",display_name="Themes",process_id="1006",run_as="LocalSystem"} 1
+windows_service_info{service="Audiosrv",display_name="Audiosrv",process_id="1008",run_as="LocalSystem"} 1
+windows_service_info{service="BFE",display_name="Bfe",process_id="1003",run_as="LocalSystem"} 1
+windows_service_info{service="CryptSvc",display_name="Cryptsvc",process_id="1008",run_as="LocalSystem"} 1
+windows_service_info{service="Dhcp",display_name="Dhcp",process_id="1004",run_as="LocalSystem"} 1
+windows_service_info{service="wuauserv",display_name="Wuauserv",process_id="1008",run_as="LocalSystem"} 1
+windows_service_info{service="GoogleUpdaterService140.0.7260.0",display_name="Googleupdaterservice140.0.7260.0",process_id="1032",run_as="LocalSystem"} 1
+windows_service_info{service="GoogleUpdaterInternalService140.0.7260.0",display_name="Googleupdaterinternalservice140.0.7260.0",process_id="1040",run_as="LocalSystem"} 1
+windows_service_info{service="CDPUserSvc_4f2a1",display_name="Cdpusersvc_4F2A1",process_id="1016",run_as="LocalSystem"} 1
+windows_service_info{service="BluetoothUserService_4f2a1",display_name="Bluetoothuserservice_4F2A1",process_id="1026",run_as="LocalSystem"} 1
+windows_service_info{service="edgeupdate",display_name="Edgeupdate",process_id="1010",run_as="LocalSystem"} 1
+windows_service_info{service="sppsvc",display_name="Sppsvc",process_id="1006",run_as="LocalSystem"} 1
+windows_service_info{service="BITS",display_name="Bits",process_id="1004",run_as="LocalSystem"} 1
+windows_service_info{service="MapsBroker",display_name="Mapsbroker",process_id="1010",run_as="LocalSystem"} 1
+windows_service_info{service="RemoteRegistry",display_name="Remoteregistry",process_id="1014",run_as="LocalSystem"} 1
+windows_service_info{service="sshd",display_name="Sshd",process_id="1004",run_as="LocalSystem"} 1
+windows_service_info{service="Fax",display_name="Fax",process_id="1003",run_as="LocalSystem"} 1
+windows_service_info{service="Browser",display_name="Browser",process_id="1007",run_as="LocalSystem"} 1
+windows_service_info{service="TapiSrv",display_name="Tapisrv",process_id="1007",run_as="LocalSystem"} 1
+windows_service_info{service="WerSvc",display_name="Wersvc",process_id="1006",run_as="LocalSystem"} 1
+# HELP windows_system_boot_time_timestamp Unix timestamp of system boot time
+# TYPE windows_system_boot_time_timestamp gauge
+windows_system_boot_time_timestamp 1.7612e+09
+# HELP windows_system_processor_queue_length Length of processor queues
+# TYPE windows_system_processor_queue_length gauge
+windows_system_processor_queue_length 1
+# HELP windows_system_threads Current number of threads
+# TYPE windows_system_threads gauge
+windows_system_threads 2874
+# HELP windows_system_processes Current number of processes
+# TYPE windows_system_processes gauge
+windows_system_processes 212
+# HELP windows_system_context_switches_total Total number of context switches
+# TYPE windows_system_context_switches_total counter
+windows_system_context_switches_total 9123456789
+# HELP windows_system_system_calls_total Total number of system calls
+# TYPE windows_system_system_calls_total counter
+windows_system_system_calls_total 91234567890
+# HELP windows_os_info A metric with a constant '1' value labeled with operating system information
+# TYPE windows_os_info gauge
+windows_os_info{installation_type="Server",major_version="10",minor_version="0",product="Windows Server 2022 Standard",revision="2527",version="10.0.20348",build_number="20348"} 1
+# HELP windows_os_users Number of user sessions
+# TYPE windows_os_users gauge
+windows_os_users 2
+# HELP windows_cs_hostname Labeled system hostname information
+# TYPE windows_cs_hostname gauge
+windows_cs_hostname{domain="corp.example.net",fqdn="srv-app01.corp.example.net",hostname="SRV-APP01"} 1
+# HELP windows_cs_logical_processors Number of logical processors
+# TYPE windows_cs_logical_processors gauge
+windows_cs_logical_processors 4
+# HELP windows_exporter_collector_success windows_exporter: Whether the collector was successful.
+# TYPE windows_exporter_collector_success gauge
+windows_exporter_collector_success{collector="cpu"} 1
+windows_exporter_collector_success{collector="cs"} 1
+windows_exporter_collector_success{collector="logical_disk"} 1
+windows_exporter_collector_success{collector="memory"} 1
+windows_exporter_collector_success{collector="net"} 1
+windows_exporter_collector_success{collector="os"} 1
+windows_exporter_collector_success{collector="service"} 1
+windows_exporter_collector_success{collector="system"} 1
+# HELP windows_exporter_collector_duration_seconds windows_exporter: Duration of a collection.
+# TYPE windows_exporter_collector_duration_seconds gauge
+windows_exporter_collector_duration_seconds{collector="cpu"} 0.0123
+windows_exporter_collector_duration_seconds{collector="cs"} 0.0123
+windows_exporter_collector_duration_seconds{collector="logical_disk"} 0.0123
+windows_exporter_collector_duration_seconds{collector="memory"} 0.0123
+windows_exporter_collector_duration_seconds{collector="net"} 0.0123
+windows_exporter_collector_duration_seconds{collector="os"} 0.0123
+windows_exporter_collector_duration_seconds{collector="service"} 0.0123
+windows_exporter_collector_duration_seconds{collector="system"} 0.0123
+# HELP windows_exporter_build_info A metric with a constant '1' value labeled by version, revision, branch, goversion from which windows_exporter was built, and the goos and goarch for the build.
+# TYPE windows_exporter_build_info gauge
+windows_exporter_build_info{branch="HEAD",goarch="amd64",goos="windows",goversion="go1.24.2",revision="4f5a6b7c",tags="unknown",version="0.32.1"} 1

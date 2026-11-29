@@ -1,0 +1,125 @@
+# Copyright The Epiak Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# The Proxmox VE package (spec 005): what a cluster's reader brings to its nodes, guests and
+# storage pools (research R1, R9). The reader writes only these series, under the names of the
+# community exporter; the charts show a guest as the hypervisor sees it and a node's pools; the
+# thresholds are research R7's.
+id: proxmox
+version: 2
+source: proxmox
+
+charts:
+  - id: pve_cpu
+    group: overview
+    unit: ratio
+    series:
+      - expr: 'pve_cpu_usage_ratio{host="$host",id!~"storage/.*"}'
+        label: cpu
+
+  - id: pve_memory
+    group: overview
+    unit: bytes
+    series:
+      - expr: 'pve_memory_usage_bytes{host="$host",id!~"storage/.*"}'
+        label: used
+      - expr: 'pve_memory_size_bytes{host="$host",id!~"storage/.*"}'
+        label: total
+
+  # Since the node or guest last started, as the cluster sees it.
+  - id: pve_uptime
+    group: overview
+    unit: seconds
+    series:
+      - expr: 'pve_uptime_seconds{host="$host",id!~"storage/.*"}'
+        label: uptime
+
+  # 1 while the cluster sees the node online or the guest running, 0 when not.
+  - id: pve_state
+    group: overview
+    unit: none
+    series:
+      - expr: 'pve_up{host="$host",id!~"storage/.*"}'
+        label: up
+
+  - id: pve_disk
+    for: guest
+    group: storage
+    unit: bytes
+    series:
+      - expr: 'pve_disk_usage_bytes{host="$host",id=~"(lxc|qemu)/.*"}'
+        label: used
+      - expr: 'pve_disk_size_bytes{host="$host",id=~"(lxc|qemu)/.*"}'
+        label: total
+
+  - id: pve_io
+    for: guest
+    group: storage
+    unit: bytes_per_second
+    series:
+      - expr: 'rate(pve_disk_read_bytes{host="$host"}[$window])'
+        label: read
+      - expr: 'rate(pve_disk_write_bytes{host="$host"}[$window])'
+        label: written
+
+  # How old the guest's newest backup is. A guest with no backup has no card (that is the
+  # backup_age threshold's and pve_not_backed_up_info's business).
+  - id: pve_backup_age
+    for: guest
+    group: storage
+    unit: seconds
+    series:
+      - expr: 'time() - pve_guest_last_backup_timestamp_seconds{host="$host"}'
+        label: backup
+
+  - id: pve_storage
+    for: node
+    group: storage
+    unit: ratio
+    series:
+      - expr: 'label_replace(pve_disk_usage_bytes{host="$host",id=~"storage/.*"} / (pve_disk_size_bytes{host="$host",id=~"storage/.*"} > 0), "storage", "$1", "id", "storage/[^/]+/(.*)")'
+
+  - id: pve_network
+    for: guest
+    group: network
+    unit: bytes_per_second
+    series:
+      - expr: 'rate(pve_network_receive_bytes{host="$host"}[$window])'
+        label: in
+      - expr: 'rate(pve_network_transmit_bytes{host="$host"}[$window])'
+        label: out
+
+thresholds:
+  - name: node_offline
+    # The cluster sees the node offline; its ping may still answer (a corosync problem).
+    expr: '1 - pve_up{id=~"node/.*"}'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 60
+    severity: critical
+  - name: storage_used
+    # A pool every node shares is read on each node; one incident per node that sees it full.
+    expr: 'label_replace(100 * pve_disk_usage_bytes{id=~"storage/.*"} / (pve_disk_size_bytes{id=~"storage/.*"} > 0), "storage", "$1", "id", "storage/[^/]+/(.*)")'
+    op: ">"
+    unit: percent
+    value: 85
+    for_s: 600
+    severity: medium
+    labels: [storage]
+  - name: backup_age
+    # Only guests with a backup somewhere: a guest no job covers is pve_not_backed_up_info, a
+    # fact of the configuration, not an incident.
+    expr: '(time() - pve_guest_last_backup_timestamp_seconds) / 3600'
+    op: ">"
+    unit: h
+    value: 48
+    for_s: 60
+    severity: medium
+  - name: onboot_stopped
+    expr: 'pve_onboot_status * on (cluster, id) group_left () (1 - pve_up{id=~"(lxc|qemu)/.*"})'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 300
+    severity: high

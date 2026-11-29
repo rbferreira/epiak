@@ -1,0 +1,129 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 044 scope)
+  version: v1
+  description: |
+    Routes added by spec 044, under /api/v1 with the conventions of specs 001 to 010:
+    authentication, CSRF for sessions, the Error schema, field errors, `If-Match` versions on writes
+    (428 if_match_required, 409 version_conflict). Panel sessions are refused.
+
+    Roles: the settings and building a page are for administrators; reading the kept pages is for
+    any signed-in reader.
+
+    The message a channel receives is not part of this contract: it is the written text of the page,
+    in the channel's language. A webhook channel gets it as the `text` field of its body, with the
+    event `report` or `checkup` (and `summary` set to its first line); there is no `incident`.
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /settings/health-report:
+    get:
+      summary: The settings of the health report and of the weekly check-up (both off by default)
+      responses:
+        "200": { description: The settings, content: { application/json: { schema: { $ref: "#/components/schemas/HealthReportSettings" } } } }
+    put:
+      summary: |
+        Save the settings (If-Match: the version read). A schedule that is switched on, or moved,
+        starts from now: nothing is built for the past. A channel is named; an unknown name is a field
+        error (hr_unknown_channel), an empty one keeps the page only.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/HealthReportSettings" } } }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/HealthReportSettings" } } } }
+  /health-reports:
+    get:
+      summary: The kept pages, newest first, at most 100
+      parameters:
+        - { name: kind, in: query, schema: { type: string, enum: [report, checkup] } }
+      responses:
+        "200": { description: The pages, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/HealthReportItem" } } } } }
+    post:
+      summary: |
+        Build one now, for the last full period (the check-up is a picture of now). It is kept like
+        the others, marked manual, and goes to the channel of its kind only with `send`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind: { type: string, enum: [report, checkup] }
+                send: { type: boolean }
+      responses:
+        "201": { description: The page, content: { application/json: { schema: { $ref: "#/components/schemas/HealthReport" } } } }
+  /health-reports/{id}:
+    get:
+      summary: One page with its content
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: The page, content: { application/json: { schema: { $ref: "#/components/schemas/HealthReport" } } } }
+        "404": { description: report_not_found }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: epiak_session }
+    token: { type: http, scheme: bearer }
+  schemas:
+    HealthReportSettings:
+      type: object
+      required: [report, checkup]
+      properties:
+        report:
+          type: object
+          properties:
+            enabled: { type: boolean }
+            period: { type: string, enum: [daily, weekly, monthly] }
+            time: { type: string, description: "HH:MM in Epiak's time zone" }
+            weekday: { type: integer, minimum: 0, maximum: 6, description: "weekly; Sunday is 0" }
+            month_day: { type: integer, minimum: 1, maximum: 28, description: monthly }
+            channel: { type: string, description: "a channel's name; empty keeps the report as a page only" }
+            exclude_hosts: { type: array, maxItems: 200, items: { type: string, maxLength: 200 } }
+            exclude_labels: { type: array, maxItems: 200, items: { type: string, maxLength: 200, description: key=value } }
+            include_checkup: { type: boolean, description: the check-up is the report's last section }
+        checkup:
+          type: object
+          properties:
+            enabled: { type: boolean }
+            time: { type: string, description: "HH:MM on Mondays, in Epiak's time zone" }
+            channel: { type: string }
+        version: { type: integer }
+    HealthReportItem:
+      type: object
+      required: [id, kind, from, to, created_at, manual, sent_to, has_summary, opened, attention]
+      properties:
+        id: { type: integer }
+        kind: { type: string, enum: [report, checkup] }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        manual: { type: boolean }
+        sent_to: { type: string, description: "the channel it was queued to; empty for a page only" }
+        has_summary: { type: boolean }
+        opened: { type: integer, description: incidents opened in the period, for a report }
+        attention: { type: integer, description: items of the check-up }
+    HealthReport:
+      type: object
+      required: [id, kind, from, to, created_at, manual, sent_to, summary, content]
+      properties:
+        id: { type: integer }
+        kind: { type: string, enum: [report, checkup] }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        manual: { type: boolean }
+        sent_to: { type: string }
+        summary: { type: string, description: "the model's text; empty when there is none" }
+        summary_model: { type: string }
+        content:
+          type: object
+          description: |
+            The structured page: `report` (opened, down_s, by_severity, objects, open, taken_by,
+            not_taken, intermittent, unstable, availability, availability_hosts) and `checkup`
+            (certificates, disks, backups, disabled, maintenance, agents), each list present only
+            when it has items. `excluded` says hosts or labels were left out.

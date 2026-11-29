@@ -1,0 +1,149 @@
+name: release
+
+# A release from a version tag (docs/versioning.md). Two jobs, side by side:
+#
+#   binaries  builds the web interface, both agents (their checksums embedded in the server) and
+#             the server, as `make release` does (spec 003, research R6), signs SHA256SUMS with
+#             keyless cosign and publishes everything as the release's files. A server downloads
+#             the agents of its version from here and keeps them only if they match.
+#   image     builds the container image for amd64 and arm64 from the Dockerfile, pushes it to
+#             ghcr.io/rbferreira/epiak with provenance and an SBOM, and signs it by digest.
+#
+# How a user checks both: docs/guide/verify-release.md.
+on:
+  push:
+    tags: ["v*"]
+
+# Nothing is granted by default; each job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/rbferreira/epiak
+
+jobs:
+  binaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # create the release and upload its files
+      id-token: write # keyless signing: the workflow's OIDC identity
+    steps:
+      - name: Check the tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          case "$TAG" in
+            v[0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "::error::$TAG is not a version tag (vMAJOR.MINOR.PATCH, optionally -suffix)"; exit 1 ;;
+          esac
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: web/app/.nvmrc
+          cache: npm
+          cache-dependency-path: web/app/package-lock.json
+      - uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+        with:
+          cosign-release: v2.6.5
+      - name: Web interface
+        run: make ui
+      - name: Build
+        env:
+          TAG: ${{ github.ref_name }}
+        run: make release VERSION="$TAG"
+      - name: Check sizes
+        run: go run ./tools/checksize -max-mb 50 bin/epiak-linux-amd64 bin/epiak-linux-arm64
+      - name: Sign the checksums
+        run: |
+          cd bin
+          cosign sign-blob --yes SHA256SUMS \
+            --output-signature SHA256SUMS.sig --output-certificate SHA256SUMS.pem
+      - name: Check the signature we just made
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd bin
+          cosign verify-blob SHA256SUMS \
+            --signature SHA256SUMS.sig --certificate SHA256SUMS.pem \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/${TAG}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          sha256sum --check SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          flags=""
+          case "$TAG" in *-*) flags="--prerelease" ;; esac
+          gh release create "$TAG" bin/epiak-* bin/SHA256SUMS bin/SHA256SUMS.sig bin/SHA256SUMS.pem \
+            --title "$TAG" --generate-notes --verify-tag $flags
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90 # the arm64 half is built under emulation
+    permissions:
+      contents: read
+      packages: write # push to ghcr.io
+      id-token: write # keyless signing
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+        with:
+          cosign-release: v2.6.5
+      - name: Image tags
+        id: tags
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          # "latest" follows stable releases only; a tag with a suffix (v0.2.0-rc.1) is a pre-release.
+          list="${IMAGE}:${TAG}"
+          case "$TAG" in *-*) ;; *) list="${list}"$'\n'"${IMAGE}:latest" ;; esac
+          {
+            echo "list<<EOF"
+            echo "$list"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.list }}
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            REVISION=${{ github.sha }}
+          provenance: mode=max
+          sbom: true
+      - name: Sign the image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+      - name: Check the signature we just made
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cosign verify "${IMAGE}@${DIGEST}" \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/${TAG}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com

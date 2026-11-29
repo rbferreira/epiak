@@ -1,0 +1,7 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+.meter { position: relative; height: 4px; background: var(--well); }
+.fill { position: absolute; inset: 0 auto 0 0; background: var(--muted); }
+.tick { position: absolute; top: -3px; bottom: -3px; width: 1.5px; background: var(--text); opacity: 0.55; }
+.meter[data-over="true"] .fill { background: var(--med); }

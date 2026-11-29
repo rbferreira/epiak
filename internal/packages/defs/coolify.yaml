@@ -1,0 +1,38 @@
+# Copyright The Epiak Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# The Coolify package (spec 012): what an instance's reader brings to the servers Coolify deploys
+# to and to the applications, services and databases on them. The reader writes only these
+# series; a server and a resource each have a chart, and the default threshold is Coolify's own
+# opinion of a server. A resource that stops is an incident of its host's state, not a threshold,
+# so that one never seen running stays quiet.
+id: coolify
+version: 1
+source: coolify
+
+charts:
+  - id: coolify_server
+    for: server
+    unit: none
+    series:
+      - expr: 'coolify_up{host="$host",id=~"server/.*"}'
+        label: up
+      - expr: 'coolify_server_resources{host="$host",id=~"server/.*"}'
+        label: resources
+  - id: coolify_resource
+    for: resource
+    unit: none
+    series:
+      - expr: 'coolify_up{host="$host",id!~"server/.*"}'
+        label: up
+
+thresholds:
+  - name: server_unreachable
+    # Coolify cannot reach or use the server; its ping may still answer (SSH, Docker or the
+    # firewall), and the resources on it are then not known.
+    expr: '1 - coolify_up{id=~"server/.*"}'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 120
+    severity: high

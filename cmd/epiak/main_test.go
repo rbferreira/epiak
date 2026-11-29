@@ -1,0 +1,139 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+	"time"
+
+	"github.com/rbferreira/epiak/internal/clock"
+)
+
+func TestParseConfig(t *testing.T) {
+	env := map[string]string{"EPIAK_DATA_DIR": "/srv/epiak", "EPIAK_ADMIN_PASSWORD": "from-env-pass"}
+	getenv := func(k string) string { return env[k] }
+
+	c, err := parseConfig(nil, getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.dataDir != "/srv/epiak" || c.listen != ":8443" || c.adminPassword != "from-env-pass" || c.insecureHTTP || c.agentsDir != "" {
+		t.Errorf("defaults and env: %+v", c)
+	}
+	c, err = parseConfig([]string{"--data-dir", "/tmp/x", "--listen", "127.0.0.1:9000", "--insecure-http"}, getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.dataDir != "/tmp/x" || c.listen != "127.0.0.1:9000" || !c.insecureHTTP {
+		t.Errorf("flags override env: %+v", c)
+	}
+	env["EPIAK_AGENTS_DIR"] = "/usr/share/epiak/agents"
+	if c, _ = parseConfig(nil, getenv); c.agentsDir != "/usr/share/epiak/agents" {
+		t.Errorf("agents dir from env: %q", c.agentsDir)
+	}
+	if _, err := parseConfig([]string{"stray"}, getenv); err == nil {
+		t.Error("stray argument accepted")
+	}
+	env["EPIAK_TRUSTED_PROXIES"] = "192.0.2.10, 198.51.100.0/24,2001:db8::/32"
+	if c, err = parseConfig(nil, getenv); err != nil || len(c.trustedProxies) != 3 || c.trustedProxies[0].String() != "192.0.2.10/32" {
+		t.Errorf("trusted proxies: %v %v", c.trustedProxies, err)
+	}
+	env["EPIAK_TRUSTED_PROXIES"] = "proxy.example.com"
+	if _, err := parseConfig(nil, getenv); err == nil {
+		t.Error("a name accepted as a trusted proxy")
+	}
+	delete(env, "EPIAK_TRUSTED_PROXIES")
+	env["EPIAK_TWO_FACTOR"] = "off"
+	if c, err = parseConfig(nil, getenv); err != nil || c.twoFactor != "off" {
+		t.Errorf("two-factor policy: %q %v", c.twoFactor, err)
+	}
+	env["EPIAK_TWO_FACTOR"] = "sometimes"
+	if _, err := parseConfig(nil, getenv); err == nil {
+		t.Error("an unknown two-factor policy accepted")
+	}
+}
+
+func TestCheckDataDir(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	if err := checkDataDir(dir); err != nil {
+		t.Fatalf("new directory: %v", err)
+	}
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("permission bits do not stop root or Windows")
+	}
+	ro := filepath.Join(t.TempDir(), "ro")
+	if err := os.Mkdir(ro, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkDataDir(ro); err == nil {
+		t.Error("read-only directory accepted")
+	}
+}
+
+// TestRunServesHTTPSAndStopsCleanly starts the whole server on a free port, checks that it
+// answers over TLS, cancels it, and checks the clean-stop marker is gone.
+func TestRunServesHTTPSAndStopsCleanly(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	_ = ln.Close()
+
+	cfg := config{dataDir: t.TempDir(), listen: addr}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- run(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), clock.Real()) }()
+
+	client := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{
+		// The certificate is self-signed; this test checks that TLS is served, not who signed it.
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+	}}
+	var resp *http.Response
+	for range 50 {
+		resp, err = client.Get("https://" + addr + "/api/v1/nope") // an unknown API route; other addresses are the UI
+		if err == nil {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatalf("server never answered: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound || resp.TLS == nil {
+		t.Errorf("status %d, tls %v", resp.StatusCode, resp.TLS != nil)
+	}
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("run: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("run did not stop")
+	}
+	if _, err := os.Stat(filepath.Join(cfg.dataDir, "running")); !os.IsNotExist(err) {
+		t.Errorf("clean-stop marker still present: %v", err)
+	}
+}
+
+func TestParseReauthWindow(t *testing.T) {
+	for v, ok := range map[string]bool{"10s": true, "5m": true, "10m": true, "9s": false, "11m": false, "soon": false} {
+		_, err := parseConfig([]string{"--reauth-window", v}, func(string) string { return "" })
+		if (err == nil) != ok {
+			t.Errorf("%s: %v", v, err)
+		}
+	}
+}

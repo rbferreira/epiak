@@ -1,0 +1,475 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+//go:build linux
+
+package system
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/rbferreira/epiak/internal/agentproto"
+)
+
+var t0 = time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+
+// tree is a fixture root: a fake /proc, /run, /lib/modules and a state directory.
+type tree struct {
+	t     *testing.T
+	root  string
+	state string
+}
+
+func newTree(t *testing.T) *tree {
+	t.Helper()
+	tr := &tree{t: t, root: t.TempDir(), state: t.TempDir()}
+	tr.write("proc/sys/kernel/tainted", "0\n")
+	tr.write("proc/sys/kernel/random/boot_id", "boot-one\n")
+	tr.write("proc/sys/kernel/osrelease", "6.8.12-4-pve\n")
+	tr.write("proc/uptime", "3600.50 12000.00\n")
+	tr.write("proc/vmstat", "nr_free_pages 1\noom_kill 0\n")
+	return tr
+}
+
+func (tr *tree) write(rel, content string) {
+	tr.t.Helper()
+	p := filepath.Join(tr.root, rel)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		tr.t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		tr.t.Fatal(err)
+	}
+}
+
+func (tr *tree) opts() Options {
+	return Options{Root: tr.root, StateDir: tr.state, Kmsg: "-", Now: func() time.Time { return t0 }}
+}
+
+// gather runs a collector and returns its series as "name{labels}" to value.
+func gather(t *testing.T, cs ...prometheus.Collector) map[string]float64 {
+	t.Helper()
+	reg := prometheus.NewRegistry()
+	for _, c := range cs {
+		if err := reg.Register(c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mfs, err := reg.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]float64{}
+	for _, mf := range mfs {
+		for _, m := range mf.GetMetric() {
+			var ls []string
+			for _, l := range m.GetLabel() {
+				ls = append(ls, l.GetName()+"="+l.GetValue())
+			}
+			slices.Sort(ls)
+			out[mf.GetName()+"{"+strings.Join(ls, ",")+"}"] = m.GetGauge().GetValue()
+		}
+	}
+	return out
+}
+
+func TestKernelFaultFlagsOnly(t *testing.T) {
+	tr := newTree(t)
+	// proprietary (0), machine check (4), out of tree (12), warning (9), unsigned (13)
+	tr.write("proc/sys/kernel/tainted", fmt.Sprint(1<<0|1<<4|1<<12|1<<9|1<<13)+"\n")
+	got := gather(t, New(tr.opts()).System())
+	for _, want := range []string{"epiak_kernel_taint{flag=machine_check}", "epiak_kernel_taint{flag=warning}", "epiak_system_source{source=taint,state=ok}"} {
+		if _, ok := got[want]; !ok {
+			t.Errorf("missing %s in %v", want, got)
+		}
+	}
+	for k := range got {
+		if strings.HasPrefix(k, "epiak_kernel_taint") && !strings.Contains(k, "machine_check") && !strings.Contains(k, "warning") {
+			t.Errorf("a flag that is not a fault: %s", k)
+		}
+	}
+}
+
+func TestHealthyKernelEmitsNoFlag(t *testing.T) {
+	tr := newTree(t)
+	for k := range gather(t, New(tr.opts()).System()) {
+		if strings.HasPrefix(k, "epiak_kernel_taint") {
+			t.Errorf("a healthy host emits %s", k)
+		}
+	}
+}
+
+// An unreadable source is an error state, never a zero.
+func TestUnreadableTaintIsAnErrorNotZero(t *testing.T) {
+	tr := newTree(t)
+	if err := os.Remove(filepath.Join(tr.root, "proc/sys/kernel/tainted")); err != nil {
+		t.Fatal(err)
+	}
+	got := gather(t, New(tr.opts()).System())
+	if _, ok := got["epiak_system_source{source=taint,state=error}"]; !ok {
+		t.Errorf("no error state: %v", got)
+	}
+}
+
+func TestRebootRequired(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		setup  func(tr *tree)
+		series string // the expected epiak_reboot_required, "" for absent
+		state  string
+	}{
+		{"the marker", func(tr *tree) { tr.write("run/reboot-required", "*** System restart required ***\n") }, "1", "ok"},
+		{"a newer kernel of the same flavor", func(tr *tree) {
+			tr.write("lib/modules/6.8.12-4-pve/modules.dep", "")
+			tr.write("lib/modules/6.10.1-1-pve/modules.dep", "")
+		}, "1", "ok"},
+		{"the newest kernel is the running one", func(tr *tree) {
+			tr.write("lib/modules/6.8.12-4-pve/modules.dep", "")
+			tr.write("lib/modules/6.5.13-6-pve/modules.dep", "")
+		}, "0", "ok"},
+		{"a newer kernel of another flavor is not compared", func(tr *tree) {
+			tr.write("lib/modules/6.8.12-4-pve/modules.dep", "")
+			tr.write("lib/modules/6.12.0-1-generic/modules.dep", "")
+		}, "0", "ok"},
+		{"6.10 is newer than 6.9", func(tr *tree) {
+			tr.write("proc/sys/kernel/osrelease", "6.9.0-1-lts\n")
+			tr.write("lib/modules/6.9.0-1-lts/modules.dep", "")
+			tr.write("lib/modules/6.10.0-1-lts/modules.dep", "")
+		}, "1", "ok"},
+		{"no kernel files: the host cannot tell", func(tr *tree) {}, "", "unsupported"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := newTree(t)
+			tc.setup(tr)
+			got := gather(t, New(tr.opts()).System())
+			v, ok := got["epiak_reboot_required{}"]
+			if tc.series == "" && ok {
+				t.Errorf("a host that cannot tell reports %v", v)
+			}
+			if tc.series != "" && fmt.Sprint(v) != tc.series {
+				t.Errorf("epiak_reboot_required = %v (present %v), want %s", v, ok, tc.series)
+			}
+			if _, ok := got["epiak_system_source{source=reboot_required,state="+tc.state+"}"]; !ok {
+				t.Errorf("source state %s missing: %v", tc.state, got)
+			}
+			_, since := got["epiak_reboot_required_since_timestamp_seconds{}"]
+			if since != (tc.series == "1") {
+				t.Errorf("since present = %v for %q", since, tc.series)
+			}
+		})
+	}
+}
+
+func TestParseKernel(t *testing.T) {
+	for _, tc := range []struct {
+		in     string
+		ver    []int
+		flavor string
+	}{
+		{"6.8.12-4-pve", []int{6, 8, 12, 4}, "pve"},
+		{"5.15.0-91-generic", []int{5, 15, 0, 91}, "generic"},
+		{"6.1.0-18-amd64", []int{6, 1, 0, 18}, ""},
+		{"5.14.0-362.8.1.el9_3.x86_64", []int{5, 14, 0, 362, 8, 1}, ""},
+		{"6.7.1-arch1-1", []int{6, 7, 1}, ""},
+		{"6.6.14-0-lts", []int{6, 6, 14, 0}, "lts"},
+		{"not-a-kernel", nil, "kernel"},
+	} {
+		v, f := parseKernel(tc.in)
+		if !slices.Equal(v, tc.ver) || f != tc.flavor {
+			t.Errorf("%s: %v %q, want %v %q", tc.in, v, f, tc.ver, tc.flavor)
+		}
+	}
+}
+
+// A reboot is told clean from unclean by the marker the agent leaves when the system stops it.
+func TestShutdownVerdict(t *testing.T) {
+	tr := newTree(t)
+
+	// The first start is a baseline: no verdict, no event.
+	first := New(tr.opts())
+	if len(first.Pending()) != 0 {
+		t.Fatalf("a first start raised %v", first.Pending())
+	}
+	if _, ok := gather(t, first.System())["epiak_last_shutdown_clean{}"]; ok {
+		t.Error("a first start has a verdict")
+	}
+
+	// An agent restart on the same boot changes nothing, with or without the marker.
+	first.Stop()
+	again := New(tr.opts())
+	if len(again.Pending()) != 0 {
+		t.Errorf("an agent restart raised %v", again.Pending())
+	}
+
+	// The machine reboots after the system stopped the agent: clean.
+	again.Stop()
+	tr.write("proc/sys/kernel/random/boot_id", "boot-two\n")
+	clean := New(tr.opts())
+	ev := clean.Pending()
+	if len(ev) != 1 || ev[0].Kind != agentproto.EventReboot || ev[0].Detail["shutdown"] != agentproto.ShutdownClean {
+		t.Fatalf("clean reboot: %+v", ev)
+	}
+	if want := t0.Add(-3600*time.Second - 500*time.Millisecond).Truncate(time.Second); !ev[0].At.Equal(want) {
+		t.Errorf("the reboot's time %v, want %v", ev[0].At, want)
+	}
+	if got := gather(t, clean.System())["epiak_last_shutdown_clean{}"]; got != 1 {
+		t.Errorf("verdict %v, want 1", got)
+	}
+
+	// The next reboot with no marker (a crash, a power cut): unclean, and kept across agent restarts.
+	tr.write("proc/sys/kernel/random/boot_id", "boot-three\n")
+	unclean := New(tr.opts())
+	var kinds []string
+	for _, e := range unclean.Pending() {
+		kinds = append(kinds, e.Detail["shutdown"])
+	}
+	if !slices.Contains(kinds, agentproto.ShutdownUnclean) {
+		t.Fatalf("unclean reboot: %v", unclean.Pending())
+	}
+	if got := gather(t, New(tr.opts()).System())["epiak_last_shutdown_clean{}"]; got != 0 {
+		t.Errorf("verdict after an agent restart %v, want 0", got)
+	}
+}
+
+// A marker left by an update's restart does not make a later crash look clean.
+func TestMarkerDoesNotOutliveTheNextStart(t *testing.T) {
+	tr := newTree(t)
+	New(tr.opts()).Stop() // first start, stopped for an update
+	New(tr.opts())        // the new agent starts on the same boot and consumes the marker
+	tr.write("proc/sys/kernel/random/boot_id", "boot-two\n")
+	s := New(tr.opts()) // crash: no stop in between
+	if e := s.Pending(); len(e) != 1 || e[0].Detail["shutdown"] != agentproto.ShutdownUnclean {
+		t.Errorf("a crash after an update reads %+v", e)
+	}
+}
+
+func TestEventsAreKeptUntilDelivered(t *testing.T) {
+	tr := newTree(t)
+	New(tr.opts())
+	tr.write("proc/sys/kernel/random/boot_id", "boot-two\n")
+	s := New(tr.opts())
+	ev := s.Pending()
+	if len(ev) != 1 {
+		t.Fatalf("%+v", ev)
+	}
+	// The agent restarts before the server took the event: it is still pending.
+	if again := New(tr.opts()).Pending(); len(again) != 1 || again[0].Key != ev[0].Key {
+		t.Errorf("after a restart: %+v", again)
+	}
+	s.Delivered([]string{ev[0].Key})
+	if again := New(tr.opts()).Pending(); len(again) != 0 {
+		t.Errorf("after delivery: %+v", again)
+	}
+}
+
+func TestPendingEventsAreCapped(t *testing.T) {
+	s := New(Options{Root: t.TempDir(), Kmsg: "-"})
+	for i := 0; i < agentproto.MaxEvents+10; i++ {
+		s.raise(agentproto.HostEvent{Key: fmt.Sprint("k", i), Kind: agentproto.EventOOM})
+	}
+	p := s.Pending()
+	if len(p) != agentproto.MaxEvents || p[len(p)-1].Key != fmt.Sprint("k", agentproto.MaxEvents+9) {
+		t.Errorf("%d pending, last %s", len(p), p[len(p)-1].Key)
+	}
+}
+
+// In a container the kernel is the node's: nothing of it is emitted, and the source says why.
+func TestSealedHostSendsNoKernelSignals(t *testing.T) {
+	tr := newTree(t)
+	tr.write("proc/sys/kernel/tainted", "16\n")
+	tr.write("run/reboot-required", "")
+	o := tr.opts()
+	o.Sealed = true
+	s := New(o)
+	got := gather(t, s.System())
+	for k := range got {
+		if strings.HasPrefix(k, "epiak_kernel_taint") || strings.HasPrefix(k, "epiak_last_shutdown_clean") {
+			t.Errorf("a container sends %s", k)
+		}
+	}
+	if _, ok := got["epiak_system_source{source=host_kernel,state=container}"]; !ok {
+		t.Errorf("no host_kernel source: %v", got)
+	}
+	if got["epiak_reboot_required{}"] != 1 {
+		t.Errorf("the container's own marker is lost: %v", got)
+	}
+	if len(s.Pending()) != 0 {
+		t.Errorf("a container raised %v", s.Pending())
+	}
+}
+
+func TestOOMEventFromTheKernelLog(t *testing.T) {
+	for _, tc := range []struct {
+		raw     string
+		ok      bool
+		process string
+		scope   string
+	}{
+		{"6,1234,5678,-;Out of memory: Killed process 4321 (stress-ng) total-vm:1kB, anon-rss:1kB", true, "stress-ng", "host"},
+		{"6,1235,5679,-;Memory cgroup out of memory: Killed process 77 (java) total-vm:1kB\n SUBSYSTEM=x", true, "java", "cgroup"},
+		{"6,1236,5680,-;Out of memory: Killed process 5 (a b\x1b[31mred;rm -rf)", true, "a?b??31mred?rm?-rf", "host"},
+		{"6,1237,5681,-;usb 1-1: new high-speed device", false, "", ""},
+		{"6,1238,5682,-;a user wrote: Killed process 1 (init)", false, "", ""},
+	} {
+		r, ok := parseRecord(tc.raw)
+		if !ok {
+			t.Fatalf("%q does not parse", tc.raw)
+		}
+		e, ok := oomEvent("abcd", r)
+		if ok != tc.ok {
+			t.Errorf("%q: ok %v", tc.raw, ok)
+			continue
+		}
+		if ok && (e.Detail["process"] != tc.process || e.Detail["scope"] != tc.scope || e.Kind != agentproto.EventOOM || !strings.HasPrefix(e.Key, "oom:abcd:")) {
+			t.Errorf("%q: %+v", tc.raw, e)
+		}
+	}
+	long := clean(strings.Repeat("x", 100), 32)
+	if len(long) != 32 {
+		t.Errorf("a name is cut at 32: %d", len(long))
+	}
+}
+
+// With no kernel log to read, the growth of the counter is the event, without a name.
+func TestOOMFallsBackToTheVmstatCounter(t *testing.T) {
+	tr := newTree(t)
+	s := New(tr.opts()) // Kmsg "-": never read
+	gather(t, s.System())
+	if len(s.Pending()) != 0 {
+		t.Fatalf("the first round is a baseline: %+v", s.Pending())
+	}
+	tr.write("proc/vmstat", "oom_kill 3\n")
+	gather(t, s.System())
+	p := s.Pending()
+	if len(p) != 1 || p[0].Kind != agentproto.EventOOM || p[0].Detail["count"] != "3" || p[0].Detail["process"] != "" {
+		t.Errorf("%+v", p)
+	}
+	gather(t, s.System())
+	if len(s.Pending()) != 1 {
+		t.Errorf("the same count twice raised another event: %+v", s.Pending())
+	}
+}
+
+func TestUpdates(t *testing.T) {
+	tr := newTree(t)
+	tr.write("var/lib/dpkg/status", "")
+	tr.write("var/lib/apt/lists/x", "")
+	aptOut := `Reading package lists...
+Inst libssl3 [3.0.11-1] (3.0.13-1 Debian-Security:12/stable-security [amd64])
+Inst nginx [1.22.0-1] (1.22.1-9 Debian:12.5/stable [amd64])
+Inst linux-image [6.1.0-17] (6.1.0-18 Debian-Security:12/stable-security [amd64])
+Conf libssl3 (3.0.13-1 Debian-Security:12/stable-security [amd64])
+`
+	var (
+		mu    sync.Mutex
+		calls [][]string
+	)
+	seen := func() [][]string { mu.Lock(); defer mu.Unlock(); return slices.Clone(calls) }
+	o := tr.opts()
+	o.Exec = func(_ context.Context, name string, args ...string) ([]byte, int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		calls = append(calls, append([]string{name}, args...))
+		return []byte(aptOut), 0, nil
+	}
+	now := t0
+	o.Now = func() time.Time { return now }
+	s := New(o)
+	u := s.Updates()
+
+	// Within the first minute nothing runs, and nothing is reported as zero.
+	got := gather(t, u)
+	if len(seen()) != 0 || len(got) != 0 {
+		t.Fatalf("before the first count: calls %v series %v", seen(), got)
+	}
+	now = t0.Add(2 * time.Minute)
+	gather(t, u) // starts the count in the background, which a round never waits for
+	for i := 0; i < 200; i++ {
+		s.upd.mu.Lock()
+		done := s.upd.res != nil
+		s.upd.mu.Unlock()
+		if done {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	got = gather(t, u)
+	if got["epiak_updates_pending{kind=all}"] != 3 || got["epiak_updates_pending{kind=security}"] != 2 {
+		t.Errorf("counts: %v", got)
+	}
+	if got["epiak_updates_security_since_timestamp_seconds{}"] != float64(now.Unix()) {
+		t.Errorf("security since: %v", got)
+	}
+	if _, ok := got["epiak_system_source{source=updates,state=ok}"]; !ok {
+		t.Errorf("source: %v", got)
+	}
+	// Never the network, never a shell: the one command is the simulation, with fixed arguments.
+	want := []string{"apt-get", "-s", "-o", "Debug::NoLocking=1", "upgrade"}
+	if c := seen(); len(c) != 1 || !slices.Equal(c[0], want) {
+		t.Errorf("command %v, want %v", c, want)
+	}
+
+	// Nothing changed on disk: no new count, however long it has been.
+	now = t0.Add(5 * time.Hour)
+	gather(t, u)
+	time.Sleep(20 * time.Millisecond)
+	if c := seen(); len(c) != 1 {
+		t.Errorf("a count ran with no change on disk: %v", c[1:])
+	}
+	// A change on disk after the debounce starts one.
+	tr.write("var/lib/dpkg/status", "changed")
+	if err := os.Chtimes(filepath.Join(tr.root, "var/lib/dpkg/status"), now, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if !s.upd.due(now, apt) {
+		t.Error("a change on disk is not due")
+	}
+}
+
+func TestUpdatesFailureIsNotZero(t *testing.T) {
+	tr := newTree(t)
+	tr.write("var/lib/dpkg/status", "")
+	o := tr.opts()
+	o.Exec = func(context.Context, string, ...string) ([]byte, int, error) { return nil, 100, nil }
+	s := New(o)
+	s.upd.detect()
+	s.upd.refresh(context.Background())
+	got := gather(t, s.Updates())
+	if _, ok := got["epiak_updates_pending{kind=all}"]; ok {
+		t.Errorf("a failed count reports a number: %v", got)
+	}
+	if _, ok := got["epiak_system_source{source=updates,state=error}"]; !ok {
+		t.Errorf("no error state: %v", got)
+	}
+}
+
+func TestNoPackageManagerIsUnsupported(t *testing.T) {
+	tr := newTree(t)
+	got := gather(t, New(tr.opts()).Updates())
+	if _, ok := got["epiak_system_source{source=updates,state=unsupported}"]; !ok {
+		t.Errorf("%v", got)
+	}
+}
+
+func TestParsers(t *testing.T) {
+	if all, sec := parseApt("Inst a [1] (2 Ubuntu:22.04/jammy-security [amd64])\nInst b [1] (2 Ubuntu:22.04/jammy-updates [amd64])\nRemv c [1]\n"); all != 2 || sec != 1 {
+		t.Errorf("apt: %d %d", all, sec)
+	}
+	dnf := "\nkernel.x86_64   5.14.0-362.el9   baseos\nopenssl.x86_64   3.0.7-27.el9   baseos\n\nObsoleting Packages\nold.x86_64  1  repo\n"
+	if n := parseDnf(dnf); n != 2 {
+		t.Errorf("dnf: %d", n)
+	}
+	if n := parseApk("Installed:  Available:\nmusl-1.2.4-r0  <  1.2.4-r1\nbusybox-1.36-r0  <  1.36-r1\n"); n != 2 {
+		t.Errorf("apk: %d", n)
+	}
+}

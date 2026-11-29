@@ -1,0 +1,493 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 001 scope)
+  version: v1
+  description: |
+    Public API for spec 001. The UI uses only this API and the Prometheus-compatible API
+    (prometheus-api.md). Later specs add their resources under the same /api/v1 prefix.
+
+    Conventions:
+    - Authentication: session cookie (plus X-Epiak-CSRF header on changes) or
+      `Authorization: Bearer epk_...`.
+    - A session with must_change_password may call only POST /auth/password, POST /restore,
+      GET /me and POST /auth/logout; everything else returns 403 code `password_change_required`.
+    - Editable objects carry `version`. PATCH and DELETE require `If-Match: <version>`;
+      a mismatch returns 409 code `version_conflict`.
+    - Errors use the Error schema. `message` is translated to the caller's language.
+    - Secret fields are write-only: they are accepted on input and never returned.
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /auth/login:
+    post:
+      summary: Log in and receive a session cookie
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string, writeOnly: true }
+      responses:
+        "200":
+          description: Logged in. Sets the session cookie.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: "#/components/schemas/User" }
+                  csrf_token: { type: string }
+                  backup_password_once:
+                    type: string
+                    description: |
+                      Present only at the first login of an administrator of an unattended
+                      install (no forced change): the generated automatic-backup password, once.
+                      Otherwise it comes in the response of the forced password change.
+        "401": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /auth/logout:
+    post:
+      summary: End the current session
+      responses:
+        "204": { description: Logged out }
+  /auth/password:
+    post:
+      summary: Change the caller's password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string, writeOnly: true }
+                new_password: { type: string, writeOnly: true, minLength: 12 }
+      responses:
+        "200":
+          description: |
+            Password changed. On the first start only, the response carries the generated
+            automatic-backup password, once; it is never returned again.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  backup_password_once: { type: string, nullable: true }
+        "400": { $ref: "#/components/responses/Error" }
+  /me:
+    get:
+      summary: The caller's user
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+  /users:
+    get:
+      summary: List users (admin)
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/User" } }
+    post:
+      summary: Create a user (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserInput" }
+      responses:
+        "201": { content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+  /users/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    patch:
+      summary: Change role, language, password or disabled state (admin, or self for language and password)
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserInput" }
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete a user (admin); refused for the last enabled admin
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "204": { description: Deleted }
+        "409": { $ref: "#/components/responses/Error" }
+  /tokens:
+    get:
+      summary: List the caller's API tokens (admins may filter by user)
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Token" } }
+    post:
+      summary: Create an API token; the value is returned once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, scope]
+              properties:
+                name: { type: string }
+                scope: { type: string, enum: [read, read-write] }
+                expires_at: { type: string, format: date-time, nullable: true }
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Token"
+                  - type: object
+                    properties:
+                      value_once: { type: string }
+  /tokens/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    delete:
+      summary: Revoke a token
+      responses:
+        "204": { description: Revoked }
+  /targets:
+    get:
+      summary: List collection targets with their status
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Target" } }
+    post:
+      summary: Add a collection target (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TargetInput" }
+      responses:
+        "201": { content: { application/json: { schema: { $ref: "#/components/schemas/Target" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+  /targets/{name}:
+    parameters: [{ name: name, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: One target with its status
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Target" } } } }
+    patch:
+      summary: Change a target (admin)
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TargetInput" }
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Target" } } } }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Remove a target (admin); its stored data ages out normally
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "204": { description: Removed }
+  /settings:
+    get:
+      summary: Current settings (secret settings omitted)
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } } }
+    patch:
+      summary: Change settings (admin); out-of-range values return 400 with the allowed range
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Settings" }
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+  /settings/backup-password:
+    put:
+      summary: Set a new automatic-backup password (admin); it is never returned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, writeOnly: true, minLength: 12 }
+      responses:
+        "204": { description: Changed }
+  /tls:
+    get:
+      summary: TLS mode, certificate subject, expiry, SHA-256 fingerprint and public-key pin
+      responses:
+        "200": { description: TLS state }
+    put:
+      summary: Install a certificate and key (admin); takes effect without restart
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [certificate_pem, key_pem]
+              properties:
+                certificate_pem: { type: string }
+                key_pem: { type: string, writeOnly: true }
+      responses:
+        "200": { description: Installed }
+        "400": { $ref: "#/components/responses/Error" }
+  /status:
+    get:
+      summary: Epiak's own state
+      description: |
+        Version, uptime, whether the previous stop was clean, disk used, data age per resolution,
+        rollup backlog and last success, last automatic backup and its result, TLS expiry.
+      responses:
+        "200": { description: Status }
+  /backups:
+    get:
+      summary: List backup jobs and files (admin)
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/BackupJob" } }
+    post:
+      summary: Start a manual backup (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [parts, password]
+              properties:
+                parts:
+                  type: array
+                  items: { type: string, enum: [config, history, metrics] }
+                password: { type: string, writeOnly: true, minLength: 12 }
+      responses:
+        "202": { content: { application/json: { schema: { $ref: "#/components/schemas/BackupJob" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+  /backups/estimate:
+    post:
+      summary: Estimated size of a backup of the given parts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                parts: { type: array, items: { type: string, enum: [config, history, metrics] } }
+      responses:
+        "200": { description: "{ estimated_bytes: integer }" }
+  /backups/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    get:
+      summary: One backup job
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/BackupJob" } } } }
+  /backups/{id}/download:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    get:
+      summary: Download a finished backup file (admin, audited)
+      responses:
+        "200": { content: { application/octet-stream: {} } }
+  /restore:
+    post:
+      summary: Restore from a backup file (admin, or the default admin at the first start)
+      description: |
+        On an existing installation `confirm` must be true; Epiak first takes a pre-restore
+        backup. The file is verified (password, checksums, version) before anything changes, then
+        Epiak restarts with the restored parts.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, password]
+              properties:
+                file: { type: string, format: binary }
+                password: { type: string, writeOnly: true }
+                confirm: { type: boolean }
+      responses:
+        "202": { description: Verified; restore in progress, the server restarts }
+        "400": { $ref: "#/components/responses/Error" }
+  /config/export:
+    get:
+      summary: Export configuration as YAML (admin)
+      responses:
+        "200": { content: { application/yaml: {} } }
+  /config/import/preview:
+    post:
+      summary: Compute the difference an import would make
+      parameters:
+        - { name: remove_missing, in: query, schema: { type: boolean, default: false } }
+      requestBody:
+        required: true
+        content:
+          application/yaml: {}
+      responses:
+        "200":
+          description: "{ added: [...], changed: [...], removed: [...], missing_secrets: [...], diff_hash: string }"
+        "400": { $ref: "#/components/responses/Error" }
+  /config/import/apply:
+    post:
+      summary: Apply an import whose preview hash matches; all or nothing
+      parameters:
+        - { name: remove_missing, in: query, schema: { type: boolean, default: false } }
+        - { name: diff_hash, in: query, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/yaml: {}
+      responses:
+        "200": { description: Applied }
+        "409": { $ref: "#/components/responses/Error" }
+  /audit:
+    get:
+      summary: Audit log entries (admin), newest first
+      parameters:
+        - { name: since, in: query, schema: { type: string, format: date-time } }
+        - { name: actor, in: query, schema: { type: string } }
+        - { name: action, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 100, maximum: 1000 } }
+      responses:
+        "200": { description: Entries }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: epiak_session }
+    token: { type: http, scheme: bearer }
+  parameters:
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      schema: { type: string }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, examples: [version_conflict, password_change_required] }
+        message: { type: string }
+        params: { type: object }
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        username: { type: string }
+        role: { type: string, enum: [admin, operator, viewer] }
+        language: { type: string, enum: [en, pt-BR], nullable: true }
+        must_change_password: { type: boolean }
+        disabled: { type: boolean }
+        version: { type: integer }
+    UserInput:
+      type: object
+      properties:
+        username: { type: string }
+        password: { type: string, writeOnly: true, minLength: 12 }
+        role: { type: string, enum: [admin, operator, viewer] }
+        language: { type: string, enum: [en, pt-BR], nullable: true }
+        disabled: { type: boolean }
+    Token:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        prefix: { type: string }
+        scope: { type: string, enum: [read, read-write] }
+        expires_at: { type: string, format: date-time, nullable: true }
+        last_used_at: { type: string, format: date-time, nullable: true }
+    TargetInput:
+      type: object
+      properties:
+        name: { type: string }
+        url: { type: string, format: uri }
+        interval_s: { type: integer, minimum: 10, maximum: 3600 }
+        timeout_s: { type: integer, minimum: 1 }
+        labels: { type: object, additionalProperties: { type: string } }
+        series_limit: { type: integer, nullable: true }
+        filter:
+          type: object
+          properties:
+            mode: { type: string, enum: [none, keep, drop] }
+            patterns: { type: array, items: { type: string } }
+        auth:
+          type: object
+          properties:
+            kind: { type: string, enum: [none, basic, bearer] }
+            username: { type: string }
+            secret: { type: string, writeOnly: true }
+        tls:
+          type: object
+          properties:
+            ca_pem: { type: string, nullable: true }
+            skip_verify: { type: boolean }
+        enabled: { type: boolean }
+    Target:
+      allOf:
+        - $ref: "#/components/schemas/TargetInput"
+        - type: object
+          properties:
+            version: { type: integer }
+            builtin: { type: boolean }
+            status:
+              type: object
+              properties:
+                health: { type: string, enum: [up, down, unknown] }
+                last_scrape_at: { type: string, format: date-time }
+                last_duration_ms: { type: integer }
+                series_offered: { type: integer }
+                series_kept: { type: integer }
+                last_error: { type: string, nullable: true }
+    Settings:
+      type: object
+      properties:
+        raw_retention_days: { type: integer, minimum: 1, maximum: 90 }
+        total_retention_days: { type: integer, maximum: 1825 }
+        history_retention_days: { type: integer, minimum: 30, maximum: 1825, nullable: true }
+        default_series_limit: { type: integer }
+        query_timeout_s: { type: integer }
+        query_max_samples: { type: integer }
+        query_concurrency: { type: integer }
+        backup_enabled: { type: boolean }
+        backup_frequency: { type: string, enum: [hourly, daily, weekly] }
+        backup_keep: { type: integer }
+        backup_dir: { type: string }
+        version: { type: integer }
+    BackupJob:
+      type: object
+      properties:
+        id: { type: integer }
+        kind: { type: string, enum: [automatic, manual, pre-migration, pre-restore] }
+        parts: { type: array, items: { type: string } }
+        state: { type: string, enum: [queued, running, done, failed] }
+        size_bytes: { type: integer }
+        estimated_bytes: { type: integer }
+        error: { type: string, nullable: true }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time, nullable: true }

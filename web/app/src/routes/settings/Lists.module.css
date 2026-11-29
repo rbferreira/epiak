@@ -1,0 +1,217 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The settings lists of spec 079 (audit, maintenance, agents), after the devices found list and the
+   hosts list (DESIGN.md §4 "A list of things"): counters that are the views, one line of tools,
+   rows of two lines in groups. Colour only on what needs someone (DESIGN.md §2). */
+
+/* ---- Views: a row of counters, each one a toggle button ---- */
+.counters {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  box-shadow: var(--lift);
+}
+.counter {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 14px 11px;
+  border: 0;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.counter:hover { background: var(--raised); }
+.counter:active { background: var(--raised); }
+.counter:focus-visible { outline: 2px solid var(--strong); outline-offset: -2px; }
+.counter[aria-pressed="true"] { background: var(--raised); }
+/* The pressed counter's rule: drawn by the counter itself until the sliding mark is ready, then by
+   the mark, which travels to the counter chosen (DESIGN.md §10). */
+.counters:not([data-glide]) .counter[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--strong); }
+.counterMark { z-index: 2; }
+.counterMark::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--strong); }
+.counter[data-alert]::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--med); }
+.label { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
+.counter[aria-pressed="true"] .label { color: var(--strong); }
+.counter[data-alert] .label, .counter[data-alert] .big { color: var(--med); }
+.big { font: 500 26px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--strong); }
+.zero { color: var(--muted); }
+.context { font: 400 12px/1.25 var(--mono); color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.counter[data-alert] .context { color: var(--text); }
+
+/* ---- Tools: one line on a desk ---- */
+.tools { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: end; }
+.search { flex: 0 1 380px; min-width: 220px; }
+.period { flex: 0 1 220px; min-width: 160px; }
+.notice { margin: 0; padding: 8px 12px; border-left: 3px solid var(--line-2); background: var(--panel); color: var(--muted); font-size: 13px; }
+.empty { margin: 0; padding: 22px 18px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); color: var(--muted); font-size: 14px; }
+.more { display: flex; justify-content: center; }
+
+/* ---- The list ---- */
+.wrap { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); }
+.table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+.table thead th {
+  padding: 9px 12px;
+  text-align: left;
+  font: 600 12px/1.2 var(--font);
+  letter-spacing: 0;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.table td { padding: 8px 12px; vertical-align: middle; border-bottom: 1px solid var(--line); min-width: 0; transition: background-color var(--dur-fast) var(--ease-out); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.group th {
+  padding: 8px 12px 7px;
+  text-align: left;
+  background: var(--raised);
+  border-bottom: 1px solid var(--line);
+  font: 600 13.5px/1.2 var(--font);
+  letter-spacing: 0;
+  color: var(--strong);
+}
+tbody + tbody .group th { border-top: 1px solid var(--line); }
+.count { margin-left: 6px; font: 500 12px/1 var(--mono); letter-spacing: 0; color: var(--muted); }
+.groupContext { margin-left: 10px; font: 400 12px/1 var(--mono); letter-spacing: 0; text-transform: none; color: var(--muted); }
+.groupContext::before { content: "·"; margin-right: 10px; color: var(--dim); }
+
+/* A row lights at once under the pointer and fades as it leaves, so a pass down the list leaves a
+   short wake and never a lag. */
+.row:hover td { background: color-mix(in srgb, var(--raised) 55%, transparent); transition-duration: 0s; }
+/* A rule on the left marks what needs someone: the one colour of a calm row. */
+.row[data-attention] td:first-child { box-shadow: inset 3px 0 0 var(--med); }
+.row[data-quiet] .name { color: var(--muted); font-weight: 500; }
+
+.line1 { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px 8px; min-width: 0; color: var(--text); font-size: 13.5px; line-height: 1.35; }
+.line1 > * { flex: none; }
+.line1 > .name, .line1 > .what { flex: 0 1 auto; min-width: 0; }
+.sub { display: block; margin-top: 2px; font: 400 12px/1.3 var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A name is cut with an ellipsis, never wrapped mid-word (DESIGN.md §4). */
+.name {
+  min-width: 0;
+  max-width: 100%;
+  font: 600 14.5px/1.3 var(--font);
+  color: var(--strong);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.name:hover, a.objectLink:hover { text-decoration: underline; text-underline-offset: 3px; }
+a.name:focus-visible, a.objectLink:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
+.objectLink { color: var(--strong); font-weight: 600; text-decoration: none; }
+.mono { font-family: var(--mono); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.meta { display: flex; flex-wrap: nowrap; margin-top: 3px; font: 400 12px/1.35 var(--mono); color: var(--muted); min-width: 0; overflow: hidden; }
+.meta span { white-space: nowrap; flex: none; }
+.meta span:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.meta span + span::before { content: "·"; margin: 0 7px; color: var(--dim); }
+
+/* A reason for attention, in the colour of its level. */
+.badge {
+  display: inline-block;
+  padding: 0 6px;
+  font: 600 10px/17px var(--font);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-decoration: none;
+  border: 1px solid currentColor;
+  color: var(--med);
+}
+.badge[data-level="critical"] { color: var(--crit); }
+.badge[data-level="quiet"] { color: var(--muted); }
+
+/* ---- The row's one action, and its menu ---- */
+.cellActions { text-align: right; white-space: nowrap; }
+.actions { display: inline-flex; align-items: center; gap: 8px; }
+.menuWrap { position: relative; display: inline-block; }
+.menuButton { composes: icon from "../../components/Button.module.css"; }
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 5;
+  min-width: 190px;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  text-align: left;
+  background: var(--raised);
+  border: 1px solid var(--line-2);
+  box-shadow: var(--float-shadow);
+}
+.menu a, .menu button {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  padding: 8px 14px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: 400 13.5px/1.35 var(--font);
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.menu a:hover, .menu a:focus-visible, .menu button:hover, .menu button:focus-visible { background: var(--panel); color: var(--strong); outline: none; }
+/* The highlight slides between the items (DESIGN.md §10); without it each item lights itself. */
+.menuMark { background: var(--panel); }
+.menu[data-glide] :is(a, button):is(:hover, :focus-visible) { background: none; }
+.menu .danger { color: var(--crit); }
+.menu .danger:hover, .menu .danger:focus-visible { color: var(--crit); }
+
+/* An edit form opens below its row, across the full width (DESIGN.md §4). */
+.formRow td { padding: 0; background: var(--bg); }
+.formRow td > * > * { padding: 12px; }
+
+/* ---- A phone: each row is a block, its name and badges, the facts line, then the columns in one
+   muted line and the action ---- */
+@media (max-width: 760px) {
+  .counters { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .counters > .counter:last-of-type:nth-of-type(odd) { grid-column: span 2; }
+  .big { font-size: 22px; }
+  .counter { padding: 8px 10px 9px; }
+  .label { letter-spacing: 0; }
+  .context { display: none; }
+  .search, .period { flex: 1 1 100%; }
+  .search label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .table, .table tbody { display: block; }
+  .table colgroup, .table thead { display: none; }
+  .group, .group th { display: block; }
+  .groupContext { display: none; }
+  /* A row wraps: the main cell and the action on the first line, a break, then each fact. */
+  .row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 14px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .row::before { content: ""; order: 1; flex-basis: 100%; height: 0; }
+  .row td { display: block; padding: 0; border: 0; background: none !important; box-shadow: none !important; }
+  .row[data-attention] { box-shadow: inset 3px 0 0 var(--med); }
+  .cellMain { flex: 1 1 0; min-width: 0; }
+  /* A long facts line is cut, and does not widen the page: it takes no width of its own. */
+  .cellMain .line1, .cellMain .sub, .cellMain .meta { width: 0; min-width: 100%; }
+  .cellActions { flex: none; }
+  .cellFact { order: 2; flex: 0 1 auto; min-width: 0; font: 400 12px/1.35 var(--mono); color: var(--muted); }
+  .cellFact .line1 { font: inherit; color: inherit; }
+  .cellFact .sub { display: none; }
+  .hidePhone { display: none !important; }
+  .formRow, .formRow td { display: block; }
+}
+
+/* Touch: targets of 44 px (DESIGN.md §8). */
+@media (pointer: coarse) {
+  .menuButton { width: 44px; height: 44px; }
+  .counter { min-height: var(--row-h); }
+}

@@ -1,0 +1,17 @@
+openapi: 3.0.3
+info:
+  title: Epiak API, spec 073 (faster screens)
+  version: 0.0.0
+  description: |
+    No new route. `GET /knowledge` (specs/009-knowledge-base/contracts/rest-api.yaml) gains one
+    response field, below.
+paths: {}
+components:
+  schemas:
+    KnowledgePageTotalCapped:
+      description: Added to the body of `GET /knowledge`, next to `entries` and `total`.
+      type: object
+      properties:
+        total_capped:
+          type: boolean
+          description: true when `total` is a lower bound, a text search with more than 1,000 matches (total is then 1000)

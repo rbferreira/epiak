@@ -1,0 +1,53 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 018 scope)
+  version: v1
+  description: |
+    The route added by spec 018, under /api/v1 with the conventions of specs 001 to 010:
+    authentication, the Error schema. Read-only. Every role that reads GET /status reads it;
+    a panel session is refused (403 panel_read_only).
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /status/inside:
+    get:
+      summary: Epiak's own memory, CPU, series, scheduler lag, query latency, storage and agents, each against its budget
+      description: |
+        Budgets come from ADR-0011 for the profile named in the answer: the `self_profile` setting
+        (spec 038), standard by default. `profile_assumed` is false since spec 038, which made the
+        profile a setting; the field stays for clients written before. Current values are
+        read from the series Epiak stores about itself (the storage size from the storage). A
+        measure with no data yet has `value: null`, never zero. `over` is `value > budget`.
+        `query` is the PromQL of the measure's history; `$window` is the rate window.
+      responses:
+        "200":
+          description: The measures
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Inside" }
+components:
+  schemas:
+    Inside:
+      type: object
+      required: [profile, profile_assumed, measures]
+      properties:
+        profile: { type: string, enum: [small, standard] }
+        profile_assumed: { type: boolean }
+        measures:
+          type: array
+          description: In this order - memory, cpu, series, scheduler_lag, query_latency, disk, agents
+          items: { $ref: "#/components/schemas/Measure" }
+    Measure:
+      type: object
+      required: [id, unit, value, budget, over, query]
+      properties:
+        id: { type: string, enum: [memory, cpu, series, scheduler_lag, query_latency, disk, agents] }
+        unit: { type: string, enum: [bytes, percent, seconds, none] }
+        value: { type: [number, "null"] }
+        budget: { type: [number, "null"], description: "null when ADR-0011 has no limit for it" }
+        basis: { type: string, enum: [adr-0011, derived], description: "present with a budget" }
+        over: { type: boolean }
+        query: { type: string }

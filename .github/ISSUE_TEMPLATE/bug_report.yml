@@ -1,0 +1,67 @@
+name: Bug report
+description: Something does not work the way the guide says it does.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. If this is a security problem, stop here and use the private
+        report described in [SECURITY.md](https://github.com/rbferreira/epiak/blob/main/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: Epiak version
+      description: "The output of `epiak --version`. In a container: `docker run --rm ghcr.io/rbferreira/epiak --version`. For an agent problem, also `epiak-agent -version`."
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How Epiak runs
+      options:
+        - Container image
+        - Docker Compose
+        - Binary under systemd
+        - Proxmox VE container or VM
+        - Built from source
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened instead
+      description: Screenshots are welcome. Remove addresses, tokens and host names you would rather not share.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Settings, then Checks
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The relevant lines of the server's or the agent's log. Never paste a token, a password or a backup file.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before sending
+      options:
+        - label: I looked for the same problem in the open issues.
+          required: true
+        - label: I removed passwords, tokens and private addresses from everything I pasted.
+          required: true

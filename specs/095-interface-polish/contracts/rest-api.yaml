@@ -1,0 +1,16 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 095
+  version: 0.94.0
+  description: >
+    Small interface fixes found while taking the README screenshots. Errors and authentication are
+    as in specs 001 and 004.
+paths:
+  /overview:
+    get:
+      summary: The overview, as in specs 004 and 083, with how many checks are up
+      description: >
+        The answer also carries `checks_up`: how many of the `checks` (a host's own and the
+        standalone ones) are up now. The "Checks OK" counter reads `checks_up` of `checks`.
+      responses:
+        "200": { description: The overview }

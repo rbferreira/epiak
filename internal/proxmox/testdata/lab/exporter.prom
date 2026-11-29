@@ -1,0 +1,581 @@
+# HELP pve_up Node/VM/CT-Status is online/running
+# TYPE pve_up gauge
+pve_up{id="cluster/homelab"} 1.0
+pve_up{id="node/pve1"} 1.0
+pve_up{id="node/pve3"} 1.0
+pve_up{id="node/pve2"} 1.0
+pve_up{id="lxc/100"} 0.0
+pve_up{id="lxc/101"} 1.0
+pve_up{id="lxc/102"} 1.0
+pve_up{id="qemu/103"} 0.0
+pve_up{id="qemu/104"} 1.0
+pve_up{id="lxc/105"} 0.0
+pve_up{id="lxc/106"} 1.0
+pve_up{id="qemu/107"} 1.0
+pve_up{id="lxc/108"} 0.0
+pve_up{id="qemu/109"} 0.0
+pve_up{id="lxc/110"} 0.0
+pve_up{id="lxc/111"} 0.0
+pve_up{id="lxc/113"} 1.0
+pve_up{id="lxc/116"} 1.0
+pve_up{id="lxc/120"} 1.0
+pve_up{id="lxc/124"} 1.0
+pve_up{id="lxc/125"} 1.0
+pve_up{id="lxc/126"} 1.0
+pve_up{id="lxc/127"} 1.0
+pve_up{id="lxc/128"} 1.0
+pve_up{id="lxc/129"} 1.0
+pve_up{id="lxc/132"} 1.0
+pve_up{id="qemu/9161"} 1.0
+pve_up{id="qemu/9162"} 0.0
+pve_up{id="storage/pve3/vmdata"} 1.0
+pve_up{id="storage/pve2/local-lvm"} 1.0
+pve_up{id="storage/pve1/local-lvm"} 1.0
+pve_up{id="storage/pve3/local-lvm"} 1.0
+pve_up{id="storage/pve2/local"} 1.0
+pve_up{id="storage/pve1/local"} 1.0
+pve_up{id="storage/pve3/local"} 1.0
+# HELP pve_disk_size_bytes Storage size in bytes (for type 'storage'), root image size for VMs (for types 'qemu' and 'lxc').
+# TYPE pve_disk_size_bytes gauge
+pve_disk_size_bytes{id="lxc/100"} 8.589934592e+09
+pve_disk_size_bytes{id="lxc/101"} 2.147483648e+10
+pve_disk_size_bytes{id="lxc/102"} 8.350298112e+09
+pve_disk_size_bytes{id="qemu/103"} 6.442450944e+10
+pve_disk_size_bytes{id="qemu/104"} 4.294967296e+10
+pve_disk_size_bytes{id="lxc/105"} 8.589934592e+09
+pve_disk_size_bytes{id="lxc/106"} 3.3636073472e+10
+pve_disk_size_bytes{id="qemu/107"} 5.36870912e+10
+pve_disk_size_bytes{id="lxc/108"} 8.589934592e+09
+pve_disk_size_bytes{id="qemu/109"} 2.147483648e+10
+pve_disk_size_bytes{id="lxc/110"} 8.589934592e+09
+pve_disk_size_bytes{id="lxc/111"} 4.294967296e+10
+pve_disk_size_bytes{id="lxc/113"} 4.1956900864e+10
+pve_disk_size_bytes{id="lxc/116"} 3.350175744e+10
+pve_disk_size_bytes{id="lxc/120"} 1.257361408e+10
+pve_disk_size_bytes{id="lxc/124"} 1.6729894912e+10
+pve_disk_size_bytes{id="lxc/125"} 1.6729894912e+10
+pve_disk_size_bytes{id="lxc/126"} 8.4224425984e+10
+pve_disk_size_bytes{id="lxc/127"} 4.1956900864e+10
+pve_disk_size_bytes{id="lxc/128"} 1.2884901888e+11
+pve_disk_size_bytes{id="lxc/129"} 8.350298112e+09
+pve_disk_size_bytes{id="lxc/132"} 1.6729894912e+10
+pve_disk_size_bytes{id="qemu/9161"} 2.147483648e+10
+pve_disk_size_bytes{id="qemu/9162"} 3.221225472e+10
+pve_disk_size_bytes{id="node/pve2"} 7.2722055168e+10
+pve_disk_size_bytes{id="node/pve1"} 1.0086172672e+11
+pve_disk_size_bytes{id="node/pve3"} 3.1257972736e+10
+pve_disk_size_bytes{id="storage/pve2/local"} 7.2722055168e+10
+pve_disk_size_bytes{id="storage/pve1/local"} 1.0086172672e+11
+pve_disk_size_bytes{id="storage/pve3/local"} 3.1257972736e+10
+pve_disk_size_bytes{id="storage/pve2/local-lvm"} 1.73115703296e+11
+pve_disk_size_bytes{id="storage/pve1/local-lvm"} 3.62777935872e+11
+pve_disk_size_bytes{id="storage/pve3/local-lvm"} 3.1671189504e+10
+pve_disk_size_bytes{id="storage/pve3/vmdata"} 6.53494984704e+11
+# HELP pve_disk_usage_bytes Used disk space in bytes (for type 'storage'), used root image space for VMs (for types 'qemu' and 'lxc').
+# TYPE pve_disk_usage_bytes gauge
+pve_disk_usage_bytes{id="lxc/100"} 0.0
+pve_disk_usage_bytes{id="lxc/101"} 1.3099597824e+10
+pve_disk_usage_bytes{id="lxc/102"} 1.927684096e+09
+pve_disk_usage_bytes{id="qemu/103"} 0.0
+pve_disk_usage_bytes{id="qemu/104"} 0.0
+pve_disk_usage_bytes{id="lxc/105"} 0.0
+pve_disk_usage_bytes{id="lxc/106"} 1.233321984e+09
+pve_disk_usage_bytes{id="qemu/107"} 0.0
+pve_disk_usage_bytes{id="lxc/108"} 0.0
+pve_disk_usage_bytes{id="qemu/109"} 0.0
+pve_disk_usage_bytes{id="lxc/110"} 0.0
+pve_disk_usage_bytes{id="lxc/111"} 0.0
+pve_disk_usage_bytes{id="lxc/113"} 2.1899608064e+10
+pve_disk_usage_bytes{id="lxc/116"} 2.721017856e+09
+pve_disk_usage_bytes{id="lxc/120"} 6.349918208e+09
+pve_disk_usage_bytes{id="lxc/124"} 5.515554816e+09
+pve_disk_usage_bytes{id="lxc/125"} 4.772929536e+09
+pve_disk_usage_bytes{id="lxc/126"} 2.8705878016e+10
+pve_disk_usage_bytes{id="lxc/127"} 1.1420295168e+10
+pve_disk_usage_bytes{id="lxc/128"} 1.092419584e+10
+pve_disk_usage_bytes{id="lxc/129"} 6.954893312e+09
+pve_disk_usage_bytes{id="lxc/132"} 1.420668928e+09
+pve_disk_usage_bytes{id="qemu/9161"} 0.0
+pve_disk_usage_bytes{id="qemu/9162"} 0.0
+pve_disk_usage_bytes{id="node/pve2"} 1.7449889792e+10
+pve_disk_usage_bytes{id="node/pve1"} 1.7492819968e+10
+pve_disk_usage_bytes{id="node/pve3"} 7.757746176e+09
+pve_disk_usage_bytes{id="storage/pve2/local"} 1.7449889792e+10
+pve_disk_usage_bytes{id="storage/pve1/local"} 1.7492819968e+10
+pve_disk_usage_bytes{id="storage/pve3/local"} 7.757746176e+09
+pve_disk_usage_bytes{id="storage/pve2/local-lvm"} 8.8652551657e+10
+pve_disk_usage_bytes{id="storage/pve1/local-lvm"} 2.19081595473e+11
+pve_disk_usage_bytes{id="storage/pve3/local-lvm"} 0.0
+pve_disk_usage_bytes{id="storage/pve3/vmdata"} 7.7642469376e+10
+# HELP pve_memory_size_bytes Number of available memory in bytes (for types 'node', 'qemu' and 'lxc').
+# TYPE pve_memory_size_bytes gauge
+pve_memory_size_bytes{id="/pool/pool1"} 1.073741824e+10
+pve_memory_size_bytes{id="lxc/100"} 5.36870912e+08
+pve_memory_size_bytes{id="lxc/101"} 1.2884901888e+10
+pve_memory_size_bytes{id="lxc/102"} 5.36870912e+08
+pve_memory_size_bytes{id="qemu/103"} 4.294967296e+09
+pve_memory_size_bytes{id="qemu/104"} 1.073741824e+10
+pve_memory_size_bytes{id="lxc/105"} 4.294967296e+09
+pve_memory_size_bytes{id="lxc/106"} 1.610612736e+09
+pve_memory_size_bytes{id="qemu/107"} 1.073741824e+10
+pve_memory_size_bytes{id="lxc/108"} 5.36870912e+08
+pve_memory_size_bytes{id="qemu/109"} 2.147483648e+09
+pve_memory_size_bytes{id="lxc/110"} 5.36870912e+08
+pve_memory_size_bytes{id="lxc/111"} 8.589934592e+09
+pve_memory_size_bytes{id="lxc/113"} 2.147483648e+09
+pve_memory_size_bytes{id="lxc/116"} 1.073741824e+09
+pve_memory_size_bytes{id="lxc/120"} 1.073741824e+09
+pve_memory_size_bytes{id="lxc/124"} 1.073741824e+09
+pve_memory_size_bytes{id="lxc/125"} 1.073741824e+09
+pve_memory_size_bytes{id="lxc/126"} 8.594128896e+09
+pve_memory_size_bytes{id="lxc/127"} 6.442450944e+09
+pve_memory_size_bytes{id="lxc/128"} 1.2884901888e+10
+pve_memory_size_bytes{id="lxc/129"} 4.294967296e+09
+pve_memory_size_bytes{id="lxc/132"} 2.147483648e+09
+pve_memory_size_bytes{id="qemu/9161"} 4.294967296e+09
+pve_memory_size_bytes{id="qemu/9162"} 2.147483648e+09
+pve_memory_size_bytes{id="node/pve2"} 3.3015570432e+10
+pve_memory_size_bytes{id="node/pve1"} 1.668247552e+10
+pve_memory_size_bytes{id="node/pve3"} 3.3325154304e+10
+# HELP pve_memory_usage_bytes Used memory in bytes (for types 'node', 'qemu' and 'lxc').
+# TYPE pve_memory_usage_bytes gauge
+pve_memory_usage_bytes{id="/pool/pool1"} 9.184776192e+09
+pve_memory_usage_bytes{id="lxc/100"} 0.0
+pve_memory_usage_bytes{id="lxc/101"} 6.2623744e+07
+pve_memory_usage_bytes{id="lxc/102"} 1.16355072e+08
+pve_memory_usage_bytes{id="qemu/103"} 0.0
+pve_memory_usage_bytes{id="qemu/104"} 9.184776192e+09
+pve_memory_usage_bytes{id="lxc/105"} 0.0
+pve_memory_usage_bytes{id="lxc/106"} 1.93437696e+08
+pve_memory_usage_bytes{id="qemu/107"} 4.817375232e+09
+pve_memory_usage_bytes{id="lxc/108"} 0.0
+pve_memory_usage_bytes{id="qemu/109"} 0.0
+pve_memory_usage_bytes{id="lxc/110"} 0.0
+pve_memory_usage_bytes{id="lxc/111"} 0.0
+pve_memory_usage_bytes{id="lxc/113"} 5.71158528e+08
+pve_memory_usage_bytes{id="lxc/116"} 3.87158016e+08
+pve_memory_usage_bytes{id="lxc/120"} 6.40761856e+08
+pve_memory_usage_bytes{id="lxc/124"} 2.95092224e+08
+pve_memory_usage_bytes{id="lxc/125"} 3.44633344e+08
+pve_memory_usage_bytes{id="lxc/126"} 2.3090176e+09
+pve_memory_usage_bytes{id="lxc/127"} 2.750414848e+09
+pve_memory_usage_bytes{id="lxc/128"} 6.88349184e+08
+pve_memory_usage_bytes{id="lxc/129"} 2.058108928e+09
+pve_memory_usage_bytes{id="lxc/132"} 2.0854784e+08
+pve_memory_usage_bytes{id="qemu/9161"} 1.807712256e+09
+pve_memory_usage_bytes{id="qemu/9162"} 0.0
+pve_memory_usage_bytes{id="node/pve2"} 1.8214752256e+10
+pve_memory_usage_bytes{id="node/pve1"} 6.145040384e+09
+pve_memory_usage_bytes{id="node/pve3"} 1.4306557952e+10
+# HELP pve_network_transmit_bytes The amount of traffic in bytes that was sent from the guest over the network since it was started. (for types 'qemu' and 'lxc') DEPRECATED: Use pve_network_transmit_bytes_total instead.
+# TYPE pve_network_transmit_bytes gauge
+pve_network_transmit_bytes{id="lxc/100"} 0.0
+pve_network_transmit_bytes{id="lxc/101"} 7.346925e+06
+pve_network_transmit_bytes{id="lxc/102"} 2.744816068e+09
+pve_network_transmit_bytes{id="qemu/103"} 0.0
+pve_network_transmit_bytes{id="qemu/104"} 2.342309816e+09
+pve_network_transmit_bytes{id="lxc/105"} 0.0
+pve_network_transmit_bytes{id="lxc/106"} 7.8075899e+07
+pve_network_transmit_bytes{id="qemu/107"} 3.25017846e+08
+pve_network_transmit_bytes{id="lxc/108"} 0.0
+pve_network_transmit_bytes{id="qemu/109"} 0.0
+pve_network_transmit_bytes{id="lxc/110"} 0.0
+pve_network_transmit_bytes{id="lxc/111"} 0.0
+pve_network_transmit_bytes{id="lxc/113"} 1.7197660492e+10
+pve_network_transmit_bytes{id="lxc/116"} 1.28798333105e+11
+pve_network_transmit_bytes{id="lxc/120"} 3.470087417e+09
+pve_network_transmit_bytes{id="lxc/124"} 5.1173946238e+10
+pve_network_transmit_bytes{id="lxc/125"} 9.1932924013e+10
+pve_network_transmit_bytes{id="lxc/126"} 4.9064684936e+10
+pve_network_transmit_bytes{id="lxc/127"} 8.8061963e+09
+pve_network_transmit_bytes{id="lxc/128"} 5.71739966e+08
+pve_network_transmit_bytes{id="lxc/129"} 2.170045971e+09
+pve_network_transmit_bytes{id="lxc/132"} 7.42341248e+08
+pve_network_transmit_bytes{id="qemu/9161"} 142910.0
+pve_network_transmit_bytes{id="qemu/9162"} 0.0
+# HELP pve_network_receive_bytes The amount of traffic in bytes that was sent to the guest over the network since it was started. (for types 'qemu' and 'lxc') DEPRECATED: Use pve_network_receive_bytes_total instead.
+# TYPE pve_network_receive_bytes gauge
+pve_network_receive_bytes{id="lxc/100"} 0.0
+pve_network_receive_bytes{id="lxc/101"} 1.53936253e+08
+pve_network_receive_bytes{id="lxc/102"} 2.474004067e+09
+pve_network_receive_bytes{id="qemu/103"} 0.0
+pve_network_receive_bytes{id="qemu/104"} 6.199943371e+09
+pve_network_receive_bytes{id="lxc/105"} 0.0
+pve_network_receive_bytes{id="lxc/106"} 3.2640615e+08
+pve_network_receive_bytes{id="qemu/107"} 9.22051499e+08
+pve_network_receive_bytes{id="lxc/108"} 0.0
+pve_network_receive_bytes{id="qemu/109"} 0.0
+pve_network_receive_bytes{id="lxc/110"} 0.0
+pve_network_receive_bytes{id="lxc/111"} 0.0
+pve_network_receive_bytes{id="lxc/113"} 5.4083632922e+10
+pve_network_receive_bytes{id="lxc/116"} 8.464606664e+09
+pve_network_receive_bytes{id="lxc/120"} 1.0803777338e+10
+pve_network_receive_bytes{id="lxc/124"} 2.1465304777e+10
+pve_network_receive_bytes{id="lxc/125"} 6.890396407e+09
+pve_network_receive_bytes{id="lxc/126"} 8.1543004062e+10
+pve_network_receive_bytes{id="lxc/127"} 8.908390963e+09
+pve_network_receive_bytes{id="lxc/128"} 3.16206697e+08
+pve_network_receive_bytes{id="lxc/129"} 3.950053861e+09
+pve_network_receive_bytes{id="lxc/132"} 1.310387945e+09
+pve_network_receive_bytes{id="qemu/9161"} 1.3375496e+07
+pve_network_receive_bytes{id="qemu/9162"} 0.0
+# HELP pve_disk_write_bytes The amount of bytes the guest wrote to its block devices since the guest was started. This info is not available for all storage types. (for types 'qemu' and 'lxc') DEPRECATED: Use pve_disk_written_bytes_total instead.
+# TYPE pve_disk_write_bytes gauge
+pve_disk_write_bytes{id="lxc/100"} 0.0
+pve_disk_write_bytes{id="lxc/101"} 0.0
+pve_disk_write_bytes{id="lxc/102"} 1.079066624e+09
+pve_disk_write_bytes{id="qemu/103"} 0.0
+pve_disk_write_bytes{id="qemu/104"} 1.69715328e+11
+pve_disk_write_bytes{id="lxc/105"} 0.0
+pve_disk_write_bytes{id="lxc/106"} 6.012747776e+09
+pve_disk_write_bytes{id="qemu/107"} 3.663588352e+09
+pve_disk_write_bytes{id="lxc/108"} 0.0
+pve_disk_write_bytes{id="qemu/109"} 0.0
+pve_disk_write_bytes{id="lxc/110"} 0.0
+pve_disk_write_bytes{id="lxc/111"} 0.0
+pve_disk_write_bytes{id="lxc/113"} 1.156536418304e+12
+pve_disk_write_bytes{id="lxc/116"} 5.5287808e+09
+pve_disk_write_bytes{id="lxc/120"} 7.7838303232e+10
+pve_disk_write_bytes{id="lxc/124"} 3.264221184e+10
+pve_disk_write_bytes{id="lxc/125"} 1.3859172352e+10
+pve_disk_write_bytes{id="lxc/126"} 6.85337706496e+11
+pve_disk_write_bytes{id="lxc/127"} 1.76640753664e+11
+pve_disk_write_bytes{id="lxc/128"} 0.0
+pve_disk_write_bytes{id="lxc/129"} 1.237377662976e+12
+pve_disk_write_bytes{id="lxc/132"} 4.8260202496e+10
+pve_disk_write_bytes{id="qemu/9161"} 4.65073152e+08
+pve_disk_write_bytes{id="qemu/9162"} 0.0
+# HELP pve_disk_read_bytes The amount of bytes the guest read from its block devices since the guest was started. This info is not available for all storage types. (for types 'qemu' and 'lxc') DEPRECATED: Use pve_disk_read_bytes_total instead.
+# TYPE pve_disk_read_bytes gauge
+pve_disk_read_bytes{id="lxc/100"} 0.0
+pve_disk_read_bytes{id="lxc/101"} 1.173229568e+09
+pve_disk_read_bytes{id="lxc/102"} 5.618450432e+09
+pve_disk_read_bytes{id="qemu/103"} 0.0
+pve_disk_read_bytes{id="qemu/104"} 3.775566848e+09
+pve_disk_read_bytes{id="lxc/105"} 0.0
+pve_disk_read_bytes{id="lxc/106"} 1.540947968e+09
+pve_disk_read_bytes{id="qemu/107"} 2.486506004e+09
+pve_disk_read_bytes{id="lxc/108"} 0.0
+pve_disk_read_bytes{id="qemu/109"} 0.0
+pve_disk_read_bytes{id="lxc/110"} 0.0
+pve_disk_read_bytes{id="lxc/111"} 0.0
+pve_disk_read_bytes{id="lxc/113"} 4.04777508864e+11
+pve_disk_read_bytes{id="lxc/116"} 1.29862148096e+11
+pve_disk_read_bytes{id="lxc/120"} 9.64441751552e+11
+pve_disk_read_bytes{id="lxc/124"} 5.821052928e+10
+pve_disk_read_bytes{id="lxc/125"} 9.0307239936e+10
+pve_disk_read_bytes{id="lxc/126"} 1.36964354048e+11
+pve_disk_read_bytes{id="lxc/127"} 8.6335488e+09
+pve_disk_read_bytes{id="lxc/128"} 1.072971776e+09
+pve_disk_read_bytes{id="lxc/129"} 2.94383042035712e+14
+pve_disk_read_bytes{id="lxc/132"} 8.01685504e+08
+pve_disk_read_bytes{id="qemu/9161"} 1.038690402e+09
+pve_disk_read_bytes{id="qemu/9162"} 0.0
+# HELP pve_cpu_usage_ratio CPU utilization (for types 'node', 'qemu' and 'lxc').
+# TYPE pve_cpu_usage_ratio gauge
+pve_cpu_usage_ratio{id="/pool/pool1"} 0.114419073512461
+pve_cpu_usage_ratio{id="lxc/100"} 0.0
+pve_cpu_usage_ratio{id="lxc/101"} 4.98125644167303e-05
+pve_cpu_usage_ratio{id="lxc/102"} 0.00310158706845202
+pve_cpu_usage_ratio{id="qemu/103"} 0.0
+pve_cpu_usage_ratio{id="qemu/104"} 0.114419073512461
+pve_cpu_usage_ratio{id="lxc/105"} 0.0
+pve_cpu_usage_ratio{id="lxc/106"} 0.0104812252658034
+pve_cpu_usage_ratio{id="qemu/107"} 0.00566705526768366
+pve_cpu_usage_ratio{id="lxc/108"} 0.0
+pve_cpu_usage_ratio{id="qemu/109"} 0.0
+pve_cpu_usage_ratio{id="lxc/110"} 0.0
+pve_cpu_usage_ratio{id="lxc/111"} 0.0
+pve_cpu_usage_ratio{id="lxc/113"} 0.00536538912416125
+pve_cpu_usage_ratio{id="lxc/116"} 0.00295898536415537
+pve_cpu_usage_ratio{id="lxc/120"} 0.0333687988054148
+pve_cpu_usage_ratio{id="lxc/124"} 0.00835114899530419
+pve_cpu_usage_ratio{id="lxc/125"} 0.00726401717343027
+pve_cpu_usage_ratio{id="lxc/126"} 0.0604809478348143
+pve_cpu_usage_ratio{id="lxc/127"} 0.0175176468570138
+pve_cpu_usage_ratio{id="lxc/128"} 0.00722282184042589
+pve_cpu_usage_ratio{id="lxc/129"} 0.00415086695624587
+pve_cpu_usage_ratio{id="lxc/132"} 0.00508975352968243
+pve_cpu_usage_ratio{id="qemu/9161"} 0.442523098293907
+pve_cpu_usage_ratio{id="qemu/9162"} 0.0
+pve_cpu_usage_ratio{id="node/pve2"} 0.093167196025735
+pve_cpu_usage_ratio{id="node/pve1"} 0.107289107289107
+pve_cpu_usage_ratio{id="node/pve3"} 0.0492386790587305
+# HELP pve_cpu_usage_limit Number of available CPUs (for types 'node', 'qemu' and 'lxc').
+# TYPE pve_cpu_usage_limit gauge
+pve_cpu_usage_limit{id="/pool/pool1"} 6.0
+pve_cpu_usage_limit{id="lxc/100"} 2.0
+pve_cpu_usage_limit{id="lxc/101"} 2.0
+pve_cpu_usage_limit{id="lxc/102"} 1.0
+pve_cpu_usage_limit{id="qemu/103"} 2.0
+pve_cpu_usage_limit{id="qemu/104"} 6.0
+pve_cpu_usage_limit{id="lxc/105"} 3.0
+pve_cpu_usage_limit{id="lxc/106"} 2.0
+pve_cpu_usage_limit{id="qemu/107"} 4.0
+pve_cpu_usage_limit{id="lxc/108"} 2.0
+pve_cpu_usage_limit{id="qemu/109"} 2.0
+pve_cpu_usage_limit{id="lxc/110"} 2.0
+pve_cpu_usage_limit{id="lxc/111"} 4.0
+pve_cpu_usage_limit{id="lxc/113"} 6.0
+pve_cpu_usage_limit{id="lxc/116"} 3.0
+pve_cpu_usage_limit{id="lxc/120"} 2.0
+pve_cpu_usage_limit{id="lxc/124"} 2.0
+pve_cpu_usage_limit{id="lxc/125"} 2.0
+pve_cpu_usage_limit{id="lxc/126"} 4.0
+pve_cpu_usage_limit{id="lxc/127"} 4.0
+pve_cpu_usage_limit{id="lxc/128"} 4.0
+pve_cpu_usage_limit{id="lxc/129"} 2.0
+pve_cpu_usage_limit{id="lxc/132"} 2.0
+pve_cpu_usage_limit{id="qemu/9161"} 2.0
+pve_cpu_usage_limit{id="qemu/9162"} 2.0
+pve_cpu_usage_limit{id="node/pve2"} 12.0
+pve_cpu_usage_limit{id="node/pve1"} 4.0
+pve_cpu_usage_limit{id="node/pve3"} 20.0
+# HELP pve_uptime_seconds Uptime of node or virtual guest in seconds (for types 'node', 'qemu' and 'lxc').
+# TYPE pve_uptime_seconds gauge
+pve_uptime_seconds{id="/pool/pool1"} 1.213296e+06
+pve_uptime_seconds{id="lxc/100"} 0.0
+pve_uptime_seconds{id="lxc/101"} 75644.0
+pve_uptime_seconds{id="lxc/102"} 1.212466e+06
+pve_uptime_seconds{id="qemu/103"} 0.0
+pve_uptime_seconds{id="qemu/104"} 1.213296e+06
+pve_uptime_seconds{id="lxc/105"} 0.0
+pve_uptime_seconds{id="lxc/106"} 71131.0
+pve_uptime_seconds{id="qemu/107"} 75882.0
+pve_uptime_seconds{id="lxc/108"} 0.0
+pve_uptime_seconds{id="qemu/109"} 0.0
+pve_uptime_seconds{id="lxc/110"} 0.0
+pve_uptime_seconds{id="lxc/111"} 0.0
+pve_uptime_seconds{id="lxc/113"} 1.212467e+06
+pve_uptime_seconds{id="lxc/116"} 1.212462e+06
+pve_uptime_seconds{id="lxc/120"} 1.212462e+06
+pve_uptime_seconds{id="lxc/124"} 1.213289e+06
+pve_uptime_seconds{id="lxc/125"} 990910.0
+pve_uptime_seconds{id="lxc/126"} 1.212419e+06
+pve_uptime_seconds{id="lxc/127"} 1.213289e+06
+pve_uptime_seconds{id="lxc/128"} 75879.0
+pve_uptime_seconds{id="lxc/129"} 1.213246e+06
+pve_uptime_seconds{id="lxc/132"} 75571.0
+pve_uptime_seconds{id="qemu/9161"} 372.0
+pve_uptime_seconds{id="qemu/9162"} 0.0
+pve_uptime_seconds{id="node/pve2"} 1.213319e+06
+pve_uptime_seconds{id="node/pve1"} 1.212487e+06
+pve_uptime_seconds{id="node/pve3"} 75902.0
+# HELP pve_storage_shared Whether or not the storage is shared among cluster nodes
+# TYPE pve_storage_shared gauge
+pve_storage_shared{id="storage/pve2/local"} 0.0
+pve_storage_shared{id="storage/pve1/local"} 0.0
+pve_storage_shared{id="storage/pve3/local"} 0.0
+pve_storage_shared{id="storage/pve2/local-lvm"} 0.0
+pve_storage_shared{id="storage/pve1/local-lvm"} 0.0
+pve_storage_shared{id="storage/pve3/local-lvm"} 0.0
+pve_storage_shared{id="storage/pve3/vmdata"} 0.0
+# HELP pve_network_transmit_bytes_total The amount of traffic in bytes that was sent from the guest over the network since it was started. (for types 'qemu' and 'lxc')
+# TYPE pve_network_transmit_bytes_total counter
+pve_network_transmit_bytes_total{id="lxc/100"} 0.0
+pve_network_transmit_bytes_total{id="lxc/101"} 7.346925e+06
+pve_network_transmit_bytes_total{id="lxc/102"} 2.744816068e+09
+pve_network_transmit_bytes_total{id="qemu/103"} 0.0
+pve_network_transmit_bytes_total{id="qemu/104"} 2.342309816e+09
+pve_network_transmit_bytes_total{id="lxc/105"} 0.0
+pve_network_transmit_bytes_total{id="lxc/106"} 7.8075899e+07
+pve_network_transmit_bytes_total{id="qemu/107"} 3.25017846e+08
+pve_network_transmit_bytes_total{id="lxc/108"} 0.0
+pve_network_transmit_bytes_total{id="qemu/109"} 0.0
+pve_network_transmit_bytes_total{id="lxc/110"} 0.0
+pve_network_transmit_bytes_total{id="lxc/111"} 0.0
+pve_network_transmit_bytes_total{id="lxc/113"} 1.7197660492e+10
+pve_network_transmit_bytes_total{id="lxc/116"} 1.28798333105e+11
+pve_network_transmit_bytes_total{id="lxc/120"} 3.470087417e+09
+pve_network_transmit_bytes_total{id="lxc/124"} 5.1173946238e+10
+pve_network_transmit_bytes_total{id="lxc/125"} 9.1932924013e+10
+pve_network_transmit_bytes_total{id="lxc/126"} 4.9064684936e+10
+pve_network_transmit_bytes_total{id="lxc/127"} 8.8061963e+09
+pve_network_transmit_bytes_total{id="lxc/128"} 5.71739966e+08
+pve_network_transmit_bytes_total{id="lxc/129"} 2.170045971e+09
+pve_network_transmit_bytes_total{id="lxc/132"} 7.42341248e+08
+pve_network_transmit_bytes_total{id="qemu/9161"} 142910.0
+pve_network_transmit_bytes_total{id="qemu/9162"} 0.0
+# HELP pve_network_receive_bytes_total The amount of traffic in bytes that was sent to the guest over the network since it was started. (for types 'qemu' and 'lxc')
+# TYPE pve_network_receive_bytes_total counter
+pve_network_receive_bytes_total{id="lxc/100"} 0.0
+pve_network_receive_bytes_total{id="lxc/101"} 1.53936253e+08
+pve_network_receive_bytes_total{id="lxc/102"} 2.474004067e+09
+pve_network_receive_bytes_total{id="qemu/103"} 0.0
+pve_network_receive_bytes_total{id="qemu/104"} 6.199943371e+09
+pve_network_receive_bytes_total{id="lxc/105"} 0.0
+pve_network_receive_bytes_total{id="lxc/106"} 3.2640615e+08
+pve_network_receive_bytes_total{id="qemu/107"} 9.22051499e+08
+pve_network_receive_bytes_total{id="lxc/108"} 0.0
+pve_network_receive_bytes_total{id="qemu/109"} 0.0
+pve_network_receive_bytes_total{id="lxc/110"} 0.0
+pve_network_receive_bytes_total{id="lxc/111"} 0.0
+pve_network_receive_bytes_total{id="lxc/113"} 5.4083632922e+10
+pve_network_receive_bytes_total{id="lxc/116"} 8.464606664e+09
+pve_network_receive_bytes_total{id="lxc/120"} 1.0803777338e+10
+pve_network_receive_bytes_total{id="lxc/124"} 2.1465304777e+10
+pve_network_receive_bytes_total{id="lxc/125"} 6.890396407e+09
+pve_network_receive_bytes_total{id="lxc/126"} 8.1543004062e+10
+pve_network_receive_bytes_total{id="lxc/127"} 8.908390963e+09
+pve_network_receive_bytes_total{id="lxc/128"} 3.16206697e+08
+pve_network_receive_bytes_total{id="lxc/129"} 3.950053861e+09
+pve_network_receive_bytes_total{id="lxc/132"} 1.310387945e+09
+pve_network_receive_bytes_total{id="qemu/9161"} 1.3375496e+07
+pve_network_receive_bytes_total{id="qemu/9162"} 0.0
+# HELP pve_disk_written_bytes_total The amount of bytes the guest wrote to its block devices since the guest was started. This info is not available for all storage types. (for types 'qemu' and 'lxc')
+# TYPE pve_disk_written_bytes_total counter
+pve_disk_written_bytes_total{id="lxc/100"} 0.0
+pve_disk_written_bytes_total{id="lxc/101"} 0.0
+pve_disk_written_bytes_total{id="lxc/102"} 1.079066624e+09
+pve_disk_written_bytes_total{id="qemu/103"} 0.0
+pve_disk_written_bytes_total{id="qemu/104"} 1.69715328e+11
+pve_disk_written_bytes_total{id="lxc/105"} 0.0
+pve_disk_written_bytes_total{id="lxc/106"} 6.012747776e+09
+pve_disk_written_bytes_total{id="qemu/107"} 3.663588352e+09
+pve_disk_written_bytes_total{id="lxc/108"} 0.0
+pve_disk_written_bytes_total{id="qemu/109"} 0.0
+pve_disk_written_bytes_total{id="lxc/110"} 0.0
+pve_disk_written_bytes_total{id="lxc/111"} 0.0
+pve_disk_written_bytes_total{id="lxc/113"} 1.156536418304e+12
+pve_disk_written_bytes_total{id="lxc/116"} 5.5287808e+09
+pve_disk_written_bytes_total{id="lxc/120"} 7.7838303232e+10
+pve_disk_written_bytes_total{id="lxc/124"} 3.264221184e+10
+pve_disk_written_bytes_total{id="lxc/125"} 1.3859172352e+10
+pve_disk_written_bytes_total{id="lxc/126"} 6.85337706496e+11
+pve_disk_written_bytes_total{id="lxc/127"} 1.76640753664e+11
+pve_disk_written_bytes_total{id="lxc/128"} 0.0
+pve_disk_written_bytes_total{id="lxc/129"} 1.237377662976e+12
+pve_disk_written_bytes_total{id="lxc/132"} 4.8260202496e+10
+pve_disk_written_bytes_total{id="qemu/9161"} 4.65073152e+08
+pve_disk_written_bytes_total{id="qemu/9162"} 0.0
+# HELP pve_disk_read_bytes_total The amount of bytes the guest read from its block devices since the guest was started. This info is not available for all storage types. (for types 'qemu' and 'lxc')
+# TYPE pve_disk_read_bytes_total counter
+pve_disk_read_bytes_total{id="lxc/100"} 0.0
+pve_disk_read_bytes_total{id="lxc/101"} 1.173229568e+09
+pve_disk_read_bytes_total{id="lxc/102"} 5.618450432e+09
+pve_disk_read_bytes_total{id="qemu/103"} 0.0
+pve_disk_read_bytes_total{id="qemu/104"} 3.775566848e+09
+pve_disk_read_bytes_total{id="lxc/105"} 0.0
+pve_disk_read_bytes_total{id="lxc/106"} 1.540947968e+09
+pve_disk_read_bytes_total{id="qemu/107"} 2.486506004e+09
+pve_disk_read_bytes_total{id="lxc/108"} 0.0
+pve_disk_read_bytes_total{id="qemu/109"} 0.0
+pve_disk_read_bytes_total{id="lxc/110"} 0.0
+pve_disk_read_bytes_total{id="lxc/111"} 0.0
+pve_disk_read_bytes_total{id="lxc/113"} 4.04777508864e+11
+pve_disk_read_bytes_total{id="lxc/116"} 1.29862148096e+11
+pve_disk_read_bytes_total{id="lxc/120"} 9.64441751552e+11
+pve_disk_read_bytes_total{id="lxc/124"} 5.821052928e+10
+pve_disk_read_bytes_total{id="lxc/125"} 9.0307239936e+10
+pve_disk_read_bytes_total{id="lxc/126"} 1.36964354048e+11
+pve_disk_read_bytes_total{id="lxc/127"} 8.6335488e+09
+pve_disk_read_bytes_total{id="lxc/128"} 1.072971776e+09
+pve_disk_read_bytes_total{id="lxc/129"} 2.94383042035712e+14
+pve_disk_read_bytes_total{id="lxc/132"} 8.01685504e+08
+pve_disk_read_bytes_total{id="qemu/9161"} 1.038690402e+09
+pve_disk_read_bytes_total{id="qemu/9162"} 0.0
+# HELP pve_ha_state HA service status (for HA managed VMs).
+# TYPE pve_ha_state gauge
+# HELP pve_lock_state The guest's current config lock (for types 'qemu' and 'lxc')
+# TYPE pve_lock_state gauge
+# HELP pve_guest_info VM/CT info
+# TYPE pve_guest_info gauge
+pve_guest_info{id="lxc/100",name="dashboard",node="pve1",tags="",template="0",type="lxc"} 1.0
+pve_guest_info{id="lxc/101",name="monitor",node="pve3",tags="",template="0",type="lxc"} 1.0
+pve_guest_info{id="lxc/102",name="cloudflare",node="pve1",tags="ct",template="0",type="lxc"} 1.0
+pve_guest_info{id="qemu/103",name="Win11",node="pve1",tags="",template="0",type="qemu"} 1.0
+pve_guest_info{id="qemu/104",name="Cooolify",node="pve2",tags="10.100.0.212;8000",template="0",type="qemu"} 1.0
+pve_guest_info{id="lxc/105",name="helpdesk",node="pve1",tags="ct",template="0",type="lxc"} 1.0
+pve_guest_info{id="lxc/106",name="logs",node="pve1",tags="10.100.0.4;logs;victorialogs",template="0",type="lxc"} 1.0
+pve_guest_info{id="qemu/107",name="assistant",node="pve3",tags="10.100.1.173;8443",template="0",type="qemu"} 1.0
+pve_guest_info{id="lxc/108",name="game",node="pve1",tags="10.100.0.254;game;arcade",template="0",type="lxc"} 1.0
+pve_guest_info{id="qemu/109",name="sim",node="pve3",tags="",template="0",type="qemu"} 1.0
+pve_guest_info{id="lxc/110",name="captive-portal",node="pve1",tags="10.100.1.17",template="0",type="lxc"} 1.0
+pve_guest_info{id="lxc/111",name="sandbox",node="pve3",tags="disposable",template="0",type="lxc"} 1.0
+pve_guest_info{id="lxc/113",name="grid-controller",node="pve1",tags="10.100.1.113",template="0",type="lxc"} 1.0
+pve_guest_info{id="lxc/116",name="grid-node-03",node="pve1",tags="",template="0",type="lxc"} 1.0
+pve_guest_info{id="lxc/120",name="ops-dashboard",node="pve1",tags="",template="0",type="lxc"} 1.0
+pve_guest_info{id="lxc/124",name="grid-node-01",node="pve2",tags="",template="0",type="lxc"} 1.0
+pve_guest_info{id="lxc/125",name="grid-node-02",node="pve2",tags="",template="0",type="lxc"} 1.0
+pve_guest_info{id="lxc/126",name="app-node1",node="pve1",tags="",template="0",type="lxc"} 1.0
+pve_guest_info{id="lxc/127",name="app-node2",node="pve2",tags="",template="0",type="lxc"} 1.0
+pve_guest_info{id="lxc/128",name="app-node3",node="pve3",tags="",template="0",type="lxc"} 1.0
+pve_guest_info{id="lxc/129",name="vpn",node="pve2",tags="",template="0",type="lxc"} 1.0
+pve_guest_info{id="lxc/132",name="epiak",node="pve2",tags="",template="0",type="lxc"} 1.0
+pve_guest_info{id="qemu/9161",name="edge-cp",node="pve3",tags="shop-public-test",template="0",type="qemu"} 1.0
+pve_guest_info{id="qemu/9162",name="edge-node",node="pve3",tags="shop-public-test",template="0",type="qemu"} 1.0
+# HELP pve_storage_info Storage info
+# TYPE pve_storage_info gauge
+pve_storage_info{content="backup,iso,snippets,vztmpl",id="storage/pve2/local",node="pve2",plugintype="dir",storage="local"} 1.0
+pve_storage_info{content="backup,iso,snippets,vztmpl",id="storage/pve1/local",node="pve1",plugintype="dir",storage="local"} 1.0
+pve_storage_info{content="backup,iso,snippets,vztmpl",id="storage/pve3/local",node="pve3",plugintype="dir",storage="local"} 1.0
+pve_storage_info{content="images,rootdir",id="storage/pve2/local-lvm",node="pve2",plugintype="lvmthin",storage="local-lvm"} 1.0
+pve_storage_info{content="images,rootdir",id="storage/pve1/local-lvm",node="pve1",plugintype="lvmthin",storage="local-lvm"} 1.0
+pve_storage_info{content="images,rootdir",id="storage/pve3/local-lvm",node="pve3",plugintype="lvmthin",storage="local-lvm"} 1.0
+pve_storage_info{content="images,rootdir",id="storage/pve3/vmdata",node="pve3",plugintype="zfspool",storage="vmdata"} 1.0
+# HELP pve_node_info Node info
+# TYPE pve_node_info gauge
+pve_node_info{id="node/pve1",level="",name="pve1",nodeid="1"} 1.0
+pve_node_info{id="node/pve3",level="",name="pve3",nodeid="3"} 1.0
+pve_node_info{id="node/pve2",level="",name="pve2",nodeid="2"} 1.0
+# HELP pve_cluster_info Cluster info
+# TYPE pve_cluster_info gauge
+pve_cluster_info{id="cluster/homelab",nodes="3",quorate="1",version="3"} 1.0
+# HELP pve_version_info Proxmox VE version info
+# TYPE pve_version_info gauge
+pve_version_info{release="9.2",repoid="4f6e0ac86f9e8c7f",version="9.2.21"} 1.0
+# HELP pve_not_backed_up_total Total number of guests not covered by any backup job.
+# TYPE pve_not_backed_up_total gauge
+pve_not_backed_up_total{id="cluster/homelab"} 24.0
+# HELP pve_not_backed_up_info Present if guest is not covered by any backup job.
+# TYPE pve_not_backed_up_info gauge
+pve_not_backed_up_info{id="lxc/101"} 1.0
+pve_not_backed_up_info{id="qemu/109"} 1.0
+pve_not_backed_up_info{id="lxc/124"} 1.0
+pve_not_backed_up_info{id="lxc/100"} 1.0
+pve_not_backed_up_info{id="lxc/129"} 1.0
+pve_not_backed_up_info{id="lxc/113"} 1.0
+pve_not_backed_up_info{id="qemu/104"} 1.0
+pve_not_backed_up_info{id="lxc/116"} 1.0
+pve_not_backed_up_info{id="lxc/120"} 1.0
+pve_not_backed_up_info{id="lxc/126"} 1.0
+pve_not_backed_up_info{id="qemu/107"} 1.0
+pve_not_backed_up_info{id="lxc/105"} 1.0
+pve_not_backed_up_info{id="lxc/128"} 1.0
+pve_not_backed_up_info{id="lxc/110"} 1.0
+pve_not_backed_up_info{id="lxc/111"} 1.0
+pve_not_backed_up_info{id="lxc/127"} 1.0
+pve_not_backed_up_info{id="lxc/132"} 1.0
+pve_not_backed_up_info{id="lxc/106"} 1.0
+pve_not_backed_up_info{id="lxc/108"} 1.0
+pve_not_backed_up_info{id="lxc/125"} 1.0
+pve_not_backed_up_info{id="qemu/9161"} 1.0
+pve_not_backed_up_info{id="qemu/9162"} 1.0
+pve_not_backed_up_info{id="lxc/102"} 1.0
+pve_not_backed_up_info{id="qemu/103"} 1.0
+# HELP pve_subscription_info Proxmox VE subscription info (1 if present)
+# TYPE pve_subscription_info gauge
+# HELP pve_subscription_status Proxmox VE subscription status (1 if matches status)
+# TYPE pve_subscription_status gauge
+# HELP pve_subscription_next_due_timestamp_seconds Subscription next due date as Unix timestamp
+# TYPE pve_subscription_next_due_timestamp_seconds gauge
+# HELP pve_onboot_status Proxmox vm config onboot value
+# TYPE pve_onboot_status gauge
+pve_onboot_status{id="qemu/104",node="pve2",type="qemu"} 1.0
+pve_onboot_status{id="lxc/129",node="pve2",type="lxc"} 1.0
+pve_onboot_status{id="lxc/132",node="pve2",type="lxc"} 1.0
+pve_onboot_status{id="lxc/127",node="pve2",type="lxc"} 1.0
+pve_onboot_status{id="lxc/125",node="pve2",type="lxc"} 1.0
+pve_onboot_status{id="lxc/124",node="pve2",type="lxc"} 1.0
+# HELP pve_replication_duration_seconds Proxmox vm replication duration
+# TYPE pve_replication_duration_seconds gauge
+# HELP pve_replication_last_sync_timestamp_seconds Proxmox vm replication last_sync
+# TYPE pve_replication_last_sync_timestamp_seconds gauge
+# HELP pve_replication_last_try_timestamp_seconds Proxmox vm replication last_try
+# TYPE pve_replication_last_try_timestamp_seconds gauge
+# HELP pve_replication_next_sync_timestamp_seconds Proxmox vm replication next_sync
+# TYPE pve_replication_next_sync_timestamp_seconds gauge
+# HELP pve_replication_failed_syncs Proxmox vm replication fail_count
+# TYPE pve_replication_failed_syncs gauge
+# HELP pve_replication_info Proxmox vm replication info
+# TYPE pve_replication_info gauge

@@ -1,0 +1,1 @@
+{"call":"discover","valid":true,"answer":{"objects":[{"id":"c1","kind":"device","name":"laptop","state":"up","vlan":20,"switch":"sw1","port":"12","identifiers":{"mac":"00:00:5e:00:53:02"}}]}}

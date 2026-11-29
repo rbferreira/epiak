@@ -1,0 +1,174 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, changes of spec 082
+  version: 0.82.0
+  description: >
+    Security before going public. Errors and authentication are as in specs 001 and 004. Every
+    route is classified public, token or session in internal/api/testdata/routes.txt; the routes
+    marked x-session-only below answer an API token, whatever its role and scope, with
+    403 session_required.
+x-session-only:
+  - POST /users
+  - PATCH /users/{id}
+  - DELETE /users/{id}
+  - POST /tokens
+  - DELETE /tokens/{id}
+  - POST /auth/password
+  - POST /auth/logout
+  - POST /me/telegram/link
+  - DELETE /me/telegram
+  - GET /backups/{id}/download
+  - POST /restore
+  - PUT /settings/backup-password
+  - PUT /settings/backup-offsite
+  - GET /config/export
+  - POST /config/import/preview
+  - POST /config/import/apply
+  - POST /plugins
+  - PATCH /plugins/{name}
+  - PUT /tls
+  - PUT /ai/provider
+  - DELETE /ai/provider
+  - POST /hosts/{name}/agent/install
+  - POST /hosts/{name}/agent/update
+  - POST /hosts/{name}/agent/uninstall
+  - POST /agents/update
+components:
+  responses:
+    NewAddressNeedsSecret:
+      description: >
+        new_address_needs_secret: the endpoint changed (scheme and host with port of a URL; host and
+        port of an e-mail server) and no secret was given; the stored one is sent only where it was
+        given for. params.field is "secret" (checks, channels) or "auth.secret" (targets).
+paths:
+  /auth/login:
+    post:
+      summary: Sign in (public)
+      description: >
+        The body must be declared application/json, and a request whose Sec-Fetch-Site is
+        cross-site is refused. Each attempt is counted before the password is verified. A browser
+        that shows a valid epiak_device cookie of this user is throttled on its own counter, not the
+        account's nor the address's. The client address is the peer's, or, when the peer is one of
+        EPIAK_TRUSTED_PROXIES, the rightmost X-Forwarded-For address that is not a trusted proxy.
+      responses:
+        "200":
+          description: >
+            Signed in. Sets epiak_session (Path=/) and epiak_device (Path=/api/v1/auth/login,
+            90 days, HttpOnly, Secure, SameSite=Strict).
+        "401": { description: invalid_credentials }
+        "403": { description: "cross_site" }
+        "415": { description: "json_required" }
+        "429": { description: too_many_attempts, with Retry-After }
+  /panels/claim:
+    post:
+      summary: A panel claims its code (public)
+      description: The same JSON and same-site rule as the login.
+      responses:
+        "403": { description: "cross_site" }
+        "415": { description: "json_required" }
+  /auth/password:
+    post:
+      summary: Change one's own password (session only)
+      description: >
+        A wrong current password counts on the throttle key password:<user id>. Every session of
+        the user ends, the caller's too; the caller gets a new session cookie and its CSRF token.
+        With revoke_tokens, every API token of the user is revoked.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string }
+                new_password: { type: string, minLength: 12 }
+                revoke_tokens: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Changed. Sets a new epiak_session.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [csrf_token]
+                properties:
+                  csrf_token: { type: string }
+                  backup_password_once: { type: string }
+        "429": { description: too_many_attempts, with Retry-After }
+  /restore:
+    post:
+      summary: Restore a backup (administrator, session only)
+      description: >
+        No longer allowed while the first administrator still has the one-time password:
+        403 password_change_required. confirm=true is always required, and a pre-restore backup is
+        always taken first.
+      responses:
+        "400": { description: "confirm_required, backup_wrong_password, backup_damaged (also a scrypt work factor above 18), backup_newer" }
+        "403": { description: "password_change_required, session_required" }
+  /settings:
+    get:
+      summary: Server settings
+      description: >
+        heartbeat_url is no longer in the answer, for anyone: it is sealed at rest. The answer has
+        has_heartbeat_url and heartbeat_host (scheme and host) instead. telegram_ack_linked_only is
+        true on a new database.
+      responses:
+        "200":
+          description: Settings
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  has_heartbeat_url: { type: boolean }
+                  heartbeat_host: { type: string, example: "https://hc.example.com" }
+    patch:
+      summary: Change settings (administrator)
+      description: >
+        heartbeat_url is write-only: absent keeps the stored address, "" removes it, a value
+        replaces it.
+  /status:
+    get:
+      summary: Server status
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  trusted_proxies:
+                    type: array
+                    items: { type: string, example: "192.0.2.10/32" }
+  /checks:
+    get:
+      summary: Checks
+      description: >
+        For a caller who cannot edit checks (below administrator, or any read-scope token), header
+        values and the request body read "(hidden)", and URLs come without user, query or
+        fragment.
+  /checks/{id}:
+    get:
+      summary: One check, redacted as in GET /checks
+    patch:
+      summary: Change a check (administrator)
+      responses:
+        "400": { $ref: "#/components/responses/NewAddressNeedsSecret" }
+  /targets:
+    get:
+      summary: Targets; below administrator, URLs come without user, query or fragment
+  /targets/{name}:
+    patch:
+      summary: Change a target (administrator)
+      responses:
+        "400": { $ref: "#/components/responses/NewAddressNeedsSecret" }
+  /channels:
+    get:
+      summary: Channels; below administrator, URLs come without user, query or fragment
+  /channels/{id}:
+    patch:
+      summary: Change a channel (administrator)
+      description: An e-mail channel's host or port, or an ntfy channel's server, needs its secret again.
+      responses:
+        "400": { $ref: "#/components/responses/NewAddressNeedsSecret" }

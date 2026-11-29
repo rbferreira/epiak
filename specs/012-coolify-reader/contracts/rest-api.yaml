@@ -1,0 +1,96 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 012
+  version: 0.12.0
+  description: >
+    Routes this spec adds to the API: the Coolify instances Epiak reads, as spec 005's
+    /proxmox/clusters are for Proxmox VE. Everything here is also what the UI uses (Principle III).
+    Errors, authentication, versions (If-Match) and pagination are as in spec 002. The token is
+    never in an answer.
+paths:
+  /coolify/instances:
+    get:
+      summary: Coolify instances and what their readers see
+      responses:
+        "200": { content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/CoolifyInstance" } } } } }
+    post:
+      summary: Add an instance; its servers and resources appear at the first read
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/CoolifyInput" } } } }
+      responses:
+        "201": { content: { application/json: { schema: { $ref: "#/components/schemas/CoolifyInstance" } } } }
+        "422": { description: "coolify_unreachable, coolify_token_refused, coolify_tls_unknown (with the fingerprint to confirm)" }
+  /coolify/test:
+    post:
+      summary: >
+        The form's test, before the instance is saved: the first contact (with the same 422 codes as
+        adding it), then one read, and what its first read would add and adopt. Nothing changes.
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/CoolifyInput" } } } }
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/CoolifyTest" } } } }
+        "422": { description: "as POST /coolify/instances" }
+  /coolify/instances/{name}:
+    parameters: [{ name: name, in: path, required: true, schema: { type: string } }]
+    get:
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/CoolifyInstance" } } } } }
+    patch:
+      summary: >
+        A new address, token or certificate is contacted again before it is saved; an address on
+        another host needs the token again (new_address_needs_key, before anything is contacted);
+        If-Match required
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/CoolifyInput" } } } }
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/CoolifyInstance" } } } } }
+    delete:
+      summary: Stop reading the instance; the hosts it created are removed, history kept; adopted hosts stay
+      responses: { "204": { description: removed } }
+  /coolify/instances/{name}/test:
+    post:
+      summary: Read the stored instance once now and say what was found, without changing anything
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/CoolifyTest" } } } }
+components:
+  schemas:
+    CoolifyInstance:
+      type: object
+      properties:
+        name: { type: string }
+        url: { type: string, description: "http:// or https://" }
+        url_has_credentials: { type: boolean, description: "see Channel (spec 034)" }
+        has_secret: { type: boolean }
+        tls_fingerprint: { type: string }
+        tls_ca_pem: { type: string }
+        interval_s: { type: integer, minimum: 30, maximum: 600 }
+        enabled: { type: boolean }
+        version: { type: integer }
+        status:
+          type: object
+          description: the reader's state, in memory; "unknown" before its first read
+          properties:
+            health: { type: string, enum: [up, down, unknown] }
+            last_read_at: { type: [string, "null"], format: date-time }
+            last_duration_ms: { type: integer }
+            last_error: { type: string, description: "tls_unknown, token_refused, or the error's text" }
+            version: { type: string, description: "Coolify's" }
+            servers: { type: integer }
+            resources: { type: integer }
+            skipped: { type: integer, description: "entries of a type the reader does not know" }
+            series: { type: integer }
+    CoolifyTest:
+      type: object
+      properties:
+        version: { type: string }
+        servers: { type: integer }
+        resources: { type: integer }
+        skipped: { type: integer }
+        would_add: { type: array, items: { type: string } }
+        would_adopt: { type: array, items: { type: string } }
+    CoolifyInput:
+      type: object
+      required: [name, url, secret]
+      properties:
+        name: { type: string, pattern: "^[a-z0-9][a-z0-9._-]{0,62}$" }
+        url: { type: string, description: "no user, path or query" }
+        secret: { type: string, description: "the API token, with the read permission; write-only; empty on PATCH keeps the stored one" }
+        tls_fingerprint: { type: string }
+        tls_ca_pem: { type: string }
+        interval_s: { type: integer }
+        enabled: { type: boolean }

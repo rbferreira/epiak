@@ -1,0 +1,8 @@
+{
+ "data": {
+  "agent": "enabled=1",
+  "name": "sim",
+  "net0": "bridge=vmbr0",
+  "net1": "bridge=vmbr0,link_down=0"
+ }
+}

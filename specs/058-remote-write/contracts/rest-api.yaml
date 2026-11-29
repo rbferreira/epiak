@@ -1,0 +1,59 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 058 scope)
+  version: v1
+  description: |
+    Routes added by spec 058, under /api/v1 with the conventions of specs 001 to 010: the Error
+    schema and translated messages. The switch and the cap are the settings `remote_write_enabled`
+    and `remote_write_series_cap` (administrators, PATCH /settings).
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - token: []
+paths:
+  /write:
+    post:
+      summary: |
+        Prometheus remote-write 1.0 (snappy-compressed protobuf WriteRequest). 404 while the receiver
+        is off (the default). API tokens only, of scope read-write and an owner who may operate: a
+        session or a panel is 401 token_required, a read token 403. Series carry
+        `remote_source=<token name>`; `host` and `node` sent by the sender are kept as
+        `exported_host` / `exported_node`. Only float samples are stored.
+      requestBody:
+        required: true
+        content: { application/x-protobuf: { schema: { type: string, format: binary } } }
+      responses:
+        "204": { description: Stored }
+        "400": { description: "remote_write_malformed, or remote_write_capped (the source is at its active-series cap: samples of new series were refused, the rest stored)" }
+        "401": { description: Not authenticated, or token_required }
+        "403": { description: The token or its owner may not write }
+        "404": { description: The receiver is off }
+        "413": { description: body_too_large (8 MiB compressed) }
+        "415": { description: remote_write_unsupported (remote-write 2.0, or another encoding) }
+  /remote-write:
+    get:
+      summary: The receiver's state and the counters of each source since start (administrators)
+      responses:
+        "200":
+          description: State
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, series_cap, sources]
+                properties:
+                  enabled: { type: boolean }
+                  series_cap: { type: integer }
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        source: { type: string }
+                        active_series: { type: integer }
+                        samples_per_s: { type: number }
+                        samples_stored: { type: integer }
+                        samples_refused: { type: integer }
+                        samples_dropped: { type: integer }
+                        histograms_ignored: { type: integer }
+                        last_write_at: { type: string, format: date-time }

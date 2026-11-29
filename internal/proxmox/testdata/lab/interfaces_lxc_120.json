@@ -1,0 +1,100 @@
+{
+ "data": [
+  {
+   "hardware-address": "00:00:00:00:00:00",
+   "hwaddr": "00:00:00:00:00:00",
+   "inet": "127.0.0.1/8",
+   "inet6": "::1/128",
+   "ip-addresses": [
+    {
+     "ip-address": "127.0.0.1",
+     "ip-address-type": "inet",
+     "prefix": "8"
+    },
+    {
+     "ip-address": "::1",
+     "ip-address-type": "inet6",
+     "prefix": "128"
+    }
+   ],
+   "name": "lo"
+  },
+  {
+   "hardware-address": "bc:24:11:00:00:15",
+   "hwaddr": "bc:24:11:00:00:15",
+   "inet": "10.100.1.120/23",
+   "inet6": "fe80::be24:11ff:fe00:15/64",
+   "ip-addresses": [
+    {
+     "ip-address": "10.100.1.120",
+     "ip-address-type": "inet",
+     "prefix": "23"
+    },
+    {
+     "ip-address": "fe80::be24:11ff:fe00:15",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "eth0"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:16",
+   "hwaddr": "02:00:00:00:00:16",
+   "inet": "172.17.0.1/16",
+   "ip-addresses": [
+    {
+     "ip-address": "172.17.0.1",
+     "ip-address-type": "inet",
+     "prefix": "16"
+    }
+   ],
+   "name": "docker0"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:17",
+   "hwaddr": "02:00:00:00:00:17",
+   "inet": "192.168.113.1/24",
+   "inet6": "fe80::0:ff:fe00:17/64",
+   "ip-addresses": [
+    {
+     "ip-address": "192.168.113.1",
+     "ip-address-type": "inet",
+     "prefix": "24"
+    },
+    {
+     "ip-address": "fe80::0:ff:fe00:17",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "br-9e743148e70b"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:18",
+   "hwaddr": "02:00:00:00:00:18",
+   "inet6": "fe80::0:ff:fe00:18/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:18",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "veth6928422"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:19",
+   "hwaddr": "02:00:00:00:00:19",
+   "inet6": "fe80::0:ff:fe00:19/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:19",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "veth0da476f"
+  }
+ ]
+}

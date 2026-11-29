@@ -1,0 +1,15 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 060
+  version: 0.60.0
+paths:
+  /routing:
+    get:
+      summary: Rules, schedules and who is on call now and next
+      responses:
+        "200": { description: OK }
+    put:
+      summary: Replace the rules and the schedules together (admin)
+      responses:
+        "200": { description: OK }
+        "400": { description: A field is invalid }

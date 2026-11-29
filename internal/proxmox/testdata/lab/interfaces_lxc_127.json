@@ -1,0 +1,365 @@
+{
+ "data": [
+  {
+   "hardware-address": "00:00:00:00:00:00",
+   "hwaddr": "00:00:00:00:00:00",
+   "inet": "127.0.0.1/8",
+   "inet6": "::1/128",
+   "ip-addresses": [
+    {
+     "ip-address": "127.0.0.1",
+     "ip-address-type": "inet",
+     "prefix": "8"
+    },
+    {
+     "ip-address": "::1",
+     "ip-address-type": "inet6",
+     "prefix": "128"
+    }
+   ],
+   "name": "lo"
+  },
+  {
+   "hardware-address": "bc:24:11:00:00:34",
+   "hwaddr": "bc:24:11:00:00:34",
+   "inet": "10.100.1.118/23",
+   "inet6": "fe80::be24:11ff:fe00:34/64",
+   "ip-addresses": [
+    {
+     "ip-address": "10.100.1.118",
+     "ip-address-type": "inet",
+     "prefix": "23"
+    },
+    {
+     "ip-address": "fe80::be24:11ff:fe00:34",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "eth0"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:35",
+   "hwaddr": "02:00:00:00:00:35",
+   "inet": "172.18.0.1/16",
+   "inet6": "fe80::0:ff:fe00:35/64",
+   "ip-addresses": [
+    {
+     "ip-address": "172.18.0.1",
+     "ip-address-type": "inet",
+     "prefix": "16"
+    },
+    {
+     "ip-address": "fe80::0:ff:fe00:35",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "br-f8bdd0fa721f"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:36",
+   "hwaddr": "02:00:00:00:00:36",
+   "inet": "172.20.0.1/16",
+   "inet6": "fe80::0:ff:fe00:36/64",
+   "ip-addresses": [
+    {
+     "ip-address": "172.20.0.1",
+     "ip-address-type": "inet",
+     "prefix": "16"
+    },
+    {
+     "ip-address": "fe80::0:ff:fe00:36",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "br-f9223c5b6e9a"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:37",
+   "hwaddr": "02:00:00:00:00:37",
+   "inet": "172.17.0.1/16",
+   "inet6": "fe80::0:ff:fe00:37/64",
+   "ip-addresses": [
+    {
+     "ip-address": "172.17.0.1",
+     "ip-address-type": "inet",
+     "prefix": "16"
+    },
+    {
+     "ip-address": "fe80::0:ff:fe00:37",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "docker0"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:38",
+   "hwaddr": "02:00:00:00:00:38",
+   "inet": "172.19.0.1/16",
+   "inet6": "fe80::0:ff:fe00:38/64",
+   "ip-addresses": [
+    {
+     "ip-address": "172.19.0.1",
+     "ip-address-type": "inet",
+     "prefix": "16"
+    },
+    {
+     "ip-address": "fe80::0:ff:fe00:38",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "br-4f148ec44fa7"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:39",
+   "hwaddr": "02:00:00:00:00:39",
+   "inet6": "fe80::0:ff:fe00:39/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:39",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "vethb9f6d9e"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:3a",
+   "hwaddr": "02:00:00:00:00:3a",
+   "inet6": "fe80::0:ff:fe00:3a/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:3a",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "vethe2dc750"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:3b",
+   "hwaddr": "02:00:00:00:00:3b",
+   "inet6": "fe80::0:ff:fe00:3b/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:3b",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "veth0b71734"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:3c",
+   "hwaddr": "02:00:00:00:00:3c",
+   "inet6": "fe80::0:ff:fe00:3c/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:3c",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "veth26794d4"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:3d",
+   "hwaddr": "02:00:00:00:00:3d",
+   "inet6": "fe80::0:ff:fe00:3d/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:3d",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "veth061f00b"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:3e",
+   "hwaddr": "02:00:00:00:00:3e",
+   "inet6": "fe80::0:ff:fe00:3e/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:3e",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "vethc400ae1"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:3f",
+   "hwaddr": "02:00:00:00:00:3f",
+   "inet6": "fe80::0:ff:fe00:3f/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:3f",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "veth64e1798"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:40",
+   "hwaddr": "02:00:00:00:00:40",
+   "inet6": "fe80::0:ff:fe00:40/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:40",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "veth0dfa4ad"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:41",
+   "hwaddr": "02:00:00:00:00:41",
+   "inet6": "fe80::0:ff:fe00:41/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:41",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "veth10fe868"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:42",
+   "hwaddr": "02:00:00:00:00:42",
+   "inet6": "fe80::0:ff:fe00:42/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:42",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "vethade96b7"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:43",
+   "hwaddr": "02:00:00:00:00:43",
+   "inet6": "fe80::0:ff:fe00:43/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:43",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "veth899ecb6"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:44",
+   "hwaddr": "02:00:00:00:00:44",
+   "inet6": "fe80::0:ff:fe00:44/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:44",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "vethd3865ca"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:45",
+   "hwaddr": "02:00:00:00:00:45",
+   "inet6": "fe80::0:ff:fe00:45/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:45",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "vethdf2d97e"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:46",
+   "hwaddr": "02:00:00:00:00:46",
+   "inet6": "fe80::0:ff:fe00:46/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:46",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "veth48bb9a1"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:47",
+   "hwaddr": "02:00:00:00:00:47",
+   "inet6": "fe80::0:ff:fe00:47/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:47",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "veth1446c7c"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:48",
+   "hwaddr": "02:00:00:00:00:48",
+   "inet6": "fe80::0:ff:fe00:48/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:48",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "vethcf5c928"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:49",
+   "hwaddr": "02:00:00:00:00:49",
+   "inet6": "fe80::0:ff:fe00:49/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:49",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "veth6d04126"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:4a",
+   "hwaddr": "02:00:00:00:00:4a",
+   "inet6": "fe80::0:ff:fe00:4a/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:4a",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "veth3c1cbec"
+  },
+  {
+   "hardware-address": "02:00:00:00:00:4b",
+   "hwaddr": "02:00:00:00:00:4b",
+   "inet6": "fe80::0:ff:fe00:4b/64",
+   "ip-addresses": [
+    {
+     "ip-address": "fe80::0:ff:fe00:4b",
+     "ip-address-type": "inet6",
+     "prefix": "64"
+    }
+   ],
+   "name": "veth1713cb9"
+  }
+ ]
+}

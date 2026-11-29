@@ -1,0 +1,157 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 066 scope)
+  version: v1
+  description: |
+    Routes and fields added by spec 066 (network discovery, part 2), under /api/v1 with the
+    conventions of specs 001 to 010 and 065: authentication, CSRF for sessions, the Error schema,
+    field errors, `If-Match` versions on writes to an existing object. Administrators only.
+
+    Changes to routes of spec 065: `GET /settings/discovery` and `PUT /settings/discovery` gain
+    `oui_enabled`, `passive_enabled`, `passive_supported` and `oui` (the state of the vendor
+    download); `PATCH /discovery/devices/{id}` also takes `seen`, `vendor`, `name` and `type`; the
+    device gains the fields of `DiscoveryDevice` below.
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /settings/discovery:
+    put:
+      summary: |
+        Also takes `oui_enabled` (download the IEEE vendor registry, off by default; with it off Epiak
+        makes no request to the IEEE) and `passive_enabled` (listen to neighbor notifications, off by
+        default; 400 discovery_passive_unsupported where the server cannot)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/DiscoverySettingsInput" } } }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/DiscoverySettings" } } } }
+  /discovery/devices/{id}:
+    patch:
+      summary: |
+        Mark a device (`state`), say someone opened it (`seen`: clears the *new* highlight), or write
+        what a person knows: `vendor`, `name`, `type`. An empty text clears an edit. What a person
+        wrote wins over the registry and the guesses and is kept across scans. Audited.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/DiscoveryDeviceInput" } } }
+      responses:
+        "200": { description: The device, content: { application/json: { schema: { $ref: "#/components/schemas/DiscoveryDevice" } } } }
+  /discovery/new-devices:
+    get:
+      summary: |
+        The devices first seen since a time (default: 24 hours), newest first: the *New device* entries of
+        the overview's timeline. They are not incidents and notify nobody.
+      parameters:
+        - { name: since, in: query, schema: { type: string, format: date-time } }
+      responses:
+        "200":
+          description: Devices
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  devices: { type: array, items: { $ref: "#/components/schemas/DiscoveryDevice" } }
+  /discovery/rules:
+    get:
+      summary: The rules, by name
+      responses:
+        "200":
+          description: Rules
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rules: { type: array, items: { $ref: "#/components/schemas/DiscoveryRule" } }
+    post:
+      summary: |
+        Write a rule: a match on range, open ports and vendor, and the host to create (a package and
+        labels). At least one criterion is needed (400 discovery_rule_empty). Nothing is created by this
+        call: rules run after each scan.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/DiscoveryRuleInput" } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/DiscoveryRule" } } } }
+  /discovery/rules/{id}:
+    patch:
+      summary: Change a rule; fields left out keep their value. `range_id` null means any range. Needs If-Match
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/DiscoveryRuleInput" } } }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/DiscoveryRule" } } } }
+    delete:
+      summary: Remove a rule. The hosts it made stay, with their label. Needs If-Match
+      responses:
+        "204": { description: Removed }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: epiak_session }
+    token: { type: http, scheme: bearer }
+  schemas:
+    DiscoverySettings:
+      type: object
+      properties:
+        oui_enabled: { type: boolean }
+        passive_enabled: { type: boolean }
+        passive_supported: { type: boolean, description: "false off Linux" }
+        oui:
+          type: object
+          description: How the vendor registry download is going
+          properties:
+            url: { type: string }
+            updated_at: { type: [string, "null"], format: date-time }
+            entries: { type: integer }
+            error: { type: string, description: "why the last attempt failed, as the network said it" }
+            error_at: { type: [string, "null"], format: date-time }
+    DiscoverySettingsInput:
+      type: object
+      properties:
+        oui_enabled: { type: boolean }
+        passive_enabled: { type: boolean }
+    DiscoveryDeviceInput:
+      type: object
+      properties:
+        state: { type: string, enum: ["", known, ignored] }
+        seen: { type: boolean }
+        vendor: { type: string, maxLength: 100 }
+        name: { type: string, maxLength: 255 }
+        type: { type: string, enum: ["", router, switch, access-point, printer, camera, nas, server, workstation, phone, tv, iot, unknown] }
+    DiscoveryDevice:
+      type: object
+      description: The fields spec 066 adds to a device of spec 065
+      properties:
+        name: { type: string, description: "what a person wrote, else the first name found" }
+        vendor: { type: string, description: "what a person wrote, else the IEEE registry's; may be wrong or missing" }
+        vendor_source: { type: string, enum: ["", edited, ieee] }
+        type: { type: string, enum: [router, switch, access-point, printer, camera, nas, server, workstation, phone, tv, iot, unknown], description: "a hint, unless edited" }
+        os: { type: string, enum: ["", windows, linux, macos, embedded], description: "a coarse guess from open ports and vendor" }
+        edited: { type: array, items: { type: string, enum: [vendor, name, type] }, description: "the fields a person wrote" }
+        new: { type: boolean, description: "never seen before, and not yet opened or marked" }
+        new_at: { type: string, format: date-time }
+        rule: { type: string, description: "the rule that made its host" }
+        ipv6: { type: array, items: { type: string }, description: "addresses of the neighbor table with this device's MAC" }
+    DiscoveryRuleInput:
+      type: object
+      properties:
+        name: { type: string, maxLength: 100 }
+        range_id: { type: [integer, "null"] }
+        ports: { type: array, items: { type: integer, minimum: 1, maximum: 65535 }, maxItems: 20, description: "every one must be open" }
+        vendor: { type: string, maxLength: 100, description: "a word the vendor contains, in any case" }
+        package: { type: string, description: "a host package, or empty" }
+        labels: { type: object, additionalProperties: { type: string }, maxProperties: 20 }
+        enabled: { type: boolean }
+    DiscoveryRule:
+      allOf:
+        - $ref: "#/components/schemas/DiscoveryRuleInput"
+        - type: object
+          properties:
+            id: { type: integer }
+            range: { type: string }
+            version: { type: integer }
+            hosts: { type: integer, description: "how many devices it made hosts of" }

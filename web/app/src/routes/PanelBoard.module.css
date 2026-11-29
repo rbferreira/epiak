@@ -1,0 +1,47 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The board of a panel (spec 024): tiles read from across a room. Sizes follow the screen, as in
+   Panel.module.css; the title and the numbers are large and always shown, the chart is below. */
+.grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, clamp(300px, 30vw, 640px)), 1fr));
+  gap: clamp(8px, 1vw, 20px);
+  grid-auto-rows: 1fr;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  min-width: 0;
+  padding: 0.7em 0.9em 0.4em;
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--line-2);
+  background: var(--panel);
+}
+.title {
+  margin: 0;
+  font: 600 clamp(14px, 1.3vw, 26px) / 1.2 var(--font);
+  letter-spacing: 0;
+  color: var(--strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.values { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2em 1.2em; margin: 0; }
+.value { display: grid; gap: 0.1em; min-width: 0; }
+.value dt { order: 2; color: var(--muted); font-size: clamp(12px, 1.05vw, 22px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.value dd {
+  order: 1;
+  margin: 0;
+  font: 500 clamp(30px, 3.6vw, 78px) / 1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--strong);
+}
+/* The chart brings its own title bar; the tile has the title already. */
+.tile figure { box-shadow: none; border: 0; flex: 1; }
+.tile figcaption { display: none; }
+.empty { margin: 0; color: var(--muted); }

@@ -1,0 +1,32 @@
+# grafo do graphify: local (caminhos absolutos, cache, estado de branch)
+.graphify/
+
+# build Go
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+coverage.*
+
+# segredos e dados locais
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+
+# editores
+.idea/
+.vscode/
+
+# isolated worktrees for delegated implementation
+.claude/worktrees/
+
+# the built UI (make ui); only its README is committed
+/internal/webui/dist/*
+!/internal/webui/dist/README.md
+/web/app/node_modules/
+/web/app/dist/
+/web/app/test-results/
+/web/app/playwright-report/

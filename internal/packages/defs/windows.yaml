@@ -1,0 +1,172 @@
+# Copyright The Epiak Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# The Windows package (spec 022): a windows_exporter target attached to a host. There is no agent
+# for Windows yet (ADR-0008 backlog), so it names no collectors; the keep rules do what the Linux
+# package's do, and the charts share the Linux package's ids so the host page reads the same. Metric
+# names are those of windows_exporter 0.32 (checked against a real machine) (default port 9182).
+id: windows
+version: 2
+source: host
+
+keep:
+  # CPU per core, the three modes the charts and thresholds read (idle, user, privileged).
+  - name: windows_cpu_time_seconds_total
+    match: { mode: "idle|user|privileged" }
+  - name: "windows_memory_(available_bytes|physical_total_bytes)"
+  # Drive letters and mounted volumes; the unnamed HarddiskVolume entries are partitions with no
+  # letter (recovery, EFI) and are left out.
+  - name: "windows_logical_disk_(size_bytes|free_bytes|read_bytes_total|write_bytes_total|idle_seconds_total)"
+    drop: { volume: "(?i)HarddiskVolume.*" }
+  # Physical adapters only: no loopback, tunnels, virtual switches, or the driver-layer copies
+  # (WFP, QoS, filter) Windows lists for each one.
+  - name: "windows_net_(bytes_received|bytes_sent|packets_received_errors|packets_outbound_errors|packets_received_discarded|packets_outbound_discarded)_total"
+    drop: { nic: "(?i)loopback.*|isatap.*|teredo.*|6to4.*|vethernet.*|.*(miniport|filter|qos|scheduler|wfp|native[ _]mac[ _]layer|lightweight|bluetooth|local[ _]area[ _]connection[ _*]+).*" }
+  # Services: windows_exporter sends a state and a start mode for every service, 8 + 5 series
+  # each and a stopped one costs the same as a running one, so only the roles that matter on a
+  # server are kept (and, of those, the "stopped" state and the automatic start mode). The usual
+  # noise (updaters, per-user and on-demand services) never gets in.
+  - name: windows_service_state
+    match: { state: stopped, service: "(?i)eventlog|spooler|w32time|winrm|dnscache|dhcp|lanmanserver|lanmanworkstation|netlogon|mpssvc|bfe|schedule|cryptsvc|termservice|rpcss|samss|winmgmt|windows_exporter|w3svc|iisadmin|was|msdtc|dns|ntds|kdc|dfsr|iphlpsvc|vmms|hvhost|mssqlserver|mssql[$].*|sqlserveragent|sqlagent[$].*|sqlbrowser|mysql.*|postgresql.*|docker|sshd|veeam.*" }
+  - name: windows_service_start_mode
+    match: { start_mode: auto, service: "(?i)eventlog|spooler|w32time|winrm|dnscache|dhcp|lanmanserver|lanmanworkstation|netlogon|mpssvc|bfe|schedule|cryptsvc|termservice|rpcss|samss|winmgmt|windows_exporter|w3svc|iisadmin|was|msdtc|dns|ntds|kdc|dfsr|iphlpsvc|vmms|hvhost|mssqlserver|mssql[$].*|sqlserveragent|sqlagent[$].*|sqlbrowser|mysql.*|postgresql.*|docker|sshd|veeam.*" }
+  - name: "windows_system_(boot_time_timestamp|processor_queue_length)"
+  - name: windows_os_info
+  - name: windows_exporter_collector_success
+
+charts:
+  - id: cpu
+    group: overview
+    unit: ratio
+    series:
+      - expr: 'clamp(1 - avg by (host) (rate(windows_cpu_time_seconds_total{host="$host",mode="idle"}[$window])), 0, 1)'
+        label: cpu
+
+  # User and privileged (kernel) time; the Linux chart's "system".
+  - id: cpu_modes
+    group: overview
+    unit: ratio
+    series:
+      - expr: 'clamp(avg by (host) (rate(windows_cpu_time_seconds_total{host="$host",mode="user"}[$window])), 0, 1)'
+        label: user
+      - expr: 'clamp(avg by (host) (rate(windows_cpu_time_seconds_total{host="$host",mode="privileged"}[$window])), 0, 1)'
+        label: system
+
+  - id: memory
+    group: overview
+    unit: bytes
+    series:
+      - expr: 'windows_memory_physical_total_bytes{host="$host"} - windows_memory_available_bytes{host="$host"}'
+        label: used
+      - expr: 'windows_memory_physical_total_bytes{host="$host"}'
+        label: total
+
+  - id: uptime
+    group: overview
+    unit: seconds
+    series:
+      - expr: 'time() - windows_system_boot_time_timestamp{host="$host"}'
+        label: uptime
+
+  # Services that start by themselves and are stopped now, among the ones the package keeps (the
+  # roles that matter on a server). Zero is the healthy line.
+  - id: services_stopped
+    group: overview
+    unit: none
+    series:
+      - expr: 'sum by (host) (windows_service_state{host="$host",state="stopped"} and on (host, service) (windows_service_start_mode{host="$host",start_mode="auto"} == 1))'
+        label: stopped
+
+  - id: filesystems
+    group: storage
+    unit: ratio
+    series:
+      - expr: '1 - windows_logical_disk_free_bytes{host="$host"} / (windows_logical_disk_size_bytes{host="$host"} > 0)'
+
+  - id: disk
+    group: storage
+    unit: bytes_per_second
+    series:
+      - expr: 'sum by (host) (rate(windows_logical_disk_read_bytes_total{host="$host"}[$window]))'
+        label: read
+      - expr: 'sum by (host) (rate(windows_logical_disk_write_bytes_total{host="$host"}[$window]))'
+        label: written
+
+  # How much of the time each volume was busy: one minus the share it spent idle.
+  - id: disk_util
+    group: storage
+    unit: ratio
+    series:
+      - expr: 'clamp(1 - rate(windows_logical_disk_idle_seconds_total{host="$host"}[$window]), 0, 1)'
+
+  - id: network
+    group: network
+    unit: bytes_per_second
+    series:
+      - expr: 'sum by (host) (rate(windows_net_bytes_received_total{host="$host"}[$window]))'
+        label: in
+      - expr: 'sum by (host) (rate(windows_net_bytes_sent_total{host="$host"}[$window]))'
+        label: out
+
+  # Packets with errors, per second.
+  - id: network_errors
+    group: network
+    unit: none
+    series:
+      - expr: 'sum by (host) (rate(windows_net_packets_received_errors_total{host="$host"}[$window]))'
+        label: in
+      - expr: 'sum by (host) (rate(windows_net_packets_outbound_errors_total{host="$host"}[$window]))'
+        label: out
+
+  # Packets discarded, per second.
+  - id: network_drops
+    group: network
+    unit: none
+    series:
+      - expr: 'sum by (host) (rate(windows_net_packets_received_discarded_total{host="$host"}[$window]))'
+        label: in
+      - expr: 'sum by (host) (rate(windows_net_packets_outbound_discarded_total{host="$host"}[$window]))'
+        label: out
+
+  # Threads waiting for a processor: the Windows counterpart of the load average. Several per core
+  # for long is a CPU that cannot keep up.
+  - id: cpu_queue
+    group: pressure
+    unit: none
+    series:
+      - expr: 'windows_system_processor_queue_length{host="$host"}'
+        label: queue
+
+thresholds:
+  - name: filesystem_used
+    expr: '100 * (1 - windows_logical_disk_free_bytes / (windows_logical_disk_size_bytes > 0))'
+    op: ">"
+    unit: percent
+    value: 90
+    for_s: 300
+    severity: medium
+    labels: [volume]
+  - name: memory_available
+    expr: '100 * windows_memory_available_bytes / windows_memory_physical_total_bytes'
+    op: "<"
+    unit: percent
+    value: 5
+    for_s: 600
+    severity: high
+  - name: cpu_busy
+    expr: 'clamp(100 * (1 - avg by (host) (rate(windows_cpu_time_seconds_total{mode="idle"}[5m]))), 0, 100)'
+    op: ">"
+    unit: percent
+    value: 95
+    for_s: 900
+    severity: medium
+  # A service that starts by itself and is stopped (the keep rules already leave out the usual
+  # ones). The left side is 1 only while the service is stopped.
+  - name: service_stopped
+    expr: 'windows_service_state{state="stopped"} and on (host, service) (windows_service_start_mode{start_mode="auto"} == 1)'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 300
+    severity: high
+    labels: [service]

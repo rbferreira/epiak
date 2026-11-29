@@ -1,0 +1,97 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 057 scope)
+  version: v1
+  description: |
+    One read-only route added by spec 057, under the same /api/v1 prefix and conventions as spec 008:
+    authentication, the Error schema. Readable by every role that can read Insights and by API tokens;
+    not by a panel session (panel_read_only). Computed from the incident history of the last 30 days;
+    it changes nothing. The rules are in spec.md (R1 to R8).
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /insights/tuning:
+    get:
+      summary: Tuning suggestions from the incident history of the last 30 days
+      responses:
+        "200":
+          description: Suggestions, possibly none
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Report" }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: epiak_session }
+    token: { type: http, scheme: bearer }
+  schemas:
+    Error:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string }
+        message: { type: string }
+    Report:
+      type: object
+      required: [window, rules, suggestions]
+      properties:
+        window:
+          type: object
+          required: [from, to]
+          properties:
+            from: { type: string, format: date-time }
+            to: { type: string, format: date-time }
+        rules:
+          type: object
+          description: The constants the suggestions were computed with (spec 057, R1 to R8)
+          required: [window_s, short_s, min_incidents, confirm_min_s, confirm_max_s, for_short_s, for_max_s, value_step]
+          properties:
+            window_s: { type: integer, example: 2592000 }
+            short_s: { type: integer, example: 600 }
+            min_incidents: { type: integer, example: 3 }
+            confirm_min_s: { type: integer, example: 120 }
+            confirm_max_s: { type: integer, example: 600 }
+            for_short_s: { type: integer, example: 900 }
+            for_max_s: { type: integer, example: 900 }
+            value_step: { type: number, example: 0.1 }
+        suggestions:
+          type: array
+          description: At most 10, ordered by avoided incidents then by incidents, descending. Empty when nothing needs tuning.
+          items: { $ref: "#/components/schemas/Suggestion" }
+    Suggestion:
+      type: object
+      required: [kind, object, current, proposed, incidents, flapping, short, avoided, link]
+      properties:
+        kind:
+          type: string
+          enum: [confirmation, threshold_duration, threshold_value]
+        object:
+          type: object
+          required: [key, name]
+          properties:
+            key: { type: string, description: "check:<id>, host:<name> or threshold:<id>" }
+            name: { type: string }
+        current:
+          type: number
+          description: Seconds for confirmation and duration; the threshold value for threshold_value
+        proposed:
+          type: number
+        unit:
+          type: string
+          enum: [s, value]
+        incidents:
+          type: integer
+          description: Incidents of the object in the window (own incidents and micro-outages)
+        flapping:
+          type: integer
+        short:
+          type: integer
+          description: Short incidents (R1), micro-outages included
+        avoided:
+          type: [integer, "null"]
+          description: Incidents the proposed value would have avoided (R3, R6); null for threshold_value (R7)
+        link:
+          type: string
+          description: Where the setting is changed, a path of the web UI

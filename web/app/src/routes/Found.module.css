@@ -1,0 +1,228 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The Found list (spec 065, redesigned by spec 077): counters that are the list's views, then devices
+   grouped by kind, two lines a row. The only colours are *Exposed* (--med: a problem open now) and the
+   --strong rule of a new device (DESIGN.md §2). */
+
+/* ---- Views: a row of counters, each one a toggle button ---- */
+.counters {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  box-shadow: var(--lift);
+}
+.counter {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 14px 11px;
+  border: 0;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.counter:hover, .counter:active { background: var(--raised); }
+.counter:focus-visible { outline: 2px solid var(--strong); outline-offset: -2px; }
+.counter[aria-pressed="true"] { background: var(--raised); }
+/* The pressed counter's rule slides to the one chosen once the mark is ready (DESIGN.md §10). */
+.counters:not([data-glide]) .counter[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--strong); }
+.counterMark { z-index: 2; }
+.counterMark::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--strong); }
+.counter[data-alert]::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--med); }
+.label { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
+.counter[aria-pressed="true"] .label { color: var(--strong); }
+.counter[data-alert] .label, .counter[data-alert] .big { color: var(--med); }
+.big { font: 500 26px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--strong); }
+.zero { color: var(--muted); }
+.context { font: 400 12px/1.25 var(--mono); color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.counter[data-alert] .context { color: var(--text); }
+
+/* ---- Tools and the selection bar ---- */
+.tools { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; justify-content: space-between; }
+.tools .grow { flex: 0 1 360px; min-width: 220px; }
+.scanning { margin: 0; padding: 6px 10px; border-left: 3px solid var(--strong); font: 400 12.5px/1.4 var(--mono); color: var(--text); background: var(--panel); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--strong); box-shadow: var(--lift); }
+.bar strong { color: var(--strong); }
+.textButton { border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; padding: 0 4px; min-height: 28px; }
+.textButton:hover { color: var(--strong); }
+.textButton:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; color: var(--strong); }
+.pickAll { display: none; }
+.result { display: grid; gap: 6px; }
+.result ul { margin: 0; padding-left: 18px; }
+.empty { margin: 0; padding: 22px 18px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); color: var(--muted); font-size: 14px; }
+
+/* ---- The list ---- */
+.wrap { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); }
+.wrap:focus { outline: none; }
+.wrap:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
+.table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+.colCheck { width: 40px; }
+.colKind { width: 150px; }
+.colPorts { width: 170px; }
+.colSeen { width: 140px; }
+.colActions { width: 176px; }
+.table thead th {
+  padding: 9px 12px;
+  text-align: left;
+  font: 600 12px/1.2 var(--font);
+  letter-spacing: 0;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.table td { padding: 8px 12px; vertical-align: middle; border-bottom: 1px solid var(--line); min-width: 0; transition: background-color var(--dur-fast) var(--ease-out); }
+/* The checkbox sits in a label that is the touch target (DESIGN.md §8). */
+.pick { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; min-height: 20px; cursor: pointer; }
+.table input[type="checkbox"] { margin: 0; width: 15px; height: 15px; accent-color: var(--strong); cursor: pointer; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.group th {
+  padding: 8px 12px 7px;
+  text-align: left;
+  background: var(--raised);
+  border-bottom: 1px solid var(--line);
+  font: 600 13.5px/1.2 var(--font);
+  letter-spacing: 0;
+  color: var(--strong);
+}
+tbody + tbody .group th { border-top: 1px solid var(--line); }
+.count { margin-left: 6px; font: 500 12px/1 var(--mono); letter-spacing: 0; color: var(--muted); }
+
+.row:hover td { background: color-mix(in srgb, var(--raised) 55%, transparent); transition-duration: 0s; }
+.row[data-open] td { background: var(--raised); border-bottom-color: transparent; }
+/* A rule on the left: --med for an exposed service, --strong for a device never opened. */
+.row[data-new] td:first-child { box-shadow: inset 3px 0 0 var(--strong); }
+.row[data-exposed] td:first-child { box-shadow: inset 3px 0 0 var(--med); }
+
+.line1 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; color: var(--text); font-size: 13.5px; line-height: 1.35; }
+.sub { display: block; margin-top: 2px; font: 400 12px/1.3 var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.name {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 600 14.5px/1.3 var(--font);
+  color: var(--strong);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.name:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
+.noName { font-weight: 500; color: var(--muted); }
+.row[data-absent] .name, .row[data-absent] .line1 { color: var(--muted); }
+/* One line, always: the vendor gives way first, cut with an ellipsis (its full name is in the tooltip). */
+.meta { display: flex; flex-wrap: nowrap; margin-top: 3px; font: 400 12px/1.35 var(--mono); color: var(--muted); min-width: 0; overflow: hidden; }
+.meta span { white-space: nowrap; flex: none; }
+.meta span:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.meta span + span::before { content: "·"; margin: 0 7px; color: var(--dim); }
+.badgeNew, .badgeExposed {
+  display: inline-block;
+  padding: 0 6px;
+  font: 600 10px/17px var(--font);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border: 1px solid currentColor;
+}
+.badgeNew { color: var(--strong); }
+.badgeExposed { color: var(--med); }
+.ports { display: block; font: 400 12.5px/1.35 var(--mono); font-variant-numeric: tabular-nums; color: var(--text); word-spacing: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.more, .none { color: var(--muted); }
+
+.actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.act { composes: secondary from "../components/Button.module.css"; padding: 0 12px; }
+.toggle { composes: icon from "../components/Button.module.css"; }
+
+/* ---- Details, under the row ---- */
+.detailsRow td { padding: 0; background: var(--raised); border-bottom: 1px solid var(--line); }
+.details { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 1px; background: var(--line); border-top: 1px solid var(--line); }
+.pane { display: grid; align-content: start; gap: 10px; padding: 14px 16px 16px; background: var(--panel); min-width: 0; }
+.pane h2 { margin: 0; font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
+.facts { display: grid; gap: 7px; margin: 0; }
+.fact { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 10px; align-items: baseline; font-size: 13px; }
+.fact dt { font: 600 12px/1.5 var(--font); letter-spacing: 0; color: var(--muted); }
+.fact dd { margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--text); }
+.list { display: grid; gap: 2px; }
+.portList { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.text { margin: 0; font-size: 13.5px; color: var(--text); }
+.plan { display: grid; gap: 6px; font-size: 13px; }
+.plan ul { margin: 0; padding-left: 16px; display: grid; gap: 2px; }
+.plan p { margin: 0; }
+.decide { display: flex; flex-wrap: wrap; gap: 8px; }
+.pane > p.muted { margin: 0; font-size: 12.5px; }
+.exposedNote { display: grid; gap: 4px; margin: 0; padding: 8px 10px; border-left: 3px solid var(--med); background: var(--raised); font-size: 13px; color: var(--text); }
+.exposedNote strong { font: 600 11px/1.3 var(--font); letter-spacing: 0.1em; text-transform: uppercase; color: var(--med); }
+
+/* ---- Narrower windows ---- */
+@media (max-width: 1239px) {
+  .counters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .details { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .details > form { grid-column: 1 / -1; }
+  .colKind { width: 130px; }
+  .colPorts { width: 140px; }
+}
+
+/* A phone: each device is a block of two lines plus its facts, the action at the right. */
+@media (max-width: 760px) {
+  .counters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pickAll { display: inline-block; }
+  .big { font-size: 22px; }
+  .counter { padding: 8px 10px 9px; }
+  .context { display: none; }
+  .table, .table tbody { display: block; }
+  .table colgroup, .table thead { display: none; }
+  .group, .group th { display: block; }
+  .row {
+    display: grid;
+    grid-template-columns: 28px max-content minmax(0, 1fr) max-content;
+    grid-template-areas:
+      "check device device actions"
+      ". kind ports seen";
+    align-items: start;
+    gap: 4px 10px;
+    padding: 10px 12px 10px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .mac { display: none; }
+  .cellKind .sub, .cellSeen .sub { display: none; }
+  .row td { display: block; padding: 0; border: 0; background: none !important; }
+  .row[data-new], .row[data-exposed] { box-shadow: inset 3px 0 0 var(--strong); }
+  .row[data-exposed] { box-shadow: inset 3px 0 0 var(--med); }
+  .row[data-new] td:first-child, .row[data-exposed] td:first-child { box-shadow: none; }
+  .row[data-open] { background: var(--raised); }
+  .cellCheck { grid-area: check; padding-top: 3px !important; }
+  .cellDevice { grid-area: device; min-width: 0; }
+  .cellActions { grid-area: actions; }
+  .cellKind { grid-area: kind; min-width: 0; }
+  .cellPorts { grid-area: ports; min-width: 0; }
+  .cellSeen { grid-area: seen; min-width: 0; text-align: right; }
+  .cellKind .line1, .cellSeen .line1 { font-size: 12.5px; color: var(--muted); display: block; }
+  .ports { font-size: 12px; color: var(--muted); }
+  .meta { font-size: 11.5px; }
+  .detailsRow, .detailsRow td { display: block; }
+  .details { grid-template-columns: minmax(0, 1fr); }
+  .fact { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+
+/* Touch: targets of 44 px (DESIGN.md §8). The controls take --control-h; the checkbox's label and the
+   name grow their hit area without moving the layout. */
+@media (pointer: coarse) {
+  .pick { min-width: 44px; min-height: 44px; margin: -12px; }
+  .table input[type="checkbox"] { width: 20px; height: 20px; }
+  .name { padding: 12px 0; margin: -12px 0; }
+  .textButton { min-height: var(--control-h); }
+  .counter { min-height: var(--row-h); }
+}

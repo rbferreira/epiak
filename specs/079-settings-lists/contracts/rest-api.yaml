@@ -1,0 +1,47 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 079
+  version: 0.79.0
+  description: >
+    The audit screen's views and search. Errors and authentication are as in specs 001 and 004.
+paths:
+  /audit:
+    get:
+      summary: Audit log entries (admin), newest first
+      description: >
+        As in spec 001, with three more filters. A view selects people (users, tokens, and a person
+        acting from a chat), Epiak by itself, or sign-ins (login, login.failed, logout); q matches the
+        actor, the action, the object or the detail, ignoring case; q_actions lists action codes
+        that match too (the UI sends the actions whose words, in the reader's language, contain q).
+      parameters:
+        - { name: since, in: query, schema: { type: string, format: date-time } }
+        - { name: actor, in: query, schema: { type: string } }
+        - { name: action, in: query, schema: { type: string } }
+        - { name: view, in: query, schema: { type: string, enum: [people, epiak, sign_ins] } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: q_actions, in: query, schema: { type: string }, description: "comma-separated action codes" }
+        - { name: limit, in: query, schema: { type: integer, default: 100, maximum: 1000 } }
+      responses:
+        "200": { description: Entries }
+        "400": { description: "invalid_input: an unknown view or a bad since" }
+  /audit/counts:
+    get:
+      summary: How many entries each view holds (admin), for the same since, q and q_actions
+      parameters:
+        - { name: since, in: query, schema: { type: string, format: date-time } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: q_actions, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [people, epiak, sign_ins, failed_sign_ins, all]
+                properties:
+                  people: { type: integer }
+                  epiak: { type: integer }
+                  sign_ins: { type: integer }
+                  failed_sign_ins: { type: integer }
+                  all: { type: integer }

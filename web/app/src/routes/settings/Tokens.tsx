@@ -1,0 +1,121 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { ApiError, del, get, post } from "../../api/client";
+import { CopyText } from "../../components/CopyText";
+import { formatTime, useTimeZone } from "../../components/Time";
+import { Confirm } from "../../forms/Confirm";
+import { Select, TextField } from "../../forms/fields";
+import { placeError } from "../../forms/useForm";
+import { SettingsFrame } from "../../components/SettingsFrame";
+import f from "../Form.module.css";
+import h from "../Host.module.css";
+import s from "../../forms/Forms.module.css";
+
+interface Token {
+  id: number;
+  name: string;
+  prefix: string;
+  scope: "read" | "read-write";
+  expires_at: string | null;
+  last_used_at: string | null;
+}
+
+// Tokens are for scripts and other tools, such as Grafana (spec 006 story 4). A new token's value
+// is shown once, here, and never again (Principle VI).
+export default function Tokens() {
+  const { t, i18n } = useTranslation();
+  const tz = useTimeZone();
+  const qc = useQueryClient();
+  const list = useQuery({ queryKey: ["tokens"], queryFn: () => get<Token[]>("/tokens") });
+  const [name, setName] = useState("");
+  const [scope, setScope] = useState<Token["scope"]>("read");
+  const [value, setValue] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState<Token | null>(null);
+  const when = (iso: string | null) => (iso ? formatTime(iso, i18n.language, tz) : "—");
+
+  const create = async (ev: FormEvent) => {
+    ev.preventDefault();
+    setError(null);
+    try {
+      const out = await post<{ value_once: string }>("/tokens", { name, scope });
+      setValue(out.value_once);
+      setName("");
+      await qc.invalidateQueries({ queryKey: ["tokens"] });
+    } catch (e) {
+      const p = placeError(e, t("common.network_error"));
+      setError(Object.values(p.fields)[0] ?? p.form);
+    }
+  };
+  const revoke = async () => {
+    if (!revoking) return;
+    try {
+      await del(`/tokens/${revoking.id}`);
+      setRevoking(null);
+      await qc.invalidateQueries({ queryKey: ["tokens"] });
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : t("common.network_error"));
+      setRevoking(null);
+    }
+  };
+
+  return (
+    <SettingsFrame area="tokens">
+      {value && (
+        <div className={f.done} role="status">
+          <p className={f.ok}>{t("tokens.created")}</p>
+          <CopyText text={value} />
+          <p className={f.hint}>{t("channels.secret_once")}</p>
+        </div>
+      )}
+      <form className={`${f.form} ${f.box}`} onSubmit={create} aria-label={t("tokens.create")}>
+        <TextField label={t("tokens.name")} hint={t("tokens.name_hint")} example="grafana" value={name} onChange={setName} required autoComplete="off" />
+        <Select
+          label={t("tokens.scope")}
+          hint={t("tokens.scope_hint")}
+          value={scope}
+          onChange={(v) => setScope(v as Token["scope"])}
+          options={[
+            { value: "read", label: t("tokens.scope_read") },
+            { value: "read-write", label: t("tokens.scope_read_write") },
+          ]}
+        />
+        {error && (
+          <p className={f.error} role="alert">
+            {error}
+          </p>
+        )}
+        <div className={f.buttons}>
+          <button className={f.primary}>{t("tokens.create")}</button>
+        </div>
+      </form>
+      <ul className={h.list}>
+        {(list.data ?? []).map((tk) => (
+          <li key={tk.id}>
+            <strong className={h.mono}>{tk.name}</strong>
+            <span className={h.mono}>{tk.prefix}…</span>
+            <span className={h.muted}>
+              {tk.scope === "read" ? t("tokens.scope_read") : t("tokens.scope_read_write")} · {t("tokens.last_used", { when: when(tk.last_used_at) })}
+            </span>
+            <button type="button" className={`${f.secondary} ${s.danger}`} onClick={() => setRevoking(tk)}>
+              {t("tokens.revoke")}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <Confirm
+        open={revoking !== null}
+        title={t("tokens.revoke_title", { name: revoking?.name ?? "" })}
+        consequences={[t("tokens.revoke_effect")]}
+        action={t("tokens.revoke")}
+        danger
+        onConfirm={revoke}
+        onCancel={() => setRevoking(null)}
+      />
+    </SettingsFrame>
+  );
+}

@@ -1,0 +1,4 @@
+# A file as smart_metrics.sh writes it for the textfile collector.
+# HELP node_disk_temperature_celsius Disk temperature from SMART.
+# TYPE node_disk_temperature_celsius gauge
+node_disk_temperature_celsius{device="sda",model="WD40EFRX",serial="WD-0001",transport="sat",is_usb="true"} 38

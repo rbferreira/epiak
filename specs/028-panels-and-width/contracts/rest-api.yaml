@@ -1,0 +1,29 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 028
+  version: 0.28.0
+  description: >
+    The order of a panel's board. Errors and authentication are as in specs 002 and 004.
+paths:
+  /panels/{id}/charts/order:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    put:
+      summary: Reorder the charts of a panel's board
+      description: >
+        Administrator (a panel session gets 403). The body lists every chart id of the board,
+        once each, in the new order. Audited as panel.chart_order.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids: { type: array, items: { type: integer } }
+      responses:
+        "204": { description: Reordered }
+        "400": { description: "validation: ids is not the board's charts, each once" }
+        "403": { description: forbidden }
+        "404": { description: not_found (unknown or revoked panel) }

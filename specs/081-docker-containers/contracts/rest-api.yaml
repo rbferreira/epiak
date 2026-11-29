@@ -1,0 +1,178 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 081
+  version: 0.81.0
+  description: >
+    Containers of Docker and Podman hosts, read by the agent (ADR-0019). The reads are built in part
+    2 of the spec; the two writes (PATCH and DELETE of a container) are built in the store in part 2
+    and routed in part 3 with their screen, since every write needs one, and so are the charts. Errors and authentication
+    are as in specs 001 and 004. Every write is audited (container.update, container.forget).
+paths:
+  /hosts/{name}/containers:
+    get:
+      summary: The host's containers, running first, then by name
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The host's containers and what the agent said of its engine
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [engine, containers]
+                properties:
+                  engine: { $ref: "#/components/schemas/Engine" }
+                  containers: { type: array, items: { $ref: "#/components/schemas/Container" } }
+        "404": { description: "not_found: no such host" }
+  /hosts/{name}/containers/{container}:
+    patch:
+      summary: Mark a container expected or not (operator)
+      description: >
+        An expected container that vanishes opens an incident (Vanished); one that is not leaves only
+        a timeline entry.
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+        - { name: container, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected]
+              properties:
+                expected: { type: boolean }
+      responses:
+        "200": { description: The container, as in the list, content: { application/json: { schema: { $ref: "#/components/schemas/Container" } } } }
+        "404": { description: "not_found: no such host or container" }
+    delete:
+      summary: Forget a container that is gone (operator)
+      description: Closes its open incidents as removed. A container that is still listed by the agent is refused.
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+        - { name: container, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Forgotten }
+        "404": { description: "not_found: no such host or container" }
+        "409": { description: "container_present: the agent still lists it" }
+  /hosts/{name}/containers/{container}/charts:
+    get:
+      summary: The charts of one container (part 3)
+      description: >
+        The charts of the host's package for a container (`for: container`), with the host and the
+        container filled in, as the host's charts are; `$window` is left for the client. Empty when
+        the host has no package. A gone container still has its history.
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+        - { name: container, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The charts, content: { application/json: { schema: { type: array, items: { type: object, required: [id, unit, series] } } } } }
+        "404": { description: "not_found: no such host or container" }
+  /containers:
+    get:
+      summary: Every host's containers
+      parameters:
+        - { name: view, in: query, schema: { type: string, enum: [attention, running, stopped, all], default: all } }
+        - { name: q, in: query, schema: { type: string }, description: "matches the name, image, Compose project or host, ignoring case" }
+      responses:
+        "200":
+          description: Containers, grouped by the client; each carries its host
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Container" } }
+        "400": { description: "invalid_input: an unknown view" }
+  /containers/events:
+    get:
+      summary: Every host's container timeline entries since a time, latest first, at most 200
+      description: >
+        Image changes, exits nobody asked for, OOM kills and vanishings (spec 081, FR-026), for the
+        overview's timeline. Not incidents; they notify nobody.
+      parameters:
+        - { name: since, in: query, schema: { type: string, format: date-time }, description: "default: 24 hours ago" }
+      responses:
+        "200":
+          description: The entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events]
+                properties:
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      required: [host, at, kind, container, detail]
+                      properties:
+                        host: { type: string }
+                        at: { type: string, format: date-time }
+                        kind: { type: string, enum: [container_image_changed, container_exited, container_oom_kill, container_vanished] }
+                        container: { type: string }
+                        detail: { type: object, additionalProperties: { type: string }, description: "image, exit_code, restarts, count" }
+        "400": { description: "invalid_input: since is not a date-time" }
+  /containers/counts:
+    get:
+      summary: How many containers each view holds, for the same q
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [attention, running, stopped, all, omitted]
+                properties:
+                  attention: { type: integer, description: "with an open incident, unhealthy, or down and not asked to stop" }
+                  running: { type: integer }
+                  stopped: { type: integer }
+                  all: { type: integer }
+                  omitted: { type: integer, description: "past every host's cap, not listed" }
+components:
+  schemas:
+    Engine:
+      type: object
+      required: [state]
+      properties:
+        state: { type: string, enum: [ok, unreachable, unknown, none], description: "unknown: nothing heard of the engine for 5 minutes (no engine any more, or the host is silent); none: the agent never reported an engine" }
+        kind: { type: string, enum: [docker, podman] }
+        version: { type: string }
+        cgroup_v2: { type: boolean, description: "false: no usage (cgroup v1)" }
+        omitted: { type: integer }
+        reported_at: { type: string, format: date-time, description: "when the list applied last was received" }
+    Container:
+      type: object
+      required: [host, name, image, state, expected, first_seen, last_seen]
+      properties:
+        host: { type: string }
+        name: { type: string, description: "how Epiak knows it across recreations; the container label of its series" }
+        engine_name: { type: string, description: "the engine's name, when it differs (a Coolify deployment, a Swarm task)" }
+        image: { type: string }
+        compose_project: { type: string }
+        compose_service: { type: string }
+        coolify: { type: string, description: "the linked Coolify resource's host, when linked" }
+        state: { type: string, enum: [created, running, paused, restarting, removing, exited, dead, gone, unknown] }
+        health: { type: string, enum: [healthy, unhealthy, starting] }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        exit_code: { type: integer }
+        exit_requested: { type: boolean, description: "absent when unknown" }
+        oom_killed: { type: boolean }
+        restart_count: { type: integer }
+        ports:
+          type: array
+          items:
+            type: object
+            required: [private, proto]
+            properties:
+              ip: { type: string }
+              private: { type: integer }
+              public: { type: integer }
+              proto: { type: string }
+        expected: { type: boolean }
+        incident: { type: integer, description: "the open incident's id, if any" }
+        first_seen: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+        gone_at: { type: string, format: date-time }

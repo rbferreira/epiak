@@ -1,0 +1,116 @@
+version: "2"
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - bodyclose
+    - depguard
+    - errorlint
+    - misspell
+    - nolintlint
+  settings:
+    depguard:
+      rules:
+        # ADR-0004 and ADR-0010: only storage and query use the Prometheus library.
+        # internal/collect may use the exposition parser only (plan of spec 001).
+        prometheus:
+          files:
+            - "$all"
+            - "!$test"
+            - "!**/internal/store/**"
+            - "!**/internal/query/**"
+            - "!**/internal/collect/**"
+          deny:
+            - pkg: github.com/prometheus/prometheus
+              desc: only internal/store and internal/query may import the Prometheus library (ADR-0004, ADR-0010)
+        # Tests outside store and query may build label sets to feed the storage, and use
+        # nothing else of the library.
+        prometheus-collect:
+          files:
+            - "**/internal/collect/**"
+            - "$test"
+            - "!**/internal/store/**"
+            - "!**/internal/query/**"
+          deny:
+            - pkg: github.com/prometheus/prometheus/tsdb
+              desc: collect writes through internal/store
+            - pkg: github.com/prometheus/prometheus/promql
+              desc: collect does not query
+            - pkg: github.com/prometheus/prometheus/storage
+              desc: collect writes through internal/store
+            - pkg: github.com/prometheus/prometheus/scrape
+              desc: Epiak has its own scrape loop (research R5)
+            - pkg: github.com/prometheus/prometheus/config
+              desc: pulls in service discovery (ADR-0004)
+            - pkg: github.com/prometheus/prometheus/discovery
+              desc: pulls in service discovery (ADR-0004)
+        # ADR-0007: only internal/db opens SQLite.
+        sqlite:
+          files:
+            - "$all"
+            - "!**/internal/db/**"
+          deny:
+            - pkg: modernc.org/sqlite
+              desc: only internal/db may import the SQLite driver (ADR-0007)
+        # ADR-0017: only internal/plugin imports the WebAssembly runtime (TestOnlyThePluginPackageImportsWazero
+        # checks the same, plus the test files).
+        wazero:
+          files:
+            - "$all"
+            - "!**/internal/plugin/**"
+          deny:
+            - pkg: github.com/tetratelabs/wazero
+              desc: only internal/plugin may import wazero (ADR-0017)
+        # Backups are the only place that encrypts files.
+        age:
+          files:
+            - "$all"
+            - "!**/internal/backup/**"
+          deny:
+            - pkg: filippo.io/age
+              desc: only internal/backup may import age (spec 001 plan)
+        # Spec 003, research R1: the agent and the server meet only in internal/agentproto.
+        # tools/checkdeps checks the same boundaries through indirect dependencies too.
+        node-exporter:
+          files:
+            - "$all"
+            - "!**/internal/agent/collect/**"
+          deny:
+            - pkg: github.com/prometheus/node_exporter
+              desc: only internal/agent/collect may import node_exporter (ADR-0008)
+        agent:
+          files:
+            - "**/internal/agent/**"
+            - "**/cmd/epiak-agent/**"
+          deny:
+            - pkg: github.com/rbferreira/epiak/internal/store
+              desc: the agent does not carry the server's storage (spec 003, research R1)
+            - pkg: github.com/rbferreira/epiak/internal/query
+              desc: the agent does not carry the server's storage (spec 003, research R1)
+            - pkg: github.com/rbferreira/epiak/internal/db
+              desc: the agent does not carry the server's database (spec 003, research R1)
+            - pkg: github.com/rbferreira/epiak/internal/api
+              desc: the agent does not carry the server's API (spec 003, research R1)
+            - pkg: github.com/rbferreira/epiak/internal/inventory
+              desc: the agent does not carry the inventory; probes take internal/checkparams (spec 092)
+            - pkg: github.com/prometheus/prometheus/tsdb
+              desc: the agent does not carry the TSDB (spec 003, research R1)
+        server:
+          files:
+            - "$all"
+            - "!**/internal/agent/**"
+            - "!**/cmd/epiak-agent/**"
+            - "!**/bench/**"
+            - "!$test" # the end-to-end test runs a server and an agent in one process
+          deny:
+            - pkg: github.com/rbferreira/epiak/internal/agent/
+              desc: the server never imports the agent; shared types live in internal/agentproto
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/rbferreira/epiak

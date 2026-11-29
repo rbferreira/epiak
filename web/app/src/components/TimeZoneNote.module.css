@@ -1,0 +1,6 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* A line of small, muted text at the foot of a page that shows times (DESIGN.md §3, meta line). */
+.note { margin: 12px 0 0; font: 400 11.5px/1.5 var(--mono); color: var(--muted); }
+.note a { color: var(--strong); }

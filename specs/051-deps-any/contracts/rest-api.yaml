@@ -1,0 +1,35 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 051 scope)
+  version: v1
+  description: |
+    Spec 051 adds no write route. The `depends_on` of hosts (`/hosts`) and checks (`/checks`)
+    takes references: a bare name is a host, `check:<id>` a check, `target:<name>` a target.
+    Errors: 400 `dependency_cycle` (with `path`), 400 `unknown_host`, 400 `unknown_dependency`.
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /dependencies/candidates:
+    get:
+      summary: The objects a dependency can point to, matched by a substring of the name
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: exclude, in: query, description: The reference of the object being edited, left out, schema: { type: string } }
+      responses:
+        "200":
+          description: Matches, hosts first, then checks, then targets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [ref, kind, label]
+                  properties:
+                    ref: { type: string, description: "Value for depends_on: host name, check:<id> or target:<name>" }
+                    kind: { type: string, enum: [host, check, target] }
+                    label: { type: string, description: "Host name, host/check or check name, or target name" }

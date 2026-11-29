@@ -1,0 +1,55 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 070 scope)
+  version: v1
+  description: |
+    Routes and fields added by spec 070 (scanning from the agent), under /api/v1 with the conventions
+    of specs 001 to 010, 065 and 066: authentication, CSRF for sessions, the Error schema, field
+    errors, `If-Match` versions on writes to an existing object. Administrators only.
+
+    Changes to routes of spec 065: a range (`DiscoveryRange`, and the body of `POST /discovery/ranges`
+    and `PATCH /discovery/ranges/{id}`) gains `scan_from` (`server`, the default, or `agent`) and
+    `agent` (the host whose agent scans it). A range assigned to an agent is never scanned by the
+    server. `POST /discovery/ranges/{id}/scan` answers `skipped` when the range's agent cannot scan
+    now (`agent_offline`, `agent_too_old`, `agent_removed`): the scan is not queued, the skip is kept
+    on the range (`last_skip_at`, `last_skip_reason`). `GET /discovery/status` gains `agents`, the
+    scans running on agents, and its queue entries name their agent. A device gains `scanned_by`.
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /discovery/agents:
+    get:
+      summary: |
+        The agents that could scan a range: those whose host has an address inside it. An agent that
+        is too old to know the job is listed with `eligible: false` and a `reason`, so the screen can
+        say why it is not offered. Saving a range with an agent that is not eligible is refused
+        (400 `discovery_agent_too_old`, `discovery_agent_outside`, `discovery_agent_unknown`).
+      parameters:
+        - { name: cidr, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Agents
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cidr: { type: string }
+                  agents:
+                    type: array
+                    items: { $ref: "#/components/schemas/DiscoveryAgent" }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: epiak_session }
+    token: { type: http, scheme: bearer }
+  schemas:
+    DiscoveryAgent:
+      type: object
+      properties:
+        host: { type: string }
+        address: { type: string }
+        eligible: { type: boolean }
+        reason: { type: string, enum: [agent_too_old] }

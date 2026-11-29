@@ -1,0 +1,209 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 065 scope)
+  version: v1
+  description: |
+    Routes added by spec 065 (network discovery, part 1), under /api/v1 with the conventions of
+    specs 001 to 010: authentication, CSRF for sessions, the Error schema, field errors, `If-Match`
+    versions on writes to an existing object (428 if_match_required, 409 version_conflict). Panel
+    sessions are refused.
+
+    Roles: administrator only. Nothing here scans by itself: a scan starts from
+    `POST /discovery/ranges/{id}/scan` or an enabled schedule (ADR-0018).
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /settings/discovery:
+    get:
+      summary: The pace, the port list and the extra ports, with what they mean (ports a scan connects to, probes per second)
+      responses:
+        "200": { description: The settings, content: { application/json: { schema: { $ref: "#/components/schemas/DiscoverySettings" } } } }
+    put:
+      summary: Change the settings; fields left out keep their value. Needs If-Match
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/DiscoverySettingsInput" } } }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/DiscoverySettings" } } } }
+  /discovery/estimate:
+    get:
+      summary: How long one scan of a range takes, before it is saved
+      parameters:
+        - { name: cidr, in: query, required: true, schema: { type: string } }
+        - { name: pace, in: query, schema: { type: string, enum: [quiet, normal, fast] }, description: defaults to the saved pace }
+        - { name: port_list, in: query, schema: { type: string, enum: [short, long] } }
+        - { name: extra_ports, in: query, schema: { type: string }, description: "comma-separated; an empty value means none" }
+      responses:
+        "200":
+          description: The estimate; 400 for a range that is not IPv4 CIDR, or larger than /16
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cidr: { type: string }
+                  addresses: { type: integer }
+                  ports: { type: integer }
+                  seconds: { type: integer }
+  /discovery/status:
+    get:
+      summary: The scan running now and the queue
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  running: { type: [object, "null"], description: "range_id, name, total, done, started_at" }
+                  queue: { type: array, items: { type: object, properties: { range_id: { type: integer }, name: { type: string } } } }
+  /discovery/ranges:
+    get:
+      summary: The registered ranges, with the outcome of their latest scan
+      responses:
+        "200":
+          description: Ranges
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ranges: { type: array, items: { $ref: "#/components/schemas/DiscoveryRange" } }
+    post:
+      summary: Register a range. Scans nothing. A range larger than /16 answers 400 discovery_range_too_large
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/DiscoveryRangeInput" } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/DiscoveryRange" } } } }
+  /discovery/ranges/{id}:
+    patch:
+      summary: Change a range or switch its schedule (off by default; the interval starts at 1 hour). Needs If-Match
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/DiscoveryRangeInput" } } }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/DiscoveryRange" } } } }
+    delete:
+      summary: Remove a range and the devices it found, except those marked known or made into hosts. Needs If-Match
+      responses:
+        "204": { description: Removed }
+  /discovery/ranges/{id}/scan:
+    post:
+      summary: Scan now. The range joins the queue; one scan runs at a time
+      responses:
+        "202":
+          description: queued is false when the range is already running or waiting
+          content: { application/json: { schema: { type: object, properties: { queued: { type: boolean } } } } }
+  /discovery/devices:
+    get:
+      summary: The Found list, by address
+      parameters:
+        - { name: show, in: query, schema: { type: string, enum: [ignored, all] }, description: "default: new and known devices, not the ignored ones" }
+      responses:
+        "200":
+          description: Devices
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  devices: { type: array, items: { $ref: "#/components/schemas/DiscoveryDevice" } }
+  /discovery/devices/{id}:
+    patch:
+      summary: Mark a device known, ignored, or new again (state "")
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [state], properties: { state: { type: string, enum: ["", known, ignored] } } } } }
+      responses:
+        "200": { description: The device, content: { application/json: { schema: { $ref: "#/components/schemas/DiscoveryDevice" } } } }
+  /discovery/devices/hosts:
+    post:
+      summary: |
+        Turn devices into hosts, each with a ping check and the checks its open ports suggest. One
+        failing does not stop the others.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [ids], properties: { ids: { type: array, minItems: 1, maxItems: 500, items: { type: integer } } } } } }
+      responses:
+        "200":
+          description: One result per device
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        host: { type: string }
+                        error: { type: string, description: "not_found, discovery_already_host or discovery_adopt_failed" }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: epiak_session }
+    token: { type: http, scheme: bearer }
+  schemas:
+    DiscoverySettings:
+      type: object
+      properties:
+        pace: { type: string, enum: [quiet, normal, fast], description: "20, 50 or 100 probes per second" }
+        port_list: { type: string, enum: [short, long] }
+        extra_ports: { type: array, items: { type: integer, minimum: 1, maximum: 65535 }, maxItems: 100 }
+        version: { type: integer }
+        port_count: { type: integer }
+        rate: { type: integer }
+        wait_s: { type: integer }
+    DiscoverySettingsInput:
+      type: object
+      properties:
+        pace: { type: string, enum: [quiet, normal, fast] }
+        port_list: { type: string, enum: [short, long] }
+        extra_ports: { type: array, items: { type: integer } }
+    DiscoveryRangeInput:
+      type: object
+      properties:
+        name: { type: string, maxLength: 100 }
+        cidr: { type: string, description: "IPv4, /16 or smaller" }
+        schedule_enabled: { type: boolean }
+        interval_s: { type: integer, minimum: 600, maximum: 604800 }
+    DiscoveryRange:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        cidr: { type: string }
+        schedule_enabled: { type: boolean }
+        interval_s: { type: integer }
+        version: { type: integer }
+        addresses: { type: integer }
+        last_scan_at: { type: [string, "null"], format: date-time }
+        last_scan_found: { type: [integer, "null"] }
+        last_scan_s: { type: [integer, "null"] }
+        last_scan_error: { type: string }
+    DiscoveryDevice:
+      type: object
+      properties:
+        id: { type: integer }
+        address: { type: string }
+        range_id: { type: [integer, "null"] }
+        range: { type: string }
+        names: { type: array, items: { type: string } }
+        mac: { type: string, description: "only for addresses on the server's own segment" }
+        ports: { type: array, items: { type: integer } }
+        pingable: { type: boolean }
+        first_seen: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+        state: { type: string, enum: ["", known, ignored] }
+        host: { type: string, description: "the host monitoring it: the one made from it, or one with its address" }
+        suggested:
+          type: object
+          properties:
+            checks: { type: array, items: { type: object, properties: { name: { type: string }, type: { type: string, enum: [tcp, tls] }, port: { type: integer } } } }
+            packages: { type: array, items: { type: string } }

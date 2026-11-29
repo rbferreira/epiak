@@ -1,0 +1,305 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 009 scope)
+  version: v1
+  description: |
+    Routes added by spec 009, under the same /api/v1 prefix and conventions as specs 001 to 004:
+    authentication, CSRF for sessions, the Error schema, field errors. Every write to an existing
+    entry sends its version in `If-Match` (from the `ETag` of GET, or `version` in a list), as other
+    resources do: 428 `if_match_required` without it, 409 `version_conflict` when stale. Panel
+    sessions are refused (panel_read_only).
+
+    Roles (ADR-0015, Who can do what): reads need viewer; writes need operator; import needs
+    administrator. A request with an API token can create and edit **drafts** only: it is refused
+    with 403 `knowledge_people_only` on confirm, archive, restore, discard, and on editing an entry
+    that is not a draft. Field rules: data-model.md. Retrieval and bundle rules: research R4, R5.
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /knowledge:
+    get:
+      summary: Entries, newest first, or best matches first with q
+      parameters:
+        - { name: q, in: query, description: words; case and accents ignored, schema: { type: string, maxLength: 200 } }
+        - name: type
+          in: query
+          schema: { type: string, enum: [resolution, runbook, known_issue, postmortem, note] }
+        - name: status
+          in: query
+          description: "default: confirmed; draft is the To review list, oldest first"
+          schema: { type: string, enum: [draft, confirmed, archived] }
+        - { name: subject, in: query, description: an exact subject, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200":
+          description: A page of entries, bodies cut to 300 characters
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries, total]
+                properties:
+                  entries: { type: array, items: { $ref: "#/components/schemas/Entry" } }
+                  total: { type: integer }
+    post:
+      summary: Create an entry. Confirmed for a person unless status is draft; always a draft for a token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntryInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entry" }
+        "400": { description: a field error, e.g. required, too_long, invalid_subject, invalid_url }
+        "403": { description: forbidden }
+  /knowledge/summary:
+    get:
+      summary: How many drafts wait in To review
+      responses:
+        "200":
+          description: Counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [drafts]
+                properties:
+                  drafts: { type: integer }
+  /knowledge/retrieve:
+    get:
+      summary: The confirmed entries for an object or an incident, ranked, with their reasons (at most 10)
+      parameters:
+        - { name: object, in: query, description: an object key, schema: { type: string } }
+        - { name: incident, in: query, description: an incident id, schema: { type: integer } }
+      responses:
+        "200":
+          description: Retrieved entries; last_time lists the ids that answer "last time" (research R4)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries, last_time]
+                properties:
+                  entries: { type: array, items: { $ref: "#/components/schemas/Retrieved" } }
+                  last_time: { type: array, items: { type: integer } }
+                  draft: { $ref: "#/components/schemas/Entry", description: "for an incident: the draft waiting for it, if any" }
+        "400": { description: invalid_input (neither or both parameters) }
+        "404": { description: not_found (incident) }
+  /knowledge/{id}:
+    get:
+      summary: One entry, whole
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200":
+          description: Entry
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entry" }
+        "404": { description: not_found }
+    put:
+      summary: Change an entry, keeping its status
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/ifMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntryInput" }
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entry" }
+        "400": { description: a field error }
+        "403": { description: knowledge_people_only }
+        "404": { description: not_found }
+        "409": { description: version_conflict }
+    delete:
+      summary: Discard a draft. Confirmed and archived entries are archived, never deleted
+      parameters:
+        - { $ref: "#/components/parameters/id" }
+        - { $ref: "#/components/parameters/ifMatch" }
+      responses:
+        "204": { description: Discarded }
+        "403": { description: knowledge_people_only }
+        "409": { description: version_conflict, or not_a_draft }
+  /knowledge/{id}/confirm:
+    post:
+      summary: Confirm a draft, optionally with changes (type, fields, subjects) in the same request
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/ifMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntryInput" }
+      responses:
+        "200":
+          description: Confirmed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entry" }
+        "400": { description: a field error (e.g. a resolution without fix) }
+        "403": { description: knowledge_people_only }
+        "409": { description: version_conflict, or not_a_draft }
+  /knowledge/{id}/archive:
+    post:
+      summary: Archive a confirmed entry
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/ifMatch" }]
+      responses:
+        "200": { description: Archived }
+        "403": { description: knowledge_people_only }
+        "409": { description: version_conflict, or not_confirmed }
+  /knowledge/{id}/restore:
+    post:
+      summary: Restore an archived entry to confirmed
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/ifMatch" }]
+      responses:
+        "200": { description: Restored }
+        "403": { description: knowledge_people_only }
+        "409": { description: version_conflict, or not_archived }
+  /knowledge/export:
+    get:
+      summary: The knowledge as a tar of Markdown files (operators and administrators)
+      parameters:
+        - { name: drafts, in: query, schema: { type: boolean, default: false } }
+        - { name: archived, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: knowledge/<type>/<id>-<slug>.md, YAML front matter then the body
+          content:
+            application/x-tar: {}
+  /knowledge/import/preview:
+    post:
+      summary: What importing this file would add and change (administrators)
+      requestBody:
+        required: true
+        content:
+          application/x-tar: {}
+      responses:
+        "200":
+          description: The difference and its hash
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportDiff" }
+        "400": { description: bad_knowledge_file, with the file name and the reason }
+  /knowledge/import/apply:
+    post:
+      summary: Apply the previewed import, all or nothing (administrators)
+      parameters:
+        - { name: diff_hash, in: query, required: true, description: the hash of the preview, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/x-tar: {}
+      responses:
+        "200":
+          description: Applied
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportDiff" }
+        "400": { description: bad_knowledge_file }
+        "409": { description: stale_preview }
+  /context/incidents/{id}:
+    get:
+      summary: The context bundle of an incident (epiak.context/v1)
+      parameters:
+        - { $ref: "#/components/parameters/id" }
+        - { name: format, in: query, schema: { type: string, enum: [json, markdown], default: json } }
+      responses:
+        "200":
+          description: The bundle
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Bundle" }
+            text/markdown: {}
+        "404": { description: not_found }
+  /context/objects/{key...}:
+    get:
+      summary: The context bundle of an object, by its key (host:web-01, check:42…)
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string } }
+        - { name: format, in: query, schema: { type: string, enum: [json, markdown], default: json } }
+      responses:
+        "200":
+          description: The bundle
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Bundle" }
+            text/markdown: {}
+        "400": { description: invalid_subject }
+components:
+  parameters:
+    id: { name: id, in: path, required: true, schema: { type: integer } }
+    ifMatch: { name: If-Match, in: header, required: true, schema: { type: string }, description: the entry's version }
+  schemas:
+    EntryInput:
+      type: object
+      required: [type, title, subjects]
+      additionalProperties: false
+      properties:
+        type: { type: string, enum: [resolution, runbook, known_issue, postmortem, note] }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        body: { type: string, maxLength: 20000 }
+        fields: { type: object, additionalProperties: { type: string } }
+        subjects: { type: array, minItems: 1, maxItems: 20, items: { type: string } }
+        incidents: { type: array, maxItems: 100, items: { type: integer } }
+        status: { type: string, enum: [draft, confirmed], description: "create only; a token always gets draft" }
+        model: { type: string, maxLength: 200, description: "tokens only: the model that wrote it; makes origin ai" }
+    Entry:
+      allOf:
+        - { $ref: "#/components/schemas/EntryInput" }
+        - type: object
+          required: [id, status, origin, created_by, created_at, updated_at, version, expired]
+          properties:
+            id: { type: integer }
+            version: { type: integer }
+            status: { type: string, enum: [draft, confirmed, archived] }
+            origin: { type: string, enum: [person, mechanical, ai] }
+            created_by: { type: string }
+            created_at: { type: string, format: date-time }
+            confirmed_by: { type: [string, "null"] }
+            confirmed_at: { type: [string, "null"], format: date-time }
+            updated_by: { type: [string, "null"] }
+            updated_at: { type: string, format: date-time }
+            expired: { type: boolean, description: a known issue past its until date }
+            subjects_gone: { type: array, items: { type: string }, description: object subjects that no longer exist }
+            incidents_gone: { type: array, items: { type: integer }, description: incidents no longer in history }
+    Retrieved:
+      type: object
+      required: [rank, reason, via, entry]
+      properties:
+        rank: { type: integer, minimum: 1, maximum: 4 }
+        reason: { type: string, enum: [subject, label, neighbour, text] }
+        via: { type: string, description: "the subject, label or neighbour key it came through; the words for text" }
+        entry: { $ref: "#/components/schemas/Entry" }
+    ImportDiff:
+      type: object
+      required: [hash, added, changed, unchanged, ignored]
+      properties:
+        hash: { type: string }
+        added: { type: array, items: { type: object, properties: { id: { type: [integer, "null"] }, type: { type: string }, title: { type: string } } } }
+        changed: { type: array, items: { type: object, properties: { id: { type: integer }, title: { type: string }, fields: { type: array, items: { type: string } } } } }
+        unchanged: { type: integer }
+        ignored: { type: integer, description: files outside knowledge/ }
+    Bundle:
+      type: object
+      required: [schema, generated_at, language, subject, dependencies, timeline, history, knowledge, signals, omitted]
+      properties:
+        schema: { const: epiak.context/v1 }
+        generated_at: { type: string, format: date-time }
+        language: { type: string }
+        subject: { type: object }
+        dependencies: { type: object }
+        timeline: { type: object }
+        history: { type: array, items: { type: object } }
+        knowledge: { type: array, items: { $ref: "#/components/schemas/Retrieved" } }
+        signals: { type: object }
+        omitted: { type: array, items: { type: string } }

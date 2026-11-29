@@ -1,0 +1,217 @@
+{
+ "data": {
+  "result": [
+   {
+    "hardware-address": "00:00:00:00:00:00",
+    "ip-addresses": [
+     {
+      "ip-address": "127.0.0.1",
+      "ip-address-type": "ipv4",
+      "prefix": 8
+     },
+     {
+      "ip-address": "::1",
+      "ip-address-type": "ipv6",
+      "prefix": 128
+     }
+    ],
+    "name": "lo"
+   },
+   {
+    "hardware-address": "bc:24:11:00:00:70",
+    "ip-addresses": [
+     {
+      "ip-address": "10.100.0.130",
+      "ip-address-type": "ipv4",
+      "prefix": 23
+     },
+     {
+      "ip-address": "fd00:db8:0:1:be24:11ff:fe00:70",
+      "ip-address-type": "ipv6",
+      "prefix": 64
+     },
+     {
+      "ip-address": "fe80::be24:11ff:fe00:70",
+      "ip-address-type": "ipv6",
+      "prefix": 64
+     }
+    ],
+    "name": "eth0"
+   },
+   {
+    "hardware-address": "02:00:00:00:00:71",
+    "ip-addresses": [
+     {
+      "ip-address": "172.19.0.1",
+      "ip-address-type": "ipv4",
+      "prefix": 16
+     },
+     {
+      "ip-address": "fe80::0:ff:fe00:71",
+      "ip-address-type": "ipv6",
+      "prefix": 64
+     }
+    ],
+    "name": "br-bd1b96d6d62a"
+   },
+   {
+    "hardware-address": "02:00:00:00:00:72",
+    "ip-addresses": [
+     {
+      "ip-address": "172.18.0.1",
+      "ip-address-type": "ipv4",
+      "prefix": 16
+     },
+     {
+      "ip-address": "fe80::0:ff:fe00:72",
+      "ip-address-type": "ipv6",
+      "prefix": 64
+     }
+    ],
+    "name": "br-dbaa2ae75136"
+   },
+   {
+    "hardware-address": "02:00:00:00:00:73",
+    "ip-addresses": [
+     {
+      "ip-address": "172.17.0.1",
+      "ip-address-type": "ipv4",
+      "prefix": 16
+     },
+     {
+      "ip-address": "fe80::0:ff:fe00:73",
+      "ip-address-type": "ipv6",
+      "prefix": 64
+     }
+    ],
+    "name": "docker0"
+   },
+   {
+    "hardware-address": "02:00:00:00:00:74",
+    "ip-addresses": [
+     {
+      "ip-address": "fe80::0:ff:fe00:74",
+      "ip-address-type": "ipv6",
+      "prefix": 64
+     }
+    ],
+    "name": "veth904a96f"
+   },
+   {
+    "hardware-address": "02:00:00:00:00:75",
+    "ip-addresses": [
+     {
+      "ip-address": "fe80::0:ff:fe00:75",
+      "ip-address-type": "ipv6",
+      "prefix": 64
+     }
+    ],
+    "name": "veth447d9d4"
+   },
+   {
+    "hardware-address": "02:00:00:00:00:76",
+    "ip-addresses": [
+     {
+      "ip-address": "fe80::0:ff:fe00:76",
+      "ip-address-type": "ipv6",
+      "prefix": 64
+     }
+    ],
+    "name": "veth3312a1e"
+   },
+   {
+    "hardware-address": "02:00:00:00:00:77",
+    "ip-addresses": [
+     {
+      "ip-address": "fe80::0:ff:fe00:77",
+      "ip-address-type": "ipv6",
+      "prefix": 64
+     }
+    ],
+    "name": "veth88e3a60"
+   },
+   {
+    "hardware-address": "02:00:00:00:00:78",
+    "ip-addresses": [
+     {
+      "ip-address": "fe80::0:ff:fe00:78",
+      "ip-address-type": "ipv6",
+      "prefix": 64
+     }
+    ],
+    "name": "veth8aec597"
+   },
+   {
+    "hardware-address": "02:00:00:00:00:79",
+    "ip-addresses": [
+     {
+      "ip-address": "fe80::0:ff:fe00:79",
+      "ip-address-type": "ipv6",
+      "prefix": 64
+     }
+    ],
+    "name": "veth72f2f6c"
+   },
+   {
+    "hardware-address": "02:00:00:00:00:7a",
+    "ip-addresses": [
+     {
+      "ip-address": "fe80::0:ff:fe00:7a",
+      "ip-address-type": "ipv6",
+      "prefix": 64
+     }
+    ],
+    "name": "vethd848b42"
+   },
+   {
+    "hardware-address": "02:00:00:00:00:7b",
+    "ip-addresses": [
+     {
+      "ip-address": "fe80::0:ff:fe00:7b",
+      "ip-address-type": "ipv6",
+      "prefix": 64
+     }
+    ],
+    "name": "veth77b2b55"
+   },
+   {
+    "hardware-address": "02:00:00:00:00:7c",
+    "ip-addresses": [
+     {
+      "ip-address": "172.20.0.1",
+      "ip-address-type": "ipv4",
+      "prefix": 16
+     },
+     {
+      "ip-address": "fe80::0:ff:fe00:7c",
+      "ip-address-type": "ipv6",
+      "prefix": 64
+     }
+    ],
+    "name": "br-c8fd0e6c3e0d"
+   },
+   {
+    "hardware-address": "02:00:00:00:00:7d",
+    "ip-addresses": [
+     {
+      "ip-address": "fe80::0:ff:fe00:7d",
+      "ip-address-type": "ipv6",
+      "prefix": 64
+     }
+    ],
+    "name": "veth3228d66"
+   },
+   {
+    "hardware-address": "02:00:00:00:00:7e",
+    "ip-addresses": [
+     {
+      "ip-address": "fe80::0:ff:fe00:7e",
+      "ip-address-type": "ipv6",
+      "prefix": 64
+     }
+    ],
+    "name": "vethda35001"
+   }
+  ]
+ }
+}

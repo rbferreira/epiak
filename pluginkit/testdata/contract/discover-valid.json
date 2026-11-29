@@ -1,0 +1,1 @@
+{"call":"discover","valid":true,"answer":{"objects":[{"id":"n1","kind":"node","name":"pve1","state":"up","addresses":["192.0.2.10"],"identifiers":{"mac":"00:00:5e:00:53:01"}},{"id":"g1","kind":"guest","name":"web","state":"stopped","parent":"n1","identifiers":{"proxmox.vmid":"100"}}]}}

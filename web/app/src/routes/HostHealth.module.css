@@ -1,0 +1,37 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The health checks of a host (spec 087): a panel of facts. Color only on a row that needs someone:
+   a 4 px rule on its left in its severity, and its severity word (DESIGN.md §2, Table). */
+.panel { display: grid; gap: 8px; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+.heading { margin: 0; font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
+.verdict { margin: 0; font: 400 14px/1.3 var(--font); color: var(--fg); }
+.verdict strong { font-weight: 600; }
+.muted { color: var(--muted); }
+
+.list { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); }
+.list li {
+  display: grid;
+  grid-template-columns: 8.5em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 14px;
+  padding: 6px 14px 6px 10px;
+  min-height: var(--row-h);
+  border-left: 4px solid transparent;
+}
+.list li + li { border-top: 1px solid var(--line); }
+.list li[data-state="attention"][data-severity="critical"] { border-left-color: var(--sev-critical); }
+.list li[data-state="attention"][data-severity="high"] { border-left-color: var(--sev-high); }
+.list li[data-state="attention"][data-severity="medium"] { border-left-color: var(--sev-medium); }
+.list li[data-state="attention"][data-severity="info"] { border-left-color: var(--muted); }
+
+.label { font: 600 12px/1.3 var(--font); letter-spacing: 0; color: var(--muted); }
+.fact { min-width: 0; overflow-wrap: anywhere; font: 400 14px/1.35 var(--font); }
+.links { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; font-size: 13px; }
+
+/* On a phone each row is a block: the label, the fact, then what it links to, with no sideways scroll. */
+@media (max-width: 640px) {
+  .list li { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 8px 12px 8px 10px; }
+  .links { justify-content: flex-start; }
+}

@@ -1,0 +1,83 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 024
+  version: 0.24.0
+  description: >
+    A panel access has a content and a board of charts. Administrators manage both; a panel
+    session reads its board and the data of its charts. Errors and authentication are as in
+    specs 002 and 004. POST /panels (spec 004) also takes content and charts.
+paths:
+  /panels/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    patch:
+      summary: Change what a panel shows; its board is not touched
+      description: Administrator. Audited as panel.update. A revoked panel is not found.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string, enum: [overview, charts, charts_alerts] }
+      responses:
+        "200": { description: The panel }
+        "400": { description: invalid_input on content }
+        "404": { description: not_found }
+  /panels/{id}/charts:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: The panel's board, in order
+      description: Administrator.
+      responses:
+        "200":
+          description: Charts, shaped like pinned charts (spec 004)
+        "404": { description: not_found }
+    post:
+      summary: Add charts at the end of the board, all or none
+      description: >
+        Administrator. Each chart is validated as a pinned chart is. At most 24 on a board
+        (panel_board_full, 409). Audited as panel.chart_add.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [charts]
+              properties:
+                charts:
+                  type: array
+                  minItems: 1
+                  items: { type: object, description: "title, kind, host+chart or expr+unit, period" }
+      responses:
+        "201": { description: The board now }
+        "400": { description: invalid_input, naming the field }
+        "404": { description: not_found }
+        "409": { description: panel_board_full }
+  /panels/{id}/charts/{chart}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+      - { name: chart, in: path, required: true, schema: { type: integer } }
+    delete:
+      summary: Take a chart off the board
+      description: Administrator. Audited as panel.chart_remove.
+      responses:
+        "204": { description: Removed }
+        "404": { description: not_found }
+  /panel/charts:
+    get:
+      summary: What a panel session draws
+      description: >
+        A panel session only (others get 403). The content, and the board resolved to queries:
+        a host chart from the host's package as it is now, with $window left for the client
+        to fill. Empty for a panel whose content has no board.
+      security:
+        - panel: []
+      responses:
+        "200":
+          description: "{content, charts: [{id, title, unit, period, queries: [{expr, label}]}]}"
+        "403": { description: forbidden }

@@ -1,0 +1,36 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+.page { display: grid; gap: var(--gap); }
+.editor { position: relative; }
+.expr {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 15px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  resize: vertical;
+}
+.suggestions {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  top: 100%;
+  margin: 2px 0 0;
+  padding: 4px;
+  list-style: none;
+  min-width: 260px;
+  max-width: 100%;
+  max-height: 280px;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--fg);
+  border-radius: var(--radius);
+}
+.suggestions li { font-family: var(--mono); font-size: 14px; padding: 6px 8px; cursor: pointer; }
+.suggestions li[aria-selected="true"] { background: var(--surface-2); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.inline { display: inline-flex; align-items: center; gap: 8px; }
+.inline select { min-height: var(--control-h); padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }

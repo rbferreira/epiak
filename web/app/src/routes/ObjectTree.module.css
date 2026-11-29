@@ -1,0 +1,43 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The object tree (spec 052). Tokens only, square corners (DESIGN.md): a guide line per level, a
+   state badge as in the list, the disclosure drawn in CSS so the button carries no text. */
+.wrap { padding: 10px 14px 14px; overflow-x: auto; }
+.root, .branch { list-style: none; margin: 0; padding: 0; }
+.branch { margin-left: 9px; padding-left: 16px; border-left: 1px solid var(--line); }
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 34px;
+  padding: 4px 0;
+}
+.twist, .twistSpace { flex: none; width: 18px; height: 18px; }
+.twist {
+  position: relative;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  background: var(--raised);
+  cursor: pointer;
+}
+.twist:hover { border-color: var(--strong); }
+.twist::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 4px 3.5px 0 3.5px;
+  border-color: var(--strong) transparent transparent transparent;
+  transform: translate(-50%, -50%);
+}
+.twist[data-open]::after { border-width: 0 3.5px 4px 3.5px; border-color: transparent transparent var(--strong) transparent; }
+.name { font: 600 14.5px/1.2 var(--font); color: var(--strong); text-decoration: none; overflow-wrap: anywhere; }
+a.name:hover { text-decoration: underline; }
+.kind { font: 400 12px/1.35 var(--mono); color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.calm { margin: 0; padding: 14px; color: var(--muted); }

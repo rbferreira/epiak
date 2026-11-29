@@ -1,0 +1,69 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 061 scope)
+  version: v1
+  description: |
+    The routes added by spec 061, under /api/v1 with the conventions of specs 001 to 010:
+    authentication, the Error schema. A user reads and changes only their own link. The setting
+    `telegram_ack_linked_only` travels with GET and PATCH /settings (spec 006), not here.
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /me/telegram:
+    get:
+      summary: Whether the signed-in user's Telegram account is linked, and whether a link can be made
+      responses:
+        "200":
+          description: The link state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TelegramLink" }
+    delete:
+      summary: Unlink the signed-in user's Telegram account
+      responses:
+        "204":
+          description: Unlinked (also when nothing was linked)
+        "401":
+          description: Not signed in
+  /me/telegram/link:
+    post:
+      summary: Issue a one-time link to the bot, valid for 15 minutes
+      description: |
+        Needs an enabled Telegram channel (409 `telegram_no_channel` otherwise). Replaces any link
+        token the user already has. The token is shown once and stored only as a hash.
+      responses:
+        "201":
+          description: The link and when it expires
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TelegramLinkToken" }
+        "409":
+          description: No enabled Telegram channel to name the bot of
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+components:
+  schemas:
+    TelegramLink:
+      type: object
+      required: [linked, channel]
+      properties:
+        linked: { type: boolean }
+        telegram_name: { type: string, description: "present when linked" }
+        linked_at: { type: string, format: date-time, description: "present when linked" }
+        channel: { type: boolean, description: "an enabled Telegram channel exists, so a link can be made" }
+    TelegramLinkToken:
+      type: object
+      required: [url, expires_at]
+      properties:
+        url: { type: string, description: "https://t.me/<bot>?start=<token>" }
+        expires_at: { type: string, format: date-time }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        message: { type: string }

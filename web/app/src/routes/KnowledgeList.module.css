@@ -1,0 +1,23 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The knowledge list (spec 084), on the shared list styles (settings/Lists.module.css). */
+.toolEnd { margin-left: auto; align-self: end; }
+
+/* The bar that appears with a selection: what is picked and what can be done to it. */
+.selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--strong);
+  box-shadow: var(--lift);
+  color: var(--text);
+}
+
+@media (max-width: 760px) {
+  .toolEnd { margin-left: 0; width: 100%; }
+}

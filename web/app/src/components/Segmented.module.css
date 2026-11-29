@@ -1,0 +1,39 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+.seg { position: relative; display: inline-grid; border: 1px solid var(--line-2); background: var(--raised); }
+.seg:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.knob { position: absolute; top: 0; bottom: 0; left: 0; background: var(--strong); transition: transform var(--dur-slow) var(--ease-glide); pointer-events: none; }
+.option {
+  position: relative;
+  z-index: 1;
+  min-height: calc(var(--control-h) - 2px);
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font: 600 12px/1 var(--font);
+  letter-spacing: 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.option:hover { color: var(--strong); }
+.option[aria-checked="true"] { color: var(--bg); }
+.option:focus { outline: none; }
+
+/* The dense form, for the period beside a chart: 28 px high, mono small. */
+.dense .option { min-height: 26px; padding: 0 9px; font: 500 11px/1 var(--mono); letter-spacing: 0; text-transform: none; }
+
+@media (pointer: coarse) {
+  .option, .dense .option { min-height: 44px; min-width: 44px; }
+}
+
+/* On a phone the dense form takes the row and shares it: seven periods fit 360 px. */
+@media (max-width: 640px) {
+  .dense { display: grid; width: 100%; }
+  .dense .option { min-width: 0; padding: 0 2px; }
+}

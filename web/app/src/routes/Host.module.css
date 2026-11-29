@@ -1,0 +1,139 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+.primary { composes: primary from "../components/Button.module.css"; }
+.secondary { composes: secondary from "../components/Button.module.css"; justify-self: start; }
+.page { display: grid; gap: var(--gap); }
+.mono { font-family: var(--mono); }
+.labels { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.muted { color: var(--muted); margin: 0; }
+.error { color: var(--danger); margin: 0; }
+
+.section { display: grid; gap: 8px; }
+.sectionHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.sectionHead .heading { flex: 1; }
+.heading { font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
+
+/* The sections of the charts (spec 031): a quiet title with a rule, over the uniform card grid. */
+.chartSection { display: grid; gap: 8px; margin-top: 6px; }
+.subheading {
+  margin: 0;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line-2);
+  font: 600 12.5px/1.2 var(--font);
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+.periods { display: flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.periods button {
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: transparent;
+  padding: 2px 10px;
+  min-height: var(--control-h);
+  font: 500 11px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.periods button:last-child { border-right: 0; }
+.periods button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(400px, 100%), 1fr)); gap: 10px; grid-auto-rows: 1fr; }
+
+.list { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); }
+.list li {
+  display: grid;
+  grid-template-columns: 9.5em minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 4px 14px;
+  min-height: var(--row-h);
+}
+.list:empty { display: none; }
+.list li + li { border-top: 1px solid var(--line); }
+/* What a row opens (an edit form, a message) goes below the row and takes its whole width, never a cell of it (spec 030). */
+.list li > form, .list li > [role="alert"], .list li > .full { grid-column: 1 / -1; }
+.list li > form { margin: 6px 0 12px; min-width: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.run pre {
+  margin: 6px 0 0;
+  padding: 10px;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  font-family: var(--mono);
+  font-size: 13px;
+  white-space: pre-wrap;
+  max-height: 240px;
+  overflow: auto;
+}
+.install { display: grid; gap: 6px; }
+
+.overlay { position: fixed; inset: 0; background: rgb(0 0 0 / 0.45); }
+.dialog {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(440px, calc(100vw - 32px));
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 20px;
+  display: grid;
+  gap: 14px;
+}
+.dialogButtons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* On a phone a threshold is two short lines: its name and value, then whose value it is and the
+   button, at the button's own width. */
+@media (max-width: 640px) {
+  .list li { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 6px 12px; }
+  .list li > .mono { justify-self: end; }
+  .list li > .muted { font-size: 12px; }
+  .list li > button { justify-self: end; }
+  .list li > form { grid-column: 1 / -1; min-width: 0; }
+}
+
+/* A host's checks: state, name, type and measures, after a checkbox for who may select (.pick).
+   Every row is a grid of its own, so only the name and the measures flex: the columns line up from
+   one row to the next. On a phone, two lines. After the phone rules of .list, which it refines. */
+.checks li { grid-template-columns: 9.5em minmax(0, 18em) 5em 238px minmax(0, 1fr); }
+.checks.pick li { grid-template-columns: 16px 9.5em minmax(0, 18em) 5em 238px minmax(0, 1fr); }
+/* The strip of the last results (spec 083): its own column on a desk, a last line on a phone. */
+.checks li > .beats { min-width: 0; line-height: 0; }
+.checks li > .mono { min-width: 0; overflow-wrap: anywhere; }
+.checks li > .measures { min-width: 0; overflow-wrap: anywhere; text-align: left; }
+.checks li > input { margin: 0; justify-self: center; }
+@media (max-width: 640px) {
+  .checks li { grid-template-columns: auto minmax(0, 1fr); }
+  .checks.pick li { grid-template-columns: 16px auto minmax(0, 1fr); }
+  .checks li > input { grid-row: 1 / span 2; }
+  .checks li > .beats { grid-column: 1 / -1; order: 1; }
+}
+
+/* Recent incidents of a host or a check: severity, reason, state, since. On a phone the reason can
+   be long, so it takes a line of its own under the severity, and state and since share the last:
+   the auto columns of .list would squeeze the severity to nothing under a long reason. */
+@media (max-width: 640px) {
+  .incidents li { grid-template-columns: minmax(0, 1fr) auto; }
+  .incidents li > :first-child { grid-column: 1 / -1; justify-self: start; }
+  .incidents li > a { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
+}
+
+/* The "stopped is normal" switch of a machine a reader reads (spec 020). */
+.switch { display: grid; gap: 2px; }
+.switch label { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+
+/* A suggestion of what to do next (spec 005): neutral, nothing is wrong. */
+.suggestion { margin: 0; padding: 12px 16px; border: 1px solid var(--line); border-left: 3px solid var(--line-2); background: var(--panel); box-shadow: var(--lift); font-size: 14px; color: var(--text); }
+.suggestion a { color: var(--strong); font-weight: 600; }
+.trafficText { margin: 0; }
+.trafficActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+/* Changing a host's package (spec 005): the choice, its cost, and the button that applies it. */
+.packageChoice { display: grid; gap: 6px; margin-top: 6px; justify-items: start; }
+.packageChoice select { min-height: var(--control-h); padding: 4px 8px; font-size: 14px; border: 1px solid var(--line-2); border-radius: 0; background: var(--raised); color: var(--strong); }
+.costs, .grows { margin: 0; font: 400 12.5px/1.5 var(--mono); color: var(--muted); }
+.grows { color: var(--text); border-left: 3px solid var(--line-2); padding-left: 8px; }
+.applyBtn { composes: secondary from "../components/Button.module.css"; }

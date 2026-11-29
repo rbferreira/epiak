@@ -1,0 +1,124 @@
+{
+ "data": [
+  {
+   "name": "monitor",
+   "type": "lxc",
+   "vmid": 101
+  },
+  {
+   "name": "sim",
+   "type": "qemu",
+   "vmid": 109
+  },
+  {
+   "name": "grid-node-01",
+   "type": "lxc",
+   "vmid": 124
+  },
+  {
+   "name": "dashboard",
+   "type": "lxc",
+   "vmid": 100
+  },
+  {
+   "name": "vpn",
+   "type": "lxc",
+   "vmid": 129
+  },
+  {
+   "name": "grid-controller",
+   "type": "lxc",
+   "vmid": 113
+  },
+  {
+   "name": "Cooolify",
+   "type": "qemu",
+   "vmid": 104
+  },
+  {
+   "name": "grid-node-03",
+   "type": "lxc",
+   "vmid": 116
+  },
+  {
+   "name": "ops-dashboard",
+   "type": "lxc",
+   "vmid": 120
+  },
+  {
+   "name": "app-node1",
+   "type": "lxc",
+   "vmid": 126
+  },
+  {
+   "name": "assistant",
+   "type": "qemu",
+   "vmid": 107
+  },
+  {
+   "name": "helpdesk",
+   "type": "lxc",
+   "vmid": 105
+  },
+  {
+   "name": "app-node3",
+   "type": "lxc",
+   "vmid": 128
+  },
+  {
+   "name": "captive-portal",
+   "type": "lxc",
+   "vmid": 110
+  },
+  {
+   "name": "sandbox",
+   "type": "lxc",
+   "vmid": 111
+  },
+  {
+   "name": "app-node2",
+   "type": "lxc",
+   "vmid": 127
+  },
+  {
+   "name": "epiak",
+   "type": "lxc",
+   "vmid": 132
+  },
+  {
+   "name": "logs",
+   "type": "lxc",
+   "vmid": 106
+  },
+  {
+   "name": "game",
+   "type": "lxc",
+   "vmid": 108
+  },
+  {
+   "name": "grid-node-02",
+   "type": "lxc",
+   "vmid": 125
+  },
+  {
+   "name": "edge-cp",
+   "type": "qemu",
+   "vmid": 9161
+  },
+  {
+   "name": "edge-node",
+   "type": "qemu",
+   "vmid": 9162
+  },
+  {
+   "name": "cloudflare",
+   "type": "lxc",
+   "vmid": 102
+  },
+  {
+   "name": "Win11",
+   "type": "qemu",
+   "vmid": 103
+  }
+ ]
+}

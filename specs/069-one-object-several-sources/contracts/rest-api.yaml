@@ -1,0 +1,93 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 069 scope)
+  version: v1
+  description: |
+    Routes added by spec 069 (one object from several sources, ADR-0017, #115), under /api/v1 with the
+    conventions of specs 001 to 010: authentication, CSRF for sessions, the Error schema, field errors.
+    Administrator only, reads included; panel sessions are refused. Every write is audited
+    (`host.match.link`, `host.match.dismiss`, `host.match.undo`).
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /host-matches:
+    get:
+      summary: The suggested matches, and the links that can be split again
+      description: |
+        A suggestion says the host made for a plugin's object (`with`) may be the same machine as
+        `host`. It is computed, not stored; a pair an administrator dismissed or split is not listed.
+        Nothing is linked until it is confirmed, except hosts whose name and address are both equal,
+        which join by themselves (listed as links with `auto: true`).
+      responses:
+        "200":
+          description: The suggestions and the links
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  suggestions: { type: array, items: { $ref: "#/components/schemas/Suggestion" } }
+                  links: { type: array, items: { $ref: "#/components/schemas/Link" } }
+  /host-matches/confirm:
+    post:
+      summary: Join the host of a plugin's object into the host that keeps going
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Pair" } } }
+      responses:
+        "204": { description: Joined; the plugin's host is gone and `host` reads the object }
+        "400": { description: host or with missing (invalid_input) }
+        "404": { description: Not a suggestion, or no longer one (not_found) }
+  /host-matches/dismiss:
+    post:
+      summary: Say the two are not the same machine; the suggestion does not come back
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Pair" } } }
+      responses:
+        "204": { description: Dismissed }
+        "400": { description: host or with missing (invalid_input) }
+        "404": { description: Not a suggestion (not_found) }
+  /host-matches/links/{id}:
+    delete:
+      summary: Split a link; the object gets a host of its own again and the pair is not suggested again
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: Split }
+        "404": { description: No such link, or the host no longer reads the object (not_found) }
+components:
+  schemas:
+    Reason:
+      type: object
+      properties:
+        kind: { type: string, description: "machine-id, mac, name, address, or a plugin's own (proxmox.vmid)" }
+        value: { type: string }
+    Suggestion:
+      type: object
+      properties:
+        host: { type: string, description: The host that would keep going }
+        with: { type: string, description: The host made for the plugin's object, which would join it }
+        plugin: { type: string }
+        object: { type: string, description: The object's id inside the plugin }
+        reasons: { type: array, items: { $ref: "#/components/schemas/Reason" } }
+    Link:
+      type: object
+      properties:
+        id: { type: integer }
+        host: { type: string }
+        plugin: { type: string }
+        object: { type: string }
+        absorbed: { type: string, description: The name the object's host had before it joined }
+        auto: { type: boolean, description: Joined by itself, on equal name and address }
+        reasons: { type: array, items: { $ref: "#/components/schemas/Reason" } }
+        at: { type: string, format: date-time }
+    Pair:
+      type: object
+      required: [host, with]
+      properties:
+        host: { type: string }
+        with: { type: string }

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or setup help
+    url: https://github.com/rbferreira/epiak/discussions/categories/q-a
+    about: Ask in Discussions, under Q&A.
+  - name: Idea or proposal
+    url: https://github.com/rbferreira/epiak/discussions/categories/ideas
+    about: Talk an idea through in Discussions, under Ideas, before opening a feature request.
+  - name: Security vulnerability
+    url: https://github.com/rbferreira/epiak/security/advisories/new
+    about: Report it privately here. Do not open a public issue. See SECURITY.md.

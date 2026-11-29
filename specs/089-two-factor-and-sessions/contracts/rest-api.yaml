@@ -1,0 +1,223 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, changes of spec 089
+  version: 0.89.0
+  description: >
+    Two-factor sign-in, sessions and re-authentication (ADR-0020). Errors and authentication are
+    as in specs 001, 004 and 082. Every new route is session-only (an API token gets
+    403 session_required) except the second sign-in step, which is public. The routes listed in
+    x-reauth answer a session whose re-authentication window is closed with 403 reauth_required;
+    a sign-in or POST /auth/reauth opens it for 10 minutes. internal/api/testdata/routes.txt marks
+    them "reauth" (or "reauth-some" for PATCH /users/{id}, only when the body has password or
+    role). A session whose user must have two-factor and does not answers
+    403 two_factor_setup_required everywhere but the routes in x-during-setup.
+x-reauth:
+  - POST /auth/password
+  - POST /users
+  - PATCH /users/{id}  # only with password or role
+  - POST /tokens
+  - POST /me/two-factor/enable
+  - POST /me/two-factor/disable
+  - POST /me/two-factor/recovery-codes
+  - POST /users/{id}/two-factor/reset
+  - PUT /settings/two-factor
+  - GET /backups/{id}/download
+  - POST /restore
+  - PUT /settings/backup-password
+  - PUT /settings/backup-offsite
+  - POST /config/import/apply
+  - POST /plugins
+  - PATCH /plugins/{name}
+  - PUT /ai/provider
+  - DELETE /ai/provider
+  - PUT /tls
+  - POST /hosts/{name}/agent/uninstall
+  - POST /agents/update
+x-during-setup:
+  - GET /me
+  - POST /auth/logout
+  - POST /auth/password
+  - GET /auth/reauth
+  - POST /auth/reauth
+  - GET /me/two-factor
+  - POST /me/two-factor/setup
+  - POST /me/two-factor/enable
+components:
+  schemas:
+    SignedIn:
+      type: object
+      description: As in spec 001 (user, csrf_token, backup_password_once), plus the fields below.
+      properties:
+        must_set_up_two_factor: { type: boolean, description: the session reaches only x-during-setup }
+        recovery_codes_left: { type: integer, description: after a sign-in with a recovery code }
+    SecondFactorRequired:
+      type: object
+      required: [second_factor_required, pending, expires_at]
+      properties:
+        second_factor_required: { const: true }
+        pending: { type: string, description: "single-purpose token for /auth/login/second-factor; never a session" }
+        expires_at: { type: string, format: date-time }
+    Session:
+      type: object
+      properties:
+        id: { type: string, description: "public id; never the cookie value" }
+        created_at: { type: string, format: date-time }
+        last_seen_at: { type: string, format: date-time }
+        source: { type: string, description: client address }
+        user_agent: { type: string }
+        second_factor: { enum: ["", totp, recovery] }
+        current: { type: boolean }
+paths:
+  /auth/login:
+    post:
+      summary: Sign in, first step (public)
+      responses:
+        "200":
+          description: >
+            Either SignedIn (no two-factor on the account; cookies as in spec 082) or
+            SecondFactorRequired (two-factor on: no cookie is set).
+  /auth/login/second-factor:
+    post:
+      summary: Sign in, second step (public; JSON and same-site like the login)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pending]
+              properties:
+                pending: { type: string }
+                code: { type: string, description: six digits }
+                recovery_code: { type: string, description: case, spaces and dashes ignored }
+      responses:
+        "200": { description: SignedIn; sets epiak_session and a new epiak_device }
+        "401": { description: "invalid_code; sign_in_expired (unknown, used, expired, 5 codes tried, or another device cookie)" }
+        "429": { description: too_many_attempts, with Retry-After }
+  /auth/reauth:
+    get:
+      summary: The caller's window
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  active: { type: boolean }
+                  until: { type: string, format: date-time }
+                  two_factor: { type: boolean, description: a code is needed }
+    post:
+      summary: Open the window
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string }
+                code: { type: string }
+                recovery_code: { type: string }
+      responses:
+        "200": { description: "{active: true, until}" }
+        "401": { description: invalid_credentials; invalid_code }
+        "429": { description: too_many_attempts (counter reauth:<user id>, cleared only by full success) }
+  /me/two-factor:
+    get:
+      summary: The caller's two-factor state
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled: { type: boolean }
+                  enabled_at: { type: string, format: date-time }
+                  required: { type: boolean, description: the policy requires it of this user }
+                  recovery_codes_left: { type: integer }
+  /me/two-factor/setup:
+    post:
+      summary: Make a new secret (two-factor stays off until enable)
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  secret: { type: string, description: base32 }
+                  uri: { type: string, description: "otpauth://totp/…" }
+                  server_time: { type: string, format: date-time }
+        "409": { description: two_factor_already_on }
+  /me/two-factor/enable:
+    post:
+      summary: Confirm with a code and turn it on (window)
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [code], properties: { code: { type: string } } }
+      responses:
+        "200":
+          description: >
+            {recovery_codes: [10 codes, shown once], csrf_token}. The caller's session is
+            replaced (new cookie) and the user's other sessions end.
+        "400": { description: two_factor_not_set_up }
+        "401": { description: invalid_code }
+  /me/two-factor/disable:
+    post:
+      summary: Turn it off (window)
+      responses:
+        "200": { description: "{csrf_token}; session replaced, other sessions end" }
+        "409": { description: two_factor_required (the policy requires it of this user) }
+  /me/two-factor/recovery-codes:
+    post:
+      summary: New recovery codes; the old set stops working (window)
+      responses:
+        "200": { description: "{recovery_codes}" }
+        "409": { description: two_factor_off }
+  /users/{id}/two-factor/reset:
+    post:
+      summary: An administrator removes another user's two-factor (window)
+      responses:
+        "204": { description: secret and recovery codes deleted; every session of that user ends }
+  /me/sessions:
+    get:
+      summary: The caller's active sessions
+      responses:
+        "200": { content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Session" } } } } }
+  /me/sessions/{id}:
+    delete:
+      summary: End one of the caller's sessions
+      responses:
+        "204": { description: ended at once }
+        "404": { description: not_found }
+  /me/sessions/end-others:
+    post:
+      summary: End every session of the caller but this one
+      responses:
+        "200": { description: "{ended: n}" }
+  /users/{id}/sessions:
+    get:
+      summary: An administrator lists a user's sessions
+    delete:
+      summary: An administrator ends all of them
+      responses:
+        "200": { description: "{ended: n}" }
+  /users/{id}/sessions/{sid}:
+    delete:
+      summary: An administrator ends one
+  /settings/two-factor:
+    get:
+      summary: The policy (administrators)
+      responses:
+        "200": { description: "{policy: off | admins | everyone}" }
+    put:
+      summary: Change the policy (administrator, window)
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [policy], properties: { policy: { enum: ["off", admins, everyone] } } }
+      responses:
+        "200": { description: "{policy}" }
+        "409": { description: two_factor_enable_first (the caller has no two-factor) }

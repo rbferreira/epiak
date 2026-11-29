@@ -1,0 +1,63 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 017
+  version: 0.17.0
+  description: >
+    One route that disables, enables or removes many hosts, checks or targets at once. Errors and
+    authentication are as in spec 002.
+paths:
+  /bulk:
+    post:
+      summary: Plan, or plan and carry out, a change to many objects in one transaction
+      description: >
+        Administrator. The plan is built the same way with or without dry_run; only the writing is
+        left out of a preview. Without dry_run everything planned is applied in one transaction, or
+        nothing is.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, objects]
+              properties:
+                action: { type: string, enum: [disable, enable, remove] }
+                objects:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items: { type: string, example: "host:web1" }
+                  description: "host:<name>, check:<id> or target:<name>; duplicates collapse"
+                dry_run: { type: boolean, default: false }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  action: { type: string }
+                  dry_run: { type: boolean }
+                  applied: { type: boolean }
+                  apply: { type: integer }
+                  skip: { type: integer }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        object: { type: string }
+                        kind: { type: string, enum: [host, check, target, object] }
+                        name: { type: string }
+                        status: { type: string, enum: [apply, skip] }
+                        reason: { type: string, enum: [not_found, bad_key, builtin_target, proxmox_owned, local_check, with_host, unchanged] }
+                        takes:
+                          type: object
+                          properties:
+                            checks: { type: array, items: { type: string } }
+                            dependents: { type: array, items: { type: string } }
+                            incidents: { type: array, items: { type: object, properties: { id: { type: integer }, name: { type: string } } } }
+                            agent: { type: boolean }
+                            windows: { type: integer }
+                            knowledge: { type: integer }
+        "400": { description: "bulk_empty, bulk_too_many, bulk_bad_action" }
+        "403": { description: forbidden }

@@ -1,0 +1,7 @@
+{
+ "data": {
+  "agent": "enabled=1",
+  "name": "edge-node",
+  "net0": "bridge=vmbr0"
+ }
+}

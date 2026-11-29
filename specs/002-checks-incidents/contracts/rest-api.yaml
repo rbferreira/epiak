@@ -1,0 +1,647 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 002 scope)
+  version: v1
+  description: |
+    Routes added by spec 002, under the same /api/v1 prefix and conventions as spec 001
+    (specs/001-foundation-storage/contracts/rest-api.yaml): authentication, CSRF header,
+    If-Match on PATCH and DELETE, the Error schema, write-only secrets.
+
+    Permissions: reading needs a viewer; acknowledging and maintenance need an operator; everything
+    else needs an administrator.
+
+    The settings object of spec 001 gains: public_url, timezone, check_retry_s, flap_changes,
+    flap_window_s, flap_quiet_s, reminder_critical_s, reminder_high_s, blip_count, blip_window_s,
+    blip_severity (data-model.md).
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /hosts:
+    get:
+      summary: List hosts with their state
+      responses:
+        "200":
+          description: Hosts
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Host" } }
+    post:
+      summary: Add a host; a ping check is created for it unless ping is false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HostInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Host" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /hosts/{name}:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string } }
+    get:
+      summary: One host
+      responses:
+        "200":
+          description: Host
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Host" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      summary: Change a host; a dependency that would create a cycle is refused with code dependency_cycle
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HostInput" }
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Host" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Remove a host, its checks and the dependencies on it
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "204": { description: Removed }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /checks:
+    get:
+      summary: List checks with their state; filter by host
+      parameters:
+        - { name: host, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Checks
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Check" } }
+    post:
+      summary: Add a check, to a host or standalone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Check" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /checks/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: One check
+      responses:
+        "200":
+          description: Check
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Check" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      summary: Change a check
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckInput" }
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Check" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Remove a check; an open incident on it closes as "object removed"
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "204": { description: Removed }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /thresholds:
+    get:
+      summary: List thresholds shipped by the monitoring packages
+      responses:
+        "200":
+          description: Thresholds
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Threshold" } }
+  /thresholds/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: One threshold
+      responses:
+        "200":
+          description: Threshold
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Threshold" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      summary: Adjust or disable a threshold; restore_default resets value, duration, margin and severity
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                value: { type: number }
+                for_s: { type: integer, minimum: 0, maximum: 86400 }
+                margin: { type: [number, "null"] }
+                severity: { $ref: "#/components/schemas/Severity" }
+                enabled: { type: boolean }
+                restore_default: { type: boolean }
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Threshold" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /incidents:
+    get:
+      summary: List incidents, newest first
+      parameters:
+        - { name: state, in: query, schema: { type: string, enum: [open, resolved, all], default: open } }
+        - { name: object, in: query, description: "object key, matched as root or impacted", schema: { type: string } }
+        - { name: since, in: query, description: "still open, or resolved after it", schema: { type: string, format: date-time } }
+        - { name: until, in: query, description: "opened before it; with since, a period", schema: { type: string, format: date-time } }
+        - { name: limit, in: query, schema: { type: integer, default: 100, maximum: 1000 } }
+      responses:
+        "200":
+          description: Incidents
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Incident" } }
+  /incidents/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: One incident with its impacted objects and timeline
+      responses:
+        "200":
+          description: Incident
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IncidentDetail" }
+        "404": { $ref: "#/components/responses/Error" }
+  /incidents/{id}/ack:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: "I'm on it: stop reminders and record who took the incident"
+      responses:
+        "200":
+          description: Acknowledged (repeating it changes nothing)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Incident" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /maintenance:
+    get:
+      summary: List maintenance windows, with whether each is active now
+      responses:
+        "200":
+          description: Windows
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Maintenance" } }
+    post:
+      summary: Put an object in maintenance (switch), or schedule a window
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MaintenanceInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Maintenance" }
+        "400": { $ref: "#/components/responses/Error" }
+  /maintenance/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    patch:
+      summary: Change a window; "active": false ends a switch or a one-off window now (its start stays)
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MaintenanceInput" }
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Maintenance" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Remove a window; maintenance ends at once
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "204": { description: Removed }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /channels:
+    get:
+      summary: List notification channels with their delivery status
+      responses:
+        "200":
+          description: Channels
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Channel" } }
+    post:
+      summary: Add a channel. A webhook gets a generated secret, returned once as secret_once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChannelInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Channel" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /channels/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: One channel
+      responses:
+        "200":
+          description: Channel
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Channel" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      summary: Change a channel; an absent secret keeps the stored one
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChannelInput" }
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Channel" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Remove a channel and its pending deliveries
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "204": { description: Removed }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /channels/{id}/test:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: Send a test message now and wait for the result (at most 15 s)
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  error: { type: string }
+        "404": { $ref: "#/components/responses/Error" }
+  /channels/{id}/preview:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: Render a template with sample data, for the live preview
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event]
+              properties:
+                event: { $ref: "#/components/schemas/TemplateEvent" }
+                template: { type: string, description: "text to render; absent renders the channel's current one" }
+      responses:
+        "200":
+          description: Rendered text
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  text: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+  /templates:
+    get:
+      summary: The template events, their variables, and the default text in each language
+      responses:
+        "200":
+          description: Template catalog
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  variables: { type: array, items: { type: string } }
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        event: { $ref: "#/components/schemas/TemplateEvent" }
+                        defaults: { type: object, additionalProperties: { type: string } }
+  /deliveries:
+    get:
+      summary: Recent notification deliveries, newest first
+      parameters:
+        - { name: state, in: query, schema: { type: string, enum: [pending, sent, failed, all], default: all } }
+        - { name: limit, in: query, schema: { type: integer, default: 100, maximum: 1000 } }
+      responses:
+        "200":
+          description: Deliveries
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Delivery" } }
+  /availability:
+    get:
+      summary: Availability of a check or a host over a period
+      parameters:
+        - { name: check, in: query, description: "check id; or host", schema: { type: integer } }
+        - { name: host, in: query, schema: { type: string } }
+        - { name: from, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: include_maintenance, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: Report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Availability" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: epiak_session }
+    token: { type: http, scheme: bearer }
+  parameters:
+    IfMatch:
+      { name: If-Match, in: header, required: true, schema: { type: string } }
+  responses:
+    Error:
+      description: Error (spec 001 Error schema)
+  schemas:
+    Severity: { type: string, enum: [critical, high, medium, info] }
+    ObjectState: { type: string, enum: [up, down, unknown, maintenance] }
+    TemplateEvent:
+      type: string
+      enum: [opened, reminder, unstable, still_down, resolved, resolved_header, acknowledged_line, merged_header, started, restarted, stopping, test]
+    HostInput:
+      type: object
+      properties:
+        name: { type: string }
+        address: { type: string }
+        labels: { type: object, additionalProperties: { type: string } }
+        depends_on: { type: array, items: { type: string } }
+        host_check: { type: [string, "null"], description: "name of one of the host's checks" }
+        ping: { type: boolean, default: true, description: "create the ping check (creation only)" }
+    Host:
+      type: object
+      properties:
+        name: { type: string }
+        address: { type: string }
+        labels: { type: object, additionalProperties: { type: string } }
+        depends_on: { type: array, items: { type: string } }
+        host_check: { type: [string, "null"] }
+        state: { $ref: "#/components/schemas/ObjectState" }
+        version: { type: integer }
+    CheckInput:
+      type: object
+      properties:
+        host: { type: [string, "null"] }
+        name: { type: string }
+        type: { type: string, enum: [ping, tcp, dns, http, tls] }
+        params: { type: object, description: "per type, data-model.md" }
+        secret: { type: string, writeOnly: true }
+        interval_s: { type: integer }
+        timeout_s: { type: integer }
+        confirm_s: { type: integer }
+        severity: { $ref: "#/components/schemas/Severity" }
+        flapping: { type: boolean }
+        micro_outages: { type: boolean }
+        reminders: { type: boolean }
+        depends_on: { type: array, items: { type: string } }
+        enabled: { type: boolean }
+    Check:
+      allOf:
+        - { $ref: "#/components/schemas/CheckInput" }
+        - type: object
+          properties:
+            id: { type: integer }
+            has_secret: { type: boolean }
+            state: { $ref: "#/components/schemas/ObjectState" }
+            last_result_at: { type: [string, "null"], format: date-time }
+            latency_ms: { type: [number, "null"] }
+            last_error: { type: string }
+            version: { type: integer }
+    Threshold:
+      type: object
+      properties:
+        id: { type: integer }
+        package: { type: string }
+        name: { type: string }
+        expr: { type: string }
+        op: { type: string, enum: [">", "<"] }
+        unit: { type: string }
+        value: { type: number }
+        for_s: { type: integer }
+        margin: { type: [number, "null"] }
+        effective_margin: { type: number }
+        severity: { $ref: "#/components/schemas/Severity" }
+        defaults:
+          type: object
+          properties:
+            value: { type: number }
+            for_s: { type: integer }
+            severity: { $ref: "#/components/schemas/Severity" }
+        enabled: { type: boolean }
+        version: { type: integer }
+    Incident:
+      type: object
+      properties:
+        id: { type: integer }
+        root: { type: string }
+        root_name: { type: string }
+        severity: { $ref: "#/components/schemas/Severity" }
+        state: { type: string, enum: [open, unstable, resolved] }
+        reason: { type: string }
+        maintenance: { type: boolean }
+        impacted_count: { type: integer }
+        acknowledged_by: { type: [string, "null"] }
+        acknowledged_at: { type: [string, "null"], format: date-time }
+        opened_at: { type: string, format: date-time }
+        resolved_at: { type: [string, "null"], format: date-time }
+        resolution: { type: [string, "null"], enum: [recovered, merged, removed, no_data, maintenance, null] }
+        merged_into: { type: [integer, "null"] }
+    IncidentDetail:
+      allOf:
+        - { $ref: "#/components/schemas/Incident" }
+        - type: object
+          properties:
+            impacted:
+              type: array
+              items:
+                type: object
+                properties:
+                  object: { type: string }
+                  name: { type: string }
+                  since: { type: string, format: date-time }
+                  recovered_at: { type: [string, "null"], format: date-time }
+            timeline:
+              type: array
+              items:
+                type: object
+                properties:
+                  at: { type: string, format: date-time }
+                  kind: { type: string }
+                  actor: { type: string }
+                  detail: { type: object }
+            notifications:
+              type: array
+              description: "the notices sent about the incident, oldest first; empty for a panel"
+              items:
+                type: object
+                properties:
+                  id: { type: integer }
+                  channel: { type: string }
+                  channel_kind: { type: string, enum: [telegram, webhook] }
+                  event: { type: string }
+                  state: { type: string, enum: [pending, sent, failed] }
+                  attempts: { type: integer }
+                  last_error: { type: string }
+                  created_at: { type: string, format: date-time }
+                  sent_at: { type: [string, "null"], format: date-time }
+    MaintenanceInput:
+      type: object
+      properties:
+        object: { type: string, description: "host:<name> or check:<id>" }
+        kind: { type: string, enum: [switch, once, weekly, monthly, cron], description: "cron is the advanced option" }
+        active: { type: boolean, description: "switch: on or off" }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        weekdays: { type: array, items: { type: string, enum: [sun, mon, tue, wed, thu, fri, sat] } }
+        month_day: { type: integer, minimum: 1, maximum: 31, description: "monthly: day of the month" }
+        month_week: { type: integer, minimum: 1, maximum: 5, description: "monthly: Nth weekday, 5 = last" }
+        month_weekday: { type: string, enum: [sun, mon, tue, wed, thu, fri, sat] }
+        cron: { type: string, description: "cron: minute hour day month weekday" }
+        local_start: { type: string, description: "HH:MM in the configured time zone" }
+        duration_s: { type: integer }
+        note: { type: string }
+    Maintenance:
+      allOf:
+        - { $ref: "#/components/schemas/MaintenanceInput" }
+        - type: object
+          properties:
+            id: { type: integer }
+            active_now: { type: boolean }
+            next_start: { type: [string, "null"], format: date-time }
+            created_by: { type: string }
+            version: { type: integer }
+    ChannelInput:
+      type: object
+      properties:
+        name: { type: string }
+        kind: { type: string, enum: [telegram, webhook] }
+        language: { type: string, enum: [en, pt-BR] }
+        chat_id: { type: string, description: "Telegram" }
+        url: { type: string, description: "webhook" }
+        secret: { type: string, writeOnly: true, description: "Telegram bot token; refused for a webhook" }
+        regenerate_secret: { type: boolean, description: "webhook, PATCH only: replace the secret; the new one is returned once as secret_once" }
+        templates: { type: object, additionalProperties: { type: string } }
+        enabled: { type: boolean }
+    Channel:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        kind: { type: string, enum: [telegram, webhook] }
+        language: { type: string }
+        chat_id: { type: string }
+        url: { type: string }
+        url_has_credentials: { type: boolean, description: "the stored URL still carries a user or password (saved before they were refused); url is shown without them (spec 034)" }
+        has_secret: { type: boolean }
+        secret_once: { type: string, description: "a generated webhook secret, only in the response that created it" }
+        templates: { type: object, additionalProperties: { type: string } }
+        enabled: { type: boolean }
+        status:
+          type: object
+          properties:
+            last_sent_at: { type: [string, "null"], format: date-time }
+            last_error: { type: string }
+            pending: { type: integer }
+        version: { type: integer }
+    Delivery:
+      type: object
+      properties:
+        id: { type: integer }
+        channel: { type: string }
+        incident_id: { type: [integer, "null"] }
+        event: { type: string }
+        state: { type: string, enum: [pending, sent, failed] }
+        attempts: { type: integer }
+        last_error: { type: string }
+        created_at: { type: string, format: date-time }
+        sent_at: { type: [string, "null"], format: date-time }
+    Availability:
+      type: object
+      properties:
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        include_maintenance: { type: boolean }
+        availability_percent: { type: [number, "null"], description: "null when nothing was observed" }
+        up_s: { type: number }
+        down_s: { type: number }
+        maintenance_s: { type: number }
+        no_data_s: { type: number }
+        incidents: { type: array, items: { $ref: "#/components/schemas/Incident" } }

@@ -1,0 +1,7 @@
+{
+ "data": {
+  "hostname": "game",
+  "net0": "name=eth0,bridge=vmbr0,firewall=1,ip=dhcp,type=veth",
+  "onboot": 0
+ }
+}

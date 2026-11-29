@@ -1,0 +1,131 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 080
+  version: 0.80.0
+paths:
+  /channels:
+    post:
+      summary: Create a channel; the body may carry quiet_hours (admin)
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChannelInput" }
+      responses:
+        "201": { description: Created; the channel carries quiet_hours and status.held }
+        "400": { description: A field is invalid (invalid_quiet_time, invalid_quiet_days, invalid_choice on quiet_hours.always_from) }
+  /channels/{id}:
+    get:
+      summary: A channel, with its quiet hours and how many notices it holds now
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Channel" }
+    patch:
+      summary: |
+        Change a channel (admin). quiet_hours absent leaves the block as it is; null removes it;
+        an object replaces it.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChannelInput" }
+      responses:
+        "200": { description: OK }
+        "400": { description: A field is invalid, or quiet_hours is not an object or null }
+        "412": { description: The channel changed meanwhile }
+  /deliveries:
+    get:
+      summary: Notifications, newest first
+      parameters:
+        - name: state
+          in: query
+          description: |
+            pending, sent, failed, and, since spec 080, held (kept by the channel's quiet hours until
+            the window ends) and digested (held, and sent in the digest). all, or none, is every state.
+          schema: { enum: [pending, sent, failed, held, digested, all] }
+      responses:
+        "200": { description: OK }
+        "400": { description: invalid_choice }
+  /checks:
+    post:
+      summary: Create a check; an http check may carry a JSON expectation in params (admin)
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckHTTPParams" }
+      responses:
+        "201": { description: Created }
+        "400": { description: A field is invalid (invalid_json_path, invalid_json_value, invalid_choice on params.json_op) }
+  /checks/{id}:
+    patch:
+      summary: Change a check; the same params
+      responses:
+        "200": { description: OK }
+        "400": { description: As for creation }
+components:
+  schemas:
+    Quiet:
+      type: object
+      description: |
+        A daily window in Epiak's time zone during which the incident messages below always_from are
+        held, then sent as one digest. A window starts at from on each day of days and ends at to,
+        the next day when to is not later than from. from and to differ.
+      required: [from, to]
+      properties:
+        from: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        to: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        days:
+          type: array
+          description: Weekdays the window starts on, 0 Sunday to 6. Empty is every day.
+          items: { type: integer, minimum: 0, maximum: 6 }
+        always_from:
+          description: The lowest severity that still goes through at once. Default critical.
+          enum: [critical, high]
+    ChannelInput:
+      type: object
+      properties:
+        quiet_hours:
+          oneOf:
+            - { $ref: "#/components/schemas/Quiet" }
+            - { type: "null" }
+    Channel:
+      type: object
+      properties:
+        quiet_hours:
+          oneOf:
+            - { $ref: "#/components/schemas/Quiet" }
+            - { type: "null" }
+        status:
+          type: object
+          properties:
+            pending: { type: integer }
+            held: { type: integer, description: Notices held by quiet hours, waiting for the digest }
+    CheckHTTPParams:
+      type: object
+      description: The additions to the params of an http check; they are judged after the status and the text expectations, and all must hold.
+      properties:
+        json_path:
+          type: string
+          maxLength: 256
+          description: |
+            Keys separated by dots and array indexes in brackets (status, data.items[0].state, [0].id).
+            A key with a dot, a bracket or a space is in double quotes ("build.number"); \" and \ are
+            the only escapes. At most 16 steps.
+        json_op:
+          description: Defaults to exists when json_path is set; it is refused without a path.
+          enum: [exists, equals, not_equals, contains, greater_than, less_than]
+        json_value:
+          type: string
+          maxLength: 200
+          description: |
+            Required for every comparison but exists, which takes none; a number for greater_than and
+            less_than. Text as it is, numbers as numbers, true, false and null by name, an array or an
+            object by its compact JSON.
+    CheckFailureReasons:
+      description: |
+        The reason a check gives when it fails on the JSON expectation, translated where it is read
+        (the notification catalog, notify_reason_*): http_json_invalid, http_json_missing(path),
+        http_json_equals / not_equals / contains / greater_than / less_than (path, expected, found).
+        found is cut at 100 characters.
+      type: string

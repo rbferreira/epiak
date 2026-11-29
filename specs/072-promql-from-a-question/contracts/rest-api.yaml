@@ -1,0 +1,101 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 072
+  version: 0.72.0
+  description: >
+    PromQL written from a plain-language question (AIOps item 4). Errors and authentication are as
+    in specs 002 and 010. All three routes need operate permission and the feature `promql_assist`
+    switched on with a provider set (`ai_feature_off`, `ai_no_provider` otherwise). Asking is a
+    call a person triggers: it counts toward the monthly cap and is never stopped by it (spec 015).
+paths:
+  /ai/promql/preview:
+    post:
+      summary: The exact request a question would send
+      description: >
+        Builds the request the ask would send, word for word, and sends nothing. Refused when the
+        feature is off or no provider is set, so the review never shows a request that cannot go.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Question" }
+      responses:
+        "200":
+          description: The request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Preview" }
+        "409":
+          description: ai_feature_off or ai_no_provider
+  /ai/promql:
+    post:
+      summary: Ask a question; the answer is a proposal, checked and run once
+      description: >
+        Sends the request once (the same one the preview showed) and checks the answer. A query that
+        does not parse is refused with 502 ai_promql_invalid and offered to nobody. A query that
+        parses is returned with its check; a run that fails is returned with the engine's message.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Question" }
+      responses:
+        "200":
+          description: The proposal
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Proposal" }
+        "409":
+          description: ai_feature_off or ai_no_provider
+        "502":
+          description: ai_promql_invalid (the answer is not a PromQL query) or ai_provider_failed
+  /ai/promql/rating:
+    post:
+      summary: Rate a proposal 👍 or 👎
+      description: >
+        The latest rating of a proposal counts. Refused with suggestion_expired when the proposal is
+        gone (more than an hour old, or the API restarted). Audited as promql.rating without the query.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Rating" }
+      responses:
+        "204":
+          description: Stored
+        "409":
+          description: suggestion_expired
+components:
+  schemas:
+    Question:
+      type: object
+      required: [question]
+      properties:
+        question: { type: string, maxLength: 1000 }
+    Preview:
+      type: object
+      properties:
+        request: { type: object, description: "The chat-completions body that would be sent" }
+    Check:
+      type: object
+      properties:
+        series: { type: integer }
+        sample:
+          type: array
+          maxItems: 10
+          items: { type: object, additionalProperties: { type: string } }
+        error: { type: string, description: "The engine's message when the run failed" }
+    Proposal:
+      type: object
+      properties:
+        token: { type: string }
+        query: { type: string }
+        model: { type: string }
+        check: { $ref: "#/components/schemas/Check" }
+        request: { type: object, description: "The request as it was sent" }
+    Rating:
+      type: object
+      required: [token, verdict]
+      properties:
+        token: { type: string }
+        verdict: { type: string, enum: [up, down] }

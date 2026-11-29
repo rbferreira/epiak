@@ -1,0 +1,102 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package agentsrv
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/rbferreira/epiak/internal/agentproto"
+	"github.com/rbferreira/epiak/internal/inventory"
+)
+
+// Key is the incident engine's key of a host's agent (research R11).
+func Key(host string) string { return "agent:" + host }
+
+// Nodes describes each enrolled agent for the incident engine: a child of its host, so a host
+// that is down covers its silent agent instead of adding a second incident (FR-011). The silence
+// itself is the confirmation, so the node confirms at once; once its host's incident ends, it gets
+// the same silence again before it counts, so an agent still reconnecting is not an incident.
+func (s *Service) Nodes(ctx context.Context) ([]inventory.Node, error) {
+	hosts, err := s.enrolled(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]inventory.Node, 0, len(hosts))
+	for _, h := range hosts {
+		out = append(out, Node(h))
+	}
+	return out, nil
+}
+
+// Node is the engine object of host's agent.
+func Node(host string) inventory.Node {
+	return inventory.Node{Key: Key(host), Name: host, Parents: []string{"host:" + host},
+		Host: host, Severity: inventory.High, Flapping: true, Reminders: true, ReleaseS: int64(agentproto.LivenessTimeout / time.Second)}
+}
+
+func (s *Service) enrolled(ctx context.Context) ([]string, error) {
+	rows, err := s.cfg.DB.Read().QueryContext(ctx, `SELECT h.name FROM agents a JOIN hosts h ON h.id = a.host_id ORDER BY h.name`)
+	if err != nil {
+		return nil, fmt.Errorf("agentsrv: agents: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var h string
+		if err := rows.Scan(&h); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+// livenessEvery is how often silence is looked for: an agent that stops is reported between 60 and
+// 65 seconds later, within the 90 s of SC-004 with the notification.
+const livenessEvery = 5 * time.Second
+
+// checkLiveness reports to the engine each agent whose state changed: failing after
+// LivenessTimeout without a heartbeat or a write, recovered at the next contact. An agent the
+// server has not heard from since it started counts from the start.
+func (s *Service) checkLiveness(ctx context.Context) {
+	if s.cfg.Report == nil {
+		return
+	}
+	hosts, err := s.enrolled(ctx)
+	if err != nil {
+		s.cfg.Log.ErrorContext(ctx, "checking agent liveness failed", "err", err)
+		return
+	}
+	now := s.cfg.Clock.Now()
+	type change struct {
+		host    string
+		failing bool
+		since   time.Time
+	}
+	var changes []change
+	s.mu.Lock()
+	for _, h := range hosts {
+		last := s.started
+		if l := s.contact[h]; l != nil && l.lastSeen.After(last) {
+			last = l.lastSeen
+		}
+		failing := now.Sub(last) >= agentproto.LivenessTimeout
+		if prev, ok := s.reported[h]; !ok || prev != failing {
+			s.reported[h] = failing
+			changes = append(changes, change{h, failing, last})
+		}
+	}
+	s.mu.Unlock()
+	for _, c := range changes {
+		reason := ""
+		at := now
+		if c.failing {
+			reason = "@agent_silent"
+			at = c.since.Add(agentproto.LivenessTimeout)
+		}
+		s.cfg.Report(Key(c.host), c.failing, reason, at)
+	}
+}

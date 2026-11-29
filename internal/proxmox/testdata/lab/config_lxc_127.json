@@ -1,0 +1,7 @@
+{
+ "data": {
+  "hostname": "app-node2",
+  "net0": "name=eth0,bridge=vmbr0,gw=10.100.0.1,ip=10.100.1.118/23,type=veth",
+  "onboot": 1
+ }
+}

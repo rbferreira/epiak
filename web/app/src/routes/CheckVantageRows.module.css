@@ -1,0 +1,40 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* A row per vantage on a check's page (spec 092). Tokens only; the strip is the heartbeat strip of
+   every check (spec 083): grays, and the severity colour only for a failed stretch (DESIGN.md §2). */
+
+.section { display: grid; gap: 8px; }
+.combined { margin: 0; font: 400 13px/1.45 var(--font); color: var(--text); }
+.combined strong { font-weight: 600; color: var(--strong); }
+.muted { margin: 0; color: var(--muted); font: 400 12.5px/1.45 var(--font); }
+
+.list { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); }
+.row {
+  display: grid;
+  grid-template-columns: minmax(7em, 12em) 9em 6em minmax(0, 1fr);
+  grid-template-areas: "name state latency strip" "name detail detail detail";
+  align-items: center;
+  gap: 2px 14px;
+  padding: 8px 14px;
+  min-height: var(--row-h);
+}
+.row + .row { border-top: 1px solid var(--line); }
+.row[data-state="down"] { box-shadow: inset 4px 0 0 var(--crit); }
+.name { grid-area: name; font: 600 15px/1.2 var(--font); color: var(--strong); overflow-wrap: anywhere; align-self: start; }
+.name a { color: inherit; }
+.state { grid-area: state; }
+.latency { grid-area: latency; font: 500 14px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--strong); text-align: right; }
+.latency small { font-size: 11.5px; color: var(--muted); margin-left: 2px; }
+.detail { grid-area: detail; margin: 0; color: var(--muted); font: 400 12.5px/1.45 var(--mono); overflow-wrap: anywhere; }
+
+.strip { grid-area: strip; min-width: 0; overflow: hidden; }
+
+@media (max-width: 760px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name state" "latency latency" "strip strip" "detail detail";
+    gap: 4px 10px;
+  }
+  .latency { text-align: left; }
+}

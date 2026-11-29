@@ -1,0 +1,253 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// Package db is Epiak's configuration and history database: one SQLite file (ADR-0007).
+// It is the only package that imports the SQLite driver.
+package db
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/url"
+	"slices"
+	"time"
+
+	_ "modernc.org/sqlite" // registers the "sqlite" driver
+)
+
+// readers is the size of the read pool. Writes always go through a single connection, which is
+// how SQLite works and avoids "database is locked" errors (research R8).
+const readers = 4
+
+// DB holds one write connection and a pool of read connections to the same file.
+type DB struct {
+	write *sql.DB
+	read  *sql.DB
+}
+
+// BeforeMigrate is called when an existing database is about to change schema (FR-027). copy
+// writes a consistent copy of the database, as it is before the change, to a path.
+type BeforeMigrate func(ctx context.Context, fromVersion int, copy func(path string) error) error
+
+// Open opens or creates the database at path and applies pending migrations. before, if given,
+// runs first when an existing database needs migrations.
+func Open(ctx context.Context, path string, before ...BeforeMigrate) (*DB, error) {
+	return open(ctx, path, "sqlite", before)
+}
+
+// open is Open with the driver name of the read pool, so a test can count its statements.
+func open(ctx context.Context, path, readDriver string, before []BeforeMigrate) (*DB, error) {
+	write, err := sql.Open("sqlite", dsn(path, false))
+	if err != nil {
+		return nil, fmt.Errorf("db: open %s: %w", path, err)
+	}
+	write.SetMaxOpenConns(1)
+	if err := write.PingContext(ctx); err != nil {
+		_ = write.Close()
+		return nil, fmt.Errorf("db: open %s: %w", path, err)
+	}
+	var hook BeforeMigrate
+	if len(before) > 0 {
+		hook = before[0]
+	}
+	if err := migrate(ctx, write, hook); err != nil {
+		_ = write.Close()
+		return nil, err
+	}
+	read, err := sql.Open(readDriver, dsn(path, true))
+	if err != nil {
+		_ = write.Close()
+		return nil, fmt.Errorf("db: open %s for reading: %w", path, err)
+	}
+	read.SetMaxOpenConns(readers)
+	return &DB{write: write, read: read}, nil
+}
+
+// dsn builds the connection string. WAL lets readers proceed during a write; synchronous=FULL
+// makes a committed transaction survive a power loss (ADR-0007).
+func dsn(path string, readOnly bool) string {
+	q := url.Values{}
+	q.Add("_pragma", "busy_timeout(5000)")
+	q.Add("_pragma", "foreign_keys(ON)")
+	if readOnly {
+		q.Add("_pragma", "query_only(ON)")
+	} else {
+		q.Add("_pragma", "journal_mode(WAL)")
+		q.Add("_pragma", "synchronous(FULL)")
+	}
+	return "file:" + path + "?" + q.Encode()
+}
+
+// Read returns the read pool. Statements on it cannot change the database.
+func (d *DB) Read() *sql.DB { return d.read }
+
+// Write runs fn in a transaction on the write connection, committing when fn returns nil.
+func (d *DB) Write(ctx context.Context, fn func(*sql.Tx) error) error {
+	tx, err := d.write.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("db: begin: %w", err)
+	}
+	if err := fn(tx); err != nil {
+		return errors.Join(err, tx.Rollback())
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("db: commit: %w", err)
+	}
+	return nil
+}
+
+// Begin starts a transaction on the write connection, for callers that only know while working
+// whether they need one (the incident engine). The caller must commit or roll it back.
+func (d *DB) Begin(ctx context.Context) (*sql.Tx, error) {
+	tx, err := d.write.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("db: begin: %w", err)
+	}
+	return tx, nil
+}
+
+// CopyTo writes a consistent copy of the database to path while it is in use (VACUUM INTO),
+// for backups (ADR-0007). path must not exist.
+func (d *DB) CopyTo(ctx context.Context, path string) error {
+	return vacuumInto(ctx, d.write, path)
+}
+
+func vacuumInto(ctx context.Context, conn *sql.DB, path string) error {
+	if _, err := conn.ExecContext(ctx, `VACUUM INTO ?`, path); err != nil {
+		return fmt.Errorf("db: copy to %s: %w", path, err)
+	}
+	return nil
+}
+
+// HistoryTables hold history rather than configuration (ADR-0007), parents before children.
+var HistoryTables = []string{
+	"audit_log", "incidents", "incident_impacts", "incident_events",
+	"action_runs", "agent_gaps", "agent_updates",
+	"incident_causes", "cause_ratings", "ai_calls", // spec 010
+	"incident_watches", // spec 090
+}
+
+// transientTables hold notification state that belongs to one installation's channels: a backup
+// without history leaves them out, and a restore never carries them over.
+var transientTables = []string{"deliveries", "incident_messages"}
+
+// ClearHistory empties the history tables of the database file at path, for a backup taken
+// without history.
+func ClearHistory(ctx context.Context, path string) error {
+	conn, err := sql.Open("sqlite", dsn(path, false))
+	if err != nil {
+		return fmt.Errorf("db: %w", err)
+	}
+	defer func() { _ = conn.Close() }()
+	for _, t := range append(slices.Clone(transientTables), HistoryTables...) {
+		if _, err := conn.ExecContext(ctx, `DELETE FROM `+t); err != nil {
+			return fmt.Errorf("db: clear %s: %w", t, err)
+		}
+	}
+	if _, err := conn.ExecContext(ctx, `VACUUM`); err != nil {
+		return fmt.Errorf("db: vacuum: %w", err)
+	}
+	return nil
+}
+
+// CopyHistory replaces the history tables of the database at dst with those of src, so a restore
+// without history keeps the history the installation already had. A table missing on either side
+// (an older schema) is skipped; the restored copy's notification state is dropped, since it
+// belongs to the channels of the other installation.
+func CopyHistory(ctx context.Context, dst, src string) error {
+	conn, err := sql.Open("sqlite", dsn(dst, false))
+	if err != nil {
+		return fmt.Errorf("db: %w", err)
+	}
+	defer func() { _ = conn.Close() }()
+	conn.SetMaxOpenConns(1) // ATTACH belongs to one connection
+	if _, err := conn.ExecContext(ctx, `ATTACH DATABASE ? AS old`, src); err != nil {
+		return fmt.Errorf("db: attach: %w", err)
+	}
+	for _, t := range transientTables {
+		if has(ctx, conn, "main", t) {
+			if _, err := conn.ExecContext(ctx, `DELETE FROM main.`+t); err != nil {
+				return fmt.Errorf("db: history %s: %w", t, err)
+			}
+		}
+	}
+	for _, t := range HistoryTables {
+		if !has(ctx, conn, "main", t) || !has(ctx, conn, "old", t) {
+			continue
+		}
+		if _, err := conn.ExecContext(ctx, `DELETE FROM main.`+t); err != nil {
+			return fmt.Errorf("db: history %s: %w", t, err)
+		}
+		if _, err := conn.ExecContext(ctx, `INSERT INTO main.`+t+` SELECT * FROM old.`+t); err != nil {
+			return fmt.Errorf("db: history %s: %w", t, err)
+		}
+	}
+	if err := keepIDMarks(ctx, conn); err != nil {
+		return err
+	}
+	if _, err := conn.ExecContext(ctx, `DETACH DATABASE old`); err != nil {
+		return fmt.Errorf("db: detach: %w", err)
+	}
+	return nil
+}
+
+// keepIDMarks keeps the highest check and alert rule ids ever given when configuration goes back
+// to an older backup and history stays (spec 002, FR-037; spec 062, FR-007): that history names
+// objects the backup never knew. A backup from before schemas 40 and 41 has no mark; their
+// migrations find it in the history just copied.
+func keepIDMarks(ctx context.Context, conn *sql.DB) error {
+	if !has(ctx, conn, "main", "sqlite_sequence") || !has(ctx, conn, "old", "sqlite_sequence") {
+		return nil
+	}
+	if _, err := conn.ExecContext(ctx, `UPDATE main.sqlite_sequence AS m
+		SET seq = MAX(m.seq, IFNULL((SELECT o.seq FROM old.sqlite_sequence AS o WHERE o.name = m.name), 0))
+		WHERE m.name IN ('checks', 'alert_rules')`); err != nil {
+		return fmt.Errorf("db: id marks: %w", err)
+	}
+	return nil
+}
+
+// has reports whether schema (main or an attached name) has the table.
+func has(ctx context.Context, conn *sql.DB, schema, table string) bool {
+	var n int
+	err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+schema+`.sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&n)
+	return err == nil && n == 1
+}
+
+// SchemaVersion is the newest schema this binary knows; backups record it (FR-025).
+func SchemaVersion() int {
+	ms, _ := migrations()
+	return len(ms)
+}
+
+// Close closes both pools.
+func (d *DB) Close() error {
+	return errors.Join(d.read.Close(), d.write.Close())
+}
+
+// timeLayout stores times in UTC with a fixed width, so SQL can compare and sort them as text.
+// time.RFC3339Nano would drop trailing zeros and break that ordering.
+const timeLayout = "2006-01-02T15:04:05.000000000Z07:00"
+
+// FormatTime is the stored form of t.
+func FormatTime(t time.Time) string { return t.UTC().Format(timeLayout) }
+
+// ParseTime reads a stored time. It also accepts any RFC 3339 time, such as SQLite defaults.
+func ParseTime(v string) (time.Time, error) {
+	t, err := time.Parse(time.RFC3339Nano, v)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("db: stored time %q: %w", v, err)
+	}
+	return t, nil
+}
+
+// OpenFile opens a database file read-only, with no migrations, to inspect a copy (backups).
+func OpenFile(path string) (*sql.DB, error) {
+	conn, err := sql.Open("sqlite", dsn(path, true))
+	if err != nil {
+		return nil, fmt.Errorf("db: open %s: %w", path, err)
+	}
+	return conn, nil
+}

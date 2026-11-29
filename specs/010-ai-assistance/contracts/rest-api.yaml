@@ -1,0 +1,301 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 010 scope)
+  version: v1
+  description: |
+    Routes added or changed by spec 010, under /api/v1 with the conventions of specs 001 to 009:
+    authentication, CSRF for sessions, the Error schema, field errors, `If-Match` versions on writes
+    to existing objects (428 if_match_required, 409 version_conflict). Panel sessions are refused.
+
+    Roles: Settings › AI (provider, features, usage, preview, the MCP switch) needs administrator;
+    rating a cause and asking for a rewrite need operator; reads need viewer. The key is write-only:
+    responses carry `key_set`, never the key. A feature that is off answers 409 `ai_feature_off`; no
+    provider answers 409 `ai_no_provider`. Provider failures on Test and rewrite answer 502
+    `ai_provider_failed` with `reason` (data-model.md, ai_calls.reason).
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /ai/provider:
+    get:
+      summary: The provider, or 404 ai_no_provider
+      responses:
+        "200": { description: The provider, content: { application/json: { schema: { $ref: "#/components/schemas/Provider" } } } }
+    put:
+      summary: Create or replace the provider. Without If-Match only when none exists. An omitted key keeps the sealed one; an empty key removes it
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ProviderInput" } } }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/Provider" } } } }
+    delete:
+      summary: Remove the provider; every feature switches off and queued calls are dropped
+      responses:
+        "204": { description: Removed }
+  /ai/provider/test:
+    post:
+      summary: Send the fixed test prompt with the saved provider, or with an unsaved draft of it in the body (key optional, the saved one used)
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: "#/components/schemas/ProviderInput" } } }
+      responses:
+        "200":
+          description: The model answered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [model, duration_ms, tokens_in, tokens_out]
+                properties:
+                  model: { type: string }
+                  duration_ms: { type: integer }
+                  tokens_in: { type: integer }
+                  tokens_out: { type: integer }
+                  answer: { type: string, maxLength: 200 }
+  /ai/status:
+    get:
+      summary: Which AI features are on, for every signed-in reader (the screens show their buttons only then); no provider detail
+      responses:
+        "200":
+          description: Switches
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [provider, probable_cause, incident_summary, draft_rewrite, mcp]
+                properties:
+                  provider: { type: boolean }
+                  probable_cause: { type: boolean }
+                  incident_summary: { type: boolean }
+                  draft_rewrite: { type: boolean }
+                  mcp: { type: boolean }
+  /ai/features:
+    get:
+      summary: The three features with their settings
+      responses:
+        "200":
+          description: Features
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Feature" } } } }
+  /ai/features/{feature}:
+    parameters:
+      - { name: feature, in: path, required: true, schema: { type: string, enum: [probable_cause, incident_summary, draft_rewrite] } }
+    put:
+      summary: Change a feature (If-Match). enabled true needs a provider
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+                model: { type: string, maxLength: 200, description: "empty: the provider's default" }
+                raw_metrics: { type: boolean }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/Feature" } } } }
+  /ai/features/{feature}/preview:
+    parameters:
+      - { name: feature, in: path, required: true, schema: { type: string, enum: [probable_cause, incident_summary, draft_rewrite] } }
+      - { name: raw_metrics, in: query, description: "preview with the option as given instead of as saved", schema: { type: boolean } }
+    get:
+      summary: The exact request body that would be sent, for the most recent incident (or draft) it would have run on, or an example
+      responses:
+        "200":
+          description: The request
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [example, request]
+                properties:
+                  example: { type: boolean, description: true when no real incident or draft was found }
+                  incident_id: { type: integer }
+                  entry_id: { type: integer }
+                  request: { type: object, description: the JSON body POSTed to {base}/chat/completions, byte for byte }
+  /ai/usage:
+    get:
+      summary: This month's calls per feature, and the provider's last failure
+      parameters:
+        - { name: month, in: query, description: "YYYY-MM in the installation's time zone; default: this month", schema: { type: string } }
+      responses:
+        "200":
+          description: Usage
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [features]
+                properties:
+                  features:
+                    type: array
+                    items:
+                      type: object
+                      required: [feature, calls, failed, skipped, tokens_in, tokens_out]
+                      properties:
+                        feature: { type: string }
+                        calls: { type: integer }
+                        failed: { type: integer }
+                        skipped: { type: integer }
+                        tokens_in: { type: integer }
+                        tokens_out: { type: integer }
+                  last_failure:
+                    type: [object, "null"]
+                    properties:
+                      at: { type: string, format: date-time }
+                      feature: { type: string }
+                      reason: { type: string }
+                      failing_since: { type: string, format: date-time }
+  /incidents/{id}:
+    get:
+      summary: "(changed) the incident gains probable_cause and cause_rating"
+      responses:
+        "200":
+          description: Incident, with the new fields
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  probable_cause: { oneOf: [{ $ref: "#/components/schemas/ProbableCause" }, { type: "null" }] }
+                  cause_rating: { oneOf: [{ $ref: "#/components/schemas/CauseRating" }, { type: "null" }] }
+  /incidents/{id}/cause/rating:
+    post:
+      summary: Rate the probable cause shown; replaces an earlier rating. 409 no_probable_cause when there is none
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [verdict]
+              properties:
+                verdict: { type: string, enum: [up, down] }
+      responses:
+        "200": { description: Rated, content: { application/json: { schema: { $ref: "#/components/schemas/CauseRating" } } } }
+  /knowledge/{id}/rewrite:
+    post:
+      summary: Ask the model to rewrite a draft (If-Match). 409 knowledge_not_draft for a confirmed or archived entry
+      responses:
+        "200":
+          description: A proposal; nothing changed yet
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rewrite, model, title, body, fields]
+                properties:
+                  rewrite: { type: string, description: proposal id, valid one hour }
+                  model: { type: string }
+                  title: { type: string }
+                  body: { type: string }
+                  fields: { type: object, additionalProperties: { type: string } }
+  /knowledge/{id}/rewrite/accept:
+    post:
+      summary: "Take a proposal (If-Match, the version it was made from): its title, body and fields; the entry stays a draft and records the model; 409 rewrite_expired when the proposal is gone or the entry changed"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rewrite]
+              properties:
+                rewrite: { type: string }
+      responses:
+        "200": { description: The entry, still a draft }
+  /insights:
+    get:
+      summary: "(changed) the report gains probable_cause"
+      responses:
+        "200":
+          description: Report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  probable_cause:
+                    type: object
+                    required: [rules, model]
+                    properties:
+                      rules: { $ref: "#/components/schemas/HitRate" }
+                      model: { $ref: "#/components/schemas/HitRate" }
+  /settings:
+    patch:
+      summary: "(changed) gains mcp_enabled (administrators)"
+  /mcp:
+    post:
+      summary: The MCP endpoint (contracts/mcp.md). Bearer tokens only. 403 mcp_disabled when switched off
+    get:
+      summary: 405; the server opens no stream
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: epiak_session }
+    token: { type: http, scheme: bearer }
+  schemas:
+    Provider:
+      type: object
+      required: [kind, base_url, model, key_set, version]
+      properties:
+        kind: { type: string, enum: [ollama, openai] }
+        base_url: { type: string }
+        model: { type: string }
+        key_set: { type: boolean }
+        version: { type: integer }
+    ProviderInput:
+      type: object
+      required: [kind, base_url]
+      properties:
+        kind: { type: string, enum: [ollama, openai] }
+        base_url: { type: string, maxLength: 500 }
+        model: { type: string, maxLength: 200 }
+        key: { type: string, maxLength: 1000, writeOnly: true }
+    Feature:
+      type: object
+      required: [feature, enabled, model, raw_metrics, version]
+      properties:
+        feature: { type: string, enum: [probable_cause, incident_summary, draft_rewrite] }
+        enabled: { type: boolean }
+        model: { type: string }
+        raw_metrics: { type: boolean }
+        version: { type: integer }
+    ProbableCause:
+      type: object
+      required: [found_at, candidates]
+      properties:
+        found_at: { type: string, format: date-time }
+        candidates:
+          type: array
+          maxItems: 5
+          items:
+            type: object
+            required: [kind, at, text, ref]
+            properties:
+              kind: { type: string, enum: [dependency, nearby, change, metric] }
+              at: { type: string, format: date-time }
+              text: { type: string }
+              ref: { type: string }
+              series: { type: string }
+              value: { type: number }
+              low: { type: number }
+              high: { type: number }
+        model_text: { type: [string, "null"] }
+        model: { type: [string, "null"] }
+        model_at: { type: [string, "null"], format: date-time }
+    CauseRating:
+      type: object
+      required: [verdict, source, rated_by, rated_at]
+      properties:
+        verdict: { type: string, enum: [up, down] }
+        source: { type: string }
+        rated_by: { type: string }
+        rated_at: { type: string, format: date-time }
+    HitRate:
+      type: object
+      required: [rated, right, unrated]
+      properties:
+        rated: { type: integer }
+        right: { type: integer }
+        unrated: { type: integer }

@@ -1,0 +1,6 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+.qr { display: block; width: 200px; height: 200px; max-width: 100%; }
+.paper { fill: var(--code-paper); }
+.ink { fill: var(--code-ink); }

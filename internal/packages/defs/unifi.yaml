@@ -1,0 +1,151 @@
+# Copyright The Epiak Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# The UniFi package (spec 074): what the UniFi plugin brings to the access points, switches and
+# gateways of a console. The plugin writes only unifi_* series, each with the device's host; a
+# chart's `for` is the first part of the device's id (ap, switch, gateway). A device that stops
+# answering is an incident of its host's state, as for every plugin object; these thresholds are
+# what a network device does wrong while it still answers.
+id: unifi
+version: 1
+source: plugin
+plugin: unifi
+
+charts:
+  - id: unifi_load
+    group: overview
+    unit: percent
+    series:
+      - expr: 'unifi_device_cpu_percent{host="$host"}'
+        label: cpu
+      - expr: 'unifi_device_memory_percent{host="$host"}'
+        label: memory
+  - id: unifi_clients
+    group: overview
+    unit: none
+    series:
+      - expr: 'unifi_device_clients{host="$host"}'
+        label: clients
+  - id: unifi_temperature
+    for: switch
+    group: overview
+    unit: celsius
+    series:
+      - expr: 'unifi_device_temperature_celsius{host="$host"}'
+        label: temperature
+  - id: unifi_uplink
+    group: network
+    unit: none
+    series:
+      - expr: 'unifi_uplink_speed_mbps{host="$host"}'
+        label: speed
+
+  # An access point: clients and how busy the air is, per radio (ng 2.4 GHz, na 5 GHz, 6e 6 GHz).
+  - id: unifi_radio_clients
+    for: ap
+    group: network
+    unit: none
+    series:
+      - expr: 'sum by (radio) (unifi_radio_clients{host="$host"})'
+  - id: unifi_radio_utilization
+    for: ap
+    group: network
+    unit: percent
+    series:
+      - expr: 'sum by (radio) (unifi_radio_utilization_percent{host="$host"})'
+
+  # A switch's and a gateway's ports: traffic in and out, and errors, per port.
+  - id: unifi_switch_port_in
+    for: switch
+    group: network
+    unit: bytes_per_second
+    series:
+      - expr: 'sum by (name) (rate(unifi_port_receive_bytes_total{host="$host"}[$window]))'
+  - id: unifi_switch_port_out
+    for: switch
+    group: network
+    unit: bytes_per_second
+    series:
+      - expr: 'sum by (name) (rate(unifi_port_transmit_bytes_total{host="$host"}[$window]))'
+  - id: unifi_switch_port_errors
+    for: switch
+    group: network
+    unit: none
+    series:
+      - expr: 'sum by (name) (rate(unifi_port_receive_errors_total{host="$host"}[$window]) + rate(unifi_port_transmit_errors_total{host="$host"}[$window]))'
+  - id: unifi_switch_poe
+    for: switch
+    group: overview
+    unit: none
+    series:
+      - expr: 'sum by (name) (unifi_port_poe_watts{host="$host"} > 0)'
+  - id: unifi_gateway_port_in
+    for: gateway
+    group: network
+    unit: bytes_per_second
+    series:
+      - expr: 'sum by (name) (rate(unifi_port_receive_bytes_total{host="$host"}[$window]))'
+  - id: unifi_gateway_port_out
+    for: gateway
+    group: network
+    unit: bytes_per_second
+    series:
+      - expr: 'sum by (name) (rate(unifi_port_transmit_bytes_total{host="$host"}[$window]))'
+
+  # A gateway's internet connections, as the console measures them.
+  - id: unifi_wan_latency
+    for: gateway
+    group: network
+    unit: none
+    series:
+      - expr: 'sum by (wan) (unifi_wan_latency_ms{host="$host"})'
+  - id: unifi_wan_availability
+    for: gateway
+    group: network
+    unit: percent
+    series:
+      - expr: 'sum by (wan) (unifi_wan_availability_percent{host="$host"})'
+
+thresholds:
+  # The uplink renegotiated below what it had in the last day: a cable or a port going bad, or a
+  # forced speed. Compared with itself, not with the port's top speed (spec 074, assumption 2).
+  - name: uplink_slower
+    expr: 'max_over_time(unifi_uplink_speed_mbps[1d]) - unifi_uplink_speed_mbps'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 600
+    severity: medium
+  # An access point that was wired in the last day hangs from another by radio now.
+  - name: wired_uplink_lost
+    expr: 'unifi_uplink_wireless - min_over_time(unifi_uplink_wireless[1d])'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 300
+    severity: high
+  # A port that went down more than three times in an hour.
+  - name: port_flapping
+    expr: 'increase(unifi_port_link_down_total[1h])'
+    op: ">"
+    unit: ""
+    value: 3
+    for_s: 0
+    severity: medium
+    labels: [name]
+  # Errors on a port, in and out, per second.
+  - name: port_errors
+    expr: 'rate(unifi_port_receive_errors_total[10m]) + rate(unifi_port_transmit_errors_total[10m])'
+    op: ">"
+    unit: ""
+    value: 1
+    for_s: 600
+    severity: medium
+    labels: [name]
+  - name: cpu_high
+    expr: 'unifi_device_cpu_percent'
+    op: ">"
+    unit: percent
+    value: 90
+    for_s: 900
+    severity: info

@@ -1,0 +1,7 @@
+{
+ "data": {
+  "hostname": "monitor",
+  "net0": "name=eth0,bridge=vmbr0,ip=dhcp,type=veth",
+  "onboot": 0
+ }
+}

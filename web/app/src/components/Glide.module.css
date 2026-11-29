@@ -1,0 +1,25 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The highlight of useGlide (spec 085, DESIGN.md §10). Square, absolutely placed in its group,
+   moved by transform only; its size is set, never animated. The component gives it its look. */
+
+/* The mark of the current item travels like the segmented knob. */
+.mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: transform var(--dur-slow) var(--ease-glide), opacity var(--dur-base) var(--ease-out);
+}
+/* What follows the hand (a mouse, the arrow keys) is quicker, so it never lags behind. */
+.follow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: transform var(--dur-base) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+}
+.mark[data-on], .follow[data-on] { opacity: 1; }

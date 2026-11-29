@@ -1,0 +1,14 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* "In maintenance until ..." beside "End maintenance" in a header's actions (spec 032). Gray: it is
+   a standing fact, not something open. */
+.status { font: 500 13px/1.3 var(--mono); color: var(--text); padding-right: 4px; }
+/* What the choice comes to, under the strip. */
+.ends { min-height: 1.3em; font: 400 13px/1.3 var(--mono); color: var(--muted); }
+
+/* In a list row: gray text and a link-like button. */
+.row { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font: 400 12.5px/1.3 var(--mono); color: var(--muted); }
+.link { padding: 0; border: 0; background: none; font: 600 12.5px/1.3 var(--mono); color: var(--strong); text-decoration: underline; cursor: pointer; }
+.link:disabled { opacity: 0.6; cursor: progress; }
+@media (pointer: coarse) { .link { min-height: 44px; } }

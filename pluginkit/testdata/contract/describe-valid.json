@@ -1,0 +1,1 @@
+{"call":"describe","valid":true,"answer":{"abi":"epiak.plugin/v1","name":"example","version":"1.0.0","title":"Example","settings":[{"key":"url","type":"url","label":"URL","required":true}],"hosts":["url"]}}

@@ -1,0 +1,20 @@
+Epiak
+Copyright The Epiak Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party libraries under the Mozilla Public License 2.0 (ADR-0012)
+
+The Epiak agent includes these libraries, unmodified. The versions are those in go.mod. Their
+source code is available at the addresses below, and the license at https://mozilla.org/MPL/2.0/.
+
+- github.com/cyphar/filepath-securejoin: https://github.com/cyphar/filepath-securejoin
+- github.com/hashicorp/go-envparse: https://github.com/hashicorp/go-envparse
+
+Fonts under the SIL Open Font License 1.1 (ADR-0014)
+
+The Epiak web interface includes these fonts, unmodified, from the Fontsource packages on npm. The
+license and the copyright notices are in licenses/OFL-1.1.txt.
+
+- IBM Plex Sans, Copyright 2017 IBM Corp.: https://github.com/IBM/plex
+- IBM Plex Mono, Copyright 2017 IBM Corp.: https://github.com/IBM/plex

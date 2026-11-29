@@ -1,0 +1,253 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+import { useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import sw from "../components/Switch.module.css";
+import f from "../routes/Form.module.css";
+import s from "./Forms.module.css";
+
+// Every field of a configuration form: its label, what it is for, an example, the control, and
+// under it the API's message when the value was refused (FR-002).
+interface Shell {
+  label: string;
+  hint?: string;
+  example?: string;
+  error?: string;
+}
+
+function FieldShell({ label, hint, example, error, id, children }: Shell & { id: string; children: ReactNode }) {
+  const hintId = hint || example ? id + "-hint" : undefined;
+  return (
+    <div className={f.field}>
+      <label htmlFor={id}>{label}</label>
+      {children}
+      {(hint || example) && (
+        <p className={f.hint} id={hintId}>
+          {hint} {example && <span className={s.example}>{example}</span>}
+        </p>
+      )}
+      {error && (
+        <p className={s.fieldError} id={id + "-error"} role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function described(id: string, p: Shell) {
+  const ids = [p.hint || p.example ? id + "-hint" : "", p.error ? id + "-error" : ""].filter(Boolean).join(" ");
+  return { "aria-describedby": ids || undefined, "aria-invalid": p.error ? true : undefined };
+}
+
+type TextProps = Shell & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> & {
+  value: string;
+  onChange: (v: string) => void;
+};
+
+export function TextField({ label, hint, example, error, value, onChange, ...input }: TextProps) {
+  const id = useId();
+  return (
+    <FieldShell {...{ label, hint, example, error, id }}>
+      <input id={id} value={value} onChange={(e) => onChange(e.target.value)} {...described(id, { label, hint, example, error })} {...input} />
+    </FieldShell>
+  );
+}
+
+// ClockField is a time of day in 24 hours, written HH:MM as everywhere else in Epiak. The browser's
+// own time control follows the machine's locale (10:30 PM), so it is a plain field that reads what was
+// typed ("930" is 09:30) when it is left.
+export function ClockField({
+  label,
+  hint,
+  example,
+  error,
+  value,
+  onChange,
+  normalize,
+  required,
+}: Shell & { value: string; onChange: (v: string) => void; normalize: (v: string) => string; required?: boolean }) {
+  const id = useId();
+  const { t } = useTranslation();
+  return (
+    <FieldShell {...{ label, hint, example, error, id }}>
+      <input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        placeholder={t("forms.clock_placeholder")}
+        maxLength={5}
+        required={required}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={() => onChange(normalize(value))}
+        {...described(id, { label, hint, example, error })}
+      />
+    </FieldShell>
+  );
+}
+
+type NumberProps = Shell & {
+  value: number | null;
+  onChange: (v: number | null) => void;
+  unit?: string;
+  min?: number;
+  max?: number;
+  step?: number;
+};
+
+// NumberField writes its unit beside the value and its range in the hint.
+export function NumberField({ label, hint, example, error, value, onChange, unit, min, max, step }: NumberProps) {
+  const id = useId();
+  return (
+    <FieldShell {...{ label, hint, example, error, id }}>
+      <span className={s.inline}>
+        <input
+          id={id}
+          type="number"
+          inputMode="decimal"
+          value={value ?? ""}
+          min={min}
+          max={max}
+          step={step ?? "any"}
+          onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
+          {...described(id, { label, hint, example, error })}
+        />
+        {unit && <span className={s.unit}>{unit}</span>}
+      </span>
+    </FieldShell>
+  );
+}
+
+type SelectProps = Shell & {
+  value: string;
+  onChange: (v: string) => void;
+  options: { value: string; label: string }[];
+};
+
+export function Select({ label, hint, example, error, value, onChange, options }: SelectProps) {
+  const id = useId();
+  return (
+    <FieldShell {...{ label, hint, example, error, id }}>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} {...described(id, { label, hint, example, error })}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </FieldShell>
+  );
+}
+
+type ToggleProps = { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void };
+
+// Toggle is a choice written as a row: what it is, then its control (DESIGN.md §4 Pages), a sliding
+// switch (DESIGN.md §10).
+export function Toggle({ label, hint, checked, onChange }: ToggleProps) {
+  const id = useId();
+  return (
+    <div className={f.row}>
+      <div>
+        <strong>
+          <label htmlFor={id}>{label}</label>
+        </strong>
+        {hint && <span>{hint}</span>}
+      </div>
+      <input id={id} type="checkbox" className={sw.switch} checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    </div>
+  );
+}
+
+// formatDuration writes seconds as the design system does: units small and close, 1m 30s.
+export function formatDuration(s: number): string {
+  if (!s) return "—";
+  const parts: string[] = [];
+  for (const [unit, n] of [["d", 86400], ["h", 3600], ["m", 60], ["s", 1]] as const) {
+    if (s >= n) {
+      parts.push(`${Math.floor(s / n)}${unit}`);
+      s %= n;
+    }
+  }
+  return parts.join(" ");
+}
+
+// parseDuration reads "90", "90s", "1m 30s", "2h" into seconds; null when it is not a duration.
+export function parseDuration(text: string): number | null {
+  const t = text.trim().toLowerCase();
+  if (/^\d+$/.test(t)) return Number(t);
+  if (!/^(\d+\s*[dhms]\s*)+$/.test(t)) return null;
+  const size = { d: 86400, h: 3600, m: 60, s: 1 } as const;
+  let total = 0;
+  for (const m of t.matchAll(/(\d+)\s*([dhms])/g)) total += Number(m[1]) * size[m[2] as keyof typeof size];
+  return total;
+}
+
+type DurationProps = Shell & { value: number; onChange: (v: number) => void };
+
+// DurationField keeps seconds and shows them as 1m 30s; a value it cannot read is not sent.
+export function DurationField({ label, hint, example, error, value, onChange }: DurationProps) {
+  const id = useId();
+  const { t } = useTranslation();
+  return (
+    <FieldShell {...{ label, hint, example: example ?? t("form.duration_example"), error, id }}>
+      <input
+        id={id}
+        defaultValue={formatDuration(value)}
+        onBlur={(e) => {
+          const v = parseDuration(e.target.value);
+          if (v !== null) onChange(v);
+          e.target.value = formatDuration(v ?? value);
+        }}
+        {...described(id, { label, hint, example, error })}
+      />
+    </FieldShell>
+  );
+}
+
+type LabelsProps = {
+  label: string;
+  hint?: string;
+  error?: string;
+  value: Record<string, string>;
+  onChange: (v: Record<string, string>) => void;
+  // What a pair is called, for headers and the like: catalog keys of the key, the value and "add".
+  words?: { key: string; value: string; add: string };
+};
+
+// LabelsField edits key=value pairs, one row each; an empty key is dropped when saved.
+export function LabelsField({ label, hint, error, value, onChange, words }: LabelsProps) {
+  const { t } = useTranslation();
+  const w = words ?? { key: "form.label_key", value: "form.label_value", add: "form.add_label" };
+  const rows = Object.entries(value);
+  const write = (next: [string, string][]) => onChange(Object.fromEntries(next));
+  return (
+    <fieldset className={f.choices}>
+      <legend className={f.legend}>{label}</legend>
+      {hint && <p className={f.hint}>{hint}</p>}
+      <div className={s.labels}>
+        {rows.map(([k, v], i) => (
+          <div key={i} className={s.labelRow}>
+            <input aria-label={t(w.key)} value={k} onChange={(e) => write(rows.map((r, j) => (j === i ? [e.target.value, r[1]] : r)))} />
+            <input aria-label={t(w.value)} value={v} onChange={(e) => write(rows.map((r, j) => (j === i ? [r[0], e.target.value] : r)))} />
+            <button type="button" className={f.secondary} onClick={() => write(rows.filter((_, j) => j !== i))}>
+              {t("form.remove_row")}
+            </button>
+          </div>
+        ))}
+      </div>
+      <span>
+        <button type="button" className={f.secondary} disabled={"" in value} onClick={() => onChange({ ...value, "": "" })}>
+          {t(w.add)}
+        </button>
+      </span>
+      {error && (
+        <p className={s.fieldError} role="alert">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
+}

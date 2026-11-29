@@ -1,0 +1,93 @@
+{
+ "data": {
+  "result": [
+   {
+    "hardware-address": "00:00:00:00:00:00",
+    "ip-addresses": [
+     {
+      "ip-address": "127.0.0.1",
+      "ip-address-type": "ipv4",
+      "prefix": 8
+     }
+    ],
+    "name": "lo"
+   },
+   {
+    "hardware-address": "bc:24:11:00:00:6b",
+    "ip-addresses": [
+     {
+      "ip-address": "10.100.1.173",
+      "ip-address-type": "ipv4",
+      "prefix": 23
+     },
+     {
+      "ip-address": "fd00:db8:0:1:be24:11ff:fe00:6b",
+      "ip-address-type": "ipv6",
+      "prefix": 64
+     },
+     {
+      "ip-address": "fe80::be24:11ff:fe00:6b",
+      "ip-address-type": "ipv6",
+      "prefix": 64
+     }
+    ],
+    "name": "eth0"
+   },
+   {
+    "hardware-address": "02:00:00:00:00:6c",
+    "ip-addresses": [
+     {
+      "ip-address": "172.18.0.1",
+      "ip-address-type": "ipv4",
+      "prefix": 16
+     }
+    ],
+    "name": "br-4dabda1d22ac"
+   },
+   {
+    "hardware-address": "02:00:00:00:00:6d",
+    "ip-addresses": [
+     {
+      "ip-address": "172.20.0.1",
+      "ip-address-type": "ipv4",
+      "prefix": 16
+     }
+    ],
+    "name": "br-a3b41b77a2b6"
+   },
+   {
+    "hardware-address": "02:00:00:00:00:6e",
+    "ip-addresses": [
+     {
+      "ip-address": "172.17.0.1",
+      "ip-address-type": "ipv4",
+      "prefix": 16
+     }
+    ],
+    "name": "docker0"
+   },
+   {
+    "hardware-address": "02:00:00:00:00:6f",
+    "ip-addresses": [
+     {
+      "ip-address": "172.19.0.1",
+      "ip-address-type": "ipv4",
+      "prefix": 16
+     }
+    ],
+    "name": "br-fad2f6be640e"
+   },
+   {
+    "hardware-address": "00:00:00:00:00:00",
+    "ip-addresses": [
+     {
+      "ip-address": "100.100.25.94",
+      "ip-address-type": "ipv4",
+      "prefix": 32
+     }
+    ],
+    "name": "tailscale0"
+   }
+  ]
+ }
+}

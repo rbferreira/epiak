@@ -1,0 +1,57 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 015 scope)
+  version: v1
+  description: |
+    Routes added by spec 015, under /api/v1 with the conventions of earlier specs: authentication,
+    CSRF for sessions, the Error schema, field errors, `If-Match` on writes (428 if_match_required,
+    409 version_conflict). Administrator only, like the rest of Settings › AI. The incident's
+    `probable_cause` (spec 010) gains `model_skipped`.
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /ai/cap:
+    get:
+      summary: The monthly token cap against this month's use
+      responses:
+        "200":
+          description: The cap, with an ETag
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiCap" }
+    put:
+      summary: Set the cap; 0 removes it
+      parameters:
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [monthly_tokens]
+              properties:
+                monthly_tokens: { type: integer, minimum: 0, maximum: 1000000000000 }
+      responses:
+        "200":
+          description: The cap as saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiCap" }
+        "400": { description: "out_of_range on monthly_tokens" }
+components:
+  schemas:
+    AiCap:
+      type: object
+      required: [monthly_tokens, used, percent, state, month, resets_at, version]
+      properties:
+        monthly_tokens: { type: integer, description: "0: no cap" }
+        used: { type: integer, description: "tokens in and out of every call recorded this month" }
+        percent: { type: integer, description: "whole percent of the cap, 0 with no cap; may pass 100" }
+        state: { type: string, enum: [none, ok, warning, reached] }
+        month: { type: string, description: "YYYY-MM in the installation's time zone, UTC when it has none" }
+        resets_at: { type: string, format: date-time, description: "the first instant of the next month" }
+        version: { type: integer }

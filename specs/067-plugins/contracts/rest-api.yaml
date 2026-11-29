@@ -1,0 +1,132 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 067 scope)
+  version: v1
+  description: |
+    Routes added by spec 067 (plugins), under /api/v1 with the conventions of specs 001 to 010:
+    authentication, CSRF for sessions, the Error schema, field errors, `If-Match` versions on writes
+    to an existing object (428 if_match_required, 409 version_conflict). Administrator only, reads
+    included; panel sessions are refused. Secrets are never returned: a secret setting shows only
+    whether it is set.
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /plugins:
+    get:
+      summary: The installed plugins, and the files of the plugins folder that were refused
+      responses:
+        "200":
+          description: The plugins
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  plugins: { type: array, items: { $ref: "#/components/schemas/Plugin" } }
+                  refused: { type: array, items: { $ref: "#/components/schemas/RefusedFile" } }
+    post:
+      summary: Upload a module, installed inactive. The body is the module as it is (application/wasm, at most 32 MiB)
+      parameters:
+        - { name: name, in: query, schema: { type: string }, description: "install it under this name instead of the one it describes" }
+        - { name: signature, in: query, schema: { type: string }, description: "its detached Ed25519 signature, base64" }
+      requestBody:
+        required: true
+        content: { application/wasm: { schema: { type: string, format: binary } } }
+      responses:
+        "201": { description: Installed, content: { application/json: { schema: { $ref: "#/components/schemas/Plugin" } } } }
+        "422": { description: Refused with the reason (plugin_not_a_plugin, plugin_wrong_abi, plugin_extism, plugin_bad_describe, plugin_too_large, plugin_bad_signature) }
+  /plugins/rescan:
+    post:
+      summary: Read the plugins folder of the data directory now
+      responses:
+        "200": { description: Rescanned, content: { application/json: { schema: { type: object, properties: { installed: { type: array, items: { type: string } }, refused: { type: array, items: { $ref: "#/components/schemas/RefusedFile" } } } } } } }
+  /plugins/{name}:
+    get:
+      summary: One plugin, with what it asks for, its settings, its limits and its state
+      responses:
+        "200": { description: The plugin, content: { application/json: { schema: { $ref: "#/components/schemas/Plugin" } } } }
+    patch:
+      summary: Change settings, approved hosts, limits or activate and deactivate. Needs If-Match. Activating an unofficial plugin needs `acknowledge_unofficial`
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PluginInput" } } }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/Plugin" } } } }
+        "422": { description: A field error, or plugin_unofficial_unacknowledged, plugin_hosts_not_approved, plugin_settings_missing }
+    delete:
+      summary: Remove the plugin and its module. The hosts it created are removed with their history kept; the ones it adopted stay, unlinked. Needs If-Match
+      responses:
+        "204": { description: Removed }
+  /plugins/{name}/test:
+    post:
+      summary: Run the plugin's `test`, or `discover` when it has none, with the stored settings and approved hosts; nothing is changed
+      responses:
+        "200": { description: What the call found, content: { application/json: { schema: { $ref: "#/components/schemas/PluginTest" } } } }
+components:
+  schemas:
+    RefusedFile:
+      type: object
+      properties:
+        file: { type: string }
+        code: { type: string }
+        reason: { type: string }
+    Plugin:
+      type: object
+      properties:
+        name: { type: string }
+        version: { type: string }
+        title: { type: string }
+        official: { type: boolean, description: "signature verifies against the project key" }
+        disclaimer_required: { type: boolean, description: "true for every unofficial plugin; no setting hides it" }
+        source: { type: string, enum: [upload, folder] }
+        module_sha256: { type: string }
+        settings:
+          type: array
+          items:
+            type: object
+            properties:
+              key: { type: string }
+              type: { type: string, enum: [string, secret, url, fingerprint, int, bool] }
+              label: { type: string }
+              required: { type: boolean }
+              value: { description: "absent for a secret" }
+              has_value: { type: boolean }
+        hosts:
+          type: array
+          description: the hosts the plugin will reach, from its settings
+          items: { type: object, properties: { host: { type: string }, approved: { type: boolean } } }
+        credentials: { type: array, items: { type: string }, description: labels of the secret settings }
+        limits: { type: object, properties: { memory_mib: { type: integer }, timeout_s: { type: integer }, interval_s: { type: integer }, http_cap_mib: { type: integer } } }
+        active: { type: boolean }
+        version_etag: { type: integer, description: "also the ETag header" }
+        status:
+          type: object
+          properties:
+            health: { type: string, enum: [up, down, unknown] }
+            last_run_at: { type: [string, "null"] }
+            last_duration_ms: { type: integer }
+            last_error: { type: string }
+            last_error_code: { type: string }
+            objects: { type: integer }
+    PluginInput:
+      type: object
+      properties:
+        settings: { type: object, additionalProperties: true, description: "values by key; an empty secret keeps the stored one" }
+        approved_hosts: { type: array, items: { type: string } }
+        memory_mib: { type: integer, minimum: 16, maximum: 256 }
+        timeout_s: { type: integer, minimum: 1, maximum: 300 }
+        interval_s: { type: integer, minimum: 30, maximum: 3600 }
+        http_cap_mib: { type: integer, minimum: 1, maximum: 16 }
+        active: { type: boolean }
+        acknowledge_unofficial: { type: boolean }
+    PluginTest:
+      type: object
+      properties:
+        ok: { type: boolean }
+        error: { type: object, properties: { code: { type: string }, message: { type: string } } }
+        used_discover: { type: boolean }
+        duration_ms: { type: integer }
+        objects: { type: array, items: { type: object, additionalProperties: true } }

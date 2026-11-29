@@ -1,0 +1,12 @@
+.git
+.graphify
+**/node_modules
+web/app/dist
+web/app/test-results
+web/app/playwright-report
+bin
+dist
+*.db
+*.db-*
+.env
+.env.*

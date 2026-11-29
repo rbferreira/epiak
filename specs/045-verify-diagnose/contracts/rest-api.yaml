@@ -1,0 +1,66 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 045 scope)
+  version: v1
+  description: |
+    Routes added by spec 045, under /api/v1 with the conventions of specs 001 to 010:
+    authentication, CSRF for sessions, the Error schema.
+
+    Roles: operator, the same as running an action. A diagnostic is one of a fixed, read-only
+    catalog shipped inside the agent (disk, service, logs, processes); the agent maps the name to
+    its own command, so nothing a request says can become another command.
+
+    Also added: `diagnostics` on the agent (`GET /hosts/{name}/agent`, `GET /agents`), the names it
+    can run, empty for an older agent; and `incident_id` on an action run.
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /hosts/{name}/diagnostics/{diagnostic}/run:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string } }
+      - { name: diagnostic, in: path, required: true, schema: { type: string, enum: [disk, service, logs, processes] } }
+    post:
+      summary: >
+        Run a diagnostic on the host's agent. The body is optional: `param` is a unit name (service
+        and logs need one, the others take none), `incident` the incident whose timeline gets the
+        output when it ends. Recorded in the audit log as diagnostic.run, or diagnostic.refused.
+        An agent that is not connected gets a run that ends as agent_offline.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                param: { type: string, maxLength: 120, pattern: "^[A-Za-z0-9:_.@][A-Za-z0-9:_.@-]*$" }
+                incident: { type: integer }
+      responses:
+        "202":
+          description: Run started; poll GET /action-runs/{id}
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiagnosticRun" }
+        "400": { description: "bad_diagnostic: not in the catalog, or a bad or missing unit name" }
+        "403": { description: Not an operator }
+        "404": { description: "not_found: no such host or incident" }
+        "409": { description: "diagnostics_unsupported: the agent does not list it (older than this version)" }
+components:
+  schemas:
+    DiagnosticRun:
+      type: object
+      description: An action run (spec 003) whose action is `diagnose:<name>` or `diagnose:<name>:<unit>`.
+      properties:
+        id: { type: integer }
+        host: { type: string }
+        action: { type: string }
+        requested_by: { type: string }
+        requested_at: { type: string, format: date-time }
+        finished_at: { type: [string, "null"], format: date-time }
+        state: { type: string, enum: [sent, running, done, timed_out, refused, agent_offline] }
+        exit_code: { type: [integer, "null"] }
+        output: { type: string, description: "first 4 KiB of combined output" }
+        incident_id: { type: integer }
