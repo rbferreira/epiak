@@ -63,10 +63,10 @@ lint:
 	golangci-lint run ./...
 
 # -race needs cgo for the race runtime only; release builds stay CGO_ENABLED=0 (ADR-0002). The race
-# detector makes the largest package take about ten minutes on a small machine, which is go test's
-# default limit: give it room.
+# detector makes the largest package take over twenty minutes on a hosted CI runner, past go test's
+# default limit of ten: give it room.
 test:
-	CGO_ENABLED=1 go test -race -count=1 -timeout 30m ./...
+	CGO_ENABLED=1 go test -race -count=1 -timeout 45m ./...
 
 # The plugin kit is a Go module of its own (pluginkit/, ADR-0017), so ./... of the root module never sees
 # it: vet and test it here. The template and the example build to WebAssembly inside their tests.

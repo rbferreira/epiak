@@ -100,7 +100,7 @@ func TestRunServesHTTPSAndStopsCleanly(t *testing.T) {
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
 	}}
 	var resp *http.Response
-	for range 50 {
+	for range 600 { // a minute: under the race detector on a small machine the start takes many seconds
 		resp, err = client.Get("https://" + addr + "/api/v1/nope") // an unknown API route; other addresses are the UI
 		if err == nil {
 			break
@@ -121,7 +121,7 @@ func TestRunServesHTTPSAndStopsCleanly(t *testing.T) {
 		if err != nil {
 			t.Fatalf("run: %v", err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("run did not stop")
 	}
 	if _, err := os.Stat(filepath.Join(cfg.dataDir, "running")); !os.IsNotExist(err) {
