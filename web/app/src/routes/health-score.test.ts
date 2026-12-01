@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { lossText, minus } from "./health-score";
+import { lossText, minus, noLossesKey, openBeside, type HostScore } from "./health-score";
 
 // A stand-in for t(): the key and the values it was given, so the test sees what would be written.
 const t = (key: string, o?: Record<string, unknown>) => key + (o ? " " + JSON.stringify(o) : "");
@@ -25,5 +25,19 @@ describe("health score words", () => {
     expect(minus(12)).toBe("−12");
     expect(minus(12.5)).toBe("−12.5");
     expect(minus(0.047)).toBe("−0.047");
+  });
+});
+
+// Spec 096 (#313): the score does not count every incident open on a host, so with something open
+// beside it, it never says "Nothing lost."
+describe("what is open beside the score", () => {
+  const host = (name: string, score: number | null, open?: number[]): HostScore => ({ host: name, weight: 2, score, losses: [], open });
+  it("says nothing lost only when nothing is open", () => {
+    expect(noLossesKey(0)).toBe("healthscore.no_losses");
+    expect(noLossesKey(3)).toBe("healthscore.no_losses_scope");
+  });
+  it("lists each open incident once, of the scored hosts only", () => {
+    expect(openBeside([host("docker1", 100, [18, 16, 17]), host("git1", null, [15]), host("sensor1", 85, [14, 16])])).toEqual([14, 16, 17, 18]);
+    expect(openBeside([host("web1", 100), host("db1", 100, [])])).toEqual([]);
   });
 });

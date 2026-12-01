@@ -194,7 +194,7 @@ func (e *Engine) plan(qs string, start, end time.Time) (promql.QueryOpts, []stor
 	if back > lookback && err == nil {
 		qs = exact(expr).String()
 	}
-	return promql.NewPrometheusQueryOpts(false, back), r.Resolutions(start.UnixMilli(), end.UnixMilli()), qs
+	return promql.NewPrometheusQueryOpts(false, back, nil), r.Resolutions(start.UnixMilli(), end.UnixMilli()), qs
 }
 
 // exact rewrites count_over_time and avg_over_time over a plain range selector so that, over

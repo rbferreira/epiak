@@ -14,6 +14,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -37,6 +38,8 @@ const (
 	demoMaxMonths = 12
 	// A month is thirty days: the history is a length of time, not a calendar span.
 	demoMonth = 30 * 24 * time.Hour
+	// seedGCPercent is the garbage collector's setting while the history is generated (spec 097).
+	seedGCPercent = 400
 )
 
 func parseDemo(args []string, stderr io.Writer) (demoConfig, error) {
@@ -87,8 +90,18 @@ func demoMain(args []string, stdout, stderr io.Writer) int {
 
 	_, _ = fmt.Fprintf(stdout, "Generating %d month(s) of history for a made-up homelab...\n", dc.months)
 	began := time.Now()
+	// Spec 097: generating the history makes a great deal of short-lived garbage; collected a
+	// quarter as often, it takes about a third less time, for a few hundred megabytes more while it
+	// runs. The server that follows runs with the usual setting; a GOGC the user set is left alone.
+	gc := -1
+	if os.Getenv("GOGC") == "" {
+		gc = debug.SetGCPercent(seedGCPercent)
+	}
 	d, err := demo.Seed(ctx, demo.Options{DataDir: dc.dataDir, Now: time.Now(), Span: time.Duration(dc.months) * demoMonth,
 		Log: server.NewLogger(stderr, slog.LevelWarn)})
+	if gc >= 0 {
+		debug.SetGCPercent(gc)
+	}
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "epiak demo:", err)
 		return 1

@@ -274,6 +274,12 @@ func (ev *Evaluator) Resume(roots map[string]string) {
 			st := &series{firing: true, lastSeen: now}
 			if h := hostOfCodedName(name); h != "" {
 				st.labels = map[string]string{"host": h}
+				// The series is not in the engine until a sample of it comes back, which a series held
+				// by its guard (Docker down) may not do for as long as the guard holds. Until then the
+				// engine would not know whose it is: the incident would be missing from its host's row
+				// (spec 096). The next sample replaces this with the real node.
+				ev.Engine.Ensure(inventory.Node{Key: k, Name: name, Parents: []string{"host:" + h},
+					Quiet: true, Flapping: true, Reminders: true, Host: h})
 			}
 			ev.series[k] = st
 		}

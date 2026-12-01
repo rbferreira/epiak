@@ -155,7 +155,7 @@ var Tools = []Tool{
 			return c.get(ctx, "/overview", nil)
 		}},
 	{Name: "get_health_score", Method: "GET", Path: "/health-score",
-		Description: "The health score, 0 to 100, of the network and of every host, with where each lost point came from: down now, availability over 24 h (up to 50 points, all of them at 95% or less), latency, the median of the last hour against the median of its own 7 days (up to 20, from 1.5 times its usual to 4 times) and its own temperature, a 5 minute average (up to 20, from 85 to 95 °C). A host in maintenance, disabled or with no state yet has no score. The network's score is the mean of the hosts' scores weighted by severity, rounded down, with the three hosts that cost it most. partial names what could not be read and was not counted.",
+		Description: "The health score, 0 to 100, of the network and of every host, with where each lost point came from: down now, availability over 24 h (up to 50 points, all of them at 95% or less), latency, the median of the last hour against the median of its own 7 days (up to 20, from 1.5 times its usual to 4 times) and its own temperature, a 5 minute average (up to 20, from 85 to 95 °C). A host in maintenance, disabled or with no state yet has no score. The network's score is the mean of the hosts' scores weighted by severity, rounded down, with the three hosts that cost it most. Each host's open lists the incidents open on it that its score does not count (its thresholds, containers, other checks, agent): a score of 100 is not \"nothing wrong\". partial names what could not be read and was not counted.",
 		Run: func(ctx context.Context, c *caller, _ map[string]any) ([]byte, error) {
 			return c.get(ctx, "/health-score", nil)
 		}},

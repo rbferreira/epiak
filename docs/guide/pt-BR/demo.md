@@ -15,7 +15,7 @@ Ele mostra o endereço e uma senha de administrador, exibida uma vez só. O rest
 - **Temporário, a menos que você guarde.** Sem `--data-dir` os dados ficam num diretório temporário removido quando a demonstração para (Ctrl+C). Com ele, o diretório fica; rode a demonstração de novo num diretório vazio.
 - **HTTP simples num endereço local.** A demonstração não tem certificado; mantenha `--listen` em `127.0.0.1`.
 
-Gerar três meses leva cerca de um minuto e meio e uns 230 MB em disco; `--months` vai de 1 a 12. Toda tela mostra uma linha dizendo que os dados são gerados.
+Gerar três meses leva cerca de meio minuto e uns 100 MB em disco; `--months` vai de 1 a 12. Toda tela mostra uma linha dizendo que os dados são gerados.
 
 ## O que olhar
 
@@ -31,6 +31,8 @@ A demonstração foi feita para que o que diferencia o Epiak apareça nos primei
 - **Contêineres**: quatorze contêineres em `docker1` e `git1`: um proxy reverso, dois bancos de dados, as aplicações do Coolify, um projeto Compose e alguns processos de trabalho. Cada visão tem algo: um contêiner está sem saúde, um que deve existir sempre sumiu (o incidente dele está aberto), um foi parado de propósito. Abra `image-resizer` (reiniciou três vezes na semana passada) e `report-builder` (encerrado por falta de memória há quatro dias: uma marca nos gráficos e a causa provável de um incidente já resolvido).
 - **A página de um host** (`docker1`): **Verificações de saúde** com atualizações pendentes (algumas de segurança), uma reinicialização esperando, swap e relógio; **Portas e firewall** com as portas que o host escuta desde o início, um firewall ligado, uma porta aceita por `admin`, uma só no loopback e uma porta nova publicada por um contêiner (`8080`), alcançável pelo servidor e não aceita, com o incidente aberto.
 - **De vários lugares**: a checagem `web1/http` roda a partir do servidor e do agente de `offsite1`; numa noite o agente viu o site falhar por nove minutos e o servidor não, então nada abriu. `offsite1` mostra o que o arquivo de pontos de vista dele permite.
+- **Assistência de IA, sem provedor**: abra `git1/http` de novo. Ao lado da causa pelas regras há uma resposta "Escrito por demo-canned-answer": um resumo e quatro afirmações, cada uma seguida dos fatos em que se apoia (os incidentes anteriores, a entrada de conhecimento, o gráfico que mudou, a alteração na checagem), e "1 afirmação sem fato deixada de fora". É uma resposta pronta gravada pela demonstração, lida e conferida pelo mesmo código que lê a de um modelo; nenhum provedor está configurado, nada é enviado, e Configurações › IA e o limite mensal mostram nada gasto, o que é verdade.
+- **Acompanhando a correção**: `admin` assumiu `git1/http` e está acompanhando a correção ("0 de 15 até agora" enquanto ainda falha, com o que foi feito); a resposta propõe outra condição para acompanhar no lugar. O incidente do banco de dados da semana passada (`db1/postgres`) tem uma correção que **se sustentou**: a linha do tempo diz isso, e o rascunho de conhecimento que o Epiak escreve para ele também.
 - **Páginas de status** e **Painéis**: uma página publicada em `/status` e um painel na parede.
 - **Velocidade da internet**: uma checagem contra um plano de 500/100 Mbit/s, semanas de medições e uma noite abaixo do plano.
 

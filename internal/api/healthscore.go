@@ -5,12 +5,14 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"sort"
 	"sync"
 	"time"
 
 	"github.com/rbferreira/epiak/internal/auth"
 	"github.com/rbferreira/epiak/internal/healthscore"
+	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/server"
 )
 
@@ -109,6 +111,7 @@ func (a *API) buildHealthScore(r *http.Request) (healthScoreView, error) {
 		return healthScoreView{}, err
 	}
 	states := a.Engine.Objects(now)
+	open := openBeside(states)
 	out := make([]healthscore.HostScore, 0, len(subjects))
 	for _, s := range subjects {
 		m := measures[s.Host]
@@ -117,13 +120,58 @@ func (a *API) buildHealthScore(r *http.Request) (healthScoreView, error) {
 		if st, ok := states["host:"+s.Host]; ok {
 			state = st.State // disabled, maintenance and an on-demand host that is off are in it
 		}
+		ids := open[s.Host]
+		if ids == nil {
+			ids = []int64{}
+		}
 		out = append(out, healthscore.HostScore{Host: s.Host, Severity: sev, Weight: healthscore.SeverityWeight(sev),
 			Score: healthscore.Of(healthscore.Input{State: state, AvailabilityPct: m.AvailabilityPct,
-				LatencyNowS: m.LatencyNowS, LatencyUsualS: m.LatencyUsualS, TempC: m.TempC})})
+				LatencyNowS: m.LatencyNowS, LatencyUsualS: m.LatencyUsualS, TempC: m.TempC}), Open: ids})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Host < out[j].Host })
 	if partial == nil {
 		partial = []string{}
 	}
 	return healthScoreView{Network: healthscore.Combine(out), Hosts: out, Partial: partial, At: now}, nil
+}
+
+// openBeside lists, per host, the open incidents on the objects that belong to it that the score
+// does not count (spec 096, #313), oldest first. The one incident it does count is the one that makes
+// a host "down now": its own while it is down, or the one it is impacted by, which its checks share.
+// Its own incident while it answers (an unstable one, between two failures) is not counted, so it is
+// listed.
+func openBeside(states map[string]incident.ObjectState) map[string][]int64 {
+	// A host that is down without an incident of its own is waiting to be confirmed: the incident that
+	// holds its objects impacted (a parent's) is what explains it, so it is counted too. An object that
+	// is down on its own incident is not explained by it: that one is beside the score.
+	counted := map[string]map[int64]bool{}
+	unconfirmed := map[string]bool{}
+	for key, st := range states {
+		if st.Host != "" && key == "host:"+st.Host && notUp(st.State) {
+			counted[st.Host] = map[int64]bool{}
+			if st.Incident != nil {
+				counted[st.Host][*st.Incident] = true
+			} else {
+				unconfirmed[st.Host] = true
+			}
+		}
+	}
+	for _, st := range states {
+		if st.Incident != nil && st.State == "impacted" && unconfirmed[st.Host] {
+			counted[st.Host][*st.Incident] = true
+		}
+	}
+	out := map[string][]int64{}
+	for _, st := range states {
+		if st.Host == "" || st.Incident == nil || counted[st.Host][*st.Incident] {
+			continue
+		}
+		if !slices.Contains(out[st.Host], *st.Incident) {
+			out[st.Host] = append(out[st.Host], *st.Incident)
+		}
+	}
+	for _, ids := range out {
+		slices.Sort(ids)
+	}
+	return out
 }

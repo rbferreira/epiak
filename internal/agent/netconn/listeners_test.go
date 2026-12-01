@@ -317,3 +317,92 @@ func TestCollectorSaysHowItRead(t *testing.T) {
 	}
 	l.Report(context.Background(), func(context.Context, *agentproto.ListenerReport) error { return nil })
 }
+
+// With socket activation systemd (process 1) holds the listening socket next to the program it
+// starts. The program is the owner; systemd is the owner only of a socket nothing else holds.
+func TestSocketActivationNamesTheProgramNotSystemd(t *testing.T) {
+	tr := newTree(t)
+	tr.table("tcp",
+		sockLine("00000000:006F", "00000000:0000", "0A", 201), // 111, held by systemd and rpcbind
+		sockLine("00000000:2382", "00000000:0000", "0A", 202), // 9090, held by systemd only: not started
+		sockLine("00000000:0016", "00000000:0000", "0A", 203), // 22, held by sshd only
+	)
+	tr.table("udp")
+	tr.proc(1, "systemd", 201, 202)
+	tr.proc(2, "(agetty)", 201, 202, 203) // systemd's child before it executes: holds what it inherited
+	tr.proc(677, "rpcbind", 201)
+	tr.proc(1133, "sshd", 203)
+	l := tr.listeners()
+	if err := l.Round(); err != nil {
+		t.Fatal(err)
+	}
+	r := pending(t, l)
+	for port, want := range map[int]string{111: "rpcbind", 9090: "systemd", 22: "sshd"} {
+		if got := byPort(r, "tcp", port); got == nil || got.Process != want {
+			t.Errorf("tcp/%d: %+v, want owned by %s", port, got, want)
+		}
+	}
+}
+
+// A holder that ended during the walk (its comm cannot be read) does not erase what is known, and
+// when the walk ends before it reaches the program, process 1's name is what stays.
+func TestOwnerWalkKeepsInitWhenLaterHoldersFail(t *testing.T) {
+	build := func() *tree {
+		tr := newTree(t)
+		tr.table("tcp", sockLine("00000000:006F", "00000000:0000", "0A", 201))
+		tr.table("udp")
+		tr.proc(1, "systemd", 201)
+		tr.proc(677, "rpcbind", 201)
+		return tr
+	}
+	t.Run("the later holder's comm is gone", func(t *testing.T) {
+		tr := build()
+		if err := os.Remove(filepath.Join(tr.root, "677", "comm")); err != nil {
+			t.Fatal(err)
+		}
+		l := tr.listeners()
+		if err := l.Round(); err != nil {
+			t.Fatal(err)
+		}
+		if got := byPort(pending(t, l), "tcp", 111); got == nil || got.Process != "systemd" {
+			t.Errorf("tcp/111: %+v, want systemd kept", got)
+		}
+	})
+	t.Run("the walk ends before the program", func(t *testing.T) {
+		old := maxPIDs
+		maxPIDs = 1
+		defer func() { maxPIDs = old }()
+		tr := build()
+		l := tr.listeners()
+		if err := l.Round(); err != nil {
+			t.Fatal(err)
+		}
+		if got := byPort(pending(t, l), "tcp", 111); got == nil || got.Process != "systemd" {
+			t.Errorf("tcp/111: %+v, want systemd as the fallback", got)
+		}
+	})
+}
+
+// A holder whose name cannot be read (its comm opens but not reads: it ended meanwhile) is not an
+// owner, and does not replace systemd.
+func TestOwnerWalkIgnoresAHolderWhoseNameCannotBeRead(t *testing.T) {
+	tr := newTree(t)
+	tr.table("tcp", sockLine("00000000:006F", "00000000:0000", "0A", 201))
+	tr.table("udp")
+	tr.proc(1, "systemd", 201)
+	tr.proc(677, "rpcbind", 201)
+	if err := os.Remove(filepath.Join(tr.root, "677", "comm")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(tr.root, "677", "comm"), 0o755); err != nil { // opens, cannot be read
+		t.Fatal(err)
+	}
+	tr.proc(678, "   ", 201) // a name that cleans to nothing
+	l := tr.listeners()
+	if err := l.Round(); err != nil {
+		t.Fatal(err)
+	}
+	if got := byPort(pending(t, l), "tcp", 111); got == nil || got.Process != "systemd" {
+		t.Errorf("tcp/111: %+v, want systemd kept", got)
+	}
+}

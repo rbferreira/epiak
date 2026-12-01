@@ -103,14 +103,30 @@ type rollupWriter struct {
 	prev     map[string]float64 // counter's last value before the window, by series
 	kind     func(string) Kind
 	appended int
+	// out is the rollup series of the base series being written, by stat: its labels are built
+	// once, not once a sample (spec 097).
+	out map[string]*statSeries
+}
+
+// statSeries is one rollup series: a base series' labels with the stat, and its reference.
+type statSeries struct {
+	l   labels.Labels
+	ref storage.SeriesRef
 }
 
 func (w *rollupWriter) put(base labels.Labels, stat string, t int64, v float64) error {
-	b := labels.NewBuilder(base)
-	b.Set(StatLabel, stat)
-	if _, err := w.app.Append(0, b.Labels(), t, v); err != nil {
+	o := w.out[stat]
+	if o == nil {
+		b := labels.NewBuilder(base)
+		b.Set(StatLabel, stat)
+		o = &statSeries{l: b.Labels()}
+		w.out[stat] = o
+	}
+	ref, err := w.app.Append(o.ref, o.l, t, v)
+	if err != nil {
 		return fmt.Errorf("store: rollup append: %w", err)
 	}
+	o.ref = ref
 	w.appended++
 	return nil
 }
@@ -118,6 +134,10 @@ func (w *rollupWriter) put(base labels.Labels, stat string, t int64, v float64) 
 // series handles one base series, given as raw samples (inside and before the window) and/or as
 // buckets of the finer level.
 func (w *rollupWriter) series(base labels.Labels, samples []Sample, buckets []Bucket, kind Kind) error {
+	if w.out == nil {
+		w.out = map[string]*statSeries{}
+	}
+	clear(w.out) // a new base series
 	key := base.String()
 	var prev *float64
 	if v, ok := w.prev[key]; ok {

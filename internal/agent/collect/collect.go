@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"regexp"
 	"slices"
 	"sync"
 
@@ -312,9 +313,18 @@ func (f *failedUnits) Collect(ch chan<- prometheus.Metric) {
 	}
 	ch <- prometheus.MustNewConstMetric(systemdUpDesc, prometheus.GaugeValue, 1)
 	for _, u := range units {
+		if healthcheckUnit.MatchString(u) {
+			continue
+		}
 		ch <- prometheus.MustNewConstMetric(unitFailedDesc, prometheus.GaugeValue, 1, u)
 	}
 }
+
+// healthcheckUnit is the transient unit Podman runs a container's healthcheck in, named after the
+// container's id and a run: "<64 hex>-<16 hex>.service". A healthcheck that fails leaves it in
+// state failed, which says nothing the container's own "unhealthy" does not say better; it is not
+// a service of the host.
+var healthcheckUnit = regexp.MustCompile(`^[0-9a-f]{64}-[0-9a-f]+\.service$`)
 
 // ErrNoSystemd means the host has no systemd to ask.
 var ErrNoSystemd = errors.New("collect: systemd is not available")

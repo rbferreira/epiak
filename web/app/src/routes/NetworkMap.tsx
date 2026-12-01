@@ -41,6 +41,7 @@ import {
   inFacet,
   labelColors,
   matches,
+  minimapViewport,
   nextZoomStep,
   nodeChain,
   nodeHref,
@@ -338,17 +339,19 @@ export default function NetworkMap() {
             { value: "radial", label: t("netmap.view_radial") },
           ]}
         />
-        <Segmented<string>
-          dense
-          label={t("netmap.color")}
-          value={colorKey === "none" ? "none" : (labelKey ?? "type")}
-          onChange={chooseColor}
-          options={[
-            { value: "none", label: t("netmap.color_none") },
-            { value: "type", label: t("netmap.color_type") },
-            ...keys.map((k) => ({ value: k, label: k })),
-          ]}
-        />
+        <div className={s.segScroll}>
+          <Segmented<string>
+            dense
+            label={t("netmap.color")}
+            value={colorKey === "none" ? "none" : (labelKey ?? "type")}
+            onChange={chooseColor}
+            options={[
+              { value: "none", label: t("netmap.color_none") },
+              { value: "type", label: t("netmap.color_type") },
+              ...keys.map((k) => ({ value: k, label: k })),
+            ]}
+          />
+        </div>
         <div className={s.filters}>
           <button
             type="button"
@@ -1160,41 +1163,43 @@ function Panel({
           </g>
         </svg>
 
-        <div className={s.hudLeft}>
-          <div className={s.zoom} role="group" aria-label={t("netmap.zoom")}>
-            <button type="button" aria-label={t("netmap.zoom_out")} disabled={scale <= MIN_ZOOM + 0.01} onClick={() => stepZoom(-1)}>
-              −
-            </button>
-            <button type="button" className={s.fit} aria-pressed={zoom === "fit" && pan === null} onClick={onResetFit}>
-              {zoom === "fit" && pan === null ? t("netmap.fit") : `${Math.round(scale * 100)}%`}
-            </button>
-            <button type="button" aria-label={t("netmap.zoom_in")} disabled={scale >= MAX_ZOOM - 0.01} onClick={() => stepZoom(1)}>
-              +
-            </button>
+        <div className={s.hud}>
+          <div className={s.hudLeft}>
+            <div className={s.zoom} role="group" aria-label={t("netmap.zoom")}>
+              <button type="button" aria-label={t("netmap.zoom_out")} disabled={scale <= MIN_ZOOM + 0.01} onClick={() => stepZoom(-1)}>
+                −
+              </button>
+              <button type="button" className={s.fit} aria-pressed={zoom === "fit" && pan === null} onClick={onResetFit}>
+                {zoom === "fit" && pan === null ? t("netmap.fit") : `${Math.round(scale * 100)}%`}
+              </button>
+              <button type="button" aria-label={t("netmap.zoom_in")} disabled={scale >= MAX_ZOOM - 0.01} onClick={() => stepZoom(1)}>
+                +
+              </button>
+            </div>
+            {singlePanel && (
+              <p className={s.canvasHint} aria-hidden="true">
+                {t("netmap.pan_hint")}
+              </p>
+            )}
           </div>
-          {singlePanel && (
-            <p className={s.canvasHint} aria-hidden="true">
-              {t("netmap.pan_hint")}
-            </p>
+
+          {geo.g.nodes.length > 2 && (
+            <Minimap
+              geo={geo}
+              scale={scale}
+              tx={tx}
+              ty={ty}
+              viewW={size.w}
+              viewH={size.h}
+              open={miniOpen}
+              onToggle={() => setMiniOpen((v) => !v)}
+              onCenterAt={(gx, gy) => {
+                if (size.w <= 0 || size.h <= 0) return;
+                setPan({ x: size.w / 2 - gx * scale, y: size.h / 2 - gy * scale });
+              }}
+            />
           )}
         </div>
-
-        {geo.g.nodes.length > 2 && (
-          <Minimap
-            geo={geo}
-            scale={scale}
-            tx={tx}
-            ty={ty}
-            viewW={size.w}
-            viewH={size.h}
-            open={miniOpen}
-            onToggle={() => setMiniOpen((v) => !v)}
-            onCenterAt={(gx, gy) => {
-              if (size.w <= 0 || size.h <= 0) return;
-              setPan({ x: size.w / 2 - gx * scale, y: size.h / 2 - gy * scale });
-            }}
-          />
-        )}
       </div>
     </section>
   );
@@ -1231,10 +1236,7 @@ function Minimap({ geo, scale, tx, ty, viewW, viewH, open, onToggle, onCenterAt 
     onCenterAt(gx, gy);
   };
 
-  const vpX = viewW > 0 ? -tx / scale : 0;
-  const vpY = viewH > 0 ? -ty / scale : 0;
-  const vpW = viewW > 0 ? viewW / scale : geo.w;
-  const vpH = viewH > 0 ? viewH / scale : geo.h;
+  const vp = minimapViewport(geo.w, geo.h, viewW, viewH, tx, ty, scale);
 
   return (
     <div className={s.minimap} data-closed={!open ? "" : undefined}>
@@ -1314,7 +1316,7 @@ function Minimap({ geo, scale, tx, ty, viewW, viewH, open, onToggle, onCenterAt 
               })}
             </g>
           )}
-          {viewW > 0 && <rect className={s.miniViewport} x={vpX} y={vpY} width={vpW} height={vpH} />}
+          {vp && <rect className={s.miniViewport} x={vp.x} y={vp.y} width={vp.w} height={vp.h} />}
         </svg>
       )}
     </div>
@@ -1426,10 +1428,7 @@ function TreeDrawing({
   return (
     <g transform={`translate(${PAD},${PAD})`}>
       {fittedBlocks.list.map((b) => (
-        <g key={`${b.x},${b.y}`}>
-          <rect className={s.block} x={b.x} y={b.y} width={b.w} height={b.h} />
-          <rect className={s.blockPort} x={b.portX - 2.5} y={b.portY - 2.5} width={5} height={5} />
-        </g>
+        <rect key={`${b.x},${b.y}`} className={s.block} x={b.x} y={b.y} width={b.w} height={b.h} />
       ))}
       {orderedEdges.map((e) => {
         const a = at.get(e.from) as Placed<MapNode>;

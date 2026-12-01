@@ -56,7 +56,7 @@
 .done { display: grid; gap: 12px; }
 
 /* A settings section: what it is on the left, the controls on the right. */
-.sections { display: grid; }
+.sections { display: grid; border: 0; margin: 0; padding: 0; min-width: 0; }
 .section { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); gap: 16px 40px; padding: 24px 0; border-top: 1px solid var(--line); }
 .section:first-child { border-top: 0; padding-top: 4px; }
 .about { display: grid; gap: 6px; align-content: start; }

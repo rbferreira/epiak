@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/rbferreira/epiak/internal/agentproto"
@@ -334,6 +336,8 @@ func TestFirewallPoliciesCount(t *testing.T) {
 		{"/etc/nftables.conf", "chain input {\n type filter hook input priority 0; policy drop;\n tcp dport 22 accept\n}\n", 2},
 		{"/etc/nftables.conf", "chain input {\n type filter hook input priority 0; policy accept;\n tcp dport 22 accept\n}\n", 1},
 		{"/etc/nftables.conf", "chain input {\n type filter hook input priority 0;\n policy drop;\n}\n", 1},
+		{"/etc/nftables.d/web.nft", "table inet filter {\n chain input {\n type filter hook input priority 0; policy drop;\n tcp dport 22 accept\n }\n}\n", 2},
+		{"/etc/sysconfig/nftables.conf", "include \"/etc/nftables/main.nft\"\n", 0},
 		{"/etc/iptables/rules.v4", "*filter\n:INPUT DROP [0:0]\n:FORWARD ACCEPT [0:0]\n-A INPUT -i lo -j ACCEPT\nCOMMIT\n", 2},
 		{"/etc/sysconfig/iptables", "*filter\n:INPUT ACCEPT [0:0]\n-A INPUT -i lo -j ACCEPT\nCOMMIT\n", 1},
 		{"/etc/ufw/before.rules", "*filter\n:ufw-before-input - [0:0]\n-A ufw-before-input -i lo -j ACCEPT\n", 1},
@@ -369,5 +373,264 @@ func TestFirewallPoliciesCount(t *testing.T) {
 	}
 	if strings.Join(names, ",") != "firewalld,iptables" {
 		t.Errorf("services %v", names)
+	}
+}
+
+// The rules of a nftables ruleset are often in files its main file includes (Debian's
+// /etc/nftables.d, the Red Hat family's /etc/nftables beside /etc/sysconfig/nftables.conf). Losing
+// them is losing the firewall, so they are read, counted and compared like the main file.
+func TestFirewallReadsIncludedNftablesFiles(t *testing.T) {
+	w := newFWTree(t)
+	w.units["nftables.service"] = [2]string{"loaded", "active"}
+	w.write("etc/nftables.conf", "flush ruleset\ninclude \"/etc/nftables.d/*.nft\"\n")
+	w.write("etc/nftables.d/web.nft", "table inet filter {\n chain input {\n type filter hook input priority 0; policy drop;\n tcp dport 22 accept\n }\n}\n")
+	w.write("etc/nftables.d/notes.txt", "tcp dport 22 accept\n")
+	w.write("etc/sysconfig/nftables.conf", "include \"/etc/nftables/main.nft\"\n")
+	w.write("etc/nftables/main.nft", "table inet filter {\n chain input {\n tcp dport 22 accept\n }\n}\n")
+	f := w.fw()
+	f.Round(context.Background())
+	r := f.Latest.Pending()
+	for path, rules := range map[string]int{"/etc/nftables.d/web.nft": 2, "/etc/nftables/main.nft": 1, "/etc/sysconfig/nftables.conf": 0, "/etc/nftables.conf": 0} {
+		if got := file(r, path); got == nil || got.Rules != rules {
+			t.Errorf("%s: %+v, want %d rules", path, got, rules)
+		}
+	}
+	if file(r, "/etc/nftables.d/notes.txt") != nil {
+		t.Error("a file that is not a ruleset was read")
+	}
+	f.Latest.MarkSent(r)
+	w.write("etc/nftables.d/web.nft", "")
+	f.Round(context.Background())
+	f.Round(context.Background())
+	if r := f.Latest.Pending(); r == nil || file(r, "/etc/nftables.d/web.nft") == nil || file(r, "/etc/nftables.d/web.nft").Rules != 0 {
+		t.Errorf("an included file emptied was not reported: %+v", r)
+	}
+}
+
+// The Red Hat family ships samples in /etc/nftables that nothing loads while the include in
+// /etc/sysconfig/nftables.conf stays commented out. They are not the firewall: they are not read,
+// so deleting one is not "protection lost" and their rules do not make a host look protected.
+func TestFirewallReadsOnlyNftablesFilesThatAreIncluded(t *testing.T) {
+	sample := "table inet nftables_svc {\n chain INPUT {\n type filter hook input priority filter + 20\n policy accept\n jump allow\n reject with icmpx type port-unreachable\n }\n}\n"
+	stock := "# Uncomment the include statement here to load the default config sample\n#include \"/etc/nftables/main.nft\"\n"
+	cases := []struct {
+		name    string
+		conf    map[string]string
+		present []string
+		absent  []string
+	}{
+		{"stock Red Hat: every include is a comment", map[string]string{"etc/sysconfig/nftables.conf": stock},
+			nil, []string{"/etc/nftables/main.nft", "/etc/nftables/nat.nft", "/etc/nftables/router.nft"}},
+		{"one sample is included, and the file it includes", map[string]string{
+			"etc/sysconfig/nftables.conf": "include \"/etc/nftables/main.nft\"\n",
+			"etc/nftables/main.nft":       sample + "include \"/etc/nftables/router.nft\"\n#include \"/etc/nftables/nat.nft\"\n"},
+			[]string{"/etc/nftables/main.nft", "/etc/nftables/router.nft"}, []string{"/etc/nftables/nat.nft"}},
+		{"a wildcard and a comment after the include", map[string]string{
+			"etc/nftables.conf": "flush ruleset; include \"/etc/nftables.d/*.nft\" # the rules\n"},
+			[]string{"/etc/nftables.d/web.nft"}, []string{"/etc/nftables/main.nft", "/etc/nftables.d/other.txt"}},
+		{"a name relative to /etc", map[string]string{"etc/sysconfig/nftables.conf": "include \"nftables/nat.nft\"\n"},
+			[]string{"/etc/nftables/nat.nft"}, []string{"/etc/nftables/main.nft"}},
+		{"a loop of includes ends", map[string]string{
+			"etc/sysconfig/nftables.conf": "include \"/etc/nftables/main.nft\"\n",
+			"etc/nftables/main.nft":       "include \"/etc/nftables/router.nft\"\n",
+			"etc/nftables/router.nft":     "include \"/etc/nftables/main.nft\"\n" + sample},
+			[]string{"/etc/nftables/main.nft", "/etc/nftables/router.nft"}, []string{"/etc/nftables/nat.nft"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w := newFWTree(t)
+			w.write("etc/nftables/main.nft", sample)
+			w.write("etc/nftables/nat.nft", "table ip nat {\n chain post {\n masquerade\n }\n}\n")
+			w.write("etc/nftables/router.nft", sample)
+			w.write("etc/nftables.d/web.nft", sample)
+			w.write("etc/nftables.d/other.txt", sample)
+			for rel, body := range c.conf {
+				w.write(rel, body)
+			}
+			f := w.fw()
+			f.Round(context.Background())
+			r := f.Latest.Pending()
+			for _, p := range c.present {
+				if file(r, p) == nil {
+					t.Errorf("%s was not read", p)
+				}
+			}
+			for _, p := range c.absent {
+				if file(r, p) != nil {
+					t.Errorf("%s was read though nothing includes it", p)
+				}
+			}
+		})
+	}
+}
+
+// Deleting a sample nothing includes changes nothing the host loads.
+func TestFirewallDeletingAnUnincludedSampleIsNotALoss(t *testing.T) {
+	w := newFWTree(t)
+	w.units["firewalld.service"] = [2]string{"loaded", "active"}
+	w.write("etc/sysconfig/nftables.conf", "#include \"/etc/nftables/main.nft\"\n")
+	w.write("etc/nftables/nat.nft", "table ip nat {\n chain post {\n masquerade\n }\n}\n")
+	f := w.fw()
+	f.Round(context.Background())
+	f.Latest.MarkSent(f.Latest.Pending())
+	if err := os.Remove(filepath.Join(w.root, "etc/nftables/nat.nft")); err != nil {
+		t.Fatal(err)
+	}
+	f.Round(context.Background())
+	f.Round(context.Background())
+	if r := f.Latest.Pending(); r != nil {
+		t.Errorf("an unincluded sample's deletion was reported: %+v", r)
+	}
+}
+
+// What an include line may make the agent open: a regular file under /etc, after the path is
+// cleaned and with every link resolved. A FIFO, a symlink, a directory and a path that climbs out
+// are not opened; the report never lists them.
+func TestFirewallIncludeTargetsAreConfined(t *testing.T) {
+	rule := "tcp dport 22 accept\n"
+	w := newFWTree(t)
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "secret.nft"), []byte(rule), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w.write("etc/ok.nft", rule)
+	w.write("etc/nftables.d/real.nft", rule)
+	w.write("tmp/climb.nft", rule)
+	if err := syscall.Mkfifo(filepath.Join(w.root, "etc/fifo.nft"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(w.root, "etc/dir.nft"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "secret.nft"), filepath.Join(w.root, "etc/link.nft")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(w.root, "etc/linkdir")); err != nil {
+		t.Fatal(err)
+	}
+	w.write("etc/nftables.conf", `include "/etc/ok.nft"
+include "/etc/fifo.nft"
+include "/etc/dir.nft"
+include "/etc/link.nft"
+include "/etc/linkdir/secret.nft"
+include "/etc/../tmp/climb.nft"
+include "/etc/nftables.d/../nftables.d/real.nft"
+include "/dev/watchdog"
+include "../tmp/climb.nft"
+include "./etc/ok.nft"
+`)
+	f := w.fw()
+	f.Round(context.Background())
+	r := f.Latest.Pending()
+	for _, p := range []string{"/etc/ok.nft", "/etc/nftables.d/real.nft"} {
+		if file(r, p) == nil {
+			t.Errorf("%s was not read", p)
+		}
+	}
+	for _, p := range []string{"/etc/fifo.nft", "/etc/dir.nft", "/etc/link.nft", "/etc/linkdir/secret.nft", "/tmp/climb.nft", "/dev/watchdog", "/ok.nft", "/etc/etc/ok.nft"} {
+		if file(r, p) != nil {
+			t.Errorf("%s was read", p)
+		}
+	}
+	for _, x := range r.Files {
+		if !strings.HasPrefix(x.Path, "/etc/") {
+			t.Errorf("a file outside /etc in the report: %s", x.Path)
+		}
+	}
+}
+
+// nft's own rules for a relative name, checked with nft 1.0.9 (nft -c -f): it is looked for in the
+// include directory, /etc by default, not beside the file that includes it; "./" is the working
+// directory, "/" for the unit, which is outside /etc and so never read.
+func TestFirewallRelativeIncludesAreTakenFromEtc(t *testing.T) {
+	w := newFWTree(t)
+	rule := "tcp dport 22 accept\n"
+	w.write("etc/sub/main.nft", "include \"sibling.nft\"\ninclude \"sub/viaetc.nft\"\n")
+	w.write("etc/sub/sibling.nft", rule)
+	w.write("etc/sub/viaetc.nft", rule)
+	w.write("etc/sibling.nft", rule)
+	w.write("etc/nftables.conf", "include \"/etc/sub/main.nft\"\n")
+	f := w.fw()
+	f.Round(context.Background())
+	r := f.Latest.Pending()
+	if file(r, "/etc/sub/viaetc.nft") == nil || file(r, "/etc/sibling.nft") == nil {
+		t.Errorf("a relative name was not taken from /etc: %+v", r.Files)
+	}
+	if file(r, "/etc/sub/sibling.nft") != nil {
+		t.Error("a relative name was taken from the including file's directory, which nft does not")
+	}
+}
+
+// A "#" starts a comment only outside the quotes: what follows a quoted "#" on the line is read,
+// what follows a real comment is not.
+func TestFirewallIncludeKeepsAHashInsideTheName(t *testing.T) {
+	w := newFWTree(t)
+	for _, n := range []string{"after", "nope", "other"} {
+		w.write("etc/"+n+".nft", "tcp dport 22 accept\n")
+	}
+	w.write("etc/nftables.conf", "include \"/etc/q#r.nft\"; include \"/etc/after.nft\" # include \"/etc/nope.nft\"\n#include \"/etc/other.nft\"\n")
+	f := w.fw()
+	f.Round(context.Background())
+	r := f.Latest.Pending()
+	if file(r, "/etc/after.nft") == nil {
+		t.Errorf("the include after a quoted # was lost: %+v", r.Files)
+	}
+	if file(r, "/etc/nope.nft") != nil || file(r, "/etc/other.nft") != nil {
+		t.Errorf("a commented include was followed: %+v", r.Files)
+	}
+	if got := stripNftComment(`include "/etc/a#b.nft" # c "x"`); got != `include "/etc/a#b.nft" ` {
+		t.Errorf("stripNftComment = %q", got)
+	}
+}
+
+// A directory of very many files that a wildcard matches is followed only up to a bound, and the
+// report says the directory was cut, so a file missing from it is not taken for lost.
+func TestFirewallIncludeGlobIsBounded(t *testing.T) {
+	w := newFWTree(t)
+	for i := 0; i < incScan+300; i++ {
+		w.write(fmt.Sprintf("etc/many/r%04d.nft", i), "tcp dport 22 accept\n")
+	}
+	w.write("etc/nftables.conf", "include \"/etc/many/*.nft\"\n")
+	f := w.fw()
+	f.Round(context.Background())
+	r := f.Latest.Pending()
+	n := 0
+	for _, x := range r.Files {
+		if strings.HasPrefix(x.Path, "/etc/many/") {
+			n++
+		}
+	}
+	if n == 0 || n > incPerGlob {
+		t.Errorf("%d files of the directory in the report, want 1 to %d", n, incPerGlob)
+	}
+	if !slices.Contains(r.Truncated, "/etc/many/*.nft") {
+		t.Errorf("the cut was not said: %v", r.Truncated)
+	}
+	if len(r.Files) > agentproto.MaxFirewallFiles {
+		t.Errorf("%d files in the report", len(r.Files))
+	}
+}
+
+// An included file anywhere under /etc is hashed and counted like the rest, so losing it is seen.
+func TestFirewallIncludedFileOutsideTheUsualDirectoriesIsCounted(t *testing.T) {
+	w := newFWTree(t)
+	w.units["nftables.service"] = [2]string{"loaded", "active"}
+	w.write("etc/custom.nft", "table inet f {\n chain input {\n type filter hook input priority 0; policy drop;\n tcp dport 22 accept\n }\n}\n")
+	w.write("etc/nftables.conf", "include \"custom.nft\"\n")
+	f := w.fw()
+	f.Round(context.Background())
+	r := f.Latest.Pending()
+	if got := file(r, "/etc/custom.nft"); got == nil || got.Rules != 2 {
+		t.Fatalf("/etc/custom.nft: %+v, want 2 rules", got)
+	}
+	f.Latest.MarkSent(r)
+	if err := os.Remove(filepath.Join(w.root, "etc/custom.nft")); err != nil {
+		t.Fatal(err)
+	}
+	f.Round(context.Background())
+	f.Round(context.Background())
+	r2 := f.Latest.Pending()
+	if r2 == nil || file(r2, "/etc/custom.nft") != nil || !takesAway(r, r2) {
+		t.Errorf("the loss of an included file was not reported: %+v", r2)
 	}
 }

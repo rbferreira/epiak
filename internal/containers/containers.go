@@ -38,27 +38,28 @@ const Keep = 30 * 24 * time.Hour
 
 // Container is one container as the API serves it. Labels, ids and the image digest stay out.
 type Container struct {
-	Host           string                     `json:"host"`
-	Name           string                     `json:"name"`
-	EngineName     string                     `json:"engine_name,omitempty"`
-	Image          string                     `json:"image"`
-	ComposeProject string                     `json:"compose_project,omitempty"`
-	ComposeService string                     `json:"compose_service,omitempty"`
-	Coolify        string                     `json:"coolify,omitempty"` // the linked Coolify resource's host
-	State          string                     `json:"state"`
-	Health         string                     `json:"health,omitempty"`
-	StartedAt      *time.Time                 `json:"started_at,omitempty"`
-	FinishedAt     *time.Time                 `json:"finished_at,omitempty"`
-	ExitCode       *int                       `json:"exit_code,omitempty"`
-	ExitRequested  *bool                      `json:"exit_requested,omitempty"`
-	OOMKilled      bool                       `json:"oom_killed,omitempty"`
-	RestartCount   int                        `json:"restart_count"`
-	Ports          []agentproto.ContainerPort `json:"ports,omitempty"`
-	Expected       bool                       `json:"expected"`
-	Incident       *int64                     `json:"incident,omitempty"`
-	FirstSeen      time.Time                  `json:"first_seen"`
-	LastSeen       time.Time                  `json:"last_seen"`
-	GoneAt         *time.Time                 `json:"gone_at,omitempty"`
+	Host             string                     `json:"host"`
+	Name             string                     `json:"name"`
+	EngineName       string                     `json:"engine_name,omitempty"`
+	Image            string                     `json:"image"`
+	ComposeProject   string                     `json:"compose_project,omitempty"`
+	ComposeService   string                     `json:"compose_service,omitempty"`
+	Coolify          string                     `json:"coolify,omitempty"`           // the linked Coolify resource's host
+	CoolifyComponent string                     `json:"coolify_component,omitempty"` // component inside a multi-container Coolify resource
+	State            string                     `json:"state"`
+	Health           string                     `json:"health,omitempty"`
+	StartedAt        *time.Time                 `json:"started_at,omitempty"`
+	FinishedAt       *time.Time                 `json:"finished_at,omitempty"`
+	ExitCode         *int                       `json:"exit_code,omitempty"`
+	ExitRequested    *bool                      `json:"exit_requested,omitempty"`
+	OOMKilled        bool                       `json:"oom_killed,omitempty"`
+	RestartCount     int                        `json:"restart_count"`
+	Ports            []agentproto.ContainerPort `json:"ports,omitempty"`
+	Expected         bool                       `json:"expected"`
+	Incident         *int64                     `json:"incident,omitempty"`
+	FirstSeen        time.Time                  `json:"first_seen"`
+	LastSeen         time.Time                  `json:"last_seen"`
+	GoneAt           *time.Time                 `json:"gone_at,omitempty"`
 }
 
 // Key is the engine object of the container.
@@ -120,19 +121,25 @@ const columns = `h.name, c.name, c.engine_name, c.image, c.compose_project, c.co
 	c.started_at, c.finished_at, c.exit_code, c.exit_requested, c.oom_killed, c.restart_count, c.ports, c.expected,
 	c.first_seen, c.last_seen, c.gone_at,
 	IFNULL((SELECT l.name FROM hosts l WHERE c.coolify_uuid != '' AND l.coolify_id = c.coolify_kind || '/' || c.coolify_uuid
-		ORDER BY l.id LIMIT 1), '')`
+		ORDER BY l.id LIMIT 1), ''),
+	(SELECT COUNT(*) FROM containers s WHERE c.coolify_uuid != '' AND s.host_id = c.host_id
+		AND s.coolify_kind = c.coolify_kind AND s.coolify_uuid = c.coolify_uuid),
+	(SELECT COUNT(*) FROM containers s WHERE c.coolify_uuid != '' AND c.compose_service != '' AND s.host_id = c.host_id
+		AND s.coolify_kind = c.coolify_kind AND s.coolify_uuid = c.coolify_uuid AND s.compose_service = c.compose_service)`
 
 func scan(row interface{ Scan(...any) error }) (Container, error) {
 	var c Container
 	var started, finished, gone sql.NullString
 	var exit, requested sql.NullInt64
 	var ports string
+	var resourceCount, sameServiceCount int
 	err := row.Scan(&c.Host, &c.Name, &c.EngineName, &c.Image, &c.ComposeProject, &c.ComposeService, &c.State, &c.Health,
 		&started, &finished, &exit, &requested, &c.OOMKilled, &c.RestartCount, &ports, &c.Expected,
-		(*timeText)(&c.FirstSeen), (*timeText)(&c.LastSeen), &gone, &c.Coolify)
+		(*timeText)(&c.FirstSeen), (*timeText)(&c.LastSeen), &gone, &c.Coolify, &resourceCount, &sameServiceCount)
 	if err != nil {
 		return c, err
 	}
+	c.CoolifyComponent = coolifyComponent(c.Coolify, c.ComposeService, c.Name, resourceCount, sameServiceCount)
 	c.StartedAt, c.FinishedAt, c.GoneAt = parsed(started), parsed(finished), parsed(gone)
 	if exit.Valid {
 		v := int(exit.Int64)
@@ -144,6 +151,26 @@ func scan(row interface{ Scan(...any) error }) (Container, error) {
 	}
 	_ = json.Unmarshal([]byte(ports), &c.Ports)
 	return c, nil
+}
+
+// coolifyComponent names a container's component inside a Coolify resource that has more than one
+// container on the host (spec 098): empty when unlinked or single-container; the Compose service
+// when unique inside the resource; "<service> (<name>)" when scaled replicas share a Compose
+// service; or the raw name when no Compose service is set.
+func coolifyComponent(coolify, composeService, name string, resourceCount, sameServiceCount int) string {
+	if coolify == "" || resourceCount <= 1 {
+		return ""
+	}
+	svc := strings.TrimSpace(composeService)
+	raw := strings.TrimSpace(name)
+	switch {
+	case svc != "" && sameServiceCount > 1 && raw != "" && raw != svc:
+		return svc + " (" + raw + ")"
+	case svc != "":
+		return svc
+	default:
+		return raw
+	}
 }
 
 // timeText scans a stored time.
@@ -173,7 +200,7 @@ func parsed(s sql.NullString) *time.Time {
 // Filter narrows List.
 type Filter struct {
 	Host string // "" is every host
-	Q    string // matched against the name, image, Compose project and host, ignoring case
+	Q    string // matched against the name, engine name, Coolify resource, Compose project/service, image and host, ignoring case
 }
 
 // List returns the containers, by host, running first, then by name.
@@ -190,15 +217,13 @@ func (s *Store) List(ctx context.Context, f Filter) ([]Container, error) {
 	}
 	defer func() { _ = rows.Close() }()
 	out := []Container{}
-	needle := strings.ToLower(strings.TrimSpace(f.Q))
+	words := strings.Fields(strings.ToLower(f.Q))
 	for rows.Next() {
 		c, err := scan(rows)
 		if err != nil {
 			return nil, fmt.Errorf("containers: list: %w", err)
 		}
-		if needle != "" && !slices.ContainsFunc([]string{c.Name, c.Image, c.ComposeProject, c.Host}, func(v string) bool {
-			return strings.Contains(strings.ToLower(v), needle)
-		}) {
+		if len(words) > 0 && !matchesQuery(c, words) {
 			continue
 		}
 		out = append(out, c)
@@ -219,6 +244,28 @@ func (s *Store) List(ctx context.Context, f Filter) ([]Container, error) {
 		return strings.Compare(a.Name, b.Name)
 	})
 	return out, nil
+}
+
+// matchesQuery reports whether every lower-cased search word appears in at least one searchable
+// field of c: its raw and engine names, Coolify resource name, Compose project and service, image,
+// or host.
+func matchesQuery(c Container, words []string) bool {
+	fields := []string{
+		strings.ToLower(c.Name),
+		strings.ToLower(c.EngineName),
+		strings.ToLower(c.Coolify),
+		strings.ToLower(c.CoolifyComponent),
+		strings.ToLower(c.ComposeProject),
+		strings.ToLower(c.ComposeService),
+		strings.ToLower(c.Image),
+		strings.ToLower(c.Host),
+	}
+	for _, w := range words {
+		if !slices.ContainsFunc(fields, func(v string) bool { return strings.Contains(v, w) }) {
+			return false
+		}
+	}
+	return true
 }
 
 // Get returns one container.

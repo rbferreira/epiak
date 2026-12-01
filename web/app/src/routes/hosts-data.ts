@@ -112,6 +112,22 @@ export function needsAttention(r: OverviewRow, m: HostMetrics | undefined): bool
   );
 }
 
+// alertName is an incident's name on its host's row: the threshold's part of "app-node3 · swap",
+// with its value ("swap 100.0%") when the reason starts with a short one. The host's own incident is
+// on its row only while the host answers and the incident is still open, an unstable one between two
+// failures (spec 096): null, for the row to word it as that.
+export function alertName(i: { root: string; root_name: string; reason: string }, host: string): string | null {
+  if (i.root === "host:" + host) return null;
+  const name = i.root_name
+    .split(" · ")
+    .filter((p) => p !== host)
+    .join(" · ");
+  const value = (i.reason.split(",")[0] ?? "").trim();
+  // An incident whose name is empty still has a key: never a badge with no text.
+  const shown = name.trim() || i.root_name.trim() || i.root;
+  return value.length > 0 && value.length <= 10 && shown !== i.root ? `${shown} ${value}` : shown;
+}
+
 export function inHostView(r: OverviewRow, m: HostMetrics | undefined, v: HostView): boolean {
   switch (v) {
     case "all":

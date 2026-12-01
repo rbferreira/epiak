@@ -62,10 +62,10 @@ var firewallFiles = []struct {
 	Suffix string   // or every regular file with this suffix
 }{
 	{"/etc/ufw", []string{"ufw.conf"}, ".rules"},
-	{"/etc/default", []string{"ufw"}, ""}, // ufw's default policies
-	{"/etc", []string{"nftables.conf"}, ""},
+	{"/etc/default", []string{"ufw"}, ""},   // ufw's default policies
+	{"/etc", []string{"nftables.conf"}, ""}, // its include lines name the rest: see nftIncludes
 	{"/etc/iptables", []string{"rules.v4", "rules.v6"}, ""},
-	{"/etc/sysconfig", []string{"iptables", "ip6tables"}, ""},
+	{"/etc/sysconfig", []string{"iptables", "ip6tables", "nftables.conf"}, ""},
 	{"/etc/firewalld", []string{"firewalld.conf", "direct.xml"}, ""},
 	{"/etc/firewalld/zones", nil, ".xml"},
 	{"/etc/firewalld/ipsets", nil, ".xml"},
@@ -94,12 +94,12 @@ type Firewall struct {
 
 	mu    sync.Mutex
 	cache map[string]cachedFile
-	// last is the report last handed to Latest, and held the fingerprint of a report that takes
+	// last is the report last handed to Latest, and held whether the round before took
 	// protection away from it, seen once: it is handed on only when the next round reads it again
 	// (see Round).
 	last   *agentproto.FirewallReport
 	lastFP string
-	held   string
+	held   bool
 }
 
 type cachedFile struct {
@@ -210,6 +210,47 @@ func (f *Firewall) Round(ctx context.Context) string {
 		}
 		rep.Files = append(rep.Files, files...)
 	}
+	// The files nftables loads because an include line names them, wherever they are under /etc
+	// (Debian's /etc/nftables.d, the Red Hat family's /etc/nftables, a file of the administrator's
+	// own): losing their rules is losing the firewall. A sample nothing includes is not one.
+	incl, marks, err := f.nftIncludes()
+	if err != nil {
+		f.o.Log.Warn("listing the nftables includes failed", "err", err)
+		return StateError
+	}
+	var etc *beneath
+	if len(incl) > 0 {
+		if etc, err = openBeneath(filepath.Join(f.o.Root, "etc")); err != nil {
+			return StateError
+		}
+		defer etc.Close()
+	}
+	for _, p := range incl {
+		if seen[p] {
+			continue
+		}
+		if room <= 0 {
+			marks = appendOnce(marks, includeMark(p)) // this file, not its directory
+			continue
+		}
+		fd, err := etc.openFile(strings.TrimPrefix(p, "/etc/"))
+		if err != nil {
+			continue // gone since it was listed, or not a regular file
+		}
+		cf, ok, err := f.readOpened(fd, p, true)
+		_ = fd.Close()
+		if err != nil {
+			f.o.Log.Warn("reading the firewall's configuration failed", "file", p, "err", err)
+			return StateError
+		}
+		if !ok {
+			continue
+		}
+		seen[p] = true
+		room--
+		rep.Files = append(rep.Files, cf.file)
+	}
+	rep.Truncated = collapseMarks(rep.Truncated, marks)
 	for p := range f.cache {
 		if !seen[p] {
 			delete(f.cache, p)
@@ -232,11 +273,15 @@ func (f *Firewall) Round(ctx context.Context) string {
 	}{rep.Services, rep.Files, rep.Systemd, rep.Truncated})
 	sum := sha256.Sum256(body)
 	fp := hex.EncodeToString(sum[:8])
-	if f.last != nil && fp != f.lastFP && takesAway(f.last, rep) && f.held != fp {
-		f.held = fp // once: the next round says whether it stays
-		return StateOK
+	if f.last != nil && fp != f.lastFP && takesAway(f.last, rep) {
+		if !f.held {
+			f.held = true // once: the next round says whether it stays, whatever else it changes
+			return StateOK
+		}
+	} else {
+		f.held = false
 	}
-	f.held = ""
+	f.held = false
 	f.last, f.lastFP = rep, fp
 	f.Latest.Set(rep, fp)
 	return StateOK
@@ -263,8 +308,7 @@ func takesAway(prev, cur *agentproto.FirewallReport) bool {
 		after[c.Path] = c
 	}
 	for _, p := range prev.Files {
-		d := filepath.Dir(p.Path)
-		if slices.Contains(prev.Truncated, d) || slices.Contains(cur.Truncated, d) {
+		if prev.Cut(p.Path) || cur.Cut(p.Path) {
 			continue
 		}
 		if c, ok := after[p.Path]; !ok || c.Rules < p.Rules {
@@ -343,6 +387,16 @@ func validFileName(n string) bool {
 // readFile hashes and counts one file, from the cache while it has not changed. A file that is not
 // there, or is not a regular file, is not an error.
 func (f *Firewall) readFile(real, path string) (cachedFile, bool, error) {
+	return f.readFileKind(real, path, false)
+}
+
+// readFileKind is readFile; nft says the file is nftables syntax whatever its name. A path that is
+// not a regular file is looked at (lstat) before it is opened: opening a device can do something (a
+// watchdog's timer starts), and a FIFO has no end.
+func (f *Firewall) readFileKind(real, path string, nft bool) (cachedFile, bool, error) {
+	if li, err := os.Lstat(real); err == nil && !li.Mode().IsRegular() {
+		return cachedFile{}, false, nil
+	}
 	fd, err := os.OpenFile(real, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ELOOP) {
 		return cachedFile{}, false, nil
@@ -351,6 +405,11 @@ func (f *Firewall) readFile(real, path string) (cachedFile, bool, error) {
 		return cachedFile{}, false, err
 	}
 	defer func() { _ = fd.Close() }()
+	return f.readOpened(fd, path, nft)
+}
+
+// readOpened hashes and counts an open file, from the cache while it has not changed.
+func (f *Firewall) readOpened(fd *os.File, path string, nft bool) (cachedFile, bool, error) {
 	fi, err := fd.Stat()
 	if err != nil {
 		return cachedFile{}, false, err
@@ -375,7 +434,7 @@ func (f *Firewall) readFile(real, path string) (cachedFile, bool, error) {
 	}
 	sum := sha256.Sum256(b)
 	c := cachedFile{mod: fi.ModTime(), size: fi.Size(), ino: ino,
-		file: agentproto.FirewallFile{Path: path, Hash: hex.EncodeToString(sum[:8]), Rules: countRules(path, b), Truncated: trunc}}
+		file: agentproto.FirewallFile{Path: path, Hash: hex.EncodeToString(sum[:8]), Rules: countFileRules(path, b, nft), Truncated: trunc}}
 	if filepath.Base(path) == "ufw.conf" {
 		c.enabled = ufwEnabled(b)
 	}
@@ -392,6 +451,13 @@ var (
 // of "fewer rules than before", not a parser: what it counts is only ever compared with itself. A
 // default policy that refuses counts as one, so relaxing it to accept is fewer rules: nftables'
 // "policy drop" of a base chain, iptables' ":INPUT DROP", ufw's DEFAULT_INPUT_POLICY="DROP".
+func countFileRules(path string, b []byte, nft bool) int {
+	if nft {
+		return countNft(b)
+	}
+	return countRules(path, b)
+}
+
 func countRules(path string, b []byte) int {
 	n := 0
 	section := ""
@@ -413,14 +479,8 @@ func countRules(path string, b []byte) int {
 			if ok && strings.HasPrefix(k, "DEFAULT_") && strings.HasSuffix(k, "_POLICY") && (v == "DROP" || v == "REJECT") {
 				n++
 			}
-		case strings.HasSuffix(path, "nftables.conf"):
-			if strings.Contains(l, " hook ") {
-				if nftClosed.MatchString(l) {
-					n++
-				}
-			} else if nftVerdict.MatchString(l) {
-				n++
-			}
+		case strings.HasSuffix(path, "nftables.conf"), strings.HasSuffix(path, ".nft"):
+			n += nftRule(l)
 		case strings.HasSuffix(path, ".xml"):
 			for _, tag := range []string{"<port ", "<service ", "<rule", "<passthrough ", "<source ", "<source-port ", "<protocol ", "<forward-port ", "<icmp-block ", "<masquerade"} {
 				if strings.HasPrefix(l, tag) {
@@ -458,4 +518,34 @@ func ufwEnabled(b []byte) *bool {
 		}
 	}
 	return nil
+}
+
+// countNft counts the lines of nftables syntax that look like rules, as countRules does by name.
+func countNft(b []byte) int {
+	n := 0
+	for _, line := range bytes.Split(b, []byte("\n")) {
+		if l := strings.TrimSpace(string(line)); l != "" && !strings.HasPrefix(l, "#") {
+			n += nftRule(l)
+		}
+	}
+	return n
+}
+
+// nftRule is 1 when a line of nftables syntax looks like a rule or a closing default policy.
+func nftRule(l string) int {
+	if strings.Contains(l, " hook ") {
+		if nftClosed.MatchString(l) {
+			return 1
+		}
+	} else if nftVerdict.MatchString(l) {
+		return 1
+	}
+	return 0
+}
+
+func appendOnce(l []string, s string) []string {
+	if slices.Contains(l, s) {
+		return l
+	}
+	return append(l, s)
 }

@@ -26,7 +26,7 @@ knowledge, panels, settings.
 - **Plain HTTP on a loopback address.** The demo has no certificate; keep `--listen` on
   `127.0.0.1`.
 
-Generating three months takes about two minutes and about 230 MB on disk; `--months`
+Generating three months takes about half a minute and about 100 MB on disk; `--months`
 goes from 1 to 12. Every screen shows a line saying the data is generated.
 
 ## What to look at
@@ -65,7 +65,18 @@ below is produced by the product itself from the generated data, not drawn for t
   incident open.
 - **From several places**: the check `web1/http` runs from the server and from the agent of
   `offsite1`; one night the agent saw the site fail for nine minutes and the server did not, so
-  nothing opened. `offsite1` shows what its vantage file allows.- **Status pages** and **Panels**: a published page at `/status`, and a panel on the wall.
+  nothing opened. `offsite1` shows what its vantage file allows.
+- **AI assistance, without a provider**: open `git1/http` again. Beside the rules' cause there is an
+  answer "Written by demo-canned-answer": a summary and four claims, each followed by the facts it
+  rests on (the past incidents, the knowledge entry, the chart that moved, the change to the check),
+  and "1 unsupported claim left out". It is a canned answer stored by the demo, read and checked
+  by the same code as a model's; no provider is configured, nothing is sent, and Settings › AI and
+  the monthly cap show nothing spent, which is true.
+- **Watching the fix**: `admin` took `git1/http` and is watching it ("0 of 15 so far" while it
+  still fails, with what was done); the answer proposes another condition to watch instead. The
+  database incident of last week (`db1/postgres`) has a fix that **held**: its timeline says so, and
+  so does the knowledge draft Epiak writes for it.
+- **Status pages** and **Panels**: a published page at `/status`, and a panel on the wall.
 - **Internet speed**: a check against a 500/100 Mbit/s plan, weeks of measurements and one evening
   below the plan.
 

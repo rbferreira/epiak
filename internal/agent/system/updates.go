@@ -168,34 +168,67 @@ func (s *Signals) haveCmd(name string) bool {
 // signature changes when the installed packages or the lists do.
 func (u *updates) signature(m manager) string {
 	var parts []string
-	for _, rel := range signaturePaths[m] {
-		if fi, err := os.Stat(u.s.path(rel)); err == nil {
-			parts = append(parts, rel+"="+fi.ModTime().UTC().Format(time.RFC3339Nano))
+	src := signaturePaths[m]
+	for _, rel := range append(append([]string{}, src.packages...), src.lists...) {
+		for _, p := range u.s.glob(rel) {
+			if fi, err := os.Stat(p); err == nil {
+				parts = append(parts, p+"="+fi.ModTime().UTC().Format(time.RFC3339Nano))
+			}
 		}
 	}
 	return strings.Join(parts, ";")
 }
 
-var signaturePaths = map[manager][]string{
-	apt: {"var/lib/dpkg/status", "var/lib/apt/lists", "var/lib/apt/periodic/update-success-stamp"},
-	dnf: {"var/lib/rpm", "usr/lib/sysimage/rpm", "var/cache/dnf", "var/cache/yum"},
-	apk: {"lib/apk/db/installed", "var/cache/apk", "etc/apk/cache"},
+// glob lists the files a path pattern (relative to the root, with at most the usual * and ?)
+// names, in order; a path with no pattern is itself, when it exists.
+func (s *Signals) glob(rel string) []string {
+	m, err := filepath.Glob(s.path(rel))
+	if err != nil {
+		return nil
+	}
+	return m
+}
+
+// source is where a package manager keeps what the count depends on: the database of what is
+// installed, and the lists (or repository metadata) of what could be. A path is a file or a
+// directory, or a pattern. A directory's own time is changed by whatever creates or removes a
+// file in it, including the count itself, so it names the lists only for a manager that offers
+// nothing finer. The per-repository solv files sit at the root of the cache (baseos.solv, one beside
+// each repository's own directory with its repodata), and "@System.solv", the installed set, is
+// among them: dnf rewrites it after any package change, so it says nothing of the lists. dnf's cache directory is touched by every run of dnf, `--cacheonly check-update`
+// included, and /var/lib/rpm is not touched at all when the database inside it is written to.
+type source struct{ packages, lists []string }
+
+var signaturePaths = map[manager]source{
+	apt: {
+		packages: []string{"var/lib/dpkg/status"},
+		lists:    []string{"var/lib/apt/lists", "var/lib/apt/periodic/update-success-stamp"},
+	},
+	dnf: {
+		packages: []string{
+			"var/lib/rpm/rpmdb.sqlite", "usr/lib/sysimage/rpm/rpmdb.sqlite", // RHEL 9, Fedora
+			"var/lib/rpm/Packages", "usr/lib/sysimage/rpm/Packages.db", // RHEL 8 and older, newer layouts
+		},
+		lists: []string{
+			"var/cache/dnf/last_makecache", "var/cache/dnf/[^@]*.solv", "var/cache/dnf/*/repodata/repomd.xml",
+			"var/cache/yum/*/*/*/repomd.xml", // yum on RHEL 7
+		},
+	},
+	apk: {
+		packages: []string{"lib/apk/db/installed"},
+		lists:    []string{"var/cache/apk", "etc/apk/cache"},
+	},
 }
 
 // listsTime is when the lists the count came from were last refreshed: the newest of the files
 // that say so.
 func (u *updates) listsTime(m manager) time.Time {
 	var t time.Time
-	paths := signaturePaths[m]
-	switch m { // the packages' own database is not the lists
-	case dnf:
-		paths = paths[2:]
-	default:
-		paths = paths[1:]
-	}
-	for _, rel := range paths {
-		if fi, err := os.Stat(u.s.path(rel)); err == nil && fi.ModTime().After(t) {
-			t = fi.ModTime()
+	for _, rel := range signaturePaths[m].lists {
+		for _, p := range u.s.glob(rel) {
+			if fi, err := os.Stat(p); err == nil && fi.ModTime().After(t) {
+				t = fi.ModTime()
+			}
 		}
 	}
 	return t

@@ -16,8 +16,9 @@ import { useUnsaved } from "../../forms/useUnsaved";
 import { SettingsFrame } from "../../components/SettingsFrame";
 import f from "../Form.module.css";
 import { RemoteWriteSources } from "./RemoteWrite";
-import { TwoFactorPolicy } from "./TwoFactorPolicy";
+import { TwoFactorPolicy, useTwoFactorPolicy } from "./TwoFactorPolicy";
 import { retentionLoss, type Loss, type Retention, type Storage } from "./retention";
+import type { Policy } from "./usersModel";
 
 type Settings = Retention & Record<string, unknown> & { version: number };
 
@@ -219,7 +220,10 @@ function ServerForm({ settings }: { settings: Settings }) {
   const qc = useQueryClient();
   const status = useQuery({ queryKey: ["status"], queryFn: () => get<{ storage: Storage; machine_zone?: MachineZone; trusted_proxies?: string[] }>("/status") });
   const form = useForm(settings, () => get<Settings>("/settings"), t("common.network_error"));
-  const leave = useUnsaved(form.dirty);
+  const policy = useTwoFactorPolicy();
+  const dirty = form.dirty || policy.dirty;
+  const saving = form.saving || policy.saving;
+  const leave = useUnsaved(dirty);
   const [losses, setLosses] = useState<Loss[] | null>(null);
   const [saved, setSaved] = useState(false);
   const d = form.draft;
@@ -227,22 +231,36 @@ function ServerForm({ settings }: { settings: Settings }) {
     setSaved(false);
     form.set(name, v as never);
   };
+  const setPolicy = (p: Policy) => {
+    setSaved(false);
+    policy.set(p);
+  };
+  const revert = () => {
+    setSaved(false);
+    form.revert();
+    policy.revert();
+  };
 
   const send = async () => {
     setLosses(null);
-    const changed = Object.fromEntries(editable.filter((k) => JSON.stringify(d[k]) !== JSON.stringify(settings[k])).map((k) => [k, d[k]]));
-    const ok = await form.submit(async (draft) => {
-      const out = await patch<Settings>("/settings", changed, { ifMatch: draft.version });
-      return out;
-    });
-    if (ok) {
-      setSaved(true);
+    if (policy.dirty) {
+      const okPolicy = await policy.save();
+      if (!okPolicy) return;
+    }
+    if (form.dirty) {
+      const ok = await form.submit(async (draft) => {
+        const changed = Object.fromEntries(editable.filter((k) => JSON.stringify(draft[k]) !== JSON.stringify(settings[k])).map((k) => [k, draft[k]]));
+        const out = await patch<Settings>("/settings", changed, { ifMatch: draft.version });
+        return out;
+      });
+      if (!ok) return;
       await qc.invalidateQueries({ queryKey: ["settings"] });
     }
+    setSaved(true);
   };
   const save = (ev: FormEvent) => {
     ev.preventDefault();
-    const lost = retentionLoss(settings, d, status.data?.storage, new Date());
+    const lost = form.dirty ? retentionLoss(settings, d, status.data?.storage, new Date()) : [];
     if (lost.length > 0) setLosses(lost);
     else void send();
   };
@@ -346,7 +364,7 @@ function ServerForm({ settings }: { settings: Settings }) {
     <SettingsFrame area="server">
       <form onSubmit={save} aria-label={t("settings.area.server.title")}>
         {form.conflict && <Conflict mine={d} theirs={form.conflict} label={(k) => t("server.field." + k)} onReload={form.takeTheirs} onOverwrite={form.keepMine} />}
-        <div className={f.sections}>
+        <fieldset className={f.sections} disabled={saving}>
           {groups.map((g) => (
             <section key={g.key} className={f.section} aria-labelledby={"g-" + g.key}>
               <div className={f.about}>
@@ -356,17 +374,15 @@ function ServerForm({ settings }: { settings: Settings }) {
               <div className={`${f.form} ${f.box}`}>{g.fields.map(control)}</div>
             </section>
           ))}
-        </div>
+          <TwoFactorPolicy state={policy} onChange={setPolicy} />
+        </fieldset>
         {form.formError && (
           <p className={f.error} role="alert">
             {form.formError}
           </p>
         )}
-        <SaveBar dirty={form.dirty} saving={form.saving} saved={saved} onCancel={form.revert} />
+        <SaveBar dirty={dirty} saving={saving} saved={saved} onCancel={revert} />
       </form>
-      <div className={f.sections}>
-        <TwoFactorPolicy />
-      </div>
       <RemoteWriteSources />
       <Confirm
         open={losses !== null}

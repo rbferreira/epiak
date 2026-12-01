@@ -5,6 +5,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"sync/atomic"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rbferreira/epiak/internal/checks"
+	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/inventory"
 	"github.com/rbferreira/epiak/internal/query"
 	"github.com/rbferreira/epiak/internal/sla"
@@ -206,5 +208,82 @@ func TestOnDemandOffIsWrittenAsMaintenance(t *testing.T) {
 	record(true) // on again
 	if count("false") != 2 {
 		t.Errorf("a run after it came on again is not counted: %v", count("false"))
+	}
+}
+
+// Spec 096 (#313): the score counts availability, latency and temperature, not every incident open
+// on the host (spec 076). The answer lists, beside the score, the open incidents it does not count,
+// so a host at 100 with something open never reads as "nothing wrong".
+func TestHealthScoreSaysWhatIsOpenBeside(t *testing.T) {
+	e, a, ids := bulkFixture(t)
+	eng := e.api.Engine.(reporter)
+	for _, h := range []string{"router", "web1", "db1"} {
+		eng.Report("host:"+h, false, "", e.clock.Now())
+	}
+	openSiteIncident(e, ids)
+	r := a.do("GET", "/incidents?state=open", nil)
+	if len(r.list) != 1 {
+		t.Fatalf("open incidents: %v", r.list)
+	}
+	site := r.list[0].(map[string]any)["id"]
+
+	_, hosts := scoreView(t, e, a)
+	if hosts["web1"]["score"] != float64(100) || fmt.Sprint(hosts["web1"]["open"]) != fmt.Sprint([]any{site}) {
+		t.Errorf("web1 with its site down: %v", hosts["web1"])
+	}
+	if fmt.Sprint(hosts["db1"]["open"]) != "[]" {
+		t.Errorf("db1 has nothing open: %v", hosts["db1"])
+	}
+
+	// Down (not confirmed yet, so nothing merged into an incident of its own), it scores 0 and the
+	// site's incident is still open beside it.
+	eng.Report("host:web1", true, "no answer", e.clock.Now())
+	_, hosts = scoreView(t, e, a)
+	if hosts["web1"]["score"] != float64(0) || fmt.Sprint(hosts["web1"]["open"]) != fmt.Sprint([]any{site}) {
+		t.Errorf("web1 down: %v", hosts["web1"])
+	}
+}
+
+func TestOpenBeside(t *testing.T) {
+	id := func(n int64) *int64 { return &n }
+	for _, tc := range []struct {
+		name   string
+		states map[string]incident.ObjectState
+		want   string
+	}{
+		{"nothing open", map[string]incident.ObjectState{"host:web1": {State: "up", Host: "web1"}}, "map[]"},
+		{"a threshold, a container and a check", map[string]incident.ObjectState{
+			"host:docker1":                {State: "up", Host: "docker1"},
+			"threshold:23/f2":             {State: "down", Incident: id(16), Host: "docker1"},
+			"container:docker1/ddns":      {State: "down", Incident: id(18), Host: "docker1"},
+			"check:3":                     {State: "down", Incident: id(17), Host: "docker1"},
+			"threshold:21/a5":             {State: "up", Incident: id(17), Host: "docker1"},
+			"check:4":                     {State: "down", Incident: id(15), Host: "git1"},
+			"threshold:21/elsewhere-none": {State: "up", Host: "git1"},
+		}, "map[docker1:[16 17 18] git1:[15]]"},
+		{"down: its own incident is counted, and its checks impacted by it", map[string]incident.ObjectState{
+			"host:web1": {State: "down", Incident: id(3), Host: "web1"},
+			"check:1":   {State: "impacted", Incident: id(3), Host: "web1"},
+			"check:2":   {State: "down", Incident: id(2), Host: "web1"},
+		}, "map[web1:[2]]"},
+		{"impacted: the incident above it is counted", map[string]incident.ObjectState{
+			"host:web1": {State: "impacted", Incident: id(1), Host: "web1"},
+			"check:1":   {State: "impacted", Incident: id(1), Host: "web1"},
+		}, "map[]"},
+		{"down, not confirmed yet: the parent's incident its checks are impacted by explains it", map[string]incident.ObjectState{
+			"host:web1": {State: "down", Host: "web1"},
+			"check:1":   {State: "impacted", Incident: id(1), Host: "web1"},
+			"check:2":   {State: "down", Incident: id(2), Host: "web1"},
+		}, "map[web1:[2]]"},
+		{"its own incident while it answers is not counted", map[string]incident.ObjectState{
+			"host:sensor1": {State: "up", Incident: id(14), Host: "sensor1"},
+		}, "map[sensor1:[14]]"},
+		{"an object of no host", map[string]incident.ObjectState{"check:9": {State: "down", Incident: id(9)}}, "map[]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := fmt.Sprint(openBeside(tc.states)); got != tc.want {
+				t.Errorf("got %s, want %s", got, tc.want)
+			}
+		})
 	}
 }

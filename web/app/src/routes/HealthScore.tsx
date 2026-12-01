@@ -9,7 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { get } from "../api/client";
-import { lossText, minus, type HealthScore, type HostScore, type Loss } from "./health-score";
+import { lossText, minus, noLossesKey, openBeside, type HealthScore, type HostScore, type Loss } from "./health-score";
 import { Fact } from "./HostHeader";
 import s from "./HealthScore.module.css";
 
@@ -23,10 +23,11 @@ export function useHealthScore() {
   });
 }
 
-// Losses lists each loss as "−19 availability 98.1% in 24 h".
-export function Losses({ losses }: { losses: Loss[] }) {
+// Losses lists each loss as "−19 availability 98.1% in 24 h". With none, it says "Nothing lost." only
+// when nothing is open beside the score (spec 096).
+export function Losses({ losses, open = 0 }: { losses: Loss[]; open?: number }) {
   const { t, i18n } = useTranslation();
-  if (losses.length === 0) return <p className={s.none}>{t("healthscore.no_losses")}</p>;
+  if (losses.length === 0) return <p className={s.none}>{t(noLossesKey(open))}</p>;
   return (
     <ul className={s.losses}>
       {losses.map((l) => (
@@ -44,6 +45,7 @@ export function NetworkScore() {
   const q = useHealthScore();
   const n = q.data?.network;
   const partial = q.data?.partial ?? [];
+  const open = openBeside(q.data?.hosts ?? []);
   if (!n) return null; // a score that failed to load is left out, not shown as zero
   return (
     <section className={s.panel} aria-labelledby="health-title">
@@ -61,7 +63,7 @@ export function NetworkScore() {
           {n.score === null ? (
             <p className={s.none}>{t("healthscore.none")}</p>
           ) : n.worst.length === 0 ? (
-            <p className={s.none}>{t("healthscore.network_clean")}</p>
+            <p className={s.none}>{t(open.length > 0 ? "healthscore.network_clean_open" : "healthscore.network_clean", { count: open.length })}</p>
           ) : (
             <>
               <h3>{t("healthscore.worst")}</h3>
@@ -109,7 +111,8 @@ export function HostScoreFact({ host }: { host: string }) {
             <span className={s.big}>{h.score}</span>
             <span className={s.of}>{t("healthscore.out_of")}</span>
           </span>
-          <Losses losses={h.losses} />
+          <Losses losses={h.losses} open={h.open?.length ?? 0} />
+          {(h.open?.length ?? 0) > 0 && <span className={s.muted}>{t("healthscore.open_beside", { count: h.open?.length ?? 0 })}</span>}
           {partial.length > 0 && h.losses[0]?.kind !== "down" && <span className={s.muted}>{partial.map((p) => t("healthscore.partial_" + p)).join(" · ")}</span>}
         </div>
       )}

@@ -455,6 +455,22 @@ func TestResumedSeriesHeldWhileDockerIsDown(t *testing.T) {
 	}
 }
 
+// Until a sample of a resumed series comes back, which a series held by its guard may not do for as
+// long as Docker is down, the engine would not know whose it is: its incident would be missing from
+// its host's row (spec 096). Resume tells it the host the incident's name carries.
+func TestResumeKnowsTheHostBeforeAnySample(t *testing.T) {
+	ev, _, eng, _ := containerEnv(t)
+	key := Key(3, map[string]string{"host": "web1", "container": "web"})
+	other := Key(4, map[string]string{"job": "node-web1", "mountpoint": "/a"})
+	ev.Resume(map[string]string{key: "@linux_container_exited|web1|web", other: "Disk usage · web1 · mountpoint=/a"})
+	if n, ok := eng.nodes[key]; !ok || n.Host != "web1" || len(n.Parents) != 1 || n.Parents[0] != "host:web1" {
+		t.Errorf("a coded name names its host: %+v", eng.nodes[key])
+	}
+	if _, ok := eng.nodes[other]; ok {
+		t.Error("a plain name does not say which part is the host: it waits for its sample")
+	}
+}
+
 func TestHostOfCodedName(t *testing.T) {
 	for name, want := range map[string]string{"@linux_container_exited|web1|web": "web1", "@linux_load|db1": "db1",
 		"Disk used web1 /": "", "@x": "", "": ""} {

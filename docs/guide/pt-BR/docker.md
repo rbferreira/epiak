@@ -106,7 +106,9 @@ Marcar e esquecer ficam no registro de auditoria (`container.update`, `container
 ## Podman, Docker sem root, sistemas antigos
 
 - **Podman como root** (`/run/podman/podman.sock`, do `podman.socket`) é lido pela API compatível com
-  o Docker. Cada conexão inicia um processo curto `podman system service`, então espere um por minuto.
+  o Docker. O socket **não vem ligado** (nem na família Red Hat, nem no Ubuntu): rode
+  `systemctl enable --now podman.socket`. Sem ele o agente não tem socket para ler e o host não mostra
+  contêineres, sem nenhuma mensagem. O Podman 5 no AlmaLinux 9 é lido do mesmo jeito que o 4.9. Cada conexão inicia um processo curto `podman system service`, então espere um por minuto.
   - **`podman stop` não é uma falha.** O Podman não registra um stop, então o agente consulta o
     registro do próprio Podman sobre se uma pessoa parou o contêiner (`podman stop`, `kill`,
     `pod stop` ou parar a unidade systemd dele). `podman restart` e uma política de reinício são

@@ -8,9 +8,11 @@ import {
   COLLAPSE,
   containerLines,
   facts,
+  forgetTitle,
   groupByHost,
   headerOf,
   imageShort,
+  labelOf,
   matches,
   needsSomeone,
   reasons,
@@ -78,12 +80,100 @@ describe("sorted and tally", () => {
   it("counts running and stopped apart, a gone container is neither", () => {
     expect(tally(list)).toEqual({ running: 3, stopped: 1, attention: 1 });
   });
+  it("orders Coolify containers by their display name", () => {
+    const ordered = sorted([
+      c({ name: "z4k0s8cc4o4w", coolify: "wiki" }),
+      c({ name: "traefik" }),
+      c({ name: "x0wk4c0ocgg4", coolify: "blog" }),
+    ]);
+    expect(ordered.map((x) => x.name)).toEqual(["x0wk4c0ocgg4", "traefik", "z4k0s8cc4o4w"]);
+  });
+});
+
+describe("labelOf and forgetTitle", () => {
+  it.each([
+    {
+      desc: "Coolify single application shows resource name and raw uuid",
+      item: c({ host: "docker1", name: "jc8wo4cwg4ks", coolify: "blog" }),
+      want: { title: "blog", raw: "jc8wo4cwg4ks" },
+    },
+    {
+      desc: "Coolify multi-component service uses server coolify_component",
+      item: c({ host: "docker1", name: "web-svc123", coolify: "n8n", compose_service: "web", coolify_component: "web" }),
+      want: { title: "n8n · web", raw: "web-svc123" },
+    },
+    {
+      desc: "Coolify scaled replica keeps disambiguated coolify_component",
+      item: c({ host: "docker1", name: "web-svc123-2", coolify: "n8n", compose_service: "web", coolify_component: "web (web-svc123-2)" }),
+      want: { title: "n8n · web (web-svc123-2)", raw: "web-svc123-2" },
+    },
+    {
+      desc: "Coolify multi-container without compose_service shows server raw fallback component",
+      item: c({ host: "docker1", name: "aaa111", coolify: "stack", coolify_component: "aaa111" }),
+      want: { title: "stack · aaa111", raw: "aaa111" },
+    },
+    {
+      desc: "plain Docker container keeps its raw name without secondary text",
+      item: c({ name: "traefik" }),
+      want: { title: "traefik" },
+    },
+    {
+      desc: "Coolify container whose raw name matches the Coolify name omits duplicate raw",
+      item: c({ name: "blog", coolify: "blog" }),
+      want: { title: "blog" },
+    },
+    {
+      desc: "empty name on a plain container",
+      item: c({ name: "" }),
+      want: { title: "" },
+    },
+    {
+      desc: "empty name on a Coolify application omits empty raw text",
+      item: c({ name: "", coolify: "blog" }),
+      want: { title: "blog" },
+    },
+    {
+      desc: "empty name with coolify_component omits empty raw text",
+      item: c({ name: "", coolify: "n8n", coolify_component: "web" }),
+      want: { title: "n8n · web" },
+    },
+  ])("$desc", ({ item, want }) => {
+    expect(labelOf(item)).toEqual(want);
+  });
+
+  it.each([
+    {
+      desc: "plain container uses its raw name",
+      item: c({ name: "ghost" }),
+      want: 'containers.forget_title {"name":"ghost"}',
+    },
+    {
+      desc: "Coolify application includes both display title and raw container name",
+      item: c({ name: "jc8wo4cwg4ks", coolify: "blog" }),
+      want: 'containers.forget_title_named {"title":"blog","name":"jc8wo4cwg4ks"}',
+    },
+    {
+      desc: "Coolify service component includes raw container name",
+      item: c({ name: "web-svc123", coolify: "n8n", coolify_component: "web" }),
+      want: 'containers.forget_title_named {"title":"n8n · web","name":"web-svc123"}',
+    },
+    {
+      desc: "Coolify scaled replica does not repeat the raw name already in the title",
+      item: c({ name: "web-svc123-2", coolify: "n8n", coolify_component: "web (web-svc123-2)" }),
+      want: 'containers.forget_title {"name":"n8n · web (web-svc123-2)"}',
+    },
+  ])("forgetTitle: $desc", ({ item, want }) => {
+    expect(forgetTitle(item, t)).toBe(want);
+  });
 });
 
 describe("matches", () => {
-  it("searches the name, image, host and Compose project, ignoring case and accents", () => {
-    const x = c({ name: "Café-web", compose_project: "shop" });
+  it("searches the name, Coolify resource, Compose service, image, host and Compose project, ignoring case and accents", () => {
+    const x = c({ name: "Café-web", compose_project: "shop", compose_service: "frontend", coolify: "storefront" });
     expect(matches(x, "cafe")).toBe(true);
+    expect(matches(x, "storefront")).toBe(true);
+    expect(matches(x, "frontend")).toBe(true);
+    expect(matches(x, "storefront cafe")).toBe(true);
     expect(matches(x, "NGINX")).toBe(true);
     expect(matches(x, "web1")).toBe(true);
     expect(matches(x, "shop web")).toBe(true);

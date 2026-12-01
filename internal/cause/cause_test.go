@@ -134,14 +134,79 @@ func TestNearestAncestorFirst(t *testing.T) {
 
 func TestNearbyByGraphDistance(t *testing.T) {
 	d := openDB(t)
-	farID := addIncident(t, d, "host:far", "far", "", opening.Add(-time.Minute), time.Time{})
+	addIncident(t, d, "host:far", "far", "", opening.Add(-time.Minute), time.Time{})
 	db1 := addIncident(t, d, "host:db-01", "db-01", "@unit_failed", opening.Add(-2*time.Minute), time.Time{})
+	ssh := addIncident(t, d, "check:8", "web-01 ssh", "", opening.Add(-3*time.Minute), time.Time{})
 	addIncident(t, d, "host:db-01", "db-01", "", opening.Add(-11*time.Minute), opening.Add(-10*time.Minute)) // outside 10 min
 	self := addIncident(t, d, "check:7", "wiki", "", opening, time.Time{})
 	got := finder(d).Find(ctx, Opening{ID: self, Root: "check:7", OpenedAt: opening})
-	// db-01 is three steps away through pve1; far is not reachable: it comes last though it is newer.
-	if want := "nearby:incident:" + itoa(db1) + " nearby:incident:" + itoa(farID); kinds(got) != want {
+	// web-01's ssh is beside it on its host, two steps; db-01 is three steps away through pve1, the
+	// host they share. far has no relation to it at all, and is not a candidate (spec 096, #314).
+	if want := "nearby:incident:" + itoa(ssh) + " nearby:incident:" + itoa(db1); kinds(got) != want {
 		t.Fatalf("got %q, want %q", kinds(got), want)
+	}
+}
+
+// TestNearbyNeedsARelation covers spec 096 (#314): an incident opened shortly before is a candidate
+// only when the rules can say how the two are related. The demo's case: a container gone on docker1
+// was given the HTTP check of git1 as its cause, the two related only by the hypervisor both run on,
+// which answered.
+func TestNearbyNeedsARelation(t *testing.T) {
+	graph := []inventory.Node{
+		{Key: "host:gw", Name: "gw"},
+		{Key: "host:pve2", Name: "pve2", Parents: []string{"host:gw"}},
+		{Key: "host:docker1", Name: "docker1", Parents: []string{"host:pve2"}, Host: "docker1"},
+		{Key: "host:git1", Name: "git1", Parents: []string{"host:pve2"}, Host: "git1"},
+		{Key: "container:docker1/ddns", Name: "ddns on docker1", Parents: []string{"host:docker1"}, Host: "docker1"},
+		{Key: "threshold:21/a5", Name: "web on docker1 · unhealthy", Parents: []string{"container:docker1/web", "host:docker1"}, Host: "docker1"},
+		{Key: "check:18", Name: "git1/http", Parents: []string{"host:git1"}, Host: "git1"},
+		{Key: "check:19", Name: "git1/ssh", Parents: []string{"host:git1"}, Host: "git1"},
+		{Key: "host:sensor1", Name: "sensor1", Host: "sensor1"},
+		{Key: "host:nas1", Name: "nas1", Parents: []string{"host:gw"}, Host: "nas1"},
+		{Key: "check:30", Name: "status", Parents: []string{"host:gw"}}, // a check of no host, probed through gw
+	}
+	for _, tc := range []struct {
+		name        string
+		root, other string
+		related     bool
+	}{
+		{"two failures inside two machines that both answer", "container:docker1/ddns", "check:18", false},
+		{"the same, the other way", "check:18", "container:docker1/ddns", false},
+		{"a host with no relation at all", "check:18", "host:sensor1", false},
+		{"a check of another host with no relation", "host:sensor1", "check:19", false},
+		{"two objects of the same host", "container:docker1/ddns", "threshold:21/a5", true},
+		{"two checks of the same host", "check:18", "check:19", true},
+		{"its own host", "check:18", "host:git1", true},
+		{"a guest that stopped answering, under the same hypervisor", "check:18", "host:docker1", true},
+		{"a host that stopped answering, a sibling's check failed first", "host:docker1", "check:18", true},
+		{"what runs on it failed first", "host:pve2", "check:18", true},
+		{"the hypervisor it runs on", "container:docker1/ddns", "host:pve2", true},
+		{"a host behind the same network path", "host:nas1", "host:docker1", true},
+		{"a check probed through the same path as a host that stopped answering", "check:30", "host:nas1", true},
+		{"an object the graph no longer has", "check:18", "threshold:99/gone", false},
+		{"a container of the same host the graph no longer has", "container:docker1/ddns", "container:docker1/pruned", true},
+		{"a container of another host the graph no longer has", "container:docker1/ddns", "container:git1/pruned", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := openDB(t)
+			// A host that "stopped answering" has an incident that says so (its reason is the ping's or the
+			// agent's silence), a failure at the time it opened, whatever its state is now.
+			reason := ""
+			if isHostKey(tc.other) {
+				reason = "@ping_no_reply"
+			}
+			other := addIncident(t, d, tc.other, tc.other, reason, opening.Add(-8*time.Minute), time.Time{})
+			self := addIncident(t, d, tc.root, tc.root, "", opening, time.Time{})
+			f := &Finder{DB: d, Graph: func() []inventory.Node { return graph }}
+			g := newGraph(graph)
+			got, err := f.nearby(ctx, g, Opening{ID: self, Root: tc.root, OpenedAt: opening}, map[int64]bool{self: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := map[bool]string{true: "nearby:incident:" + itoa(other), false: ""}[tc.related]; kinds(got) != want {
+				t.Errorf("got %q, want %q", kinds(got), want)
+			}
+		})
 	}
 }
 

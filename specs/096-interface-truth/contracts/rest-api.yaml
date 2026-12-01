@@ -1,0 +1,28 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, changes of spec 096
+  version: 0.95.0
+  description: >
+    Three places where the interface contradicted itself (#313, #315). Errors and authentication are
+    as in specs 001 and 004.
+paths:
+  /health-score:
+    get:
+      summary: The health score, as in spec 076, with what is open beside each host's score
+      description: >
+        Each entry of `hosts` also carries `open`: the ids of the incidents open on objects that belong
+        to the host (its threshold series, containers, checks, agent) that its score does not count,
+        oldest first; an empty list when there are none. The score itself is unchanged: the one
+        incident it counts is the one that makes the host "down now".
+      responses:
+        "200": { description: The health score }
+  /overview:
+    get:
+      summary: The overview, as in specs 004, 078 and 095
+      description: >
+        A host row's `alerts` lists every open incident rooted on the host's threshold series, whatever
+        the series' state at that instant (an unstable incident's series may be back between two
+        failures), and the host's own open incident while the host is up. A host down or impacted says
+        so by its `state`, so its own incident is not repeated in `alerts`.
+      responses:
+        "200": { description: The overview }

@@ -1,12 +1,12 @@
 module example.com/my-epiak-plugin
 
-go 1.24.0
+go 1.25.0
 
 require github.com/rbferreira/epiak/pluginkit v0.0.0
 
 require (
-	github.com/tetratelabs/wazero v1.11.0 // indirect
-	golang.org/x/sys v0.38.0 // indirect
+	github.com/tetratelabs/wazero v1.12.0 // indirect
+	golang.org/x/sys v0.44.0 // indirect
 )
 
 // This line is for the Epiak repository, where the template is built and tested against the kit

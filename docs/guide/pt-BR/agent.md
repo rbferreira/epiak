@@ -13,7 +13,9 @@ curl -fsSLk --pinnedpubkey 'sha256//…' https://epiak.example.com:8443/install.
   | EPIAK_URL=https://epiak.example.com:8443 EPIAK_TOKEN=… EPIAK_PIN='sha256//…' sh
 ```
 
-Execute-o como root no host. São necessários apenas `sh`, `curl` e systemd. O script executa, em ordem:
+Execute-o como root no host. São necessários apenas `sh`, `curl` e systemd. Ele não usa o gerenciador de
+pacotes do sistema e não precisa de política SELinux: num host da família Red Hat com SELinux em modo
+enforcing o serviço roda sem confinamento (`unconfined_service_t`) e nada é negado. O script executa, em ordem:
 
 1. verifica o certificado do Epiak contra o pin, garantindo que o script e o agente venham do seu Epiak mesmo com certificado autoassinado;
 2. baixa o agente para a arquitetura do host e valida sua soma de verificação;

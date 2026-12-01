@@ -15,6 +15,7 @@ export interface ContainerInfo {
   compose_project?: string;
   compose_service?: string;
   coolify?: string; // the linked Coolify resource's host
+  coolify_component?: string; // component inside a multi-container Coolify resource, from the server
   state: string;
   health?: string;
   started_at?: string;
@@ -83,10 +84,10 @@ export function reasons(c: ContainerInfo): Reason[] {
 
 export const needsSomeone = (c: ContainerInfo) => reasons(c).length > 0;
 
-// sorted puts what needs someone first, then the running ones by name, then the stopped and gone.
+// sorted puts what needs someone first, then the running ones by display name, then the stopped and gone.
 export function sorted(cs: readonly ContainerInfo[]): ContainerInfo[] {
   const weight = (c: ContainerInfo) => (needsSomeone(c) ? 0 : isRunning(c) ? 1 : 2);
-  return [...cs].sort((a, b) => weight(a) - weight(b) || a.host.localeCompare(b.host) || a.name.localeCompare(b.name));
+  return [...cs].sort((a, b) => weight(a) - weight(b) || a.host.localeCompare(b.host) || labelOf(a).title.localeCompare(labelOf(b).title) || a.name.localeCompare(b.name));
 }
 
 export interface Tally {
@@ -109,12 +110,41 @@ export function tally(cs: readonly ContainerInfo[]): Tally {
   return { running, stopped, attention };
 }
 
-// matches is the search: the name, the image, the host or the Compose project, ignoring case and accents.
+// matches is the search: the name, engine name, Coolify resource, image, host or Compose project/service, ignoring case and accents.
 export function matches(c: ContainerInfo, text: string): boolean {
   const words = fold(text).split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
-  const hay = fold([c.name, c.engine_name ?? "", c.image, c.host, c.compose_project ?? ""].join(" "));
+  const hay = fold([c.name, c.engine_name ?? "", c.image, c.host, c.compose_project ?? "", c.compose_service ?? "", c.coolify ?? "", c.coolify_component ?? ""].join(" "));
   return words.every((w) => hay.includes(w));
+}
+
+// The name a person recognises (issue 316, spec 098). Coolify names its containers by uuid; the
+// server links a container to its Coolify resource (`coolify`) and computes `coolify_component`
+// over the whole host per resource identity when the resource runs more than one container (with
+// scaled replicas disambiguated by raw name). The raw name stays as secondary text when non-empty
+// and distinct. This is a display name only: identity, routes and metric labels keep the raw name.
+export interface ContainerLabel {
+  title: string;
+  raw?: string; // the container's own name, when non-empty and distinct from title
+}
+
+export function labelOf(c: ContainerInfo): ContainerLabel {
+  const coolify = c.coolify?.trim() ?? "";
+  if (!coolify) return { title: c.name };
+  const component = c.coolify_component?.trim() ?? "";
+  const title = component ? `${coolify} · ${component}` : coolify;
+  return c.name && title !== c.name ? { title, raw: c.name } : { title };
+}
+
+// forgetTitle names the container in the destructive Forget confirmation, always including the raw
+// container name (whose identity and history are affected) without repeating it when already present
+// in a disambiguated replica title.
+export function forgetTitle(c: ContainerInfo, t: TFunction): string {
+  const label = labelOf(c);
+  if (label.raw && !label.title.includes(label.raw)) {
+    return t("containers.forget_title_named", { title: label.title, name: label.raw });
+  }
+  return t("containers.forget_title", { name: label.title || c.name });
 }
 
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();

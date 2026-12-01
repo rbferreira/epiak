@@ -34,7 +34,7 @@ curl -X PATCH https://epiak.example.com:8443/api/v1/hosts/web-01 -H "Authorizati
 
 ## Os gráficos do host e todas as suas métricas
 
-A página de um host desenha os gráficos do pacote em seções: **Visão geral**, **Armazenamento**, **Rede** e **Pressão e processos**. Um gráfico de algo que o host não tem (swap numa máquina sem swap, SMART num disco virtual, pressão num kernel sem ela) não tem dados e não é desenhado, e uma seção sem gráfico também não.
+A página de um host desenha os gráficos do pacote em seções: **Visão geral**, **Armazenamento**, **Rede** e **Pressão e processos**. Um gráfico de algo que o host não tem (swap numa máquina sem swap, SMART num disco virtual, pressão num kernel sem ela: na família Red Hat o PSI vem compilado, mas desligado, e `psi=1` na linha de comando do kernel o liga) não tem dados e não é desenhado, e uma seção sem gráfico também não.
 
 | Pacote | Visão geral | Armazenamento | Rede | Pressão e processos |
 |---|---|---|---|---|
@@ -62,7 +62,7 @@ Desde a versão 6 do pacote Linux, o agente também lê o que a máquina diz sob
 - **Falta de memória.** O contador `oom_kill` do kernel (`node_vmstat_oom_kill`). Quando o log do kernel (`/dev/kmsg`) pode ser lido, o que não exige mais do que o agente já tem como root, cada encerramento também é uma marca nos gráficos do host, com o nome do programa que o kernel encerrou e se foi o limite de memória de um contêiner ou a máquina toda. Só esse nome sai do log; o resto de cada linha nunca é lido nem enviado. Onde o log não pode ser lido, o encerramento é anotado sem nome.
 - **Relógio.** `node_timex_sync_status`: se o kernel acredita que o relógio está sincronizado.
 - **Falhas do kernel.** `epiak_kernel_taint{flag}`, uma série por flag de falha ligada em `/proc/sys/kernel/tainted`: `machine_check`, `bad_page`, `oops`, `warning`, `soft_lockup`. Um host saudável não tem nenhuma. As flags que só dizem como a máquina está configurada (módulo proprietário ou fora da árvore, como o ZFS num nó Proxmox) nunca são enviadas.
-- **Reinício necessário.** `epiak_reboot_required` vale 1 quando existe `/run/reboot-required` (Debian e Ubuntu) ou quando há um kernel mais novo, do mesmo tipo do que está rodando, instalado; 0 quando nenhum dos dois; e fica **ausente** quando o host não consegue dizer. As verificações de saúde então dizem isso ("este sistema não tem marcador de reinício necessário nem arquivos de kernel para comparar"), não "não".
+- **Reinício necessário.** `epiak_reboot_required` vale 1 quando existe `/run/reboot-required` (Debian e Ubuntu) ou quando há um kernel mais novo, do mesmo tipo do que está rodando, instalado; 0 quando nenhum dos dois; e fica **ausente** quando o host não consegue dizer. Só o kernel é comparado: ao contrário de `needs-restarting -r` na família Red Hat, uma biblioteca ou um serviço atualizado e não reiniciado não conta. As verificações de saúde então dizem isso ("este sistema não tem marcador de reinício necessário nem arquivos de kernel para comparar"), não "não".
 - **Desligamento limpo ou não.** O agente grava um marcador quando o sistema o para. Depois que a máquina liga de novo, um marcador do boot anterior significa desligamento limpo (`epiak_last_shutdown_clean 1`); sem ele, não foi limpo (`0`). A primeira partida numa máquina é uma linha de base e não diz nada. Um reinício planejado é só uma marca nos gráficos; apenas o não limpo abre um incidente, por uma hora. Uma fraqueza: um agente que você parou à mão e não religou antes de um travamento aparece como limpo.
 - **Atualizações pendentes.** `epiak_updates_pending{kind="all"|"security"}` de `apt`, `dnf` (ou `yum`) e `apk`, lidas das listas que a máquina já tem; o Epiak nunca as atualiza (informa a idade delas, `epiak_updates_lists_timestamp_seconds`). A contagem é feita por simulação (`apt-get -s`, `dnf --cacheonly check-update`, `apk version -l '<'`) com argumentos fixos, sem shell e na menor prioridade, em segundo plano, só quando os pacotes instalados ou as listas mudam no disco, no máximo a cada 30 minutos. As de segurança são contadas à parte onde o sistema diz quais são (apt e dnf); no Alpine só se sabe o total. Outros gerenciadores de pacotes não são lidos.
 - **Em um contêiner** (um LXC do Proxmox, por exemplo), o kernel é o do nó: o agente não envia contador de OOM, relógio, flags de falha nem veredito de desligamento, e diz isso; o agente do próprio nó os informa. O marcador de reinício e as atualizações do contêiner são enviados.
@@ -75,7 +75,7 @@ Dois coletores, `listeners` e `firewall`, mandam os dados ao servidor, não como
 `/proc/net/tcp{,6}` e `udp{,6}` e, **só para uma porta nova**, qual programa a mantém (uma volta por
 `/proc/<pid>/fd`; só o nome do programa, nunca a linha de comando). Lê o estado de `ufw`, `nftables`,
 `firewalld`, `iptables`, `ip6tables` e `pve-firewall` pelo systemd, e um hash e a contagem de regras de
-`/etc/ufw/*.rules` e `ufw.conf`, `/etc/default/ufw`, `/etc/nftables.conf`, `/etc/iptables/rules.v4` e
+`/etc/ufw/*.rules` e `ufw.conf`, `/etc/default/ufw`, `/etc/nftables.conf` e `/etc/sysconfig/nftables.conf`, com os arquivos que as linhas `include` deles nomeiam, direta ou por outros arquivos incluídos (um nome relativo é procurado em `/etc`, como o `nft` faz; curinga só no nome do arquivo; só arquivos comuns sob `/etc`, sem nenhum link no caminho; no máximo 64, e um arquivo com caracteres incomuns no nome (um espaço, um `#`) não é lido; os exemplos que a família Red Hat instala em `/etc/nftables` não são lidos enquanto nenhum `include` os nomeia), `/etc/iptables/rules.v4` e
 `rules.v6`, `/etc/sysconfig/iptables` e `ip6tables`, `/etc/firewalld/firewalld.conf`, `direct.xml`,
 `zones/*.xml` e `ipsets/*.xml`, e `/etc/pve/firewall/*.fw`: nunca o conteúdo, e não executa nada (nem
 `iptables`, nem `nft`). Uma política padrão que recusa (`policy drop`, `:INPUT DROP`,
@@ -83,6 +83,11 @@ Dois coletores, `listeners` e `firewall`, mandam os dados ao servidor, não como
 Um socket UDP na faixa de portas de saída (o 51820 do WireGuard) entra na lista depois de ficar por três
 rodadas, marcado assim, e nunca gera alerta. O primeiro relatório de um host é a linha de base: nada nele
 é "novo".
+
+**O que é visto, e quando.** O Epiak lê o estado do serviço do firewall e seus arquivos de configuração, nunca o
+conjunto de regras em memória. Uma mudança feita só em tempo de execução (`nft flush ruleset`, `iptables -F`,
+`firewall-cmd` sem `--permanent`) não é vista até ser salva na configuração. Se uma porta nova pode ser
+alcançada é testado de novo quando a configuração muda e uma vez por dia, não quando as regras em memória mudam.
 
 Para que um instante não vire alerta: o agente só manda um firewall que perdeu algo (um serviço parado ou
 removido, um arquivo sumido, menos regras) quando a rodada seguinte lê o mesmo; um arquivo lido enquanto

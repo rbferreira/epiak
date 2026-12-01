@@ -455,7 +455,8 @@ func TestShowcaseCauseAndLastTime(t *testing.T) {
 	if kinds[cause.Change] == 0 || kinds[cause.Metric] == 0 {
 		t.Errorf("probable cause of the open incident: %v", kinds)
 	}
-	// A past one has its own: the media server failed minutes after the file server refused.
+	// A past one has its own: the media server failed minutes after the file server, whose share its
+	// check depends on, refused. The rules name the dependency's incident (spec 097, review).
 	all, err := incident.List(ctx, database, incident.Filter{State: "resolved", Limit: 1000})
 	if err != nil {
 		t.Fatal(err)
@@ -465,7 +466,8 @@ func TestShowcaseCauseAndLastTime(t *testing.T) {
 		if in.RootName != "media1/jellyfin" {
 			continue
 		}
-		if pc, err := store.Get(ctx, in.ID); err == nil && len(pc.Candidates) > 0 && pc.Candidates[0].Kind == cause.Nearby {
+		if pc, err := store.Get(ctx, in.ID); err == nil && len(pc.Candidates) > 0 && pc.Candidates[0].Kind == cause.Dependency &&
+			pc.Candidates[0].Params["name"] == "nas1/smb" {
 			found = true
 		}
 	}

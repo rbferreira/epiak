@@ -150,6 +150,11 @@ type HostScore struct {
 	Severity string `json:"severity,omitempty"`
 	Weight   int    `json:"weight"`
 	Score
+	// Open lists the incidents open on the host that the score does not count (spec 096): its
+	// threshold series, its containers, its other checks, its agent, and its own incident while it
+	// answers. The score reads availability, latency and temperature only (spec 076), so the answer
+	// says what is open beside it, and a screen never reads "nothing lost" as "nothing wrong".
+	Open []int64 `json:"open"`
 }
 
 // Contributor is one host's share of what the network lost.
