@@ -588,3 +588,71 @@ func TestMeaningfulCause(t *testing.T) {
 		}
 	}
 }
+
+// TestHostAlertsWhileUp covers spec 096 (#315): an incident is on its host's row for as long as it is
+// open, whatever the state of its object at this instant. An unstable incident's object answers
+// between two failures; the overview lists the incident, so the hosts list must too.
+func TestHostAlertsWhileUp(t *testing.T) {
+	id := func(n int64) *int64 { return &n }
+	for _, tc := range []struct {
+		name   string
+		states map[string]incident.ObjectState
+		want   map[string][]int64
+	}{
+		{"threshold series past its limit", map[string]incident.ObjectState{
+			"threshold:4/a": {State: "down", Incident: id(7), Host: "web1"}}, map[string][]int64{"web1": {7}}},
+		{"threshold series back while its incident is still open", map[string]incident.ObjectState{
+			"threshold:4/a": {State: "up", Incident: id(7), Host: "web1"}}, map[string][]int64{"web1": {7}}},
+		{"the host's own incident while it answers", map[string]incident.ObjectState{
+			"host:sensor1": {State: "up", Incident: id(14), Host: "sensor1"}}, map[string][]int64{"sensor1": {14}}},
+		{"the host down: its state says it", map[string]incident.ObjectState{
+			"host:web1": {State: "down", Incident: id(3), Host: "web1"}}, map[string][]int64{}},
+		{"the host impacted: its state says it", map[string]incident.ObjectState{
+			"host:web1": {State: "impacted", Incident: id(3), Host: "web1"}}, map[string][]int64{}},
+		{"no incident", map[string]incident.ObjectState{
+			"host:web1": {State: "up", Host: "web1"}, "threshold:4/a": {State: "up", Host: "web1"}}, map[string][]int64{}},
+		{"a check of the host is its parts, not an alert", map[string]incident.ObjectState{
+			"check:9": {State: "up", Incident: id(5), Host: "web1"}}, map[string][]int64{}},
+		{"several, oldest first, each once", map[string]incident.ObjectState{
+			"host:web1": {State: "up", Incident: id(9), Host: "web1"}, "threshold:4/a": {State: "down", Incident: id(2), Host: "web1"},
+			"threshold:4/b": {State: "down", Incident: id(2), Host: "web1"}}, map[string][]int64{"web1": {2, 9}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := hostAlerts(tc.states); fmt.Sprint(got) != fmt.Sprint(tc.want) {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestOverviewUnstableHostOnItsRow is #315 on the real engine: a host that failed twice in a few
+// minutes has an unstable incident, still open, and answers between failures. The overview lists
+// the incident; the host's row carries it, so the hosts list puts the host among what needs attention.
+func TestOverviewUnstableHostOnItsRow(t *testing.T) {
+	e, admin, eng := liveEnv(t)
+	e.expect(admin.do("POST", "/hosts", map[string]any{"name": "sensor1", "address": "192.0.2.30"}), 201, "")
+	for range 2 { // opened, closed, opened, closed: the fourth change makes it unstable
+		eng.Report("host:sensor1", true, "no reply", e.clock.Now())
+		e.clock.Advance(2 * time.Minute)
+		eng.Report("host:sensor1", true, "no reply", e.clock.Now())
+		e.clock.Advance(time.Minute)
+		eng.Report("host:sensor1", false, "", e.clock.Now())
+		e.clock.Advance(time.Minute)
+	}
+	r := admin.do("GET", "/overview", nil)
+	e.expect(r, 200, "")
+	incs := r.body["incidents"].([]any)
+	if len(incs) != 1 || incs[0].(map[string]any)["state"] != "unstable" {
+		t.Fatalf("incidents: %v", incs)
+	}
+	id := incs[0].(map[string]any)["id"]
+	for _, o := range r.body["objects"].([]any) {
+		if o := o.(map[string]any); o["name"] == "sensor1" {
+			if o["state"] != "up" || fmt.Sprint(o["alerts"]) != fmt.Sprint([]any{id}) {
+				t.Errorf("sensor1: %v (incident %v)", o, id)
+			}
+			return
+		}
+	}
+	t.Fatal("no row for sensor1")
+}

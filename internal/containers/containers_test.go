@@ -240,6 +240,169 @@ func TestNodesAndTheCoolifyLink(t *testing.T) {
 	}
 }
 
+// Search matches Coolify resource names, Compose services, engine names, and raw container names
+// (spec 098, FR-003).
+func TestListSearchMatchesDisplayAndRawNames(t *testing.T) {
+	e := newEnv(t, "docker1", "blog", "n8n")
+	_ = e.store.DB.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE hosts SET coolify_id = 'application/jc8wo4cwg4ks' WHERE name = 'blog'`); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE hosts SET coolify_id = 'service/svc123' WHERE name = 'n8n'`)
+		return err
+	})
+	app := running("jc8wo4cwg4ks", "x")
+	app.EngineName = "jc8wo4cwg4ks-20261129T101530"
+	app.Labels = map[string]string{"coolify.managed": "true", "coolify.type": "application", "coolify.applicationUuid": "jc8wo4cwg4ks"}
+	svcDB := running("postgres-svc123", "x")
+	svcDB.Image = "postgres:16-alpine"
+	svcDB.Labels = map[string]string{
+		"coolify.managed":            "true",
+		"coolify.type":               "service",
+		"coolify.serviceUuid":        "svc123",
+		"com.docker.compose.project": "svc123",
+		"com.docker.compose.service": "db",
+	}
+	plain := running("traefik", "x")
+	plain.Image = "traefik:v3.2"
+	e.report(t, "docker1", agentproto.ContainerReport{Engine: "docker", Containers: []agentproto.Container{app, svcDB, plain}})
+
+	cases := []struct {
+		name string
+		q    string
+		want []string
+	}{
+		{name: "coolify application name", q: "blog", want: []string{"jc8wo4cwg4ks"}},
+		{name: "raw uuid name", q: "jc8wo4", want: []string{"jc8wo4cwg4ks"}},
+		{name: "engine name with stamp", q: "20261129T101530", want: []string{"jc8wo4cwg4ks"}},
+		{name: "coolify service and compose component", q: "n8n db", want: []string{"postgres-svc123"}},
+		{name: "compose service alone", q: "DB", want: []string{"postgres-svc123"}},
+		{name: "plain container", q: "traefik", want: []string{"traefik"}},
+		{name: "no match", q: "blog traefik", want: nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := e.store.List(ctx, Filter{Q: tc.q})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var names []string
+			for _, c := range got {
+				names = append(names, c.Name)
+			}
+			if !slices.Equal(names, tc.want) {
+				t.Errorf("List(Q=%q) = %v, want %v", tc.q, names, tc.want)
+			}
+		})
+	}
+}
+
+// CoolifyComponent is computed over the whole host per Coolify resource identity, regardless of
+// search filtering, and distinguishes scaled replicas sharing a Compose service (spec 098).
+func TestCoolifyComponentOverWholeHostAndReplicas(t *testing.T) {
+	e := newEnv(t, "docker1", "blog", "n8n", "scaled", "rawstack")
+	_ = e.store.DB.Write(ctx, func(tx *sql.Tx) error {
+		for _, q := range []string{
+			`UPDATE hosts SET coolify_id = 'application/app1' WHERE name = 'blog'`,
+			`UPDATE hosts SET coolify_id = 'service/svc1' WHERE name = 'n8n'`,
+			`UPDATE hosts SET coolify_id = 'service/svc2' WHERE name = 'scaled'`,
+			`UPDATE hosts SET coolify_id = 'application/app2' WHERE name = 'rawstack'`,
+		} {
+			if _, err := tx.ExecContext(ctx, q); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	mk := func(name, kind, uuid, svc string) agentproto.Container {
+		c := running(name, "x")
+		c.Labels = map[string]string{
+			"coolify.managed":          "true",
+			"coolify.type":             kind,
+			"coolify." + kind + "Uuid": uuid,
+		}
+		if svc != "" {
+			c.Labels["com.docker.compose.service"] = svc
+		}
+		return c
+	}
+	e.report(t, "docker1", agentproto.ContainerReport{Engine: "docker", Containers: []agentproto.Container{
+		mk("app1-uuid", "application", "app1", "web"),
+		mk("n8n-web", "service", "svc1", "web"),
+		mk("n8n-db", "service", "svc1", "postgres"),
+		mk("scaled-web-1", "service", "svc2", "web"),
+		mk("scaled-web-2", "service", "svc2", "web"),
+		mk("scaled-redis", "service", "svc2", "redis"),
+		mk("raw-a", "application", "app2", ""),
+		mk("raw-b", "application", "app2", ""),
+		running("plain", "x"),
+	}})
+
+	cases := []struct {
+		name string
+		q    string
+		want map[string]string
+	}{
+		{
+			name: "full host list assigns components per resource identity and distinguishes replicas",
+			q:    "",
+			want: map[string]string{
+				"app1-uuid":    "",
+				"n8n-web":      "web",
+				"n8n-db":       "postgres",
+				"scaled-web-1": "web (scaled-web-1)",
+				"scaled-web-2": "web (scaled-web-2)",
+				"scaled-redis": "redis",
+				"raw-a":        "raw-a",
+				"raw-b":        "raw-b",
+				"plain":        "",
+			},
+		},
+		{
+			name: "filtered single-row query still keeps whole-host component",
+			q:    "n8n-db",
+			want: map[string]string{
+				"n8n-db": "postgres",
+			},
+		},
+		{
+			name: "filtered single replica still keeps disambiguated component",
+			q:    "scaled-web-2",
+			want: map[string]string{
+				"scaled-web-2": "web (scaled-web-2)",
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := e.store.List(ctx, Filter{Host: "docker1", Q: tc.q})
+			if err != nil {
+				t.Fatal(err)
+			}
+			gotMap := map[string]string{}
+			for _, c := range got {
+				gotMap[c.Name] = c.CoolifyComponent
+			}
+			if len(gotMap) != len(tc.want) {
+				t.Fatalf("List(Q=%q) got %v, want %v", tc.q, gotMap, tc.want)
+			}
+			for k, wantComp := range tc.want {
+				if gotMap[k] != wantComp {
+					t.Errorf("container %q: CoolifyComponent = %q, want %q", k, gotMap[k], wantComp)
+				}
+			}
+		})
+	}
+	// Get() for a single container also returns the whole-host component.
+	one, err := e.store.Get(ctx, "docker1", "n8n-web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if one.CoolifyComponent != "web" {
+		t.Errorf("Get(n8n-web).CoolifyComponent = %q, want web", one.CoolifyComponent)
+	}
+}
+
 type fakeQuery struct{ up map[string]float64 }
 
 func (f fakeQuery) Vector(_ context.Context, _ string, _ time.Time) ([]query.Sample, error) {

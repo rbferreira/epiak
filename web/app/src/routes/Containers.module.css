@@ -51,6 +51,8 @@
 /* The Containers screen. */
 .page { display: grid; gap: var(--gap); min-width: 0; }
 .title { margin: 0; font: 600 22px/1.2 var(--font); color: var(--strong); }
+/* The container's own name under a Coolify name (issue 316): technical, so mono. */
+.rawName { margin: 4px 0 0; font: 400 12.5px/1.3 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 .lead { margin: 6px 0 0; font-size: 13.5px; color: var(--muted); }
 @media (max-width: 760px) {
   .lead { display: none; }

@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  alertName,
   asSortKey,
   barWidth,
   grouped,
@@ -234,5 +235,24 @@ describe("groupCounts", () => {
     expect(groupCounts("manual", 0, 4)).toEqual([]);
     expect(groupCounts("plugin", 1, 4)).toEqual([]);
     expect(groupCounts("checks", 0, 4)).toEqual([]);
+  });
+});
+
+// Spec 096 (#315): a host's own incident is on its row while the host answers and the incident is
+// still open; the row words it apart, not as a threshold's name.
+describe("alertName", () => {
+  it("names a threshold by its part and short value", () => {
+    expect(alertName({ root: "threshold:4/a", root_name: "app-node3 · swap", reason: "100.0%, above 90%" }, "app-node3")).toBe("swap 100.0%");
+    expect(alertName({ root: "threshold:21/b", root_name: "web-1 on docker1 · unhealthy", reason: "the container's own health check fails" }, "docker1")).toBe(
+      "web-1 on docker1 · unhealthy",
+    );
+  });
+  it("never returns an empty label", () => {
+    expect(alertName({ root: "threshold:4/a", root_name: "", reason: "no reply" }, "app-node3")).toBe("threshold:4/a");
+    expect(alertName({ root: "threshold:4/a", root_name: "  ", reason: "100.0%" }, "app-node3")).toBe("threshold:4/a");
+    expect(alertName({ root: "check:7", root_name: "web1", reason: "" }, "web1")).toBe("web1");
+  });
+  it("leaves the host's own incident to the row", () => {
+    expect(alertName({ root: "host:sensor1", root_name: "sensor1", reason: "no reply to ping" }, "sensor1")).toBeNull();
   });
 });

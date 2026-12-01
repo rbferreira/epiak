@@ -20,6 +20,8 @@ import {
   colorOf,
   computeFitScale,
   focusSubtree,
+  HUD_RESERVE,
+  minimapViewport,
   nextZoomStep,
   nodeChain,
   matches,
@@ -394,5 +396,32 @@ describe("the whole network as one tree (#245)", () => {
     // A reserved strip at the bottom shrinks the fit, so the drawing ends above it.
     expect(computeFitScale(500, 1000, 1000, 800, 32, 48)).toBeCloseTo(0.72);
     expect(computeFitScale(500, 1000, 1000, 800, 32)).toBeCloseTo(0.768);
+  });
+});
+
+describe("minimapViewport", () => {
+  it("omits the viewport rectangle when unmeasured or when the whole map fits in view", () => {
+    expect(minimapViewport(1000, 500, 0, 500, 0, 0, 1)).toBeNull();
+    expect(minimapViewport(0, 500, 800, 500, 0, 0, 1)).toBeNull();
+    // Typical Fit placement: drawing fits inside the viewport with margins.
+    const fit = computeFitScale(1000, 500, 800, 500, 32, HUD_RESERVE);
+    const tx = (800 - 1000 * fit) / 2;
+    const ty = Math.max(12, (500 - HUD_RESERVE - 500 * fit) / 2);
+    expect(minimapViewport(1000, 500, 800, 500, tx, ty, fit)).toBeNull();
+  });
+
+  it("omits the viewport rectangle when panned completely outside the map bounds", () => {
+    expect(minimapViewport(1000, 500, 400, 200, 500, 0, 1)).toBeNull(); // left of drawing
+    expect(minimapViewport(1000, 500, 400, 200, -1100, 0, 1)).toBeNull(); // right of drawing
+    expect(minimapViewport(1000, 500, 400, 200, 0, 300, 1)).toBeNull(); // above drawing
+    expect(minimapViewport(1000, 500, 400, 200, 0, -600, 1)).toBeNull(); // below drawing
+  });
+
+  it("returns the exact viewport when zoomed inside and clips partial overlaps to the map bounds", () => {
+    expect(minimapViewport(1000, 500, 400, 200, -200, -100, 1)).toEqual({ x: 200, y: 100, w: 400, h: 200 });
+    // Partially overlapping top-left corner
+    expect(minimapViewport(1000, 500, 400, 200, 100, 50, 1)).toEqual({ x: 0, y: 0, w: 300, h: 150 });
+    // Partially overlapping bottom-right corner at 2x zoom
+    expect(minimapViewport(1000, 500, 400, 200, -1800, -900, 2)).toEqual({ x: 900, y: 450, w: 100, h: 50 });
   });
 });

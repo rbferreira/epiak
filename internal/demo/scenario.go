@@ -87,6 +87,9 @@ type checkSpec struct {
 	params    inventory.Params
 	severity  string
 	latencyMs float64 // typical answer time
+	// deps are the checks it depends on, as "host/check", made before it (spec 051): what it needs
+	// to answer, declared so the probable cause can follow it.
+	deps []string
 }
 
 // outage is a stretch of time when something fails. An outage of a host takes with it what runs
@@ -101,6 +104,9 @@ type outage struct {
 	// every and downFor make the outage intermittent: down for downFor at the start of each every.
 	every, downFor time.Duration
 	unstable       bool // still open as an unstable incident (flapping now)
+	// watched: someone took the incident and watched its fix (spec 097); its resolution is written
+	// once the watch has started, so its timeline stays in order.
+	watched bool
 }
 
 // active reports whether the outage is failing at t.
@@ -205,7 +211,7 @@ func demoHosts() []hostSpec {
 		{name: "media1", address: "192.0.2.26", labels: lab("prod", "media", "home"), deps: []string{"nas1", "pve2"}, pve: guest("lxc/202", "pve2", 202),
 			metrics: &profile{cores: 4, memGiB: 8, diskGiB: 60, cpu: 0.16, swing: 0.22, peak: 23, weekend: 1.5, mem: 0.55,
 				disk: 0.44, fill: 0.0010, net: 24e6, io: 30e6, pveOnly: true},
-			checks: []checkSpec{http("jellyfin", "https://media.example.com/health", 60)}},
+			checks: []checkSpec{withDeps(http("jellyfin", "https://media.example.com/health", 60), "nas1/smb")}},
 		// The Coolify server is also a guest of the cluster, and its disk is the one that fills: the
 		// forecast finds it (diskEnd: where it stands now, whatever the length of the history).
 		{name: "docker1", address: "192.0.2.27", labels: lab("lab", "containers", "home"), deps: []string{"pve2"}, pve: guest("qemu/203", "pve2", 203),
@@ -235,6 +241,12 @@ func demoHosts() []hostSpec {
 		{name: "sensor1", address: "203.0.113.30", labels: lab("lab", "iot", "home"),
 			checks: []checkSpec{tcp("mqtt", 1883, 9)}},
 	}
+}
+
+// withDeps makes a check depend on others, named "host/check".
+func withDeps(c checkSpec, deps ...string) checkSpec {
+	c.deps = deps
+	return c
 }
 
 // The ids Coolify gives its server and applications, and the instance's and the cluster's names.
@@ -311,12 +323,15 @@ func Build(now time.Time, span time.Duration) *Scenario {
 	sc.windows = append(sc.windows,
 		windowSpec{"host:offsite1", inventory.Window{Kind: inventory.MaintOnce, StartsAt: &provFrom, EndsAt: &provTo, Note: "Provider network maintenance"}},
 		windowSpec{"host:win1", inventory.Window{Kind: inventory.MaintOnce, StartsAt: &updFrom, EndsAt: &updTo, Note: "Monthly Windows updates"}})
-	// Services that failed on their own. The file server refuses connections, and a few minutes later
-	// the media server, which keeps its library on it, answers 502: the probable cause of the second
-	// is the first.
+	// Services that failed on their own. The file server refused connections for four minutes; the
+	// media server, whose check depends on the share (it keeps its library there), lost it, and once
+	// the share was back answered 502 until its library was mounted again: the probable cause of the
+	// second is the first. It fails after the share recovered, so it opens its own incident rather
+	// than being listed under the share's (spec 097, review: the nearby rule of spec 096 follows the
+	// declared dependency).
 	smb := back(0.58)
-	add(outage{host: "nas1", check: "smb", from: smb, to: smb.Add(55 * time.Minute), reason: "@refused", severity: inventory.High, incident: true})
-	add(outage{host: "media1", check: "jellyfin", from: smb.Add(6 * time.Minute), to: smb.Add(31 * time.Minute), reason: "@http_status|502|200-299", severity: inventory.High, incident: true})
+	add(outage{host: "nas1", check: "smb", from: smb, to: smb.Add(4 * time.Minute), reason: "@refused", severity: inventory.High, incident: true})
+	add(outage{host: "media1", check: "jellyfin", from: smb.Add(5 * time.Minute), to: smb.Add(27 * time.Minute), reason: "@http_status|502|200-299", severity: inventory.High, incident: true})
 	add(outage{host: "media1", check: "jellyfin", from: back(0.72), to: back(0.72).Add(18 * time.Minute), reason: "@http_status|502|200-299", severity: inventory.High, incident: true})
 	add(outage{host: "web1", check: "http", from: back(0.15), to: back(0.15).Add(4 * time.Minute), reason: "@timeout", severity: inventory.High, incident: true})
 	add(outage{host: "web1", check: "http", from: back(0.85), to: back(0.85).Add(3 * time.Minute), reason: "@http_status|503|200-299", severity: inventory.High, incident: true})
@@ -327,7 +342,8 @@ func Build(now time.Time, span time.Duration) *Scenario {
 	// The database stopped accepting connections after a spell of heavy work; the proxy answered 502
 	// for a while. Both are recent and long enough for the drafter to write a draft of each.
 	dbFrom := back(0.08)
-	add(outage{host: "db1", check: "postgres", from: dbFrom, to: dbFrom.Add(38 * time.Minute), reason: "@refused", severity: inventory.High, incident: true})
+	add(outage{host: "db1", check: "postgres", from: dbFrom, to: dbFrom.Add(38 * time.Minute), reason: "@refused", severity: inventory.High, incident: true,
+		watched: true})
 	sc.surges = append(sc.surges, surgeSpec{host: "db1", from: dbFrom.Add(-55 * time.Minute), to: dbFrom.Add(38 * time.Minute), cpu: 0.45, mem: 0.16})
 	add(outage{host: "proxy1", check: "https", from: back(0.04), to: back(0.04).Add(18 * time.Minute), reason: "@http_status|502|200-299", severity: inventory.High, incident: true})
 	// An application Coolify runs failed to come back from a deploy.

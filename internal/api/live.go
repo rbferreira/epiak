@@ -200,7 +200,8 @@ type overviewRow struct {
 	// plan, which the screens word apart from an outage (#276).
 	BelowPlan bool `json:"below_plan,omitempty"`
 	// Alerts (hosts only, spec 078): the open incidents rooted on the host's threshold series, such
-	// as its swap past the limit, so the hosts list shows them on the host's row.
+	// as its swap past the limit, and its own while it answers but the incident is still open (spec
+	// 096), so the hosts list shows them on the host's row.
 	Alerts []int64 `json:"alerts,omitempty"`
 }
 
@@ -481,14 +482,23 @@ func (a *API) row(states map[string]incident.ObjectState, key, name, kind string
 	return overviewRow{Key: key, Name: name, Kind: kind, State: st.State, Since: st.Since, Incident: st.Incident}
 }
 
-// hostAlerts lists, per host, the open incidents rooted on its threshold series, oldest first.
+// hostAlerts lists, per host, the open incidents its row carries, oldest first: those rooted on its
+// threshold series (spec 078), and its own while it answers but the incident is still open, as an
+// unstable one is between two failures (spec 096). An incident is open until the engine closes it,
+// whatever the state of its object at this instant: the overview lists it, so the row says it too
+// (#315). A host that is down or impacted says so by its state, so its own incident is not repeated.
 func hostAlerts(states map[string]incident.ObjectState) map[string][]int64 {
 	out := map[string][]int64{}
 	for key, st := range states {
-		if st.Host != "" && st.Incident != nil && st.State == "down" && strings.HasPrefix(key, incident.SelfAppearing) {
-			if !slices.Contains(out[st.Host], *st.Incident) {
-				out[st.Host] = append(out[st.Host], *st.Incident)
-			}
+		if st.Host == "" || st.Incident == nil {
+			continue
+		}
+		own := key == "host:"+st.Host && st.State == "up"
+		if !own && !strings.HasPrefix(key, incident.SelfAppearing) {
+			continue
+		}
+		if !slices.Contains(out[st.Host], *st.Incident) {
+			out[st.Host] = append(out[st.Host], *st.Incident)
 		}
 	}
 	for _, ids := range out {

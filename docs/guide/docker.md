@@ -102,7 +102,9 @@ Marking and forgetting are recorded in the audit log (`container.update`, `conta
 ## Podman, rootless engines, older systems
 
 - **Rootful Podman** (`/run/podman/podman.sock`, from `podman.socket`) is read through its
-  Docker-compatible API. Each connection starts a short-lived `podman system service` process, so
+  Docker-compatible API. The socket is **not enabled by default** (not on the Red Hat family, not on
+  Ubuntu): run `systemctl enable --now podman.socket`. Without it the agent has no socket to read and
+  the host shows no containers, with no message. Podman 5 on AlmaLinux 9 is read the same way as 4.9. Each connection starts a short-lived `podman system service` process, so
   expect one a minute.
   - **`podman stop` is not a crash.** Podman does not log a stop, so the agent asks Podman's own
     record of whether a person stopped the container (`podman stop`, `kill`, `pod stop`, or stopping

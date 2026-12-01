@@ -47,11 +47,11 @@ type Options struct {
 
 // Stats describe what Seed wrote.
 type Stats struct {
-	Hosts, Checks, Incidents int
-	Containers               int // the most listed on one host
-	Samples                  int
-	History, Rollups, Causes time.Duration
-	Bytes                    int64
+	Hosts, Checks, Incidents         int
+	Containers                       int // the most listed on one host
+	Samples                          int
+	History, Settle, Rollups, Causes time.Duration
+	Bytes                            int64
 }
 
 // Demo is a seeded data directory and what keeps it alive: the scenario, and the generator whose
@@ -63,6 +63,8 @@ type Demo struct {
 	ids      map[string]int64 // "host/check" → id of the check
 	// causeRoots: the object the probable cause of a story incident is looked for on (spec 094).
 	causeRoots map[int64]string
+	// incidentIDs are the ids of the outages' incidents by "host/check", oldest first.
+	incidentIDs map[string][]int64
 }
 
 // Seed creates the database, the inventory, the incidents and the metric history in o.DataDir,
@@ -99,6 +101,10 @@ func Seed(ctx context.Context, o Options) (*Demo, error) {
 	if err != nil {
 		return nil, err
 	}
+	d.incidentIDs = incidentIDs
+	if err := d.seedWatchedFix(ctx, database, sealer, o.Log); err != nil {
+		return nil, err
+	}
 	if err := d.seedPeople(ctx, database, incidentIDs); err != nil {
 		return nil, err
 	}
@@ -115,6 +121,9 @@ func Seed(ctx context.Context, o Options) (*Demo, error) {
 		return nil, err
 	}
 	if err := d.seedSeries(ctx, o, setup, database, inv); err != nil {
+		return nil, err
+	}
+	if err := d.seedAnswer(ctx, database, inv, o.Log); err != nil { // after the causes, which the answer cites
 		return nil, err
 	}
 	d.Stats.Bytes = dirSize(o.DataDir)
@@ -147,8 +156,13 @@ func (d *Demo) seedInventory(ctx context.Context, database *db.DB, sealer *secre
 		d.Stats.Hosts++
 		d.Stats.Checks++
 		for _, c := range h.checks {
+			var deps []string
+			for _, dep := range c.deps {
+				deps = append(deps, inventory.CheckDepRef(d.ids[dep]))
+			}
 			made, err := inv.CreateCheck(ctx, inventory.Check{Host: h.name, Name: c.name, Type: c.typ, Params: c.params, IntervalS: 60,
-				ConfirmS: inventory.DefaultConfirmS, Severity: c.severity, Flapping: true, MicroOutages: true, Reminders: true, Enabled: true}, "")
+				ConfirmS: inventory.DefaultConfirmS, Severity: c.severity, Flapping: true, MicroOutages: true, Reminders: true, Enabled: true,
+				DependsOn: deps}, "")
 			if err != nil {
 				return fmt.Errorf("demo: check %s/%s: %w", h.name, c.name, err)
 			}
@@ -258,6 +272,9 @@ func (d *Demo) seedIncidents(ctx context.Context, database *db.DB) (map[string][
 					state = "unstable"
 				}
 			}
+			if o.watched {
+				state = "open" // until seedWatchedFix resolves it
+			}
 			res, err := tx.ExecContext(ctx, `INSERT INTO incidents (root, root_name, severity, state, reason, maintenance, notified,
 				opened_at, changes) VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)`, root, name, o.severity, state, o.reason, db.FormatTime(opened), o.changes)
 			if err != nil {
@@ -288,6 +305,9 @@ func (d *Demo) seedIncidents(ctx context.Context, database *db.DB) (map[string][
 				if err := event(opened, "impacted", map[string]any{"object": im.key}); err != nil {
 					return err
 				}
+			}
+			if o.watched { // resolved by seedWatchedFix, after its watch started
+				continue
 			}
 			if open {
 				if o.unstable { // flapping: it went unstable at the fourth change, and each one since is on its timeline
@@ -365,7 +385,7 @@ func (d *Demo) seedPeople(ctx context.Context, database *db.DB, incidentIDs map[
 				"workaround": "Wait; the scan ends by itself. Do not restart the container.",
 				"until":      until,
 			}},
-		{Type: knowledge.Resolution, Title: "Jellyfin 502: a scan held the database", Subjects: []string{"host:media1"}, Incidents: media,
+		{Type: knowledge.Resolution, Title: "Jellyfin 502: a scan held the database", Subjects: []string{"host:media1"}, Incidents: media[:min(len(media), 1)], // the scan, not the share
 			Fields: map[string]string{
 				"symptom": "media1/jellyfin returned 502 for twenty minutes.",
 				"cause":   "A scheduled library scan held the SQLite database.",
@@ -419,24 +439,72 @@ func (d *Demo) seedSeries(ctx context.Context, o Options, setup *settings.Store,
 	}
 	cfg := tsstore.Config{RawDir: filepath.Join(o.DataDir, "tsdb"), ArchiveDir: filepath.Join(o.DataDir, "rollups"),
 		Log: o.Log, Retention: retention}
+	began := time.Now()
+	// Spec 097: everything older than what a running server's head holds is written as one raw
+	// block a day, before the store opens; only the last hours go through the head. Written through
+	// the head, the months were compacted into two-hour blocks at once, which took minutes.
+	instants := schedule(d.Scenario.Start, d.Scenario.Now)
+	cutoff := headFrom(d.Scenario.Now)
+	prev := d.Scenario.Start
+	emit := func(app tsstore.Appender, t time.Time) error {
+		n, err := d.gen.Emit(app, t, t.Sub(prev), true)
+		prev = t
+		d.Stats.Samples += n
+		return err
+	}
+	// A day's block is flushed to disk while the next day is generated: the generator carries
+	// running totals from one sample to the next, so the days themselves are made in order.
+	var flushing chan error
+	flushed := func() error {
+		if flushing == nil {
+			return nil
+		}
+		err := <-flushing
+		flushing = nil
+		return err
+	}
+	i := 0
+	for i < len(instants) && instants[i].Before(cutoff) {
+		day := instants[i].Truncate(blockSpan)
+		end := day.Add(blockSpan)
+		if end.After(cutoff) {
+			end = cutoff
+		}
+		j := i
+		for j < len(instants) && instants[j].Before(end) {
+			j++
+		}
+		blk, err := d.fillBlock(ctx, cfg.RawDir, o.Log, instants[i:j], emit)
+		if err == nil {
+			err = flushed()
+		}
+		if err != nil {
+			_ = flushed()
+			if blk != nil {
+				_ = blk.Close()
+			}
+			return err
+		}
+		done := make(chan error, 1)
+		go func() { done <- blk.Flush(ctx) }()
+		flushing = done
+		i = j
+	}
+	if err := flushed(); err != nil {
+		return err
+	}
 	series, err := tsstore.Open(cfg)
 	if err != nil {
 		return err
 	}
-	began := time.Now()
-	instants := schedule(d.Scenario.Start, d.Scenario.Now)
 	app := series.Appender(ctx)
-	prev := d.Scenario.Start
-	for i, t := range instants {
-		n, err := d.gen.Emit(app, t, t.Sub(prev), true)
-		prev = t
-		if err != nil {
+	for j, t := range instants[i:] {
+		if err := emit(app, t); err != nil {
 			_ = app.Rollback()
 			_ = series.Close()
 			return err
 		}
-		d.Stats.Samples += n
-		if (i+1)%commitEvery == 0 || i == len(instants)-1 {
+		if (j+1)%commitEvery == 0 {
 			if err := app.Commit(); err != nil {
 				_ = series.Close()
 				return fmt.Errorf("demo: writing history: %w", err)
@@ -444,7 +512,10 @@ func (d *Demo) seedSeries(ctx context.Context, o Options, setup *settings.Store,
 			app = series.Appender(ctx)
 		}
 	}
-	_ = app.Rollback() // the last transaction is empty
+	if err := app.Commit(); err != nil {
+		_ = series.Close()
+		return fmt.Errorf("demo: writing history: %w", err)
+	}
 	d.Stats.History = time.Since(began)
 	began = time.Now()
 	// The head is written to blocks before the rollups read it: left to the background compactor,
@@ -453,6 +524,8 @@ func (d *Demo) seedSeries(ctx context.Context, o Options, setup *settings.Store,
 		_ = series.Close()
 		return fmt.Errorf("demo: settling the history: %w", err)
 	}
+	d.Stats.Settle = time.Since(began)
+	began = time.Now()
 	if err := series.RollupOnce(ctx); err != nil {
 		_ = series.Close()
 		return fmt.Errorf("demo: rollups: %w", err)
@@ -466,6 +539,43 @@ func (d *Demo) seedSeries(ctx context.Context, o Options, setup *settings.Store,
 	}
 	d.Stats.Causes = time.Since(began)
 	return series.Close()
+}
+
+// blockSpan is the span of one block of the history: a day, the largest block the store makes.
+const blockSpan = 24 * time.Hour
+
+// headFrom is where the history stops being written as blocks: the start of the two-hour range now
+// is in, so the head the store opens with holds less than its compaction waits for.
+func headFrom(now time.Time) time.Time { return now.Truncate(2 * time.Hour) }
+
+// fillBlock writes the samples of the instants given, all in one day, into a new raw block, and
+// returns it to be flushed.
+func (d *Demo) fillBlock(ctx context.Context, dir string, log *slog.Logger, instants []time.Time,
+	emit func(tsstore.Appender, time.Time) error) (*tsstore.RawBlock, error) {
+	blk, err := tsstore.NewRawBlock(dir, log, blockSpan)
+	if err != nil {
+		return nil, err
+	}
+	app := blk.Appender(ctx)
+	for i, t := range instants {
+		if err := emit(app, t); err != nil {
+			_ = app.Rollback()
+			_ = blk.Close()
+			return nil, err
+		}
+		if (i+1)%commitEvery == 0 {
+			if err := app.Commit(); err != nil {
+				_ = blk.Close()
+				return nil, fmt.Errorf("demo: writing history: %w", err)
+			}
+			app = blk.Appender(ctx)
+		}
+	}
+	if err := app.Commit(); err != nil {
+		_ = blk.Close()
+		return nil, fmt.Errorf("demo: writing history: %w", err)
+	}
+	return blk, nil
 }
 
 func dirSize(dir string) int64 {

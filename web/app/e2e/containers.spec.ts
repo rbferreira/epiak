@@ -60,7 +60,7 @@ async function mocks(page: Page, role: "admin" | "viewer" = "admin") {
       const attention = ["api", "worker", "ghost"];
       const list = containers
         .filter((c) => (view === "attention" ? attention.includes(c.name) : view === "running" ? c.state === "running" : view === "stopped" ? c.state === "exited" : true))
-        .filter((c) => c.name.includes(text));
+        .filter((c) => c.name.includes(text) || ("coolify" in c && c.coolify.includes(text)));
       return route.fulfill({ json: list });
     },
   );
@@ -95,13 +95,14 @@ test("a host's containers: what needs someone first, the state in words, and the
   await expect(section.getByRole("status")).toContainText("3 more not shown");
   const rows = section.locator("tbody tr");
   await expect(rows).toHaveCount(6);
-  // Problems first, by name; then what runs, by name; then what is stopped.
+  // Problems first, by display name; then what runs, by display name; then what is stopped.
   const names = await rows.locator("a").evaluateAll((as) => as.filter((a) => a.getAttribute("href")?.includes("/containers/")).map((a) => a.textContent));
-  expect(names.slice(0, 6)).toEqual(["api", "ghost", "worker", "cache", "web", "old"]);
-  await expect(rows.nth(0)).toContainText("Unhealthy");
-  await expect(rows.nth(0)).toContainText("3 restarts in 24 h");
-  await expect(rows.nth(0).getByRole("link", { name: /Coolify: shop-app/ })).toHaveAttribute("href", "/hosts/shop-app");
-  await expect(rows.nth(1)).toContainText("Vanished");
+  expect(names.slice(0, 6)).toEqual(["ghost", "shop-app", "worker", "cache", "web", "old"]);
+  await expect(rows.nth(0)).toContainText("Vanished");
+  await expect(rows.nth(1)).toContainText("Unhealthy");
+  await expect(rows.nth(1)).toContainText("api");
+  await expect(rows.nth(1)).toContainText("3 restarts in 24 h");
+  await expect(rows.nth(1).getByRole("link", { name: /Coolify: shop-app/ })).toHaveAttribute("href", "/hosts/shop-app");
   await expect(rows.nth(2)).toContainText("exited 2 h ago with code 137");
   await expect(rows.nth(2).getByRole("link", { name: "Incident" })).toHaveAttribute("href", "/incidents/11");
   await expect(rows.nth(4)).toContainText("running for 3 d");

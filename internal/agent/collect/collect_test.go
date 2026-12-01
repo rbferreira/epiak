@@ -312,3 +312,30 @@ func TestWithoutHostKernelKeepsTheRest(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+// A failing healthcheck leaves Podman's transient unit "<container id>-<run>.service" in state
+// failed. It is the container's "unhealthy", said elsewhere, not a failed service of the host.
+func TestPodmanHealthcheckUnitsAreNotFailedServices(t *testing.T) {
+	id := strings.Repeat("ab12", 16)
+	cases := []struct {
+		unit string
+		want bool
+	}{
+		{id + "-4daf5c02c688ca40.service", false},
+		{id + "-1.service", false},
+		{"nginx.service", true},
+		{"httpd.service", true},
+		{id + ".service", true},                        // no run: not a healthcheck's
+		{id[:63] + "-4daf5c02c688ca40.service", true},  // not a container id
+		{id + "-4daf5c02c688ca40.timer", true},         // another kind of unit
+		{"x" + id + "-4daf5c02c688ca40.service", true}, // not at the start
+		{strings.ToUpper(id) + "-4daf.service", true},  // ids are lower case
+	}
+	for _, c := range cases {
+		got := gather(t, fakeUnits{units: []string{c.unit}})
+		_, reported := got["epiak_systemd_unit_failed{unit="+c.unit+"}"]
+		if reported != c.want {
+			t.Errorf("%s: reported %v, want %v (%v)", c.unit, reported, c.want, got)
+		}
+	}
+}

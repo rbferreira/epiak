@@ -144,6 +144,11 @@ func (g graph) hostOf(key string) string {
 		name, _, _ = strings.Cut(name, "/")
 		return name
 	}
+	if _, known := g.nodes[key]; !known {
+		// An object the graph no longer has (a container pruned, a host's agent removed since its
+		// incident closed) still says where it was in its key: "container:<host>/<name>", "agent:<host>".
+		return hostInKey(key)
+	}
 	anc := g.ancestors(key)
 	best, bestD := "", 0
 	// On a tie, the host the object belongs to is its host, not one it merely depends on (spec 051).
@@ -165,6 +170,17 @@ func (g graph) hostOf(key string) string {
 		return ""
 	}
 	return g.hostOf(best)
+}
+
+// hostInKey is the host an object's key names, "" when the key does not carry one.
+func hostInKey(key string) string {
+	for _, prefix := range []string{"container:", "agent:", "docker:"} {
+		if rest, ok := strings.CutPrefix(key, prefix); ok {
+			host, _, _ := strings.Cut(rest, "/")
+			return host
+		}
+	}
+	return ""
 }
 
 type pastIncident struct {
@@ -247,7 +263,41 @@ func (f *Finder) dependencies(ctx context.Context, g graph, o Opening, seen map[
 	return out, nil
 }
 
-// nearby are other incidents opened shortly before, nearest in the graph first, then latest.
+// related says whether the rules can state a relation between two objects (spec 096, #314): they
+// are on the same host; one depends on the other, directly or through a chain; or they depend on a
+// common object (a hypervisor, a network path) and one of the two is a host's own object, whose
+// failure is what a shared parent explains. Two failures inside two machines that both answer are
+// not related by what is under them, and an object with no path to the other is not related at all.
+func (g graph) related(a, b string) bool {
+	if h := g.hostOf(a); h != "" && h == g.hostOf(b) {
+		return true
+	}
+	ancA, ancB := g.ancestors(a), g.ancestors(b)
+	if _, ok := ancA[b]; ok {
+		return true
+	}
+	if _, ok := ancB[a]; ok {
+		return true
+	}
+	if !isHostKey(a) && !isHostKey(b) {
+		return false
+	}
+	for k := range ancA {
+		if _, ok := ancB[k]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// isHostKey says that key is a host's own object, "host:<name>".
+func isHostKey(key string) bool {
+	name, ok := strings.CutPrefix(key, "host:")
+	return ok && name != "" && !strings.Contains(name, "/")
+}
+
+// nearby are other incidents opened shortly before on a related object (see related), nearest in
+// the graph first, then latest.
 func (f *Finder) nearby(ctx context.Context, g graph, o Opening, seen map[int64]bool) ([]Candidate, error) {
 	past, err := f.incidentsBetween(ctx, o.OpenedAt.Add(-nearbyWindow), o.OpenedAt, false)
 	if err != nil {
@@ -263,7 +313,7 @@ func (f *Finder) nearby(ctx context.Context, g graph, o Opening, seen map[int64]
 	}
 	var hits []pastIncident
 	for _, p := range past {
-		if !seen[p.id] && p.root != o.Root && p.openedAt.Before(o.OpenedAt) {
+		if !seen[p.id] && p.root != o.Root && p.openedAt.Before(o.OpenedAt) && g.related(o.Root, p.root) {
 			hits = append(hits, p)
 		}
 	}

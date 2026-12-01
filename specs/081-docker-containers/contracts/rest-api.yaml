@@ -74,7 +74,7 @@ paths:
       summary: Every host's containers
       parameters:
         - { name: view, in: query, schema: { type: string, enum: [attention, running, stopped, all], default: all } }
-        - { name: q, in: query, schema: { type: string }, description: "matches the name, image, Compose project or host, ignoring case" }
+        - { name: q, in: query, schema: { type: string }, description: "matches the name, engine name, Coolify resource, Compose project/service, image or host, ignoring case" }
       responses:
         "200":
           description: Containers, grouped by the client; each carries its host
@@ -153,6 +153,7 @@ components:
         compose_project: { type: string }
         compose_service: { type: string }
         coolify: { type: string, description: "the linked Coolify resource's host, when linked" }
+        coolify_component: { type: string, description: "the container's component inside a multi-container Coolify resource on the host (distinguished by raw name when scaled replicas share a Compose service); empty when the resource has one container" }
         state: { type: string, enum: [created, running, paused, restarting, removing, exited, dead, gone, unknown] }
         health: { type: string, enum: [healthy, unhealthy, starting] }
         started_at: { type: string, format: date-time }

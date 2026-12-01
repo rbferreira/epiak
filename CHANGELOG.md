@@ -7,6 +7,70 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-01
+
+Corrections found after 0.1.0 by using it: on the demo, and with the agent on three real machines
+it had not been tried on (Ubuntu with firewalld, nftables and saved iptables rules; AlmaLinux 9 with
+SELinux enforcing and Podman 5).
+
+### Fixed: what the interface says
+
+- A host's health no longer says "Nothing lost." while incidents are open on it: the score still
+  counts availability, latency and temperature only, and now says how many open incidents it does
+  not count (`open` in `GET /health-score`).
+- The probable cause no longer names an incident with no relation to the object: an incident opened
+  shortly before counts only on the same host, along a dependency, or behind the same hypervisor or
+  network path when one of the two is a host's own incident. An object that has since left the
+  inventory (a container that is gone) keeps the host its name carries.
+- A host whose incident is still open while it answers (an unstable one) is among what needs
+  attention on the hosts list, as it is among the overview's alerts; so is a threshold incident whose
+  series came back before the incident closed. After a server restart, an open incident of a package
+  threshold is on its host's row at once, not after the next evaluation.
+- Containers that Coolify runs are listed by the name of their application or service, with the
+  component when one resource has several (`coolify_component` in the containers API); the
+  container's own name stays beside it and is matched by search. "Forget" always shows the
+  container's own name.
+- The incident page's "Open …" link uses the interface font.
+- Network map: the stray square on the border of grouped blocks is gone, the minimap and the zoom
+  controls no longer overlap, and the colour selector fits a phone.
+- *Settings → Server* has one "Save": the two-factor policy is saved with the rest, first, so a
+  cancelled confirmation leaves nothing half saved; the fields are locked while saving.
+
+### Fixed: the agent on more kinds of host
+
+- Red Hat family (dnf): pending updates were reported as 0 and the package lists as just refreshed.
+  The agent now follows the package database file and the repository metadata, not directories that
+  every dnf run touches.
+- nftables: rules kept in files that the main configuration loads with `include` are now read and
+  counted, wherever they are under `/etc`, so losing them is seen; the sample files a distribution
+  ships in `/etc/nftables` are not taken for a firewall when nothing includes them. Included files
+  are opened below `/etc` only, never through a link, within fixed bounds of files, depth and time.
+  A host that keeps rules in included files shows "Firewall configuration changed" once after the
+  agent updates, because those files are new to the report.
+- Podman's health checks, which run as short-lived systemd units, are no longer reported as failed
+  services of the host.
+- A port opened through systemd socket activation is listed under the program that serves it, not
+  under systemd.
+- The guide says what the firewall item reads (the service's state and the saved configuration,
+  never the live ruleset), and what a Red Hat family host needs for containers and pressure charts.
+
+### Demo
+
+- `epiak demo` starts sooner: the history is written as one block a day instead of through the
+  write-ahead log, so three months serve in well under a minute, and the data directory is a third
+  of the size.
+- The demo shows the AI assistance without a provider: the open `git1/http` incident has a cited
+  answer (stored by the demo, checked by the same code as a model's, and named
+  `demo-canned-answer`), and two fixes are watched, one of which held. Nothing is sent anywhere and
+  no AI setting is changed.
+
+### Changed
+
+- Rollups build each series' labels once instead of once a sample; their output is the same.
+- Dependencies moved to their current releases: Prometheus 0.316, node_exporter 1.13.1, SQLite
+  1.63.0, wazero 1.12.0 (plugins), the `golang.org/x` modules, the web interface's libraries, and
+  the GitHub Actions the workflows pin.
+
 ## [0.1.0] - 2026-11-29
 
 The first release published as source and as signed files. The versions before it, v0.0.1 to
@@ -191,5 +255,6 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
 - Apache License 2.0. Built from specifications and architecture decision records kept in the
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
-[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/rbferreira/epiak/releases/tag/v0.1.1
 [0.1.0]: https://github.com/rbferreira/epiak/releases/tag/v0.1.0

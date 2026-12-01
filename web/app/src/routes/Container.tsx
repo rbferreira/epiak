@@ -15,7 +15,7 @@ import { Chart } from "../charts/Chart";
 import { hostPlotHeight, periods, toQueries, type PackageChart, type PeriodId } from "../charts/host";
 import m from "./Containers.module.css";
 import h from "./Host.module.css";
-import { imageShort, reasons, stateText, type HostContainers } from "./containersModel";
+import { imageShort, labelOf, reasons, stateText, type HostContainers } from "./containersModel";
 
 // Container is the page of one container of one host.
 export default function Container() {
@@ -49,11 +49,13 @@ export default function Container() {
     );
   }
   const why = reasons(k);
+  const label = labelOf(k);
   return (
     <article className={m.page}>
       <BackLink to={`/hosts/${hostPath}`} label={name} />
       <div>
-        <h1 className={m.title}>{k.name}</h1>
+        <h1 className={m.title}>{label.title}</h1>
+        {label.raw && <p className={m.rawName}>{label.raw}</p>}
         <p className={m.lead}>
           {stateText(k, now, t)}
           {why.length > 0 && ` · ${why.map((r) => t("containers.why_" + r)).join(", ")}`}

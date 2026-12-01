@@ -3,7 +3,10 @@
 
 package agentproto
 
-import "time"
+import (
+	"path"
+	"time"
+)
 
 // Collectors of spec 087, part 2. They are announced in HeaderCollectors, so an agent that does
 // not know them keeps the rest of its package and a server never asks it for them.
@@ -105,4 +108,20 @@ type FirewallFile struct {
 	Rules int    `json:"rules"`
 	// Truncated: the file is larger than the agent reads; the hash and the count are of its start.
 	Truncated bool `json:"truncated,omitempty"`
+}
+
+// Cut says whether the report may not have listed the file p although it exists: p is in a
+// directory the report says it cut, or an entry of Truncated names p or is a wildcard that matches
+// it (an include a limit stopped the agent from following). An include's mark is the include's own
+// path or wildcard, never its directory, so it exempts nothing else.
+func (r *FirewallReport) Cut(p string) bool {
+	for _, t := range r.Truncated {
+		if t == p || t == path.Dir(p) {
+			return true
+		}
+		if ok, _ := path.Match(t, p); ok {
+			return true
+		}
+	}
+	return false
 }

@@ -31,11 +31,14 @@ import (
 	"github.com/rbferreira/epiak/internal/agentproto"
 )
 
+// maxPIDs is how many processes one walk looks at to find an owner (a variable so a test can make
+// the walk end early).
+var maxPIDs = 20_000
+
 // Bounds of the listener reader (spec 087, FR-020). A host that has more of anything than this is
 // not one these lists are meant for, and the reader says it does not know instead of reading on.
 const (
 	maxTableLines = 200_000 // sockets of one table, TCP or UDP
-	maxPIDs       = 20_000  // processes walked to find an owner
 	maxFDs        = 400_000 // descriptors read in one walk
 	walkBudget    = 2 * time.Second
 	// confirmRounds is how many rounds in a row a listener on an ephemeral port must be seen
@@ -210,11 +213,18 @@ func (l *Listeners) findOwners() {
 	}
 }
 
-// walkOwners finds, for each inode wanted, the command name of the first process holding it. It
-// reads only /proc/<pid>/fd and /proc/<pid>/comm, within a budget of processes, descriptors and
-// time, and stops as soon as everything is found.
+// walkOwners finds, for each inode wanted, the command name of the first process holding it,
+// except that process 1 only counts when nothing else holds the socket: with socket activation
+// (rpcbind, cockpit, sshd on some systems) systemd holds the listening socket for the program it
+// starts, and "systemd" is not the program that answers. A socket only systemd holds (the service
+// has not started) is named for it. It reads only /proc/<pid>/fd and /proc/<pid>/comm, within a
+// budget of processes, descriptors and time, and stops as soon as everything is found by a
+// process other than 1. A socket only process 1 holds, or whose other holders are not reached
+// before the budget ends, keeps process 1's name.
 func walkOwners(proc string, want map[uint64][]*lentry) map[uint64]string {
 	out := map[uint64]string{}
+	viaInit := map[uint64]bool{} // the name in out is process 1's, to be replaced by another holder's
+	found := 0                   // the sockets held by a process other than 1
 	deadline := time.Now().Add(walkBudget)
 	ents, err := os.ReadDir(proc)
 	if err != nil {
@@ -249,11 +259,20 @@ func walkOwners(proc string, want map[uint64][]*lentry) map[uint64]string {
 			if _, ok := want[n]; !ok {
 				continue
 			}
-			if _, done := out[n]; done {
+			if _, done := out[n]; done && !viaInit[n] {
 				continue
 			}
-			out[n] = commOf(filepath.Join(proc, d.Name(), "comm"))
-			if len(out) == len(want) {
+			name, forked, ok := commOf(filepath.Join(proc, d.Name(), "comm"))
+			if forked || !ok {
+				// systemd's child between fork and exec, still holding what it inherited, or a
+				// process that ended during the walk: it does not replace what is known.
+				continue
+			}
+			out[n] = name
+			if viaInit[n] = d.Name() == "1"; !viaInit[n] {
+				found++
+			}
+			if found == len(want) {
 				return out
 			}
 		}
@@ -261,15 +280,21 @@ func walkOwners(proc string, want map[uint64][]*lentry) map[uint64]string {
 	return out
 }
 
-// commOf reads a process's command name, cleaned: it is text any process can choose.
-func commOf(path string) string {
+// commOf reads a process's command name, cleaned: it is text any process can choose. forked says it
+// is the "(name)" systemd gives a child it has forked and not yet executed.
+func commOf(path string) (name string, forked, ok bool) {
 	f, err := os.Open(path)
 	if err != nil {
-		return ""
+		return "", false, false
 	}
 	defer func() { _ = f.Close() }()
-	b, _ := io.ReadAll(io.LimitReader(f, 64))
-	return system.CleanName(strings.TrimSpace(string(b)), maxProcName)
+	b, err := io.ReadAll(io.LimitReader(f, 64))
+	raw := strings.TrimSpace(string(b))
+	name = system.CleanName(raw, maxProcName)
+	if err != nil || raw == "" || name == "" {
+		return "", false, false // it ended while being read: no name, and not a holder to take
+	}
+	return name, len(raw) > 2 && strings.HasPrefix(raw, "(") && strings.HasSuffix(raw, ")"), true
 }
 
 // readSockets reads the TCP sockets in LISTEN state and the bound, unconnected UDP sockets of

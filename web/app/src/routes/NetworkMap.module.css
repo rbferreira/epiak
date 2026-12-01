@@ -4,7 +4,7 @@
 /* The network map (spec 068, #239, #245): single-row instrument bar, master-detail side panel that
    never overlaps map nodes, interactive 2D canvas with bottom-left zoom HUD and bottom-right
    minimap, and calm --raised cards without surface tinting (DESIGN.md). */
-.page { display: grid; gap: var(--gap); min-width: 0; }
+.page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); min-width: 0; }
 
 /* Compact header: title + live counts on the left, Found link on the right. */
 .top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
@@ -17,8 +17,11 @@
 /* Single-row unified instrument toolbar (Option A). */
 .tools {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+  min-width: 0; max-width: 100%;
   padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift);
 }
+.tools > [role="radiogroup"] { max-width: 100%; overflow-x: auto; }
+.segScroll { min-width: 0; max-width: 100%; overflow-x: auto; }
 .search { flex: 1 1 180px; max-width: 260px; min-width: 140px; }
 .search input {
   width: 100%; height: var(--control-h); padding: 0 10px;
@@ -92,6 +95,7 @@
 /* 2D interactive viewport: drag to pan, Ctrl+wheel to zoom. */
 .canvas {
   position: relative; overflow: hidden; width: 100%; user-select: none;
+  container-type: inline-size;
   cursor: grab; touch-action: pan-y;
   background-color: var(--panel);
   background-image: radial-gradient(circle, var(--graticule) 1.15px, transparent 1.35px);
@@ -102,10 +106,15 @@
 .canvas:focus-visible { outline: 2px solid var(--strong); outline-offset: -2px; }
 .svg { display: block; width: 100%; height: 100%; }
 
-/* Bottom-left HUD inside canvas: Zoom + Hint (Option A). */
+/* Bottom overlay inside canvas: zoom + hint on the left, minimap on the right, never overlapping. */
+.hud {
+  position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 2;
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 10px;
+  pointer-events: none;
+}
 .hudLeft {
-  position: absolute; left: 10px; bottom: 10px; z-index: 2;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; pointer-events: none;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  min-width: 0; pointer-events: none;
 }
 .zoom {
   display: inline-flex; align-items: center; pointer-events: auto;
@@ -130,7 +139,7 @@
 
 /* Bottom-right Interactive Minimap inside canvas (Option C). */
 .minimap {
-  position: absolute; right: 10px; bottom: 10px; z-index: 2; width: 168px;
+  flex: none; width: 168px; pointer-events: auto;
   background: var(--raised); border: 1px solid var(--line-2); cursor: default;
 }
 .minimap[data-closed] { width: auto; }
@@ -283,7 +292,6 @@
 .ring { fill: none; stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 6; }
 .ringOuter { fill: none; stroke: var(--line); stroke-width: 1; opacity: 0.75; }
 .block { fill: var(--well); stroke: var(--line-2); stroke-width: 1; stroke-dasharray: 4 3; }
-.blockPort { fill: var(--raised); stroke: var(--line-2); stroke-width: 1.5; }
 .hit { fill: transparent; }
 
 .node, .plain { transition: opacity var(--dur-fast) var(--ease-out); }
@@ -373,6 +381,9 @@
 [data-selected] .leafName, [data-selected] .innerName { fill: var(--strong); font-weight: 600; text-decoration: underline; }
 .halo { paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
 
+@container (max-width: 740px) {
+  .canvasHint { display: none; }
+}
 @media (max-width: 900px) {
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .workspace[data-single] .side { border-left: 0; border-top: 1px solid var(--line); }
@@ -381,6 +392,8 @@
 @media (max-width: 640px) {
   .tools { padding: 8px; }
   .search { max-width: none; flex: 1 1 100%; }
+  .segScroll > [role="radiogroup"] { display: inline-grid; width: max-content; }
+  .segScroll > [role="radiogroup"] > [role="radio"] { min-width: auto; padding: 0 9px; }
   .canvasHint { display: none; }
   .minimap { display: none; }
 }

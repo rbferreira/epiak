@@ -11,9 +11,12 @@ When an incident opens, Epiak looks for what changed just before it, in this ord
 
 1. **Dependencies that failed first**: an incident on something the object depends on, open or
    opened in the 30 minutes before.
-2. **Incidents nearby**: any other incident opened in the 10 minutes before, nearest in the
-   dependency graph first. This finds the database a web check needed even when nobody declared
-   that dependency.
+2. **Incidents nearby**: another incident opened in the 10 minutes before on something related to
+   the object, nearest in the dependency graph first. Related means on the same host; one depends
+   on the other, either way; or both depend on the same thing (a hypervisor, a network path) and one
+   of the two is a host's own incident, such as a host that stopped answering. This finds the
+   database host under the same hypervisor that a web check needed even when nobody declared that
+   dependency, and never names an incident that has no relation to the object.
 3. **Changes**: configuration changes in the audit log in the 60 minutes before, on the object, its
    host, the checks beside it, what it depends on, or the server's settings: who did what, and when.
 4. **Metrics out of their range**: on the object's host, a series of its charts whose last hour

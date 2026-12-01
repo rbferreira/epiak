@@ -82,7 +82,7 @@ It **reads**:
   `/proc/<pid>/fd`), within fixed bounds; never a connection's peer or data;
 - the host's **firewall**, as facts, not contents: whether `ufw`, `nftables`, `firewalld` and
   `pve-firewall` are active (asked of systemd), and, for a fixed list of rule files
-  (`/etc/ufw/ufw.conf` and `*.rules`, `/etc/nftables.conf`, `/etc/iptables/rules.v4` and
+  (`/etc/ufw/ufw.conf` and `*.rules`, `/etc/nftables.conf`, `/etc/sysconfig/nftables.conf` and the files their `include` lines name (under `/etc`, regular files only, at most 64), `/etc/iptables/rules.v4` and
   `rules.v6`, `/etc/firewalld/zones/*.xml`, `/etc/pve/firewall/*.fw`), each file's SHA-256 and how
   many of its lines look like rules. A file is opened without following a symbolic link, read up to
   a bound, never executed, and its text never leaves the host. The live ruleset is not read.

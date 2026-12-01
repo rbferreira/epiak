@@ -12,7 +12,7 @@ import { RowMenu, type MenuItem } from "./settings/ListParts";
 import c from "./settings/Lists.module.css";
 import f from "./Form.module.css";
 import m from "./Containers.module.css";
-import { actionsOf, facts, reasons, stateText, usageKey, type ContainerInfo, type Reason, type Usage } from "./containersModel";
+import { actionsOf, facts, forgetTitle, labelOf, reasons, stateText, usageKey, type ContainerInfo, type Reason, type Usage } from "./containersModel";
 
 const critical: Reason[] = ["exited", "oom", "vanished"];
 
@@ -58,6 +58,8 @@ export function ContainerRow({ container: k, usage, operator, now }: RowProps) {
   const [menu, setMenu] = useState(false);
   const [asking, setAsking] = useState(false);
   const { expect, forget, error } = useContainerWrites(k.host, k.name);
+  const label = labelOf(k);
+  const title = label.title;
   const why = reasons(k);
   const a = actionsOf(k, operator);
   const second = facts(k, usage?.exits24h, t);
@@ -75,7 +77,7 @@ export function ContainerRow({ container: k, usage, operator, now }: RowProps) {
         <td className={c.cellMain}>
           <span className={`${c.line1} ${m.line}`}>
             <Link to={containerPath(k.host, k.name)} className={c.name}>
-              {k.name}
+              {title}
             </Link>
             {why.map((r) =>
               r === "incident" ? (
@@ -90,8 +92,14 @@ export function ContainerRow({ container: k, usage, operator, now }: RowProps) {
             )}
             <span className={m.state}>{stateText(k, now, t)}</span>
           </span>
-          {(second.length > 0 || k.coolify) && (
+          {(second.length > 0 || k.coolify || label.raw) && (
             <span className={c.sub}>
+              {label.raw && (
+                <>
+                  {label.raw}
+                  {(second.length > 0 || k.coolify) && " · "}
+                </>
+              )}
               {second.join(" · ")}
               {k.coolify && (
                 <>
@@ -120,14 +128,14 @@ export function ContainerRow({ container: k, usage, operator, now }: RowProps) {
                 {t(a.toggle === "expect" ? "containers.expect" : "containers.unexpect")}
               </button>
             )}
-            <RowMenu name={k.name} items={items} open={menu} onOpen={setMenu} />
+            <RowMenu name={title} items={items} open={menu} onOpen={setMenu} />
           </span>
         </td>
       </tr>
       {a.forget && (
         <Confirm
           open={asking}
-          title={t("containers.forget_title", { name: k.name })}
+          title={forgetTitle(k, t)}
           body={t("containers.forget_body")}
           consequences={[t("containers.forget_row"), t("containers.forget_incident"), t("containers.forget_history"), t("containers.forget_back")]}
           action={t("containers.menu_forget")}

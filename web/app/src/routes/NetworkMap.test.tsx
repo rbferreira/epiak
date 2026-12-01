@@ -126,4 +126,39 @@ describe("NetworkMap hybrid screen", () => {
     await user.click(screen.getByRole("radio", { name: "netmap.color_none" }));
     expect(screen.queryByRole("list", { name: "netmap.facets" })).toBeNull();
   });
+
+  it("places zoom controls and minimap in one shared bottom bar and draws no stray port square on leaf-grid blocks", async () => {
+    getMock.mockImplementation((path: string) => {
+      if (path === "/me") return Promise.resolve({ username: "admin", role: "admin", kind: "user" });
+      if (path === "/hosts") {
+        return Promise.resolve(
+          Array.from({ length: 10 }, (_, i) => ({ name: `h${i + 1}`, address: `192.0.2.${10 + i}` })),
+        );
+      }
+      if (path === "/overview") {
+        return Promise.resolve({
+          counts: {},
+          objects: Array.from({ length: 10 }, (_, i) => ({ key: `host:h${i + 1}`, name: `h${i + 1}`, kind: "host", state: "up", problems: 0 })),
+          incidents: [],
+        });
+      }
+      if (path === "/discovery/devices") return Promise.resolve({ devices: [] });
+      if (path === "/discovery/ranges") return Promise.resolve({ ranges: [] });
+      if (path === "/labels") return Promise.resolve({ labels: [] });
+      return Promise.resolve({});
+    });
+    const { container } = mount();
+    await waitFor(() => expect(container.querySelector('a[href="/hosts/h1"]')).not.toBeNull());
+    // The 10 leaves sit inside a dashed leaf-grid block with no stray 5x5 port square.
+    expect(container.querySelectorAll("svg rect[class*='block']")).toHaveLength(1);
+    const rects = [...container.querySelectorAll("svg rect")];
+    expect(rects.some((r) => r.getAttribute("width") === "5" && r.getAttribute("height") === "5")).toBe(false);
+    // Zoom controls and minimap share the same HUD bar parent so they never overlap.
+    const zoom = screen.getByRole("group", { name: "netmap.zoom" });
+    const miniToggle = screen.getByRole("button", { name: "netmap.minimap_hide" });
+    expect(zoom.parentElement?.parentElement).toBe(miniToggle.closest("[class*='minimap']")?.parentElement);
+    // The colour segmented control sits inside its own scroll container so narrow viewports never clip labels.
+    const colorGroup = screen.getByRole("radiogroup", { name: "netmap.color" });
+    expect(colorGroup.parentElement?.className).toMatch(/segScroll/);
+  });
 });

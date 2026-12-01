@@ -733,3 +733,36 @@ export function computeFitScale(geoW: number, geoH: number, viewW: number, viewH
   const sy = viewH > 0 && geoH > 0 ? Math.max(MIN_ZOOM, (viewH - pad - reserve) / geoH) : sx;
   return Math.min(1, sx, sy);
 }
+
+export interface ViewportRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+// minimapViewport computes the visible viewport rectangle in drawing coordinates, clipped to
+// [0, geoW] x [0, geoH]. Returns null when unmeasured, when the whole drawing fits in view
+// (within 1 px tolerance), or when panned completely outside the drawing bounds.
+export function minimapViewport(
+  geoW: number,
+  geoH: number,
+  viewW: number,
+  viewH: number,
+  tx: number,
+  ty: number,
+  scale: number,
+): ViewportRect | null {
+  if (geoW <= 0 || geoH <= 0 || viewW <= 0 || viewH <= 0 || scale <= 0) return null;
+  const vpX = -tx / scale;
+  const vpY = -ty / scale;
+  const vpW = viewW / scale;
+  const vpH = viewH / scale;
+  if (vpX <= 1 && vpY <= 1 && vpX + vpW >= geoW - 1 && vpY + vpH >= geoH - 1) return null;
+  const x = Math.max(0, vpX);
+  const y = Math.max(0, vpY);
+  const w = Math.min(geoW, vpX + vpW) - x;
+  const h = Math.min(geoH, vpY + vpH) - y;
+  if (w <= 0 || h <= 0) return null;
+  return { x, y, w, h };
+}

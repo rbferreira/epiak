@@ -28,6 +28,7 @@ import f from "./Form.module.css";
 import c from "./Hosts.module.css";
 import { fetchHostMetrics, fetchHostSeen, level, limits, shownState, watchedBy, worst, type HostMetrics, type HostSeen, type Metric } from "./host-metrics";
 import {
+  alertName,
   barWidth,
   grouped,
   groupCounts,
@@ -51,7 +52,7 @@ import {
 } from "./hosts-data";
 import { cpuSeverity, fetchSparks, SPARK_H, SPARK_W, sparkHosts, sparkShape } from "./hostSparkModel";
 import { ObjectTree } from "./ObjectTree";
-import { filtered, href, labelChoices, rank, type IncidentSummary, type Overview as Data, type OverviewRow } from "./overview-data";
+import { filtered, href, labelChoices, rank, type Overview as Data, type OverviewRow } from "./overview-data";
 import { readObjectsView, writeObjectsView, type ObjectsView } from "./overview-tree";
 import s from "./Overview.module.css";
 
@@ -152,17 +153,6 @@ function lastData(r: OverviewRow, seen: Map<string, HostSeen> | undefined, data:
   const hs = r.kind === "host" ? seen?.get(r.name) : undefined;
   const opened = r.state === "down" ? data.incidents.find((i) => i.id === r.incident)?.opened_at ?? r.since : undefined;
   return hs?.at ?? (opened ? Date.parse(opened) : undefined);
-}
-
-// alertName is an incident's name on its host's row: the threshold's part of "app-node3 · swap",
-// with its value ("swap 100.0%") when the reason starts with a short one.
-function alertName(i: IncidentSummary, host: string): string {
-  const name = i.root_name
-    .split(" · ")
-    .filter((p) => p !== host)
-    .join(" · ");
-  const value = (i.reason.split(",")[0] ?? "").trim();
-  return value.length > 0 && value.length <= 10 ? `${name || i.root_name} ${value}` : name || i.root_name;
 }
 
 type Row = OverviewRow & { info?: HostInfo; m?: HostMetrics; hs?: HostSeen };
@@ -567,7 +557,7 @@ function HostRow({
       if (!inc) continue;
       badges.push(
         <Link key={"i" + id} to={`/incidents/${id}`} className={c.badge} data-level={inc.severity} title={inc.reason}>
-          {alertName(inc, r.name)}
+          {alertName(inc, r.name) ?? t("hosts.own_open")}
         </Link>,
       );
     }

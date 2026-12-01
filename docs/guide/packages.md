@@ -53,7 +53,7 @@ history stays.
 
 A host's page draws the package's charts in sections: **Overview**, **Storage**, **Network** and
 **Pressure and processes**. A chart for something the host does not have (swap on a machine with
-none, SMART on a virtual disk, pressure on a kernel without it) has no data and is not drawn, and a
+none, SMART on a virtual disk, pressure on a kernel without it: on the Red Hat family PSI is compiled in but off, and `psi=1` on the kernel command line turns it on) has no data and is not drawn, and a
 section with no chart is not drawn either.
 
 | Package | Overview | Storage | Network | Pressure and processes |
@@ -116,7 +116,7 @@ checks say "the agent is older than this check".
   module, as ZFS on a Proxmox node) are never reported.
 - **Reboot required.** `epiak_reboot_required` is 1 when `/run/reboot-required` exists (Debian and
   Ubuntu) or when a newer kernel of the same flavor than the running one is installed, 0 when
-  neither, and **absent** when the host cannot tell. The host's health checks then say so ("this
+  neither, and **absent** when the host cannot tell. Only the kernel is compared: unlike `needs-restarting -r` on the Red Hat family, a library or a service that was updated and not restarted does not count. The host's health checks then say so ("this
   system has no reboot-required marker and no kernel files to compare"), they do not say "no".
 - **A clean or unclean shutdown.** The agent writes a small marker when the system stops it. After the
   machine starts again, a marker for the boot before means the shutdown was clean
@@ -145,13 +145,18 @@ series. The agent reads `/proc/net/tcp{,6}` and `udp{,6}` and, **only for a port
 program holds it (one walk of `/proc/<pid>/fd`; the program's name only, never its command line). It
 reads the state of `ufw`, `nftables`, `firewalld`, `iptables`, `ip6tables` and `pve-firewall` from
 systemd, and a hash and a rule count of `/etc/ufw/*.rules` and `ufw.conf`, `/etc/default/ufw`,
-`/etc/nftables.conf`, `/etc/iptables/rules.v4` and `rules.v6`, `/etc/sysconfig/iptables` and
+`/etc/nftables.conf` and `/etc/sysconfig/nftables.conf`, with the files their `include` lines name, directly or through other included files (a relative name is looked for in `/etc`, as `nft` does; a wildcard only in the file name; only regular files under `/etc`, with no link on the way; at most 64, and a file whose name has unusual characters (a space, a `#`) is not read; the samples the Red Hat family ships in `/etc/nftables` are not read until an `include` names them), `/etc/iptables/rules.v4` and `rules.v6`, `/etc/sysconfig/iptables` and
 `ip6tables`, `/etc/firewalld/firewalld.conf`, `direct.xml`, `zones/*.xml` and `ipsets/*.xml`, and
 `/etc/pve/firewall/*.fw`: never their contents, and it runs nothing (not `iptables`, not `nft`). A
 default policy that refuses (`policy drop`, `:INPUT DROP`, `DEFAULT_INPUT_POLICY="DROP"`) counts as a
 rule, so relaxing it to accept is "rules removed". A UDP socket in the outgoing port range (WireGuard's
 51820) is listed once it stays for three rounds, marked as such, and never alerts. The first report of a
 host is a baseline: nothing in it is "new".
+
+**What is seen, and when.** Epiak reads the firewall's service state and its configuration files, never
+the live ruleset. A change made only at run time (`nft flush ruleset`, `iptables -F`, `firewall-cmd`
+without `--permanent`) is not seen until it is saved to the configuration. Whether a new port can be
+reached is tested again when the configuration changes and once a day, not when the live rules change.
 
 So that a moment does not become an alert: the agent sends a firewall that lost something (a service
 stopped or removed, a file gone, fewer rules) only when the next round reads the same, so a file read

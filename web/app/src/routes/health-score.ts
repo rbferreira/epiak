@@ -21,6 +21,9 @@ export type HostScore = {
   score: number | null;
   excluded?: "maintenance" | "disabled" | "unknown";
   losses: Loss[];
+  // The incidents open on the host that the score does not count (spec 096): its thresholds,
+  // containers, other checks, agent, and its own while it answers. Absent from an older server.
+  open?: number[];
 };
 
 export type Contributor = { host: string; score: number; weight: number; lost: number; top?: Loss };
@@ -57,4 +60,18 @@ export function lossText(t: T, l: Loss, lang = "en"): string {
 export function minus(points: number, lang = "en"): string {
   // A share under 0.1 of the network has three decimals: "−0.047", never "−0".
   return "−" + new Intl.NumberFormat(lang, { maximumFractionDigits: points < 0.1 ? 3 : 1 }).format(points);
+}
+
+// openBeside lists, each once, the incidents open on the scored hosts that their scores do not
+// count (spec 096, #313): a network "at 100" with these open must say so.
+export function openBeside(hosts: HostScore[]): number[] {
+  const ids = new Set<number>();
+  for (const h of hosts) if (h.score !== null) for (const id of h.open ?? []) ids.add(id);
+  return [...ids].sort((a, b) => a - b);
+}
+
+// noLossesKey is what a score with no point lost says: "Nothing lost." only when nothing is open
+// beside it; otherwise what was not lost, and the open incidents are named apart (spec 096).
+export function noLossesKey(open: number): string {
+  return open > 0 ? "healthscore.no_losses_scope" : "healthscore.no_losses";
 }

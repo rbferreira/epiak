@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 	"time"
@@ -223,7 +222,7 @@ func recovered(from string, cur *agentproto.FirewallReport) bool {
 
 // cutDir says whether a report did not list every file of path's directory.
 func cutDir(r *agentproto.FirewallReport, p string) bool {
-	return slices.Contains(r.Truncated, path.Dir(p))
+	return r.Cut(p)
 }
 
 // guestFile is a Proxmox guest's firewall file: it goes when the guest is removed, which takes
