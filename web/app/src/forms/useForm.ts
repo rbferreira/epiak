@@ -32,10 +32,31 @@ export function changedFields<T extends object>(a: T, b: T): string[] {
     .sort();
 }
 
+export type FieldLabels<T> = Partial<Record<keyof T, string>> | ((key: string) => string | undefined);
+
+// changedLabels maps the fields that differ between two versions to their on-screen labels, keeping
+// the map's field order when an object is given and omitting empty or duplicate labels.
+export function changedLabels<T extends object>(a: T, b: T, label: FieldLabels<T>): string[] {
+  const diff = new Set(changedFields(a, b));
+  const keys = typeof label === "function" ? [...diff] : Object.keys(label).filter((k) => diff.has(k));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const k of keys) {
+    const text = typeof label === "function" ? label(k) : (label as Record<string, string | undefined>)[k];
+    if (text && !seen.has(text)) {
+      seen.add(text);
+      out.push(text);
+    }
+  }
+  return out;
+}
+
 export interface Form<T> {
   draft: T;
   set: <K extends keyof T>(k: K, v: T[K]) => void;
   dirty: boolean;
+  // changes lists the on-screen labels of the fields whose draft value differs from base.
+  changes: (label: FieldLabels<T>) => string[];
   errors: Record<string, string>;
   formError: string | null;
   conflict: T | null;
@@ -115,6 +136,7 @@ export function useForm<T extends object>(loaded: T, reload: () => Promise<T>, n
     draft,
     set,
     dirty: JSON.stringify(draft) !== JSON.stringify(base),
+    changes: (label) => changedLabels(base, draft, label),
     errors,
     formError,
     conflict,

@@ -5,14 +5,16 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { get, patch } from "../../api/client";
-import { DurationField, NumberField, Select, Toggle } from "../../forms/fields";
-import { useForm } from "../../forms/useForm";
+import { Mark } from "../../components/Mark";
 import { SettingsFrame } from "../../components/SettingsFrame";
+import { ChoiceRow } from "../../forms/ChoiceRow";
+import { DurationField, NumberField, Select } from "../../forms/fields";
+import { useForm } from "../../forms/useForm";
 import f from "../Form.module.css";
-import h from "../Host.module.css";
 import { unitText, useThresholdName, withUnit, type Threshold } from "../HostThresholds";
-import { useDebounced } from "./Templates";
 import { Rules } from "./Rules";
+import { useDebounced } from "./Templates";
+import s from "./Thresholds.module.css";
 
 interface Full extends Threshold {
   defaults: { value: number; for_s: number; severity: string };
@@ -36,14 +38,14 @@ export default function Thresholds() {
   const list = useQuery({ queryKey: ["thresholds"], queryFn: () => get<Full[]>("/thresholds") });
   const packages = [...new Set((list.data ?? []).map((x) => x.package))].sort();
   return (
-    <SettingsFrame area="thresholds">
+    <SettingsFrame area="thresholds" wide>
       <div className={f.sections}>
         {packages.map((p) => (
           <section key={p} className={f.section} aria-labelledby={"pkg-" + p}>
             <div className={f.about}>
-              <h2 id={"pkg-" + p}>{t("package." + p, { defaultValue: p })}</h2>
+              <h2 id={"pkg-" + p}>{t("package." + p, { defaultValue: p.charAt(0).toUpperCase() + p.slice(1) })}</h2>
             </div>
-            <ul className={h.list}>
+            <ul className={s.list}>
               {(list.data ?? [])
                 .filter((x) => x.package === p)
                 .map((x) => (
@@ -85,13 +87,17 @@ function ThresholdRow({ threshold: th }: { threshold: Full }) {
     ev.preventDefault();
     if (await send({ value: d.value, for_s: d.for_s, severity: d.severity, enabled: d.enabled })) setOpen(false);
   };
+  const discard = () => {
+    form.revert();
+    setOpen(false);
+  };
   return (
     <li>
-      <strong>{name(th)}</strong>
-      <span className={h.mono}>{th.enabled ? withUnit(`${th.op} ${th.value}`, th.unit) : t("thresholds.off")}</span>
-      <span className={h.muted}>
-        {t("severity." + th.severity)}
-        {changed && ` · ${t("thresholds.changed")}`}
+      <strong className={s.name}>{name(th)}</strong>
+      <span className={s.spec}>
+        <span className={s.limit}>{th.enabled ? withUnit(`${th.op} ${th.value}`, th.unit) : t("thresholds.off")}</span>
+        <Mark>{t("severity." + th.severity)}</Mark>
+        {changed && <span className={s.changed}>{t("thresholds.changed")}</span>}
       </span>
       {!open && (
         <button type="button" className={f.secondary} onClick={() => setOpen(true)}>
@@ -114,12 +120,10 @@ function ThresholdRow({ threshold: th }: { threshold: Full }) {
             value={d.severity}
             onChange={(v) => form.set("severity", v)}
             error={form.errors.severity}
-            options={["critical", "high", "medium", "info"].map((s) => ({ value: s, label: t("severity." + s) }))}
+            options={["critical", "high", "medium", "info"].map((sv) => ({ value: sv, label: t("severity." + sv) }))}
           />
-          <div className={f.rows}>
-            <Toggle label={t("thresholds.enabled")} hint={t("thresholds.enabled_hint")} checked={d.enabled} onChange={(v) => form.set("enabled", v)} />
-          </div>
-          <p className={h.muted} aria-live="polite">
+          <ChoiceRow label={t("thresholds.enabled")} hint={t("thresholds.enabled_hint")} checked={d.enabled} onChange={(v) => form.set("enabled", v)} />
+          <p className={f.hint} aria-live="polite">
             {estimate.isError && t("thresholds.backtest.error")}
             {!estimate.isError && !estimate.data && t("thresholds.backtest.loading")}
             {estimate.data && (
@@ -144,14 +148,14 @@ function ThresholdRow({ threshold: th }: { threshold: Full }) {
             <button className={f.primary} aria-busy={form.saving} disabled={form.saving || !form.dirty}>
               {t("form.save")}
             </button>
+            <button type="button" className={f.secondary} onClick={discard}>
+              {t("form.discard")}
+            </button>
             {changed && (
               <button type="button" className={f.secondary} onClick={() => void send({ restore_default: true }).then((ok) => ok && setOpen(false))}>
                 {t("thresholds.restore")}
               </button>
             )}
-            <button type="button" className={f.secondary} onClick={() => setOpen(false)}>
-              {t("common.cancel")}
-            </button>
           </div>
         </form>
       )}

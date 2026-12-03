@@ -72,3 +72,52 @@ test("the incident flow by keyboard alone", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("closed");
 });
+
+// Spec 105, US2: open incidents on the Overview show severity label, time at the right, quieter
+// cause, and ownership at the right while staying compact and overflow-free at 390 px.
+test("open incidents on the overview show severity label, cause and ownership compactly", async ({ page }) => {
+  await page.route("**/api/v1/overview", async (route) => {
+    const response = await route.fetch();
+    const data = (await response.json()) as { incidents?: Record<string, unknown>[] };
+    const sampleCause =
+      "Metrics stopped arriving seven minutes before the incident opened while memory stayed flat, pointing to an abrupt network or host drop.";
+    if (Array.isArray(data.incidents) && data.incidents.length > 0) {
+      data.incidents = data.incidents.map((item, idx) => (idx === 0 ? { ...item, cause: sampleCause } : item));
+    } else {
+      data.incidents = [
+        {
+          id: incident,
+          root: "host:web1",
+          root_name: "web1",
+          title: "The host web1 stopped answering",
+          severity: "critical",
+          state: "open",
+          reason: "no reply to ping",
+          maintenance: false,
+          impacted_count: 2,
+          acknowledged_by: null,
+          acknowledged_at: null,
+          opened_at: new Date(Date.now() - 2 * 3600_000).toISOString(),
+          cause: sampleCause,
+        },
+      ];
+    }
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto(`${srv.url}/login`);
+  await page.getByLabel(/username|usuário/i).fill(ADMIN);
+  await page.getByLabel(/^password|^senha/i).fill(PASSWORD);
+  await page.getByRole("button", { name: /log in|entrar/i }).click();
+  const alerts = page.getByRole("region", { name: /open alerts|alertas ativos/i });
+  await expect(alerts).toBeVisible();
+  await expect(alerts.getByText(/Metrics stopped arriving seven minutes/)).toBeVisible();
+  await expect(alerts.getByText(/since \d\d:\d\d|desde \d\d:\d\d/i).first()).toBeVisible();
+  if (test.info().project.name === "phone") {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const overflow = await page.evaluate<number>("document.documentElement.scrollWidth - document.documentElement.clientWidth");
+    expect(overflow).toBeLessThanOrEqual(0);
+  }
+  await settle(page);
+  const a11y = await new AxeBuilder({ page }).analyze();
+  expect(a11y.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+});

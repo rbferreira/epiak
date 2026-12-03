@@ -6,9 +6,12 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, get, post, upload } from "../api/client";
-import { gist, subjectWords, types, useSummary, type Entry, type EntryInput } from "../api/knowledge";
+import { gist, subjectWords, types, useSummary, type Entry, type EntryInput, type Status } from "../api/knowledge";
 import { can, useMe } from "../api/session";
+import { Empty } from "../components/Empty";
 import { EntryForm } from "../components/EntryForm";
+import fold from "../components/FoldRun.module.css";
+import { Mark } from "../components/Mark";
 import { ago, formatTime, useTimeZone } from "../components/Time";
 import { useNow } from "../components/useNow";
 import { Confirm } from "../forms/Confirm";
@@ -16,20 +19,25 @@ import s from "../components/Knowledge.module.css";
 import sw from "../components/Switch.module.css";
 import fs from "../forms/Forms.module.css";
 import f from "./Form.module.css";
-import { GroupHead, RowMenu, ViewCounters, type MenuItem } from "./settings/ListParts";
+import { RowMenu, ViewCounters, type MenuItem } from "./settings/ListParts";
 import c from "./settings/Lists.module.css";
 import k from "./KnowledgeList.module.css";
 import {
   about,
   authorOf,
+  foldRuns,
   groupsFor,
+  groupUniformState,
   isKnowledgeView,
+  kindTone,
   openOn,
   pickAll,
   statusOf,
+  stripGroupName,
   toggle,
   viewCounts,
   whenOf,
+  type GroupKind,
   type KnowledgeView,
 } from "./knowledgeModel";
 
@@ -130,7 +138,10 @@ export default function Knowledge() {
   const allPicked = ids.length > 0 && ids.every((x) => picked.has(x));
   const behind = list.data ? Math.max(0, list.data.total - entries.length) : 0; // drafts past what one step takes
   const filtered = words !== "" || type !== "";
-  const cols = canPick ? 4 : 3;
+  const hasDrafts = entries.some((e) => e.status === "draft");
+  const showActions = operator || hasDrafts;
+  const actColClass = hasDrafts ? k.colActWide : k.colAct;
+  const cols = 4 + (canPick ? 1 : 0) + (showActions ? 1 : 0);
 
   return (
     <div className={s.page}>
@@ -216,22 +227,27 @@ export default function Knowledge() {
           </button>
         </div>
       ) : entries.length === 0 ? (
-        <div className={c.empty}>
-          <p>{words ? t("knowledge.no_match", { words }) : filtered ? t("knowledge.none_filtered") : t("knowledge.empty_" + view)}</p>
-          {filtered && (
-            <button type="button" className={s.secondary} onClick={() => set({ q: "", type: "" })}>
-              {t("knowledge.clear_filters")}
-            </button>
-          )}
-        </div>
+        <Empty
+          action={
+            filtered ? (
+              <button type="button" className={s.secondary} onClick={() => set({ q: "", type: "" })}>
+                {t("knowledge.clear_filters")}
+              </button>
+            ) : undefined
+          }
+        >
+          {words ? t("knowledge.no_match", { words }) : filtered ? t("knowledge.none_filtered") : t("knowledge.empty_" + view)}
+        </Empty>
       ) : (
         <div className={c.wrap} role="region" aria-label={t("knowledge.list")}>
-          <table className={c.table}>
+          <table className={k.table}>
             <colgroup>
-              {canPick && <col style={{ width: 40 }} />}
+              {canPick && <col className={k.colChk} />}
               <col />
-              <col style={{ width: "28%" }} />
-              <col style={{ width: 150 }} />
+              <col className={k.colKind} />
+              <col className={k.colWhen} />
+              <col className={k.colWho} />
+              {showActions && <col className={actColClass} />}
             </colgroup>
             <thead>
               <tr>
@@ -241,29 +257,127 @@ export default function Knowledge() {
                   </th>
                 )}
                 <th scope="col">{t("knowledge.col_entry")}</th>
-                <th scope="col">{t("knowledge.col_about")}</th>
-                <th scope="col">
-                  <span className={c.sr}>{t("lists.col_actions")}</span>
+                <th scope="col">{t("knowledge.col_kind")}</th>
+                <th scope="col" className={k.colR}>
+                  {t("knowledge.col_state_age")}
                 </th>
+                <th scope="col" className={k.colR}>
+                  {t("knowledge.col_author")}
+                </th>
+                {showActions && (
+                  <th scope="col" className={k.colR}>
+                    <span className={c.sr}>{t("lists.col_actions")}</span>
+                  </th>
+                )}
               </tr>
             </thead>
-            {groups.map((g) => (
-              <tbody key={g.key}>
-                <GroupHead cols={cols} title={g.kind === "topic" ? g.name : t(g.kind === "type" ? "knowledge.type." + g.name : "knowledge.group." + g.name)} count={g.entries.length} />
-                {g.entries.map((e) => (
-                  <EntryRow
-                    key={e.id}
-                    e={e}
-                    pick={canPick ? { on: picked.has(e.id), toggle: () => setPicked(toggle(picked, e.id)) } : null}
-                    menu={operator ? menuFor(e) : []}
-                    lang={i18n.language}
-                    tz={tz}
-                    now={now}
-                    subject={subject}
-                  />
-                ))}
-              </tbody>
-            ))}
+            {groups.map((g) => {
+              const items = foldRuns(g.entries);
+              const uniformState = groupUniformState(g.entries);
+              const groupTitle = g.kind === "topic" ? g.name : t(g.kind === "type" ? "knowledge.type." + g.name : "knowledge.group." + g.name);
+              return (
+                <tbody key={g.key}>
+                  <tr className={k.group}>
+                    <th colSpan={cols} scope="rowgroup">
+                      <div className={k.groupInner}>
+                        <span className={k.groupName}>
+                          {groupTitle} <span className={k.groupCount}>{g.entries.length}</span>
+                        </span>
+                        <span className={k.groupMarks}>
+                          {g.kind === "type" && (
+                            <Mark tone={kindTone(g.name)} data-kind={g.name}>
+                              {t("knowledge.kind_short." + g.name)}
+                            </Mark>
+                          )}
+                          {!drafting && uniformState && (
+                            <Mark tone={uniformState === "draft" ? "medium" : "plain"} dot={uniformState === "draft"} data-state={uniformState}>
+                              {t("knowledge.state_short." + uniformState)}
+                            </Mark>
+                          )}
+                        </span>
+                      </div>
+                    </th>
+                  </tr>
+                  {items.map((item) => {
+                    if (item.kind === "entry") {
+                      return (
+                        <EntryRow
+                          key={item.entry.id}
+                          e={item.entry}
+                          groupKind={g.kind}
+                          groupName={g.name}
+                          groupState={uniformState}
+                          inRun={false}
+                          showActions={showActions}
+                          pick={canPick ? { on: picked.has(item.entry.id), toggle: () => setPicked(toggle(picked, item.entry.id)) } : null}
+                          menu={operator ? menuFor(item.entry) : []}
+                          lang={i18n.language}
+                          tz={tz}
+                          now={now}
+                          subject={subject}
+                        />
+                      );
+                    }
+                    const runTitle = t("knowledge.run_" + item.status + "." + item.type, { count: item.entries.length });
+                    const selectedInRun = canPick ? item.entries.filter((e) => picked.has(e.id)).length : 0;
+                    const metaParts = [
+                      ...(item.range ? [t("knowledge.run_range", { from: item.range.from, to: item.range.to })] : []),
+                      t("knowledge.run_newest", { ago: ago(item.newestAt, now, i18n.language) }),
+                      ...(selectedInRun > 0 ? [t("knowledge.run_selected", { count: selectedInRun })] : []),
+                    ];
+                    return (
+                      <tr key={item.key} className={`${fold.row} ${k.foldRow}`}>
+                        <td colSpan={cols}>
+                          <details className={fold.details}>
+                            <summary>
+                              <span className={fold.left}>
+                                <span className={fold.chev} aria-hidden="true">▸</span>
+                                <span className={fold.title}>{runTitle}</span>
+                                {!drafting && item.status === "draft" && uniformState !== "draft" && (
+                                  <Mark tone="medium" dot data-state="draft">
+                                    {t("knowledge.state_short.draft")}
+                                  </Mark>
+                                )}
+                              </span>
+                              <span className={fold.meta}>{metaParts.join(" · ")}</span>
+                            </summary>
+                            <table className={`${k.table} ${fold.inner}`} aria-label={runTitle}>
+                              <colgroup>
+                                {canPick && <col className={k.colChk} />}
+                                <col />
+                                <col className={k.colKind} />
+                                <col className={k.colWhen} />
+                                <col className={k.colWho} />
+                                {showActions && <col className={actColClass} />}
+                              </colgroup>
+                              <tbody>
+                                {item.entries.map((e) => (
+                                  <EntryRow
+                                    key={e.id}
+                                    e={e}
+                                    groupKind={g.kind}
+                                    groupName={g.name}
+                                    groupState={uniformState}
+                                    inRun
+                                    showActions={showActions}
+                                    pick={canPick ? { on: picked.has(e.id), toggle: () => setPicked(toggle(picked, e.id)) } : null}
+                                    menu={operator ? menuFor(e) : []}
+                                    lang={i18n.language}
+                                    tz={tz}
+                                    now={now}
+                                    subject={subject}
+                                  />
+                                ))}
+                              </tbody>
+                            </table>
+                          </details>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              );
+            })}
           </table>
         </div>
       )}
@@ -326,10 +440,15 @@ function Search({ words, onSearch }: { words: string; onSearch: (q: string) => v
   );
 }
 
-// EntryRow is one entry in two lines: its title with its badges, then the kind, when, by whom and
-// from which incidents; what it applies to has a column; one action opens it, the rest is the menu.
+// EntryRow is one entry in fixed columns: title (without repeating the group's object name),
+// kind, state with age, author, and the row menu (spec 105, US1).
 function EntryRow({
   e,
+  groupKind,
+  groupName,
+  groupState,
+  inRun,
+  showActions,
   pick,
   menu,
   lang,
@@ -338,6 +457,11 @@ function EntryRow({
   subject,
 }: {
   e: Entry;
+  groupKind: GroupKind;
+  groupName: string;
+  groupState: Status | null;
+  inRun: boolean;
+  showActions: boolean;
   pick: { on: boolean; toggle: () => void } | null;
   menu: MenuItem[];
   lang: string;
@@ -349,58 +473,79 @@ function EntryRow({
   const [menuOpen, setMenuOpen] = useState(false);
   const at = whenOf(e);
   const author = authorOf(e);
-  const who = author.kind === "ai" ? t("knowledge.by_model", { model: author.model }) : author.kind === "mechanical" ? t("knowledge.by_epiak") : t("knowledge.by_person", { who: author.who });
-  const facts = [
-    t("knowledge.type." + e.type),
-    t(e.status === "draft" ? "knowledge.drafted_ago" : e.status === "archived" ? "knowledge.archived_ago" : "knowledge.confirmed_ago", { ago: ago(at, now, lang) }),
-    who,
-    ...(e.incidents.length > 0 ? [t("knowledge.from_incident", { count: e.incidents.length, id: e.incidents[0] })] : []),
-  ];
+  const who = author.kind === "ai" ? author.model || t("knowledge.author_model") : author.kind === "mechanical" ? t("knowledge.author_epiak") : author.who;
+  const displayTitle = groupKind === "topic" ? stripGroupName(e.title, groupName) : e.title;
   const where = about(e.subjects, subject);
+  const firstIncident = e.incidents[0];
+  const subParts: string[] = [];
+  if (groupKind !== "topic" && where.shown.length > 0) {
+    subParts.push(where.shown.join(" · ") + (where.more > 0 ? ` +${where.more}` : ""));
+  }
+  if (firstIncident !== undefined && !displayTitle.includes("#" + firstIncident)) {
+    subParts.push(t("knowledge.from_incident", { count: e.incidents.length, id: firstIncident }));
+  }
   const line = gist(e);
+  const titleHint = line && !e.title.includes(line) ? line : displayTitle !== e.title ? e.title : undefined;
+  const showKindTag = !inRun && groupKind !== "type";
+  const showState = e.status !== groupState;
   return (
-    <tr className={c.row} data-quiet={e.status === "archived" ? "" : undefined}>
+    <tr className={k.row} data-kind={e.type} data-quiet={e.status === "archived" ? "" : undefined}>
       {pick && (
-        <td>
+        <td className={k.cellChk}>
           <input type="checkbox" aria-label={t("knowledge.select", { title: e.title })} checked={pick.on} onChange={pick.toggle} />
         </td>
       )}
-      <td className={c.cellMain}>
-        <span className={c.line1}>
-          <Link to={`/knowledge/${e.id}`} className={c.name} title={line && !e.title.includes(line) ? line : undefined}>
-            {e.title}
+      <td className={k.cellMain}>
+        <span className={k.titleRow}>
+          <Link to={`/knowledge/${e.id}`} className={k.title} title={titleHint}>
+            {displayTitle}
           </Link>
-          {e.expired && (
-            <span className={c.badge} data-level="quiet">
-              {t("knowledge.expired")}
-            </span>
-          )}
-          {e.status === "archived" && (
-            <span className={c.badge} data-level="quiet">
-              {t("knowledge.status.archived")}
-            </span>
-          )}
+          {e.expired && <Mark>{t("knowledge.expired")}</Mark>}
+          {e.status === "archived" && groupKind !== "status" && <Mark>{t("knowledge.status.archived")}</Mark>}
         </span>
-        <span className={c.sub} title={`${facts.join(" · ")} · ${formatTime(at, lang, tz)}`}>
-          {facts.join(" · ")}
-        </span>
-      </td>
-      <td className={c.cellFact}>
-        <span className={c.line1}>
-          <span className={c.what} title={e.subjects.map(subject).join(" · ")}>
-            {where.shown.join(" · ")}
-            {where.more > 0 && <span className={c.muted}> +{where.more}</span>}
+        {subParts.length > 0 && (
+          <span className={k.sub} title={subParts.join(" · ")}>
+            {subParts.join(" · ")}
           </span>
+        )}
+      </td>
+      <td className={k.cellKind}>
+        {showKindTag ? (
+          <Mark tone={kindTone(e.type)} data-kind={e.type}>
+            {t("knowledge.kind_short." + e.type)}
+          </Mark>
+        ) : (
+          t("knowledge.kind_short." + e.type)
+        )}
+      </td>
+      <td className={k.cellWhen}>
+        <span className={k.whenLine} title={formatTime(at, lang, tz)}>
+          {showState && (
+            <>
+              {t("knowledge.state_short." + e.status)}
+              {" · "}
+            </>
+          )}
+          <span className={k.age}>{ago(at, now, lang)}</span>
         </span>
       </td>
-      <td className={c.cellActions}>
-        <span className={c.actions}>
-          <Link to={`/knowledge/${e.id}`} className={`${s.secondary}`}>
-            {e.status === "draft" ? t("knowledge.review") : t("knowledge.open")}
-          </Link>
-          <RowMenu name={e.title} items={menu} open={menuOpen} onOpen={setMenuOpen} />
-        </span>
+      <td className={k.cellWho} title={who}>
+        {who}
       </td>
+      {showActions && (
+        <td className={k.cellAct}>
+          {(e.status === "draft" || menu.length > 0) && (
+            <span className={k.actions}>
+              {e.status === "draft" && (
+                <Link to={`/knowledge/${e.id}`} className={k.reviewBtn}>
+                  {t("knowledge.review")}
+                </Link>
+              )}
+              <RowMenu name={e.title} items={menu} open={menuOpen} onOpen={setMenuOpen} />
+            </span>
+          )}
+        </td>
+      )}
     </tr>
   );
 }

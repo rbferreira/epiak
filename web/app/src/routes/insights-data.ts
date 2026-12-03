@@ -196,6 +196,65 @@ export function labelsCsv(key: string, rows: LabelRow[]): string {
   );
 }
 
+export type ObjectKind = "host" | "check" | "agent" | "container" | "port" | "threshold" | "epiak" | "other";
+
+// objectDisplay normalises an object entry from /insights so every row in "Objects with most
+// incidents" shows the object's short name and its kind beside it, never a full incident sentence
+// (DESIGN.md §4 Charts, "Ranked list").
+// bare drops the punctuation a sentence left on a name ("docker1." at its end).
+const bare = (name: string) => name.replace(/[.,;:)]+$/, "");
+
+export function objectDisplay(object: string, name: string): { label: string; kind: ObjectKind } {
+  const colon = object.indexOf(":");
+  const prefix = colon > 0 ? object.slice(0, colon) : "";
+  const id = colon > 0 ? object.slice(colon + 1) : object;
+  const trimmed = name.trim();
+
+  if (prefix === "host") return { label: id || trimmed, kind: "host" };
+  if (prefix === "agent") return { label: id || trimmed, kind: "agent" };
+  if (prefix === "container") return { label: id || trimmed, kind: "container" };
+  if (prefix === "port") return { label: id || trimmed, kind: "port" };
+  if (prefix === "check") {
+    return { label: trimmed || id.split("/")[0] || object, kind: "check" };
+  }
+  if (prefix === "epiak") {
+    return { label: id.replace(/^channel\//, "") || trimmed || object, kind: "epiak" };
+  }
+
+  // Threshold incidents often arrive with a translated incident title as `name`
+  // (e.g. "O contêiner report-builder no host docker1 foi encerrado por falta de memória").
+  const containerPt = /^(?:o\s+)?cont[eê]iner\s+(\S+)\s+(?:no|em)\s+host\s+(\S+)/i.exec(trimmed);
+  if (containerPt?.[1] && containerPt[2]) {
+    return { label: `${bare(containerPt[2])}/${bare(containerPt[1])}`, kind: "container" };
+  }
+  const containerEn = /^(?:the\s+)?container\s+(\S+)\s+on\s+(?:the\s+)?host\s+(\S+)/i.exec(trimmed);
+  if (containerEn?.[1] && containerEn[2]) {
+    return { label: `${bare(containerEn[2])}/${bare(containerEn[1])}`, kind: "container" };
+  }
+  const serviceEn = /^the\s+(\S+)\s+service\b.*?\bon\s+(?:the\s+)?host\s+(\S+)/i.exec(trimmed);
+  if (serviceEn?.[1] && serviceEn[2]) {
+    return { label: `${bare(serviceEn[2])}/${bare(serviceEn[1])}`, kind: "threshold" };
+  }
+  const servicePt = /^o\s+servi[cç]o\s+(\S+)\b.*?\bno\s+host\s+(\S+)/i.exec(trimmed);
+  if (servicePt?.[1] && servicePt[2]) {
+    return { label: `${bare(servicePt[2])}/${bare(servicePt[1])}`, kind: "threshold" };
+  }
+  if (trimmed.startsWith("@")) {
+    const parts = trimmed.slice(1).split("|").filter(Boolean);
+    if (parts.length >= 3) return { label: `${parts[1]}/${parts[2]}`, kind: "threshold" };
+    if (parts[1]) return { label: parts[1], kind: "threshold" };
+  }
+  const onHost = /\b(?:on\s+(?:the\s+)?host|no\s+host)\s+([^\s.,:;]+)/i.exec(trimmed);
+  if (prefix === "threshold" && onHost?.[1]) {
+    return { label: onHost[1], kind: "threshold" };
+  }
+
+  return {
+    label: trimmed || id || object,
+    kind: prefix === "threshold" ? "threshold" : "other",
+  };
+}
+
 // objectLink is the page of an object, or null for objects without one (removed, Epiak's own).
 export function objectLink(key: string, removed: boolean): string | null {
   if (removed) return null;
@@ -203,6 +262,12 @@ export function objectLink(key: string, removed: boolean): string | null {
   const base = id.split("/")[0] ?? "";
   if (kind === "host" || kind === "agent") return `/hosts/${encodeURIComponent(base)}`;
   if (kind === "check") return `/checks/${base}`;
+  if (kind === "container") {
+    const slash = id.indexOf("/");
+    if (slash > 0 && slash < id.length - 1) {
+      return `/hosts/${encodeURIComponent(id.slice(0, slash))}/containers/${encodeURIComponent(id.slice(slash + 1))}`;
+    }
+  }
   return null;
 }
 

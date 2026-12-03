@@ -582,7 +582,7 @@ func TestSentencesByKindOfLimit(t *testing.T) {
 		{"@some_new_limit|web1", "threshold:5/a", MetricBelow, f(3.5e9),
 			"the value behind “@some_new_limit|web1” stays below 3.26 GiB", "o valor por trás de “@some_new_limit|web1” ficar abaixo de 3,26 GiB"},
 		{"git1/http", "check:7", CheckPasses, nil,
-			"the http check of git1 passes 30 checks in a row", "a checagem http de git1 passar em 30 verificações seguidas"},
+			"the http check of git1 passes 30 checks in a row", "a checagem http de git1 ficar 30 verificações seguidas sem falhar"},
 	} {
 		for lang, want := range map[string]string{"en": c.en, "pt-BR": c.pt} {
 			cond := Condition{Kind: c.kind, Target: c.key, Value: c.value, Unit: lims[ThresholdID(c.key)].Unit, Times: &thirty, name: c.name}

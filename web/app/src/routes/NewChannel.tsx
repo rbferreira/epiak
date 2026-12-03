@@ -3,7 +3,7 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { SettingsFrame } from "../components/SettingsFrame";
 import { ApiError, post } from "../api/client";
 import { CopyText } from "../components/CopyText";
@@ -25,7 +25,13 @@ type Kind = (typeof kinds)[number];
 
 export default function NewChannel() {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
   const ids = { name: useId(), chat: useId(), token: useId(), lang: useId(), url: useId() };
+  const cancel = () => {
+    const st = window.history.state as { idx?: number } | null;
+    if (typeof st?.idx === "number" && st.idx > 0) navigate(-1);
+    else navigate("/settings/channels");
+  };
   const [kind, setKind] = useState<Kind>("telegram");
   const [more, setMore] = useState<MoreFields>(emptyMore);
   const [busy, setBusy] = useState(false);
@@ -89,12 +95,12 @@ export default function NewChannel() {
         )}
         <p className={s.hint}>{t("newchannel.test_explain")}</p>
         <div className={s.buttons}>
-          <button type="button" className={s.primary} onClick={sendTest} aria-busy={busy} disabled={busy}>
-            {t("newchannel.test")}
-          </button>
-          <Link className={s.secondary} to={`/settings/channels/${channel.id}`}>
+          <Link className={s.primary} to={`/settings/channels/${channel.id}`}>
             {t("channels.open")}
           </Link>
+          <button type="button" className={s.secondary} onClick={sendTest} aria-busy={busy} disabled={busy}>
+            {t("newchannel.test")}
+          </button>
         </div>
         {test &&
           (test.ok ? (
@@ -111,8 +117,7 @@ export default function NewChannel() {
   }
 
   return (
-    <SettingsFrame title={t("newchannel.heading")} description={null} parent={{ to: "/settings/channels", label: t("settings.area.channels.title") }}>
-      <p className={s.hint}>{t("newchannel.explain")}</p>
+    <SettingsFrame title={t("newchannel.heading")} description={t("newchannel.explain")} parent={{ to: "/settings/channels", label: t("settings.area.channels.title") }}>
       <form className={s.form} onSubmit={submit}>
         <fieldset className={s.choices}>
           <legend className={s.legend}>{t("channels.kind")}</legend>
@@ -164,6 +169,9 @@ export default function NewChannel() {
         <div className={s.buttons}>
           <button className={s.primary} aria-busy={busy} disabled={busy}>
             {t("newchannel.submit")}
+          </button>
+          <button type="button" className={s.secondary} onClick={cancel}>
+            {t("common.cancel")}
           </button>
         </div>
       </form>

@@ -32,7 +32,7 @@ interface Setup {
 
 // SetUp turns two-factor on (spec 089, US1): a new secret shown as a QR code drawn here, as the
 // otpauth:// link and as text, then a code from the app to confirm, then the recovery codes once.
-export function SetUp({ onDone }: { onDone: () => void }) {
+export function SetUp({ onDone, secondary = false }: { onDone: () => void; secondary?: boolean }) {
   const { t, i18n } = useTranslation();
   const tz = useTimeZone();
   const [setup, setSetup] = useState<Setup | null>(null);
@@ -71,9 +71,11 @@ export function SetUp({ onDone }: { onDone: () => void }) {
   if (!setup) {
     return (
       <div className={f.form}>
-        <button type="button" className={f.primary} aria-busy={busy} disabled={busy} onClick={() => void start()}>
-          {t("twofactor.set_up")}
-        </button>
+        <div className={f.buttons}>
+          <button type="button" className={secondary ? f.secondary : f.primary} aria-busy={busy} disabled={busy} onClick={() => void start()}>
+            {t("twofactor.set_up")}
+          </button>
+        </div>
         {error && (
           <p className={f.error} role="alert">
             {error}
@@ -201,7 +203,7 @@ export function TwoFactorSection() {
             </div>
           </div>
         </div>
-        <SetUp onDone={() => void refresh()} />
+        <SetUp onDone={() => void refresh()} secondary />
       </div>
     );
   }

@@ -368,9 +368,13 @@ created it from.
 
 Every Settings screen looks the same: a link back to **Settings** (and to the list, on a detail
 page), the title and a line on what the screen is for, and the main action (Add, Update all...) at
-the right of the title. Whatever you change, you change in a form and **Save** it: Save is off until
-something changed, **Cancel** drops your changes, a bar at the bottom of the screen stays in view
-while the form scrolls, and leaving with unsaved changes asks first. Editing a row of a list (a
+the right of the title. Whatever you change, you change and then **Save**: one bar at the bottom of
+the screen stays in view, says how many changes wait and which ("2 changes not saved: Automatic
+backups, Backups kept"), and has **Save** and **Discard**, which throws the changes away. Both are
+off until something changed, nothing takes effect before Save, and leaving with unsaved changes
+asks first. A form that creates something (a host, a channel, a token) ends with a button named by
+what it creates and **Cancel**; an action that happens at once (Back up now, Send a test) sits
+beside what it acts on. Editing a row of a list (a
 cluster, a Coolify instance, a user, a window) opens the form right under that row. Language and
 times in My settings are saved the same way; the appearance is a choice of this device and applies
 at once.
@@ -403,7 +407,7 @@ administrators every section.
   with the reason beside it: it comes from the cluster and is removed with it. The server refuses
   the removal too (409), as a bulk removal skips it, because the next read would create it again. Its package's thresholds are listed with the value this host uses,
   and *Change* gives it its own.
-- **Checks**: *Add check* on a host's page. Choose what to check (ping, a TCP port, DNS, HTTP(S), internet speed,
+- **Checks**: *Create check* on a host's page. Choose what to check (ping, a TCP port, DNS, HTTP(S), internet speed,
   a TLS certificate) and only that type's fields appear, with Epiak's defaults; timing, severity
   and flapping are under *More*. A check written in a file on the host (`actions.d`) is changed
   there.

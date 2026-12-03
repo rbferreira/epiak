@@ -7,26 +7,38 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, get } from "../api/client";
+import { Empty } from "../components/Empty";
+import fold from "../components/FoldRun.module.css";
 import { Heartbeat, useHeartbeats } from "../components/Heartbeat";
 import { LabelChip } from "../components/LabelChip";
+import { Mark } from "../components/Mark";
 import { bounds, RangePicker, type Range, type RangePreset } from "../components/RangePicker";
 import sw from "../components/Switch.module.css";
 import { formatTime, useTimeZone } from "../components/Time";
-import { choiceBase, chosenIn, csv, duration, labelKeys, labelled, readLabels, reportObjects, runGate, withLabels, type LabelKey, type Report } from "./availability-data";
+import {
+  choiceBase,
+  chosenIn,
+  csv,
+  duration,
+  foldAvailabilityRuns,
+  groupRows,
+  isDownNow,
+  openRule,
+  labelKeys,
+  labelled,
+  readLabels,
+  reportObjects,
+  runGate,
+  withLabels,
+  type AvailabilityRow,
+  type LabelKey,
+  type Report,
+} from "./availability-data";
 import { forObject } from "./heartbeatModel";
 import { type Overview, type OverviewRow } from "./overview-data";
 import s from "./Availability.module.css";
 
 const presets: RangePreset[] = ["1d", "7d", "30d", "90d", "this_month", "last_month"];
-
-interface Row {
-  key: string;
-  name: string;
-  kind: string;
-  report?: Report;
-  error?: string;
-  noHostCheck?: boolean; // a host with no host check has no availability of its own: not a failure
-}
 
 // pool runs fn over items at most n at a time: 500 hosts are 500 requests, not 500 at once.
 async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
@@ -44,7 +56,7 @@ async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Prom
 }
 
 // worstFirst orders the rows by availability, lowest first; no data goes last.
-function worstFirst(a: Row, b: Row): number {
+function worstFirst(a: AvailabilityRow, b: AvailabilityRow): number {
   const pa = a.report?.availability_percent ?? 101;
   const pb = b.report?.availability_percent ?? 101;
   return pa - pb || a.name.localeCompare(b.name);
@@ -86,7 +98,7 @@ export default function Availability() {
   const [range, setRange] = useState<Range>({ preset: "30d" });
   const [chosen, setChosen] = useState<Set<string> | null>(null);
   const [withMaintenance, setWithMaintenance] = useState(false);
-  const [rows, setRows] = useState<Row[] | null>(null);
+  const [rows, setRows] = useState<AvailabilityRow[] | null>(null);
   const [span, setSpan] = useState<[Date, Date] | null>(null);
   const [busy, setBusy] = useState(false);
   // The labels chosen live in the URL (spec 023), so a report by label can be bookmarked.
@@ -128,7 +140,7 @@ export default function Availability() {
     }
     setBusy(true);
     try {
-      const result = await pool(list, 4, async (o): Promise<Row> => {
+      const result = await pool(list, 4, async (o): Promise<AvailabilityRow> => {
         const row = { key: o.key, name: o.name, kind: o.kind };
         // The overview already says which hosts have no host check (spec 038): no call to be refused.
         if (o.has_host_check === false || noHostCheck.current.has(o.key)) return { ...row, noHostCheck: true };
@@ -177,10 +189,64 @@ export default function Availability() {
   };
 
   const done = (rows ?? []).filter((r) => r.report && r.report.availability_percent !== null);
+  const stateByKey = useMemo(() => new Map(all.map((o) => [o.key, o.state])), [all]);
+  const severityOf = useMemo(() => new Map((objects.data?.incidents ?? []).map((i) => [i.id, i.severity])), [objects.data]);
+  const anyDownNow = (rows ?? []).some((r) => isDownNow(stateByKey.get(r.key), r.report));
   const avg = done.length ? done.reduce((a, r) => a + (r.report?.availability_percent ?? 0), 0) / done.length : null;
   const worst = done[0];
   const downS = done.reduce((a, r) => a + (r.report?.down_s ?? 0), 0);
   const outages = done.reduce((a, r) => a + (r.report?.incidents.length ?? 0), 0);
+
+  const renderRow = (r: AvailabilityRow, rangeSpan: [Date, Date]) => {
+    const p = r.report?.availability_percent;
+    return (
+      <tr key={r.key} className={s.row} data-rule={openRule(stateByKey.get(r.key), r.report, severityOf)}>
+        <th scope="row">
+          <Link className={s.name} to={r.kind === "host" ? `/hosts/${encodeURIComponent(r.name)}` : `/checks/${r.key.slice(6)}`}>
+            {r.name}
+          </Link>
+          {beats.data && (
+            <span className={s.beats}>
+              <Heartbeat beats={forObject(beats.data, r.key)} name={r.name} />
+            </span>
+          )}
+        </th>
+        {r.report ? (
+          <>
+            <td className={s.r}>
+              <span className={s.pct}>{p == null ? t("availability.no_data") : pct(p, i18n.language)}</span>
+            </td>
+            <td>
+              <Strip from={rangeSpan[0]} to={rangeSpan[1]} incidents={r.report.incidents} lang={i18n.language} tz={tz} />
+            </td>
+            <td className={s.r}>
+              <span className={s.num}>
+                <Dur seconds={r.report.down_s} />
+              </span>
+              <span className={s.sub}>
+                {r.report.incidents.length === 0 && r.report.down_s >= 30
+                  ? t("availability.under_confirmation")
+                  : t("availability.outages_n", { count: r.report.incidents.length })}
+              </span>
+            </td>
+            <td className={s.r}>
+              <span className={s.num}>
+                <Dur seconds={r.report.maintenance_s} />
+              </span>
+            </td>
+          </>
+        ) : r.noHostCheck ? (
+          <td colSpan={4} className={s.noCheck}>
+            — <span>{t("availability.no_host_check")}</span>
+          </td>
+        ) : (
+          <td colSpan={4} className={s.error}>
+            {r.error}
+          </td>
+        )}
+      </tr>
+    );
+  };
 
   return (
     <section className={s.page}>
@@ -250,7 +316,7 @@ export default function Availability() {
       </div>
 
       {picked.size === 0 ? (
-        <p className={s.empty}>{t("availability.none_chosen")}</p>
+        <Empty>{t("availability.none_chosen")}</Empty>
       ) : (
         rows &&
         span && (
@@ -280,16 +346,16 @@ export default function Availability() {
                 <span className={s.big}>{worst?.report?.availability_percent == null ? "—" : pct(worst.report.availability_percent, i18n.language)}</span>
                 <span className={s.ctx}>{worst?.name ?? ""}</span>
               </div>
-              <div className={s.counter} data-bad={downS > 0 ? "" : undefined}>
+              <div className={s.counter} data-bad={anyDownNow ? "" : undefined}>
                 <span className={s.label}>{t("availability.col.down")}</span>
                 <span className={s.big}>
                   <Dur seconds={downS} />
                 </span>
                 <span className={s.ctx}>{t("availability.summed")}</span>
               </div>
-              <div className={s.counter} data-bad={outages > 0 ? "" : undefined}>
+              <div className={s.counter} data-bad={anyDownNow ? "" : undefined}>
                 <span className={s.label}>{t("availability.col.outages")}</span>
-                <span className={s.big}>{outages}</span>
+                <span className={outages === 0 ? `${s.big} ${s.zero}` : s.big}>{outages}</span>
                 <span className={s.ctx}>
                   {day(span[0], i18n.language, tz)} → {day(span[1], i18n.language, tz)}
                 </span>
@@ -318,59 +384,43 @@ export default function Availability() {
                       </th>
                     </tr>
                   </thead>
-                  <tbody>
-                    {rows.map((r) => {
-                      const p = r.report?.availability_percent;
-                      return (
-                        <tr key={r.key} data-bad={r.report && r.report.incidents.length > 0 ? "" : undefined}>
-                          <th scope="row">
-                            <Link className={s.name} to={r.kind === "host" ? `/hosts/${encodeURIComponent(r.name)}` : `/checks/${r.key.slice(6)}`}>
-                              {r.name}
-                            </Link>
-                            <span className={s.kind}>{t("availability.kind." + r.kind)}</span>
-                            {beats.data && (
-                              <span className={s.beats}>
-                                <Heartbeat beats={forObject(beats.data, r.key)} name={r.name} />
-                              </span>
-                            )}
+                  {groupRows(rows).map((g) => {
+                    const items = foldAvailabilityRuns(g.rows);
+                    return (
+                      <tbody key={g.kind}>
+                        <tr className={s.groupHead}>
+                          <th colSpan={5} scope="rowgroup">
+                            {t("availability.group." + g.kind, { defaultValue: g.kind })} <span className={s.groupCount}>{g.rows.length}</span>
                           </th>
-                          {r.report ? (
-                            <>
-                              <td className={s.r}>
-                                <span className={s.pct}>{p == null ? t("availability.no_data") : pct(p, i18n.language)}</span>
-                              </td>
-                              <td>
-                                <Strip from={span[0]} to={span[1]} incidents={r.report.incidents} lang={i18n.language} tz={tz} />
-                              </td>
-                              <td className={s.r}>
-                                <span className={s.num}>
-                                  <Dur seconds={r.report.down_s} />
-                                </span>
-                                <span className={s.sub}>
-                                  {r.report.incidents.length === 0 && r.report.down_s >= 30
-                                    ? t("availability.under_confirmation")
-                                    : t("availability.outages_n", { count: r.report.incidents.length })}
-                                </span>
-                              </td>
-                              <td className={s.r}>
-                                <span className={s.num}>
-                                  <Dur seconds={r.report.maintenance_s} />
-                                </span>
-                              </td>
-                            </>
-                          ) : r.noHostCheck ? (
-                            <td colSpan={4} className={s.noCheck}>
-                              — <span>{t("availability.no_host_check")}</span>
-                            </td>
-                          ) : (
-                            <td colSpan={4} className={s.error}>
-                              {r.error}
-                            </td>
-                          )}
                         </tr>
-                      );
-                    })}
-                  </tbody>
+                        {items.map((item) => {
+                          if (item.kind === "row") return renderRow(item.row, span);
+                          const runTitle =
+                            item.fold === "no_host_check"
+                              ? t("availability.run_no_host_check", { count: item.rows.length })
+                              : t(g.kind === "host" ? "availability.run_no_outage_host" : "availability.run_no_outage_check", { count: item.rows.length });
+                          return (
+                            <tr key={item.key} className={fold.row}>
+                              <td colSpan={5}>
+                                <details className={fold.details}>
+                                  <summary>
+                                    <span className={fold.left}>
+                                      <span className={fold.chev} aria-hidden="true">▸</span>
+                                      <span className={fold.title}>{runTitle}</span>
+                                    </span>
+                                    {item.fold === "no_outage" && <span className={fold.meta}>{pct(100, i18n.language)}</span>}
+                                  </summary>
+                                  <table className={`${s.table} ${fold.inner}`} aria-label={runTitle}>
+                                    <tbody>{item.rows.map((r) => renderRow(r, span))}</tbody>
+                                  </table>
+                                </details>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    );
+                  })}
                 </table>
               </div>
             </section>
@@ -548,7 +598,7 @@ function LabelFilter({ group, labels, onLabels }: { group: LabelKey; labels: str
     <Menu.Root>
       <Menu.Trigger className={s.keyButton} data-on={n > 0 || undefined}>
         {group.key}
-        {n > 0 && <b className={s.badge}>{n}</b>} ▾
+        {n > 0 && <Mark mono>{n}</Mark>} ▾
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content className={s.menu} align="start" sideOffset={6}>

@@ -71,3 +71,22 @@ export function alertAction(i: Pick<IncidentSummary, "id" | "root">, rows: Pick<
 
 // How many alerts the calm facts still fit under: with more, the list fills the panel by itself.
 export const CALM_UNDER = 2;
+
+const splitOrder = ["critical", "high", "medium", "low", "info"] as const;
+
+// severitySplit counts open incidents per severity in severity order, for the alerts panel header
+// summary badge (spec 105, US2).
+export function severitySplit(
+  incidents: readonly Pick<IncidentSummary, "severity">[],
+): { top: string; counts: { severity: string; count: number }[] } | null {
+  if (incidents.length === 0) return null;
+  const map = new Map<string, number>();
+  for (const i of incidents) map.set(i.severity, (map.get(i.severity) ?? 0) + 1);
+  const counts: { severity: string; count: number }[] = [];
+  for (const sev of splitOrder) {
+    const n = map.get(sev) ?? 0;
+    if (n > 0) counts.push({ severity: sev, count: n });
+  }
+  const top = counts[0]?.severity ?? incidents[0]?.severity;
+  return top && counts.length > 0 ? { top, counts } : null;
+}

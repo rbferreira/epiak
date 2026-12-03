@@ -86,7 +86,7 @@ export default function Container() {
         )}
         <div className={m.fact}>
           <dt>{t("containers.fact_restarts_total")}</dt>
-          <dd>{k.restart_count}</dd>
+          <dd data-zero={k.restart_count === 0 ? "" : undefined}>{k.restart_count}</dd>
         </div>
         {k.coolify && (
           <div className={m.fact}>

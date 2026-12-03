@@ -161,3 +161,11 @@ later; `docs/design/DESIGN.md` is the current statement of every rule and value.
 - **2026-11-29, motion and buttons** (spec 085). "No glow, no gradients" and "animations stop under
   reduced motion" stand. Motion now has tokens (250, 320 and 400 ms tiers) and buttons one shared
   language; see DESIGN.md §4 and §10.
+- **2026-12-03, marks and room** (spec 105). "Color only on what is open now" stands for saturated
+  color: a rule, a number, a severity word. It is revised for one thing: a small mark, with a tint
+  no wider than its word, may say what differs from the rest of a list or a panel (a severity, a
+  state such as a draft, a kind such as a resolution), in a severity token or in a series token
+  that is never a severity's hue. The maintainer was shown four screens as they were, with room
+  and hierarchy only, and with marks too, and chose the marks on all four, as the standard for
+  every screen. A surface, a row or a card is still never tinted; see DESIGN.md §4, "Mark" and
+  "Lines and blocks with room".

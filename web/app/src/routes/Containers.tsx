@@ -13,16 +13,18 @@ import { get } from "../api/client";
 import { refetchEvery, useLive } from "../api/live";
 import { can, useMe } from "../api/session";
 import { rememberList } from "../components/BackLink";
+import { Mark } from "../components/Mark";
 import { useNow } from "../components/useNow";
 import { TextField } from "../forms/fields";
 import { ContainerHead, ContainerRow } from "./ContainerRow";
 import m from "./Containers.module.css";
-import { containerViews, groupByHost, type ContainerInfo, type ContainerView, type Counts } from "./containersModel";
+import { containerViews, groupByHost, sharedReasons, type ContainerInfo, type ContainerView, type Counts } from "./containersModel";
 import { useContainerUsage } from "./containersUsage";
+import type { Overview } from "./overview-data";
 import { GroupHead, useView, ViewCounters } from "./settings/ListParts";
 import c from "./settings/Lists.module.css";
 
-const COLUMNS = 4;
+const COLUMNS = 5;
 
 export default function Containers() {
   const { t } = useTranslation();
@@ -63,6 +65,14 @@ export default function Containers() {
     refetchInterval: every,
     placeholderData: keepPreviousData,
   });
+  const overview = useQuery({
+    queryKey: ["overview"],
+    queryFn: () => get<Overview>("/overview"),
+    refetchInterval: every,
+    staleTime: 15_000,
+    retry: 0,
+  });
+  const incidentSeverity = new Map((overview.data?.incidents ?? []).map((i) => [i.id, i.severity]));
   const usage = useContainerUsage();
   const n = counts.data;
   const groups = groupByHost(list.data ?? []);
@@ -110,22 +120,42 @@ export default function Containers() {
             <div className={c.wrap} role="region" aria-label={t("containers.list")} aria-live="polite">
               <table className={c.table}>
                 <ContainerHead />
-                {groups.map((g) => (
-                  <tbody key={g.host}>
-                    <GroupHead
-                      cols={COLUMNS}
-                      count={g.containers.length}
-                      title={
-                        <Link to={`/hosts/${encodeURIComponent(g.host)}`} className={m.hostLink}>
-                          {g.host}
-                        </Link>
-                      }
-                    />
-                    {g.containers.map((k) => (
-                      <ContainerRow key={k.name} container={k} usage={usage.data?.get(k.host + "/" + k.name)} operator={operator} now={now} />
-                    ))}
-                  </tbody>
-                ))}
+                {groups.map((g) => {
+                  const shared = sharedReasons(g.containers);
+                  return (
+                    <tbody key={g.host}>
+                      <GroupHead
+                        cols={COLUMNS}
+                        count={g.containers.length}
+                        title={
+                          <Link to={`/hosts/${encodeURIComponent(g.host)}`} className={m.hostLink}>
+                            {g.host}
+                          </Link>
+                        }
+                        marks={
+                          shared.length > 0 ? (
+                            <>
+                              {shared.map((r) => (
+                                <Mark key={r}>{t("containers.why_" + r)}</Mark>
+                              ))}
+                            </>
+                          ) : undefined
+                        }
+                      />
+                      {g.containers.map((k) => (
+                        <ContainerRow
+                          key={k.name}
+                          container={k}
+                          usage={usage.data?.get(k.host + "/" + k.name)}
+                          incidentSeverity={k.incident ? incidentSeverity.get(k.incident) : undefined}
+                          omitReasons={shared}
+                          operator={operator}
+                          now={now}
+                        />
+                      ))}
+                    </tbody>
+                  );
+                })}
               </table>
             </div>
           )}

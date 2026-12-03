@@ -6,6 +6,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { get } from "../api/client";
+import { Empty } from "../components/Empty";
 import { RangePicker, type Range, type RangePreset } from "../components/RangePicker";
 import { Segmented } from "../components/Segmented";
 import { SortHead as SortHeader } from "../components/SortHead";
@@ -15,6 +16,7 @@ import {
   change,
   dur,
   labelsCsv,
+  objectDisplay,
   objectLink,
   hitShare,
   objectsCsv,
@@ -99,7 +101,7 @@ export default function Insights() {
         />
       </div>
 
-      {report.isError && <p className={s.empty}>{(report.error as Error).message}</p>}
+      {report.isError && <p className={s.error} role="alert">{(report.error as Error).message}</p>}
       {!r && report.isPending && <p role="status" data-motion="wait">{t("common.loading")}</p>}
       {r && state.tab === "overview" && <OverviewTab r={r} periodName={periodName} lang={lang} />}
       {r && state.tab === "reliability" && <ReliabilityTab r={r} periodName={periodName} lang={lang} />}
@@ -132,11 +134,11 @@ function TableWrap({ label, children }: { label: string; children: ReactNode }) 
   );
 }
 
-function Counter({ label, value, children }: { label: string; value: ReactNode; children?: ReactNode }) {
+function Counter({ label, value, zero, children }: { label: string; value: ReactNode; zero?: boolean; children?: ReactNode }) {
   return (
     <div className={s.counter}>
       <span className={s.label}>{label}</span>
-      <span className={s.big}>{value}</span>
+      <span className={zero ? `${s.big} ${s.zero}` : s.big}>{value}</span>
       {children}
     </div>
   );
@@ -150,7 +152,7 @@ function OverviewTab({ r, periodName, lang }: { r: Report; periodName: string; l
   const o = r.overview;
   const nz = o.noise;
   if (n(o.opened) === 0 && o.open_now === 0 && n(o.resolved) === 0) {
-    return <p className={s.empty}>{t("insights.no_incidents")}</p>;
+    return <Empty>{t("insights.no_incidents")}</Empty>;
   }
   const weekdays = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(lang, { weekday: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2026, 9, 5 + i))));
   const noise: [keyof typeof nz, string, Record<string, unknown>?][] = [
@@ -162,16 +164,16 @@ function OverviewTab({ r, periodName, lang }: { r: Report; periodName: string; l
   return (
     <>
       <section className={s.counters} aria-label={t("insights.summary")}>
-        <Counter label={t("insights.opened")} value={int(n(o.opened), lang)}>
+        <Counter label={t("insights.opened")} value={int(n(o.opened), lang)} zero={n(o.opened) === 0}>
           <Change value={o.opened.value} previous={o.opened.previous} periodName={periodName} />
         </Counter>
-        <Counter label={t("insights.resolved")} value={int(n(o.resolved), lang)}>
+        <Counter label={t("insights.resolved")} value={int(n(o.resolved), lang)} zero={n(o.resolved) === 0}>
           <Change value={o.resolved.value} previous={o.resolved.previous} periodName={periodName} />
         </Counter>
-        <Counter label={t("insights.open_now")} value={<Link to="/incidents">{o.open_now}</Link>}>
+        <Counter label={t("insights.open_now")} value={<Link to="/incidents">{o.open_now}</Link>} zero={o.open_now === 0}>
           <span className={s.change}>{t("insights.open_now_def")}</span>
         </Counter>
-        <Counter label={t("insights.per_day")} value={int(r.reliability.per_day.value ?? 0, lang)}>
+        <Counter label={t("insights.per_day")} value={int(r.reliability.per_day.value ?? 0, lang)} zero={(r.reliability.per_day.value ?? 0) === 0}>
           <Change value={r.reliability.per_day.value} previous={r.reliability.per_day.previous} periodName={periodName} />
         </Counter>
       </section>
@@ -196,7 +198,19 @@ function OverviewTab({ r, periodName, lang }: { r: Report; periodName: string; l
 
       <div className={s.grid2}>
         <Panel title={t("insights.top_objects")}>
-          <Ranked items={o.top_objects.map((x) => ({ key: x.object, label: x.name, count: x.count, to: objectLink(x.object, false) }))} empty={t("insights.no_incidents")} />
+          <Ranked
+            items={o.top_objects.map((x) => {
+              const d = objectDisplay(x.object, x.name);
+              return {
+                key: x.object,
+                label: d.label,
+                sub: t("insights.object_kind." + d.kind),
+                count: x.count,
+                to: objectLink(x.object, false),
+              };
+            })}
+            empty={t("insights.no_incidents")}
+          />
         </Panel>
         <Panel title={t("insights.top_labels")}>
           <Ranked items={o.top_labels.map((x) => ({ key: x.label, label: x.label.slice(x.label.indexOf("=") + 1), sub: x.label.slice(0, x.label.indexOf("=")), count: x.count, to: null }))} empty={t("insights.no_labels")} />
@@ -281,7 +295,7 @@ function ReliabilityTab({ r, periodName, lang }: { r: Report; periodName: string
           <Change value={rel.taken_share.value} previous={rel.taken_share.previous} periodName={periodName} />
           <p className={s.def}>{t("insights.def.taken")}</p>
         </Counter>
-        <Counter label={t("insights.per_day")} value={int(rel.per_day.value ?? 0, lang)}>
+        <Counter label={t("insights.per_day")} value={int(rel.per_day.value ?? 0, lang)} zero={(rel.per_day.value ?? 0) === 0}>
           <Change value={rel.per_day.value} previous={rel.per_day.previous} periodName={periodName} />
           <p className={s.def}>{t("insights.def.per_day")}</p>
         </Counter>
@@ -429,7 +443,7 @@ function ObjectsTab({ rows, lang }: { rows: ObjectRow[]; lang: string }) {
     ["between_mean_s", t("insights.between")],
     ["fix_did_not_hold", t("insights.fix")],
   ];
-  if (rows.length === 0) return <p className={s.empty}>{t("insights.no_incidents")}</p>;
+  if (rows.length === 0) return <Empty>{t("insights.no_incidents")}</Empty>;
   return (
     <Panel
       title={t("insights.tab.objects")}
@@ -515,7 +529,7 @@ function LabelsTab({ r, selected, onSelect, lang }: { r: Report; selected: strin
           </button>
         )}
       </div>
-      {!selected && <p className={s.empty}>{r.label_keys.length ? t("insights.pick_key_lead") : t("insights.no_labels")}</p>}
+      {!selected && <Empty>{r.label_keys.length ? t("insights.pick_key_lead") : t("insights.no_labels")}</Empty>}
       {bl && (
         <>
           <Panel title={t("insights.over_time")}>
@@ -551,7 +565,7 @@ function LabelsTab({ r, selected, onSelect, lang }: { r: Report; selected: strin
                       <td className={s.r}>{dur(v.recover_mean_s)}</td>
                       <td className={s.r}>{dur(v.between_mean_s)}</td>
                       <td className={s.r}>{share(v.fix_did_not_hold, lang)}</td>
-                      <td className={s.r}>{v.open_now}</td>
+                      <td className={v.open_now === 0 ? `${s.r} ${s.zero}` : s.r}>{v.open_now}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -9,7 +9,11 @@ import { Link } from "react-router";
 import { del, getText, post } from "../api/client";
 import { gist, toInput, useRetrieval, type Entry, type EntryInput, type Retrieved } from "../api/knowledge";
 import { can, useMe } from "../api/session";
+import { Empty } from "./Empty";
 import { EntryForm } from "./EntryForm";
+import { Mark } from "./Mark";
+import { organizeRetrieval, targetOf, type SectionGroup } from "./knowledgeSectionModel";
+import { kindTone } from "../routes/knowledgeModel";
 import s from "./Knowledge.module.css";
 
 interface Props {
@@ -62,9 +66,29 @@ export function KnowledgeSection({ object, incident, offered }: Props) {
   });
 
   const r = q.data;
-  const byId = new Map((r?.entries ?? []).map((e) => [e.entry.id, e.entry]));
-  const last = (r?.last_time ?? []).map((id) => byId.get(id)).find((e): e is Entry => !!e);
-  const runbook = r?.entries.find((e) => e.entry.type === "runbook")?.entry;
+  const target = targetOf(object);
+  const { featured, runbook, groups } = organizeRetrieval(r, object);
+  const sameBadge = target.kind === "host" ? t("knowledge.same_host") : target.kind === "check" ? t("knowledge.same_check") : t("knowledge.same_direct");
+  const lastHeading = target.kind === "host" && target.name ? t("knowledge.last_time_on", { name: target.name }) : t("knowledge.last_time");
+  const groupTitle = (group: SectionGroup) => {
+    if (group.kind === "direct") {
+      if (target.kind === "host" && target.name) return t("knowledge.group_this_host", { name: target.name });
+      if (target.kind === "check") return t("knowledge.group_this_check");
+      return t("knowledge.group_direct");
+    }
+    if (group.kind === "related") {
+      if (group.reason === "neighbour" && group.via) {
+        return target.kind === "host" && target.name
+          ? t("knowledge.group_neighbour_host", { via: group.via, name: target.name })
+          : t("knowledge.group_neighbour", { via: group.via });
+      }
+      if (group.reason === "label" && group.via) {
+        return t("knowledge.group_label", { label: group.via });
+      }
+      return t("knowledge.group_related");
+    }
+    return target.kind === "host" ? t("knowledge.group_similar_hosts") : t("knowledge.group_similar");
+  };
 
   return (
     <section id="knowledge" className={s.panel} aria-labelledby={heading}>
@@ -92,18 +116,27 @@ export function KnowledgeSection({ object, incident, offered }: Props) {
         </p>
       )}
       {r?.draft && <Draft draft={r.draft} operator={operator} offered={offered} onDone={done} />}
-      {last && (
+      {featured && (
         <div className={s.last}>
-          <span className={s.lastLabel}>{t("knowledge.last_time")}</span>
-          <span className={s.lastFix}>{last.fields.fix || last.title}</span>
-          <Link to={`/knowledge/${last.id}`} className={s.why}>
-            {t("knowledge.last_time_from", { title: last.title })}
+          <div className={s.lastHead}>
+            <span className={s.lastLabel}>{lastHeading}</span>
+            {featured.sameObject && (
+              <Mark tone="s1" dot data-host="">
+                {sameBadge}
+              </Mark>
+            )}
+          </div>
+          <p className={s.lastFix}>{featured.item.entry.fields.fix || featured.item.entry.title}</p>
+          <Link to={`/knowledge/${featured.item.entry.id}`} className={s.lastSrc}>
+            {t("knowledge.last_time_open", { title: featured.item.entry.title })}
           </Link>
         </div>
       )}
       {runbook && (
         <p className={s.runbook}>
-          <span className={s.lastLabel}>{t("knowledge.type.runbook")}</span>{" "}
+          <Mark tone={kindTone("runbook")} data-kind="runbook">
+            {t("knowledge.kind_short.runbook")}
+          </Mark>
           {runbook.fields.url ? (
             <a href={runbook.fields.url} target="_blank" rel="noreferrer noopener">
               {runbook.title}
@@ -130,22 +163,40 @@ export function KnowledgeSection({ object, incident, offered }: Props) {
           {t("common.loading")}
         </p>
       ) : !r || r.entries.length === 0 ? (
-        !r?.draft && <p className={s.calm}>{t("knowledge.none")}</p>
+        !r?.draft && <Empty inPanel>{t("knowledge.none")}</Empty>
       ) : (
-        <ul className={s.entries}>
-          {r.entries.map((e) => (
-            <li key={e.entry.id}>
-              <div className={s.entryHead}>
-                <span className={s.type}>{t("knowledge.type." + e.entry.type)}</span>
-                <Link to={`/knowledge/${e.entry.id}`} className={s.title}>
-                  {e.entry.title}
-                </Link>
-              </div>
-              {gist(e.entry) && <p className={s.text}>{gist(e.entry)}</p>}
-              <span className={s.why}>{why(t, e)}</span>
-            </li>
-          ))}
-        </ul>
+        groups.map((group) => (
+          <div key={group.key} className={s.secGroup}>
+            <div className={s.secGroupHead}>
+              <span className={s.secGroupTitle}>
+                {groupTitle(group)}
+                {group.kind === "direct" && (
+                  <Mark tone="s1" dot data-host="">
+                    {sameBadge}
+                  </Mark>
+                )}
+              </span>
+              <span className={s.secGroupCount}>{group.entries.length}</span>
+            </div>
+            <ul className={s.secEntries}>
+              {group.entries.map((e) => (
+                <li key={e.entry.id} className={s.secEntry} data-weak={group.kind === "similar" ? "" : undefined}>
+                  <div className={s.secEntryMain}>
+                    <Link to={`/knowledge/${e.entry.id}`} className={s.secEntryTitle}>
+                      {e.entry.title}
+                    </Link>
+                    {gist(e.entry) && <p className={s.secEntryText}>{gist(e.entry)}</p>}
+                  </div>
+                  <div className={s.secEntrySide}>
+                    <Mark tone={kindTone(e.entry.type)} data-kind={e.entry.type}>
+                      {t("knowledge.kind_short." + e.entry.type)}
+                    </Mark>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
       )}
       <Dialog.Root open={manual !== null} onOpenChange={(open) => !open && setManual(null)}>
         <Dialog.Portal>

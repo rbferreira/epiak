@@ -2,17 +2,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { ApiError, del, get, patch, post, put } from "../../api/client";
-import { formatTime, useTimeZone } from "../../components/Time";
-import { Confirm } from "../../forms/Confirm";
-import { NumberField, Select, TextField, Toggle } from "../../forms/fields";
-import { SecretField } from "../../forms/SecretField";
-import { placeError } from "../../forms/useForm";
-import { SaveBar } from "../../forms/SaveBar";
+import { Empty } from "../../components/Empty";
 import { SettingsFrame } from "../../components/SettingsFrame";
+import { dayTime, stamp, useTimeZone } from "../../components/Time";
+import { useNow } from "../../components/useNow";
+import { ChoiceRow } from "../../forms/ChoiceRow";
+import { Confirm } from "../../forms/Confirm";
+import { NumberField, Select, TextField } from "../../forms/fields";
+import { SaveBar } from "../../forms/SaveBar";
+import { SecretField } from "../../forms/SecretField";
+import { placeError, useForm } from "../../forms/useForm";
+import { useUnsaved } from "../../forms/useUnsaved";
 import f from "../Form.module.css";
 import c from "./Settings.module.css";
 import { capBody, capFill, capWarnAt, ollamaDefault, pretty, providerBody, switchState, totals, type CapStatus, type Feature, type FeatureUsage, type Kind, type Provider } from "./aiModel";
@@ -30,230 +34,541 @@ interface TestResult {
   tokens_out: number;
 }
 
-// Ai is Settings › AI (spec 010, story 2): one provider, then each feature switched on by itself
-// after seeing exactly what it would send, and what the month used.
+interface McpSettings {
+  mcp_enabled: boolean;
+  version: number;
+}
+
+interface ProviderDraft {
+  kind: Kind;
+  base_url: string;
+  model: string;
+  key: string | undefined;
+  version: number;
+}
+
+interface FeatureDraft {
+  enabled: boolean;
+  model: string;
+  raw_metrics: boolean;
+}
+
+interface CapDraft {
+  monthly_tokens: number | null;
+  version: number;
+}
+
+const toProviderDraft = (p: Provider | null): ProviderDraft => ({
+  kind: p?.kind ?? "ollama",
+  base_url: p?.base_url ?? ollamaDefault,
+  model: p?.model ?? "",
+  key: undefined,
+  version: p?.version ?? 0,
+});
+
+const toCapDraft = (st: CapStatus | undefined): CapDraft => ({
+  monthly_tokens: st ? st.monthly_tokens || null : null,
+  version: st?.version ?? 0,
+});
+
+const toMcpDraft = (s: McpSettings | undefined): McpSettings => ({
+  mcp_enabled: !!s?.mcp_enabled,
+  version: s?.version ?? 0,
+});
+
+// Ai is Settings › AI (spec 010, story 2): one provider, each feature switched on by itself after
+// seeing what it would send, the monthly cap, this month's usage and the MCP server. Every editable
+// setting on the screen shares one sticky SaveBar; nothing saves on change.
 export default function Ai() {
   const { t } = useTranslation();
   const provider = useQuery({
     queryKey: ["ai", "provider"],
     queryFn: () => get<Provider>("/ai/provider").catch((e: unknown) => (e instanceof ApiError && e.status === 404 ? null : Promise.reject(e))),
   });
+  const features = useQuery({ queryKey: ["ai", "features"], queryFn: () => get<Feature[]>("/ai/features") });
+  const cap = useQuery({ queryKey: ["ai", "cap"], queryFn: () => get<CapStatus>("/ai/cap") });
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => get<McpSettings>("/settings") });
+
   if (provider.isPending) return <p role="status" data-motion="wait">{t("common.loading")}</p>;
   return (
     <SettingsFrame area="ai" description={t("ai.intro")}>
-      <div className={f.sections}>
-        <ProviderForm key={provider.data?.version ?? 0} provider={provider.data ?? null} />
-        <Features provider={provider.data ?? null} />
-        <Cap />
-        <UsageTable />
-        <Mcp />
-      </div>
+      <AiForm
+        provider={provider.data ?? null}
+        features={features.data ?? []}
+        cap={cap.data}
+        settings={settings.data}
+      />
     </SettingsFrame>
   );
 }
 
-function ProviderForm({ provider }: { provider: Provider | null }) {
-  const { t } = useTranslation();
-  const id = useId();
+function AiForm({
+  provider,
+  features,
+  cap,
+  settings,
+}: {
+  provider: Provider | null;
+  features: Feature[];
+  cap: CapStatus | undefined;
+  settings: McpSettings | undefined;
+}) {
+  const { t, i18n } = useTranslation();
+  const tz = useTimeZone();
+  const now = useNow();
   const qc = useQueryClient();
-  const [kind, setKind] = useState<Kind>(provider?.kind ?? "ollama");
-  const [baseURL, setBaseURL] = useState(provider?.base_url ?? ollamaDefault);
-  const [model, setModel] = useState(provider?.model ?? "");
-  const [key, setKey] = useState<string | undefined>(undefined);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-  const [tested, setTested] = useState<TestResult | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  const body = providerBody({ kind, base_url: baseURL, model, key });
+  const ids = { provider: useId(), features: useId(), cap: useId(), mcp: useId() };
 
-  const fail = (e: unknown) => {
-    const placed = placeError(e, t("common.network_error"));
-    setErrors(placed.fields);
-    setError(placed.form);
+  // Provider draft
+  const reloadProvider = async () =>
+    toProviderDraft(await get<Provider>("/ai/provider").catch((e: unknown) => (e instanceof ApiError && e.status === 404 ? null : Promise.reject(e))));
+  const provForm = useForm(toProviderDraft(provider), reloadProvider, t("common.network_error"));
+  const { dirty: provDirty, reset: resetProv } = provForm;
+  useEffect(() => {
+    if (!provDirty) resetProv(toProviderDraft(provider));
+  }, [provider, provDirty, resetProv]);
+  const [tested, setTested] = useState<TestResult | null>(null);
+  const [provActionBusy, setProvActionBusy] = useState(false);
+  const [provActionError, setProvActionError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+
+  // Feature drafts (keyed by feature name; absent means unchanged from server)
+  const [featureDrafts, setFeatureDrafts] = useState<Record<string, FeatureDraft>>({});
+  const [featureErrors, setFeatureErrors] = useState<Record<string, string>>({});
+  const [savingFeatures, setSavingFeatures] = useState(false);
+
+  // Monthly cap draft
+  const reloadCap = async () => toCapDraft(await get<CapStatus>("/ai/cap"));
+  const capForm = useForm(toCapDraft(cap), reloadCap, t("common.network_error"));
+  const { dirty: capDirtyRaw, reset: resetCap } = capForm;
+  useEffect(() => {
+    if (cap && !capDirtyRaw) resetCap(toCapDraft(cap));
+  }, [cap, capDirtyRaw, resetCap]);
+
+  // MCP server draft
+  const reloadMcp = async () => toMcpDraft(await get<McpSettings>("/settings"));
+  const mcpForm = useForm(toMcpDraft(settings), reloadMcp, t("common.network_error"));
+  const { dirty: mcpDirtyRaw, reset: resetMcp } = mcpForm;
+  useEffect(() => {
+    if (settings && !mcpDirtyRaw) resetMcp(toMcpDraft(settings));
+  }, [settings, mcpDirtyRaw, resetMcp]);
+
+  const [saved, setSaved] = useState(false);
+
+  const draftOf = (x: Feature): FeatureDraft => featureDrafts[x.feature] ?? { enabled: x.enabled, model: x.model, raw_metrics: x.raw_metrics };
+  const editFeature = (x: Feature, patchVal: Partial<FeatureDraft>) => {
+    setSaved(false);
+    setFeatureErrors((prev) => {
+      if (!(x.feature in prev)) return prev;
+      return Object.fromEntries(Object.entries(prev).filter(([k]) => k !== x.feature));
+    });
+    setFeatureDrafts((prev) => {
+      const next: FeatureDraft = { ...draftOf(x), ...patchVal };
+      if (next.enabled === x.enabled && next.model === x.model && next.raw_metrics === x.raw_metrics) {
+        return Object.fromEntries(Object.entries(prev).filter(([k]) => k !== x.feature));
+      }
+      return { ...prev, [x.feature]: next };
+    });
   };
-  const run = async (fn: () => Promise<void>) => {
-    setBusy(true);
-    setError(null);
-    setErrors({});
+
+  const dirtyFeatures = features.filter((x) => {
+    const d = featureDrafts[x.feature];
+    return !!d && (d.enabled !== x.enabled || d.model !== x.model || d.raw_metrics !== x.raw_metrics);
+  });
+  const capDirty = !!cap && capForm.dirty;
+  const mcpDirty = !!settings && mcpForm.dirty;
+  const dirty = provForm.dirty || dirtyFeatures.length > 0 || capDirty || mcpDirty;
+  const saving = provForm.saving || savingFeatures || capForm.saving || mcpForm.saving;
+  const leave = useUnsaved(dirty);
+
+  const changes: string[] = [
+    ...provForm.changes({
+      kind: t("ai.kind"),
+      base_url: t("ai.base_url"),
+      model: t("ai.model"),
+      key: t("ai.key"),
+    }),
+    ...dirtyFeatures.flatMap((x) => {
+      const d = draftOf(x);
+      const name = t("ai.feature." + x.feature);
+      const out: string[] = [];
+      if (d.enabled !== x.enabled) out.push(name);
+      if (d.model !== x.model) out.push(t("ai.feature_model", { feature: name }));
+      if (d.raw_metrics !== x.raw_metrics) out.push(t("ai.feature_raw_metrics", { feature: name }));
+      return out;
+    }),
+    ...(capDirty ? capForm.changes({ monthly_tokens: t("ai.cap_field") }) : []),
+    ...(mcpDirty ? mcpForm.changes({ mcp_enabled: t("ai.mcp_on") }) : []),
+  ];
+
+  const editProv = <K extends keyof ProviderDraft>(k: K, v: ProviderDraft[K]) => {
     setSaved(false);
     setTested(null);
+    setProvActionError(null);
+    provForm.set(k, v);
+  };
+
+  const testProvider = async () => {
+    setProvActionBusy(true);
+    setProvActionError(null);
+    setTested(null);
     try {
-      await fn();
+      setTested(await post<TestResult>("/ai/provider/test", providerBody(provForm.draft)));
     } catch (e) {
-      fail(e);
+      const placed = placeError(e, t("common.network_error"));
+      setProvActionError(Object.values(placed.fields)[0] ?? placed.form);
     } finally {
-      setBusy(false);
+      setProvActionBusy(false);
     }
   };
-  const save = (ev: FormEvent) => {
-    ev.preventDefault();
-    void run(async () => {
-      await put<Provider>("/ai/provider", body, provider ? { ifMatch: provider.version } : {});
-      setSaved(true);
-      setKey(undefined);
-      await qc.invalidateQueries({ queryKey: ["ai"] });
-    });
-  };
-  const test = () => void run(async () => setTested(await post<TestResult>("/ai/provider/test", body)));
-  const remove = () =>
-    void run(async () => {
-      setRemoving(false);
+
+  const removeProvider = async () => {
+    setRemoving(false);
+    setProvActionBusy(true);
+    setProvActionError(null);
+    setTested(null);
+    try {
       if (provider) await del("/ai/provider", { ifMatch: provider.version });
+      resetProv(toProviderDraft(null));
       await qc.invalidateQueries({ queryKey: ["ai"] });
-    });
+    } catch (e) {
+      setProvActionError(placeError(e, t("common.network_error")).form);
+    } finally {
+      setProvActionBusy(false);
+    }
+  };
+
+  const saveAll = async (ev: FormEvent) => {
+    ev.preventDefault();
+    setSaved(false);
+    let allOk = true;
+
+    if (provForm.dirty) {
+      const ok = await provForm.submit(async (draft) => {
+        const out = await put<Provider>("/ai/provider", providerBody(draft), provider ? { ifMatch: provider.version } : {});
+        qc.setQueryData<Provider | null>(["ai", "provider"], out);
+        void qc.invalidateQueries({ queryKey: ["ai"] });
+        return toProviderDraft(out);
+      });
+      if (!ok) allOk = false;
+    }
+
+    if (dirtyFeatures.length > 0) {
+      setSavingFeatures(true);
+      const nextErrors: Record<string, string> = {};
+      const savedFeatures = new Set<string>();
+      for (const x of dirtyFeatures) {
+        const d = draftOf(x);
+        const body: Partial<Feature> = {};
+        if (d.enabled !== x.enabled) body.enabled = d.enabled;
+        if (d.model !== x.model) body.model = d.model;
+        if (d.raw_metrics !== x.raw_metrics) body.raw_metrics = d.raw_metrics;
+        try {
+          const out = await put<Feature>(`/ai/features/${x.feature}`, body, { ifMatch: x.version });
+          savedFeatures.add(x.feature);
+          qc.setQueryData<Feature[]>(["ai", "features"], (old) => old?.map((item) => (item.feature === out.feature ? out : item)));
+        } catch (e) {
+          nextErrors[x.feature] = e instanceof ApiError ? e.message : t("common.network_error");
+          allOk = false;
+        }
+      }
+      setFeatureDrafts(Object.fromEntries(Object.entries(featureDrafts).filter(([name]) => !savedFeatures.has(name))));
+      setFeatureErrors(nextErrors);
+      void qc.invalidateQueries({ queryKey: ["ai", "features"] });
+      setSavingFeatures(false);
+    }
+
+    if (capDirty && cap) {
+      const ok = await capForm.submit(async (draft) => {
+        const out = await put<CapStatus>("/ai/cap", capBody(draft.monthly_tokens), { ifMatch: draft.version });
+        qc.setQueryData<CapStatus>(["ai", "cap"], out);
+        void qc.invalidateQueries({ queryKey: ["ai"] });
+        return toCapDraft(out);
+      });
+      if (!ok) allOk = false;
+    }
+
+    if (mcpDirty && settings) {
+      const ok = await mcpForm.submit(async (draft) => {
+        const out = await patch<McpSettings>("/settings", { mcp_enabled: draft.mcp_enabled }, { ifMatch: draft.version });
+        const fresh = out && typeof out.version === "number" ? out : { mcp_enabled: draft.mcp_enabled, version: draft.version + 1 };
+        qc.setQueryData<McpSettings>(["settings"], (old) => (old ? { ...old, ...fresh } : fresh));
+        void qc.invalidateQueries({ queryKey: ["settings"] });
+        void qc.invalidateQueries({ queryKey: ["ai", "status"] });
+        return toMcpDraft(fresh);
+      });
+      if (!ok) allOk = false;
+    }
+
+    if (allOk) setSaved(true);
+  };
+
+  const discard = () => {
+    setSaved(false);
+    setTested(null);
+    setProvActionError(null);
+    provForm.revert();
+    setFeatureDrafts({});
+    setFeatureErrors({});
+    capForm.revert();
+    mcpForm.revert();
+  };
+
+  const pd = provForm.draft;
+  const endpoint = window.location.origin + "/api/v1/mcp";
+  const n = (v: number) => v.toLocaleString(i18n.language);
+  const resetDate = cap ? dayTime(cap.resets_at, i18n.language, tz, now) : "";
+  const exactReset = cap ? stamp(cap.resets_at, i18n.language, tz) : "";
 
   return (
-    <section className={f.section} aria-labelledby={id}>
-      <div className={f.about}>
-        <h2 id={id}>{t("ai.provider")}</h2>
-        <p>{t("ai.provider_explain")}</p>
-      </div>
-      <form className={`${f.form} ${f.box}`} onSubmit={save} aria-label={t("ai.provider")}>
-        <Select
-          label={t("ai.kind")}
-          value={kind}
-          onChange={(v) => {
-            setKind(v as Kind);
-            if (v === "ollama" && !baseURL) setBaseURL(ollamaDefault);
-          }}
-          options={[
-            { value: "ollama", label: t("ai.kind_ollama") },
-            { value: "openai", label: t("ai.kind_openai") },
-          ]}
-          hint={t("ai.kind_hint_" + kind)}
-        />
-        <TextField label={t("ai.base_url")} value={baseURL} onChange={setBaseURL} error={errors.base_url} example={kind === "ollama" ? ollamaDefault : "https://api.example.com/v1"} spellCheck={false} />
-        <TextField label={t("ai.model")} value={model} onChange={setModel} error={errors.model} example={kind === "ollama" ? "llama3.2" : "gpt-4.1-mini"} spellCheck={false} />
-        {kind === "openai" && (
-          <SecretField label={t("ai.key")} hint={t("ai.key_hint")} hasSecret={!!provider?.key_set} value={key} onChange={setKey} error={errors.key} />
+    <form onSubmit={(ev) => void saveAll(ev)} aria-label={t("settings.area.ai.title")}>
+      <fieldset className={f.sections} disabled={saving}>
+        <section className={f.section} aria-labelledby={ids.provider}>
+          <div className={f.about}>
+            <h2 id={ids.provider}>{t("ai.provider")}</h2>
+            <p>{t("ai.provider_explain")}</p>
+          </div>
+          <div className={`${f.form} ${f.box}`}>
+            <Select
+              label={t("ai.kind")}
+              value={pd.kind}
+              onChange={(v) => {
+                editProv("kind", v as Kind);
+                if (v === "ollama" && !pd.base_url) editProv("base_url", ollamaDefault);
+              }}
+              options={[
+                { value: "ollama", label: t("ai.kind_ollama") },
+                { value: "openai", label: t("ai.kind_openai") },
+              ]}
+              hint={t("ai.kind_hint_" + pd.kind)}
+            />
+            <TextField
+              label={t("ai.base_url")}
+              value={pd.base_url}
+              onChange={(v) => editProv("base_url", v)}
+              error={provForm.errors.base_url}
+              example={pd.kind === "ollama" ? ollamaDefault : "https://api.example.com/v1"}
+              spellCheck={false}
+            />
+            <TextField
+              label={t("ai.model")}
+              value={pd.model}
+              onChange={(v) => editProv("model", v)}
+              error={provForm.errors.model}
+              example={pd.kind === "ollama" ? "llama3.2" : "gpt-4.1-mini"}
+              spellCheck={false}
+            />
+            {pd.kind === "openai" && (
+              <SecretField label={t("ai.key")} hint={t("ai.key_hint")} hasSecret={!!provider?.key_set} value={pd.key} onChange={(v) => editProv("key", v)} error={provForm.errors.key} />
+            )}
+            {(provForm.formError || provActionError) && (
+              <p className={f.error} role="alert">
+                {provForm.formError ?? provActionError}
+              </p>
+            )}
+            {tested && (
+              <p className={f.ok} role="status">
+                {t("ai.tested", { model: tested.model, ms: tested.duration_ms, tokens: tested.tokens_in + tested.tokens_out })}
+              </p>
+            )}
+            <div className={f.buttons}>
+              <button type="button" className={f.secondary} aria-busy={provActionBusy} disabled={provActionBusy} onClick={() => void testProvider()}>
+                {t("ai.test")}
+              </button>
+              {provider && (
+                <button type="button" className={f.secondary} aria-busy={provActionBusy} disabled={provActionBusy} onClick={() => setRemoving(true)}>
+                  {t("ai.remove")}
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+
+        <section className={f.section} aria-labelledby={ids.features}>
+          <div className={f.about}>
+            <h2 id={ids.features}>{t("ai.features")}</h2>
+            <p>{t("ai.features_explain")}</p>
+          </div>
+          <div className={`${f.form} ${f.box}`}>
+            <p className={f.hint}>{t("ai.feature_model_hint")}</p>
+            <p className={f.hint}>
+              {t("ai.raw_metrics")} — {t("ai.raw_metrics_hint")}
+            </p>
+            {features.map((x) => (
+              <FeatureRow
+                key={x.feature}
+                feature={x}
+                draft={draftOf(x)}
+                provider={provider}
+                error={featureErrors[x.feature]}
+                onChange={(patchVal) => editFeature(x, patchVal)}
+              />
+            ))}
+          </div>
+        </section>
+
+        {cap && (
+          <section className={f.section} aria-labelledby={ids.cap}>
+            <div className={f.about}>
+              <h2 id={ids.cap}>{t("ai.cap")}</h2>
+              <p>{t("ai.cap_explain")}</p>
+            </div>
+            <div className={`${f.form} ${f.box}`}>
+              <div className={c.capBlock} data-state={cap.state}>
+                <p className={c.capValue}>
+                  {cap.monthly_tokens > 0
+                    ? t("ai.cap_used", { used: n(cap.used), cap: n(cap.monthly_tokens), percent: cap.percent })
+                    : t("ai.cap_used_none", { used: n(cap.used) })}
+                </p>
+                {cap.monthly_tokens > 0 && (
+                  <div
+                    className={c.meter}
+                    role="meter"
+                    aria-label={t("ai.cap_meter")}
+                    aria-valuemin={0}
+                    aria-valuemax={cap.monthly_tokens}
+                    aria-valuenow={Math.min(cap.used, cap.monthly_tokens)}
+                    aria-valuetext={t("ai.cap_used", { used: n(cap.used), cap: n(cap.monthly_tokens), percent: cap.percent })}
+                  >
+                    <span style={{ width: `${capFill(cap)}%` }} />
+                    <i style={{ left: `${capWarnAt}%` }} />
+                  </div>
+                )}
+                {cap.state === "warning" && (
+                  <p className={f.error} role="status">
+                    {t("ai.cap_warning", { percent: cap.percent, date: resetDate })}
+                  </p>
+                )}
+                {cap.state === "reached" && (
+                  <p className={f.error} role="alert">
+                    {t("ai.cap_reached", { date: resetDate })}
+                  </p>
+                )}
+                <p className={f.hint} title={exactReset}>
+                  {t("ai.cap_resets", { date: resetDate })}
+                </p>
+              </div>
+              <NumberField
+                label={t("ai.cap_field")}
+                hint={t("ai.cap_hint")}
+                value={capForm.draft.monthly_tokens}
+                onChange={(v) => {
+                  setSaved(false);
+                  capForm.set("monthly_tokens", v);
+                }}
+                min={0}
+                step={1}
+                example="2000000"
+                error={capForm.errors.monthly_tokens ?? capForm.formError ?? undefined}
+              />
+            </div>
+          </section>
         )}
-        {error && (
-          <p className={f.error} role="alert">
-            {error}
-          </p>
-        )}
-        {saved && (
-          <p className={f.ok} role="status">
-            {t("ai.saved")}
-          </p>
-        )}
-        {tested && (
-          <p className={f.ok} role="status">
-            {t("ai.tested", { model: tested.model, ms: tested.duration_ms, tokens: tested.tokens_in + tested.tokens_out })}
-          </p>
-        )}
-        <div className={f.buttons}>
-          <button className={f.primary} aria-busy={busy} disabled={busy}>
-            {t("form.save")}
-          </button>
-          <button type="button" className={f.secondary} aria-busy={busy} disabled={busy} onClick={test}>
-            {t("ai.test")}
-          </button>
-          {provider && (
-            <button type="button" className={f.secondary} aria-busy={busy} disabled={busy} onClick={() => setRemoving(true)}>
-              {t("ai.remove")}
-            </button>
-          )}
-        </div>
-      </form>
+
+        <UsageTable />
+
+        <section className={f.section} aria-labelledby={ids.mcp}>
+          <div className={f.about}>
+            <h2 id={ids.mcp}>{t("ai.mcp")}</h2>
+            <p>{t("ai.mcp_explain")}</p>
+          </div>
+          <div className={`${f.form} ${f.box}`}>
+            <ChoiceRow
+              label={t("ai.mcp_on")}
+              hint={t("ai.mcp_on_hint")}
+              checked={mcpForm.draft.mcp_enabled}
+              onChange={(v) => {
+                setSaved(false);
+                mcpForm.set("mcp_enabled", v);
+              }}
+            />
+            {mcpForm.formError && (
+              <p className={f.error} role="alert">
+                {mcpForm.formError}
+              </p>
+            )}
+            <TextField label={t("ai.mcp_endpoint")} value={endpoint} onChange={() => undefined} readOnly spellCheck={false} />
+            <p className={f.hint}>{t("ai.mcp_example")}</p>
+            <pre className={`${c.calendarWrap} ${c.request}`} tabIndex={0} role="region" aria-label={t("ai.mcp_example")}>
+              {pretty({ mcpServers: { epiak: { type: "http", url: endpoint, headers: { Authorization: "Bearer <" + t("ai.mcp_token") + ">" } } } })}
+            </pre>
+            <p className={f.hint}>
+              {t("ai.mcp_tokens")} <Link to="/settings/tokens">{t("settings.area.tokens.title")}</Link>
+            </p>
+          </div>
+        </section>
+      </fieldset>
+      <SaveBar dirty={dirty} saving={saving} saved={saved} changes={changes} onDiscard={discard} />
       <Confirm
         open={removing}
         title={t("ai.remove_title")}
         consequences={[t("ai.remove_features"), t("ai.remove_keeps")]}
         action={t("ai.remove")}
         danger
-        onConfirm={remove}
+        onConfirm={() => void removeProvider()}
         onCancel={() => setRemoving(false)}
       />
-    </section>
+      {leave}
+    </form>
   );
 }
 
-function Features({ provider }: { provider: Provider | null }) {
+function FeatureRow({
+  feature,
+  draft,
+  provider,
+  error,
+  onChange,
+}: {
+  feature: Feature;
+  draft: FeatureDraft;
+  provider: Provider | null;
+  error?: string;
+  onChange: (patch: Partial<FeatureDraft>) => void;
+}) {
   const { t } = useTranslation();
-  const id = useId();
-  const features = useQuery({ queryKey: ["ai", "features"], queryFn: () => get<Feature[]>("/ai/features") });
-  return (
-    <section className={f.section} aria-labelledby={id}>
-      <div className={f.about}>
-        <h2 id={id}>{t("ai.features")}</h2>
-        <p>{t("ai.features_explain")}</p>
-      </div>
-      <div className={`${f.form} ${f.box}`}>
-        {(features.data ?? []).map((x) => (
-          <FeatureRow key={x.feature + x.version} feature={x} provider={provider} />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function FeatureRow({ feature, provider }: { feature: Feature; provider: Provider | null }) {
-  const { t } = useTranslation();
-  const qc = useQueryClient();
-  const [model, setModel] = useState(feature.model);
-  const [raw, setRaw] = useState(feature.raw_metrics);
   const [shown, setShown] = useState<unknown>(null);
   const [example, setExample] = useState(false);
   const [previewed, setPreviewed] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const state = switchState(provider, feature, previewed);
   const name = t("ai.feature." + feature.feature);
 
-  const change = async (patch: Partial<Feature>) => {
-    setError(null);
-    try {
-      await put<Feature>(`/ai/features/${feature.feature}`, patch, { ifMatch: feature.version });
-      await qc.invalidateQueries({ queryKey: ["ai", "features"] });
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : t("common.network_error"));
-    }
-  };
   const preview = async () => {
-    setError(null);
+    setPreviewError(null);
     try {
-      const p = await get<{ example: boolean; request: unknown }>(`/ai/features/${feature.feature}/preview?raw_metrics=${raw}`);
+      const p = await get<{ example: boolean; request: unknown }>(`/ai/features/${feature.feature}/preview?raw_metrics=${draft.raw_metrics}`);
       setShown(p.request);
       setExample(p.example);
       setPreviewed(true);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t("common.network_error"));
+      setPreviewError(e instanceof ApiError ? e.message : t("common.network_error"));
     }
   };
-  const dirty = model !== feature.model || raw !== feature.raw_metrics;
 
   return (
-    <div className={f.field} data-feature={feature.feature}>
-      <div className={f.rows}>
-        <Toggle
-          label={name}
-          hint={t("ai.feature_explain." + feature.feature) + (state === "ready" ? "" : " " + t("ai.switch_" + state))}
-          checked={feature.enabled}
-          onChange={(on) => (state === "ready" || !on ? void change({ enabled: on }) : undefined)}
-        />
-      </div>
-      <TextField label={t("ai.feature_model", { feature: name })} value={model} onChange={setModel} example={provider?.model || t("ai.default_model")} hint={t("ai.feature_model_hint")} spellCheck={false} />
+    <div className={`${f.field} ${f.full}`} data-feature={feature.feature}>
+      <ChoiceRow
+        label={name}
+        hint={t("ai.feature_explain." + feature.feature) + (state === "ready" ? "" : " " + t("ai.switch_" + state))}
+        checked={draft.enabled}
+        onChange={(on) => {
+          if (state === "ready" || !on) onChange({ enabled: on });
+        }}
+      />
+      <TextField label={t("ai.feature_model", { feature: name })} value={draft.model} onChange={(v) => onChange({ model: v })} example={provider?.model || undefined} spellCheck={false} />
       {feature.feature !== "promql_assist" && ( // spec 072: a question is not an incident, so no raw metrics
-        <div className={f.rows}>
-          <Toggle label={t("ai.raw_metrics")} hint={t("ai.raw_metrics_hint")} checked={raw} onChange={(v) => setRaw(v)} />
-        </div>
+        <ChoiceRow label={t("ai.raw_metrics")} checked={draft.raw_metrics} onChange={(v) => onChange({ raw_metrics: v })} />
       )}
-      {error && (
+      {(error || previewError) && (
         <p className={f.error} role="alert">
-          {error}
+          {error ?? previewError}
         </p>
       )}
       <div className={f.buttons}>
         <button type="button" className={f.secondary} onClick={() => void preview()}>
           {t("ai.preview")}
         </button>
-        {dirty && (
-          <button type="button" className={f.primary} onClick={() => void change({ model, raw_metrics: raw })}>
-            {t("form.save")}
-          </button>
-        )}
       </div>
       {shown !== null && (
         <>
@@ -267,97 +582,17 @@ function FeatureRow({ feature, provider }: { feature: Feature; provider: Provide
   );
 }
 
-// Cap is the monthly token cap (spec 015): this month's use against it as a plain meter, and the field.
-function Cap() {
-  const { t, i18n } = useTranslation();
-  const tz = useTimeZone();
-  const id = useId();
-  const qc = useQueryClient();
-  const cap = useQuery({ queryKey: ["ai", "cap"], queryFn: () => get<CapStatus>("/ai/cap") });
-  const [value, setValue] = useState<number | null | undefined>(undefined);
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-  if (!cap.data) return null;
-  const st = cap.data;
-  const n = (v: number) => v.toLocaleString(i18n.language);
-  const date = formatTime(st.resets_at, i18n.language, tz);
-  const shown = value === undefined ? (st.monthly_tokens || null) : value;
-  const save = async (ev: FormEvent) => {
-    ev.preventDefault();
-    setError(null);
-    setSaved(false);
-    try {
-      await put<CapStatus>("/ai/cap", capBody(shown), { ifMatch: st.version });
-      setValue(undefined);
-      setSaved(true);
-      await qc.invalidateQueries({ queryKey: ["ai"] });
-    } catch (e) {
-      const placed = placeError(e, t("common.network_error"));
-      setError(placed.fields.monthly_tokens ?? placed.form);
-    }
-  };
-  return (
-    <section className={f.section} aria-labelledby={id}>
-      <div className={f.about}>
-        <h2 id={id}>{t("ai.cap")}</h2>
-        <p>{t("ai.cap_explain")}</p>
-      </div>
-      <form className={`${f.form} ${f.box}`} onSubmit={(ev) => void save(ev)} aria-label={t("ai.cap")}>
-        <div className={c.capBlock} data-state={st.state}>
-          <p className={c.capValue}>
-            {st.monthly_tokens > 0
-              ? t("ai.cap_used", { used: n(st.used), cap: n(st.monthly_tokens), percent: st.percent })
-              : t("ai.cap_used_none", { used: n(st.used) })}
-          </p>
-          {st.monthly_tokens > 0 && (
-            <div
-              className={c.meter}
-              role="meter"
-              aria-label={t("ai.cap_meter")}
-              aria-valuemin={0}
-              aria-valuemax={st.monthly_tokens}
-              aria-valuenow={Math.min(st.used, st.monthly_tokens)}
-              aria-valuetext={t("ai.cap_used", { used: n(st.used), cap: n(st.monthly_tokens), percent: st.percent })}
-            >
-              <span style={{ width: `${capFill(st)}%` }} />
-              <i style={{ left: `${capWarnAt}%` }} />
-            </div>
-          )}
-          {st.state === "warning" && (
-            <p className={f.error} role="status">
-              {t("ai.cap_warning", { percent: st.percent, date })}
-            </p>
-          )}
-          {st.state === "reached" && (
-            <p className={f.error} role="alert">
-              {t("ai.cap_reached", { date })}
-            </p>
-          )}
-          <p className={f.hint}>{t("ai.cap_resets", { date })}</p>
-        </div>
-        <NumberField label={t("ai.cap_field")} hint={t("ai.cap_hint")} value={shown} onChange={setValue} min={0} step={1} example="2000000" error={error ?? undefined} />
-        {saved && (
-          <p className={f.ok} role="status">
-            {t("ai.cap_saved")}
-          </p>
-        )}
-        <div className={f.buttons}>
-          <button className={f.primary}>{t("form.save")}</button>
-        </div>
-      </form>
-    </section>
-  );
-}
-
 function UsageTable() {
   const { t, i18n } = useTranslation();
   const tz = useTimeZone();
+  const now = useNow();
   const id = useId();
   const usage = useQuery({ queryKey: ["ai", "usage"], queryFn: () => get<Usage>("/ai/usage") });
   const rows = usage.data?.features ?? [];
   const sum = totals(rows);
   const n = (v: number) => v.toLocaleString(i18n.language);
   const last = usage.data?.last_failure;
+  const noCalls = usage.isSuccess && sum.calls === 0 && sum.failed === 0 && sum.skipped === 0 && sum.tokens_in === 0 && sum.tokens_out === 0;
   return (
     <section className={f.section} aria-labelledby={id}>
       <div className={f.about}>
@@ -365,100 +600,46 @@ function UsageTable() {
         <p>{t("ai.usage_explain")}</p>
       </div>
       <div className={`${f.box} ${c.calendarWrap}`} tabIndex={0} role="region" aria-labelledby={id}>
-        <table className={c.audit}>
-          <thead>
-            <tr>
-              <th>{t("ai.usage_feature")}</th>
-              <th>{t("ai.usage_calls")}</th>
-              <th>{t("ai.usage_failed")}</th>
-              <th>{t("ai.usage_skipped")}</th>
-              <th>{t("ai.usage_tokens")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[...rows, sum].map((r) => (
-              <tr key={r.feature}>
-                <td>{t("ai.feature." + r.feature)}</td>
-                <td>{n(r.calls)}</td>
-                <td>{n(r.failed)}</td>
-                <td>{n(r.skipped)}</td>
-                <td>{t("ai.tokens", { in: n(r.tokens_in), out: n(r.tokens_out) })}</td>
+        {noCalls ? (
+          <Empty inPanel className={f.full}>
+            {t("ai.usage_none")}
+          </Empty>
+        ) : (
+          <table className={c.audit}>
+            <thead>
+              <tr>
+                <th>{t("ai.usage_feature")}</th>
+                <th>{t("ai.usage_calls")}</th>
+                <th>{t("ai.usage_failed")}</th>
+                <th>{t("ai.usage_skipped")}</th>
+                <th>{t("ai.usage_tokens")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {[...rows, sum].map((r) => (
+                <tr key={r.feature}>
+                  <th scope="row" className={c.usageName}>
+                    {t("ai.feature." + r.feature)}
+                  </th>
+                  <td className={r.calls === 0 ? `${c.usageNum} ${c.zero}` : c.usageNum}>{n(r.calls)}</td>
+                  <td className={r.failed === 0 ? `${c.usageNum} ${c.zero}` : c.usageNum}>{n(r.failed)}</td>
+                  <td className={r.skipped === 0 ? `${c.usageNum} ${c.zero}` : c.usageNum}>{n(r.skipped)}</td>
+                  <td className={r.tokens_in === 0 && r.tokens_out === 0 ? `${c.usageNum} ${c.zero}` : c.usageNum}>
+                    {t("ai.tokens", { in: n(r.tokens_in), out: n(r.tokens_out) })}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
         {last && (
-          <p className={last.failing_since ? f.error : f.hint}>
+          <p className={last.failing_since ? f.error : f.hint} title={stamp(last.failing_since || last.at, i18n.language, tz)}>
             {last.failing_since
-              ? t("ai.failing", { reason: t("ai.reason." + last.reason, { defaultValue: last.reason }), since: formatTime(last.failing_since, i18n.language, tz) })
-              : t("ai.last_failure", { reason: t("ai.reason." + last.reason, { defaultValue: last.reason }), at: formatTime(last.at, i18n.language, tz) })}
+              ? t("ai.failing", { reason: t("ai.reason." + last.reason, { defaultValue: last.reason }), since: dayTime(last.failing_since, i18n.language, tz, now) })
+              : t("ai.last_failure", { reason: t("ai.reason." + last.reason, { defaultValue: last.reason }), at: dayTime(last.at, i18n.language, tz, now) })}
           </p>
         )}
       </div>
-    </section>
-  );
-}
-
-// Mcp is the Model Context Protocol switch (spec 010, story 5): AI assistants read Epiak, and act
-// only with a token allowed to write.
-function Mcp() {
-  const { t } = useTranslation();
-  const id = useId();
-  const qc = useQueryClient();
-  const settings = useQuery({ queryKey: ["settings"], queryFn: () => get<{ mcp_enabled: boolean; version: number }>("/settings") });
-  const [error, setError] = useState<string | null>(null);
-  const endpoint = window.location.origin + "/api/v1/mcp";
-  const [draft, setDraft] = useState<boolean | null>(null); // the switch as chosen here, until saved
-  const [saved, setSaved] = useState(false);
-  const on = draft ?? !!settings.data?.mcp_enabled;
-  const dirty = draft !== null && draft !== !!settings.data?.mcp_enabled;
-  const save = async (ev: FormEvent) => {
-    ev.preventDefault();
-    if (!settings.data) return;
-    setError(null);
-    try {
-      await patch("/settings", { mcp_enabled: on }, { ifMatch: settings.data.version });
-      await qc.invalidateQueries({ queryKey: ["settings"] });
-      await qc.invalidateQueries({ queryKey: ["ai", "status"] });
-      setDraft(null);
-      setSaved(true);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : t("common.network_error"));
-    }
-  };
-  return (
-    <section className={f.section} aria-labelledby={id}>
-      <div className={f.about}>
-        <h2 id={id}>{t("ai.mcp")}</h2>
-        <p>{t("ai.mcp_explain")}</p>
-      </div>
-      <form className={`${f.form} ${f.box}`} onSubmit={save} aria-label={t("ai.mcp")}>
-        <div className={f.rows}>
-          <Toggle
-            label={t("ai.mcp_on")}
-            hint={t("ai.mcp_on_hint")}
-            checked={on}
-            onChange={(v) => {
-              setSaved(false);
-              setDraft(v);
-            }}
-          />
-        </div>
-        {error && (
-          <p className={f.error} role="alert">
-            {error}
-          </p>
-        )}
-        <TextField label={t("ai.mcp_endpoint")} value={endpoint} onChange={() => undefined} readOnly spellCheck={false} />
-        <p className={f.hint}>{t("ai.mcp_example")}</p>
-        <pre className={`${c.calendarWrap} ${c.request}`} tabIndex={0} role="region" aria-label={t("ai.mcp_example")}>
-          {pretty({ mcpServers: { epiak: { type: "http", url: endpoint, headers: { Authorization: "Bearer <" + t("ai.mcp_token") + ">" } } } })}
-        </pre>
-        <p className={f.hint}>
-          {t("ai.mcp_tokens")} <Link to="/settings/tokens">{t("settings.area.tokens.title")}</Link>
-        </p>
-        <SaveBar dirty={dirty} saved={saved} onCancel={() => setDraft(null)} />
-      </form>
     </section>
   );
 }

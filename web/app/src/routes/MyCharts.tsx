@@ -2,15 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type DragEvent } from "react";
+import { useState, type DragEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useOutletContext } from "react-router";
 import { Chart } from "../charts/Chart";
 import type { PinnedInput } from "../charts/Pin";
 import { ShowOnPanel } from "../charts/ShowOnPanel";
 import { periods, toQueries, type PackageChart } from "../charts/host";
 import type { SeriesQuery, Unit } from "../charts/query";
 import { call, del, get, patch } from "../api/client";
+import { Empty } from "../components/Empty";
 import h from "./Host.module.css";
 import s from "./MyCharts.module.css";
 
@@ -55,6 +56,7 @@ function definition(p: Pinned, charts: Map<string, PackageChart[]>): { queries: 
 // move buttons from the keyboard; kept on the server, so every device shows the same.
 export default function MyCharts() {
   const { t } = useTranslation();
+  const tabs = useOutletContext<ReactNode>();
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ["mycharts"], queryFn: () => get<Pinned[]>("/me/charts") });
   // The charts of every host with a pinned chart, as their pages get them.
@@ -102,10 +104,13 @@ export default function MyCharts() {
     <section className={s.page}>
       <div className={s.head}>
         <h1>{t("nav.charts")}</h1>
-        <ShowOnPanel charts={inputs} label={t("showpanel.all")} />
+        <div className={s.headRight}>
+          <ShowOnPanel charts={inputs} label={t("showpanel.all")} />
+          {tabs}
+        </div>
       </div>
       {items.length === 0 ? (
-        <p className={h.muted}>{t("mycharts.empty")}</p>
+        <Empty>{t("mycharts.empty")}</Empty>
       ) : (
         <ol className={s.grid}>
           {items.map((p, i) => {

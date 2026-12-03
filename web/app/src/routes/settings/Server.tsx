@@ -6,9 +6,10 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { get, patch, post } from "../../api/client";
 import { formatTime, useTimeZone } from "../../components/Time";
+import { ChoiceRow } from "../../forms/ChoiceRow";
 import { Confirm } from "../../forms/Confirm";
 import { Conflict } from "../../forms/Conflict";
-import { DurationField, NumberField, Select, TextField, Toggle } from "../../forms/fields";
+import { DurationField, NumberField, Select, TextField } from "../../forms/fields";
 import { SaveBar } from "../../forms/SaveBar";
 import { SecretField } from "../../forms/SecretField";
 import { useForm } from "../../forms/useForm";
@@ -158,12 +159,16 @@ function HeartbeatCheck({ configured, dirty }: { configured: boolean; dirty: boo
     line = hb.last_ok ? t("heartbeat.last_ok", { time }) : t("heartbeat.last_failed", { time, reason: hb.last_error ?? "" });
   }
   return (
-    <div className={f.rows}>
-      <p role="status">{line}</p>
-      <p>{configured ? t(dirty ? "heartbeat.save_first" : "heartbeat.test_hint") : t("heartbeat.need_url")}</p>
-      <button type="button" className={f.secondary} onClick={send} aria-busy={busy} disabled={busy || !configured || dirty}>
-        {t(busy ? "heartbeat.sending" : "heartbeat.send_now")}
-      </button>
+    <div className={`${f.form} ${f.full}`}>
+      <p className={f.hint} role="status">
+        {line}
+      </p>
+      <p className={f.hint}>{configured ? t(dirty ? "heartbeat.save_first" : "heartbeat.test_hint") : t("heartbeat.need_url")}</p>
+      <div className={f.buttons}>
+        <button type="button" className={f.secondary} onClick={send} aria-busy={busy} disabled={busy || !configured || dirty}>
+          {t(busy ? "heartbeat.sending" : "heartbeat.send_now")}
+        </button>
+      </div>
       {err && (
         <p className={f.error} role="alert">
           {err}
@@ -191,18 +196,18 @@ function ZoneNote({ machine, onUse }: { machine: MachineZone; onUse: (zone: stri
   const browserOffset = -new Date().getTimezoneOffset() * 60;
   const differs = !!browser && browserOffset !== machine.offset_s;
   return (
-    <div className={f.rows}>
-      <div className={f.row}>
-        <div>
-          <strong>{t("server.zone_machine", { name: machine.name, offset: offsetLabel(machine.offset_s) })}</strong>
-          <span>{differs ? t("server.zone_differs", { zone: browser, offset: offsetLabel(browserOffset) }) : t("server.zone_same")}</span>
-        </div>
-        {differs && (
+    <div className={f.form}>
+      <p className={f.hint}>
+        <strong>{t("server.zone_machine", { name: machine.name, offset: offsetLabel(machine.offset_s) })}</strong>{" "}
+        {differs ? t("server.zone_differs", { zone: browser, offset: offsetLabel(browserOffset) }) : t("server.zone_same")}
+      </p>
+      {differs && (
+        <div className={f.buttons}>
           <button type="button" className={f.secondary} onClick={() => onUse(browser)}>
             {t("server.zone_use", { zone: browser })}
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -297,11 +302,7 @@ function ServerForm({ settings }: { settings: Settings }) {
       case "duration":
         return <DurationField key={x.name} label={label} hint={t("server.range_duration", { min: x.min, max: x.max })} value={Number(d[x.name] ?? 0)} onChange={(v) => set(x.name, v)} error={error} />;
       case "toggle":
-        return (
-          <div key={x.name} className={f.rows}>
-            <Toggle label={label} hint={t("server.hint." + x.name)} checked={!!d[x.name]} onChange={(v) => set(x.name, v)} />
-          </div>
-        );
+        return <ChoiceRow key={x.name} label={label} hint={t("server.hint." + x.name)} checked={!!d[x.name]} onChange={(v) => set(x.name, v)} />;
       case "severity":
         return (
           <Select
@@ -330,15 +331,9 @@ function ServerForm({ settings }: { settings: Settings }) {
       case "proxies": {
         const list = status.data?.trusted_proxies ?? [];
         return (
-          <div key={x.name} className={f.form}>
-            <div className={f.rows}>
-              <div className={f.row}>
-                <div>
-                  <strong>{label}</strong>
-                  <span>{list.length > 0 ? list.join(", ") : t("server.trusted_proxies_none")}</span>
-                </div>
-              </div>
-            </div>
+          <div key={x.name} className={`${f.field} ${f.full}`}>
+            <span className={f.legend}>{label}</span>
+            <p className={f.hint}>{list.length > 0 ? list.join(", ") : t("server.trusted_proxies_none")}</p>
             <p className={f.hint}>{t("server.hint." + x.name)}</p>
           </div>
         );
@@ -381,7 +376,13 @@ function ServerForm({ settings }: { settings: Settings }) {
             {form.formError}
           </p>
         )}
-        <SaveBar dirty={dirty} saving={saving} saved={saved} onCancel={revert} />
+        <SaveBar
+          dirty={dirty}
+          saving={saving}
+          saved={saved}
+          changes={[...form.changes((k) => t("server.field." + k)), ...(policy.dirty ? [t("policy.title")] : [])]}
+          onDiscard={revert}
+        />
       </form>
       <RemoteWriteSources />
       <Confirm

@@ -9,34 +9,39 @@ import { Icon } from "./Icon";
 import s from "./SettingsFrame.module.css";
 
 // SettingsFrame is the one frame of every Settings screen (spec 030, DESIGN.md §4 "Settings
-// screens"): the way back (to Settings, and to the list a detail page belongs to), the title, a line
-// on what the screen is for, the screen's main action on the right, and the content below, in the
-// width the page grid gives it. A screen names its area; a detail page names its own title and its
-// parent list.
+// screens", §5): the way back (to Settings by default, or a custom back target such as Hosts, plus
+// the parent list on a detail page), the title, a line on what the screen is for, the screen's main
+// action on the right, and the content below capped at 920 px unless `wide` is requested for a list
+// or table that needs the width.
 export function SettingsFrame({
   area,
   title,
   description,
+  back,
   parent,
   actions,
+  wide = false,
   children,
 }: {
   area?: string; // settings.area.<area>.title and .explain
   title?: string;
   description?: ReactNode;
+  back?: { to: string; label: string }; // overrides the default ‹ Settings link
   parent?: { to: string; label: string }; // a detail page: the list it belongs to
   actions?: ReactNode;
+  wide?: boolean; // full window width for data lists and tables
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const heading = title ?? (area ? t(`settings.area.${area}.title`) : "");
   const line = description === undefined ? (area ? t(`settings.area.${area}.explain`) : null) : description;
+  const root = back ?? { to: "/settings", label: t("rail.settings") };
   return (
-    <section className={`${f.page} ${s.frame}`}>
+    <section className={`${f.page} ${s.frame} ${wide ? s.wide : ""}`}>
       <nav className={s.crumbs} aria-label={t("settings.breadcrumb")}>
-        <Link to="/settings" className={s.back}>
+        <Link to={root.to} className={s.back}>
           <Icon name="arrow" size={14} />
-          {t("rail.settings")}
+          {root.label}
         </Link>
         {parent && (
           <>

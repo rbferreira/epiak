@@ -11,9 +11,12 @@ import { ApiError, get, post } from "../api/client";
 import { refetchEvery, useLive } from "../api/live";
 import { can, useMe } from "../api/session";
 import { Chart } from "../charts/Chart";
-import { formatTime, Since, stamp, useTimeZone } from "../components/Time";
+import { Mark } from "../components/Mark";
+import { SeverityBadge, severityTone } from "../components/Status";
+import { dayTime, useTimeZone } from "../components/Time";
 import { TimeZoneNote } from "../components/TimeZoneNote";
 import { useNow } from "../components/useNow";
+import { When } from "../components/When";
 import { proposals } from "../api/knowledge";
 import { KnowledgeSection } from "../components/KnowledgeSection";
 import { DiagnosePanel } from "../components/DiagnosePanel";
@@ -136,7 +139,7 @@ export default function Incident() {
     },
     onSuccess: (m) => {
       setConfirming(false);
-      setNotice(t("incident.maintenance_until", { time: formatTime(m.ends_at, i18n.language, tz) }));
+      setNotice(t("incident.maintenance_until", { time: dayTime(m.ends_at, i18n.language, tz, now) }));
       void qc.invalidateQueries({ queryKey: ["incident", id] });
       void qc.invalidateQueries({ queryKey: ["overview"] });
     },
@@ -177,9 +180,9 @@ export default function Incident() {
       <header className={s.head}>
         <div className={s.headMain}>
           <div className={s.badges}>
-            <span className={s.sev}>{t("severity." + inc.severity)}</span>
-            <span className={s.state}>{t(closed ? "incident.state.closed" : "incident.state." + inc.state)}</span>
-            {inc.maintenance && <span className={s.state}>{t("incident.in_maintenance")}</span>}
+            <SeverityBadge severity={inc.severity} resolved={resolved} />
+            <Mark>{t(closed ? "incident.state.closed" : "incident.state." + inc.state)}</Mark>
+            {inc.maintenance && <Mark tone="maintenance">{t("incident.in_maintenance")}</Mark>}
           </div>
           <h1 className={s.title}>{inc.title || inc.root_name}</h1>
           <p className={s.reason}>{inc.reason}</p>
@@ -225,36 +228,42 @@ export default function Incident() {
           <div>
             <dt>{t("incident.opened_at")}</dt>
             <dd>
-              <Since iso={inc.opened_at} now={now} /> · <time dateTime={inc.opened_at}>{stamp(inc.opened_at, i18n.language, tz)}</time>
+              <When at={inc.opened_at} now={now} exact align="left" />
             </dd>
           </div>
-          {resolved && inc.resolved_at ? (
+          {resolved && inc.resolved_at && (
             <>
               <div>
                 <dt>{t(closed ? "incident.closed_at" : "incident.resolved_at")}</dt>
                 <dd>
-                  <Since iso={inc.resolved_at} now={now} /> · <time dateTime={inc.resolved_at}>{stamp(inc.resolved_at, i18n.language, tz)}</time>
+                  <When at={inc.resolved_at} now={now} exact align="left" />
                 </dd>
               </div>
-
               <div>
                 <dt>{t("incident.lasted")}</dt>
                 <dd>{duration(new Date(inc.opened_at), new Date(inc.resolved_at))}</dd>
               </div>
             </>
-          ) : (
-            <div>
-              <dt>{t("incident.open_for")}</dt>
-              <dd>{duration(new Date(inc.opened_at), new Date(now))}</dd>
-            </div>
           )}
           <div>
             <dt>{t(resolved ? "incident.taken_resolved" : "incident.taken")}</dt>
-            <dd data-nobody={inc.acknowledged_by ? undefined : ""}>{inc.acknowledged_by ?? t(resolved ? "incident.nobody_resolved" : "incident.nobody")}</dd>
+            <dd data-nobody={inc.acknowledged_by ? undefined : ""}>
+              {inc.acknowledged_by ? (
+                inc.acknowledged_by
+              ) : resolved ? (
+                t("incident.nobody_resolved")
+              ) : (
+                <Mark tone={severityTone(inc.severity)} pulse>
+                  {t("incident.nobody")}
+                </Mark>
+              )}
+            </dd>
           </div>
           <div>
             <dt>{t("incident.affected")}</dt>
-            <dd>{failing.length}</dd>
+            <dd data-zero={failing.length === 0 ? "" : undefined} title={reached.length === 0 ? t("incident.no_impacted") : undefined}>
+              {failing.length}
+            </dd>
           </div>
         </dl>
       </header>
@@ -282,7 +291,7 @@ export default function Incident() {
 
       {!resolved && operator && host && <DiagnosePanel host={host} incident={inc.id} />}
 
-      <div className={s.body}>
+      <div className={s.body} data-solo={!host && reached.length === 0 ? "" : undefined}>
         <section className={s.panel} aria-labelledby="timeline">
           <div className={s.panelHead}>
             <h2 id="timeline">{t("incident.timeline")}</h2>
@@ -307,36 +316,36 @@ export default function Incident() {
           </ol>
         </section>
 
-        <div className={s.side}>
-          {host && (
-            <Chart
-              title={t("incident.chart_ping", { name: inc.root_name })}
-              queries={[{ expr: pingOf(host), label: "ping" }]}
-              unit="seconds"
-              periodS={range[1] - range[0]}
-              range={range}
-              band={{ from: openedS, to: endS, color: severityToken(inc.severity) }}
-              height={200}
-            />
-          )}
-          <section className={s.panel} aria-labelledby="impacted">
-            <div className={s.panelHead}>
-              <h2 id="impacted">{t("incident.impacted", { count: failing.length })}</h2>
-            </div>
-            {reached.length === 0 ? (
-              <p className={s.calm}>{t("incident.no_impacted")}</p>
-            ) : (
-              <ul className={s.list}>
-                {reached.map((a) => (
-                  <li key={a.name} data-recovered={a.recovered ? "" : undefined}>
-                    <span className={s.impName}>{a.name}</span>
-                    <span className={s.muted}>{a.recovered ? t("incident.recovered") : <Since iso={a.since} now={now} />}</span>
-                  </li>
-                ))}
-              </ul>
+        {(host || reached.length > 0) && (
+          <div className={s.side}>
+            {host && (
+              <Chart
+                title={t("incident.chart_ping", { name: inc.root_name })}
+                queries={[{ expr: pingOf(host), label: "ping" }]}
+                unit="seconds"
+                periodS={range[1] - range[0]}
+                range={range}
+                band={{ from: openedS, to: endS, color: severityToken(inc.severity) }}
+                height={200}
+              />
             )}
-          </section>
-        </div>
+            {reached.length > 0 && (
+              <section className={s.panel} aria-labelledby="impacted">
+                <div className={s.panelHead}>
+                  <h2 id="impacted">{t("incident.impacted", { count: failing.length })}</h2>
+                </div>
+                <ul className={s.list}>
+                  {reached.map((a) => (
+                    <li key={a.name} data-recovered={a.recovered ? "" : undefined}>
+                      <span className={s.impName}>{a.name}</span>
+                      <span className={s.muted}>{a.recovered ? t("incident.recovered") : <When at={a.since} now={now} />}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        )}
       </div>
 
       <KnowledgeSection object={inc.root} incident={inc.id} offered={proposals(inc.root, host ? { name: host } : undefined)} />

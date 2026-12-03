@@ -6,10 +6,11 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { del, get, patch, post } from "../api/client";
+import { ChoiceRow, ChoiceRows } from "../forms/ChoiceRow";
 import { Confirm } from "../forms/Confirm";
 import { Conflict } from "../forms/Conflict";
 import { DependsPicker } from "../forms/DependsPicker";
-import { DurationField, LabelsField, NumberField, Select, TextField, Toggle } from "../forms/fields";
+import { DurationField, LabelsField, NumberField, Select, TextField } from "../forms/fields";
 import { SecretField } from "../forms/SecretField";
 import { useForm } from "../forms/useForm";
 import { canTest, checkBody, foundLine, shownTest, testBody, testLine, testScope, type TestOutcome, type TestResult } from "./check-test";
@@ -403,12 +404,12 @@ export function CheckForm({ initial, onDone, warnings = [] }: { initial: CheckDr
             error={e.severity}
             options={severities.map((sv) => ({ value: sv, label: t("severity." + sv) }))}
           />
-          <div className={f.rows}>
-            <Toggle label={t("checkform.flapping")} hint={t("checkform.flapping_hint")} checked={d.flapping} onChange={(v) => form.set("flapping", v)} />
-            <Toggle label={t("checkform.micro_outages")} hint={t("checkform.micro_outages_hint")} checked={d.micro_outages} onChange={(v) => form.set("micro_outages", v)} />
-            <Toggle label={t("checkform.reminders")} hint={t("checkform.reminders_hint")} checked={d.reminders} onChange={(v) => form.set("reminders", v)} />
-            <Toggle label={t("checkform.enabled")} hint={t("checkform.enabled_hint")} checked={d.enabled} onChange={(v) => form.set("enabled", v)} />
-          </div>
+          <ChoiceRows>
+            <ChoiceRow label={t("checkform.flapping")} hint={t("checkform.flapping_hint")} checked={d.flapping} onChange={(v) => form.set("flapping", v)} />
+            <ChoiceRow label={t("checkform.micro_outages")} hint={t("checkform.micro_outages_hint")} checked={d.micro_outages} onChange={(v) => form.set("micro_outages", v)} />
+            <ChoiceRow label={t("checkform.reminders")} hint={t("checkform.reminders_hint")} checked={d.reminders} onChange={(v) => form.set("reminders", v)} />
+            <ChoiceRow label={t("checkform.enabled")} hint={t("checkform.enabled_hint")} checked={d.enabled} onChange={(v) => form.set("enabled", v)} />
+          </ChoiceRows>
           <DependsPicker
             value={d.depends_on ?? []}
             onChange={(next) => form.set("depends_on", next)}
@@ -426,16 +427,16 @@ export function CheckForm({ initial, onDone, warnings = [] }: { initial: CheckDr
       {d.type !== "speed" && testScope(d) && <p className={f.hint}>{t(testScope(d) ?? "")}</p>}
       <div className={f.buttons}>
         <button className={f.primary} aria-busy={form.saving} disabled={form.saving || jsonBad || (!creating && !form.dirty)}>
-          {creating ? t("checkform.add") : t("form.save")}
+          {creating ? t("checkform.create") : t("form.save")}
+        </button>
+        <button type="button" className={f.secondary} onClick={() => onDone()}>
+          {creating ? t("common.cancel") : t("form.discard")}
         </button>
         {d.type !== "speed" && (
           <button type="button" className={f.secondary} aria-busy={testing} disabled={testing || !canTest(d, e)} onClick={runTest}>
             {testing ? t("checkform.testing") : t("checkform.test")}
           </button>
         )}
-        <button type="button" className={f.secondary} onClick={() => onDone()}>
-          {t("common.cancel")}
-        </button>
       </div>
       <div className={f.live} role="status" aria-live="polite" aria-atomic="true" data-testid="check-test-result">
         {outcome?.result && line && (

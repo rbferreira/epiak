@@ -5,8 +5,8 @@
 import { useTranslation } from "react-i18next";
 import { useMe } from "../api/session";
 
-export function useTimeZone(): string | undefined {
-  return useMe().data?.utc ? "UTC" : undefined;
+export function useTimeZone(enabled = true): string | undefined {
+  return useMe(enabled).data?.utc ? "UTC" : undefined;
 }
 
 // formatTime is a full date and time, as a tooltip or a timeline shows it.
@@ -36,12 +36,33 @@ export function shortTime(iso: string, lang: string, timeZone?: string): string 
   return `${day} ${time}`;
 }
 
-// dayTime is a day and a time to the minute: "17/10 06:07", under a relative time.
-export function dayTime(iso: string, lang: string, timeZone?: string): string {
+function yearOf(d: Date, timeZone?: string): string {
+  return new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone }).format(d);
+}
+
+// dayTime is a day and a time to the minute: "17/10 06:07", under a relative time; includes the
+// year only when `now` is given and the instant falls in a different calendar year.
+export function dayTime(iso: string, lang: string, timeZone?: string, now?: number): string {
+  const d = new Date(iso);
+  if (now !== undefined && yearOf(d, timeZone) !== yearOf(new Date(now), timeZone)) {
+    const day = new Intl.DateTimeFormat(lang, { day: "2-digit", month: "2-digit", year: "numeric", timeZone }).format(d);
+    const time = new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(d);
+    return `${day} ${time}`;
+  }
   return shortTime(iso, lang, timeZone).replace(/:\d\d$/, "");
 }
 
 // ago is a short relative time: "3 min", "2 h", "5 d".
+// exactTime is the instant to the second, for the page of one thing: "03/12 09:29:07", with the
+// year when it is not this one and "UTC" when the times are shown in UTC.
+export function exactTime(iso: string, lang: string, timeZone?: string, now?: number): string {
+  const d = new Date(iso);
+  const withYear = now !== undefined && yearOf(d, timeZone) !== yearOf(new Date(now), timeZone);
+  const day = new Intl.DateTimeFormat(lang, { day: "2-digit", month: "2-digit", ...(withYear ? { year: "numeric" as const } : {}), timeZone }).format(d);
+  const time = new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone }).format(d);
+  return `${day} ${time}${timeZone === "UTC" ? " UTC" : ""}`;
+}
+
 export function ago(iso: string, now: number, lang: string): string {
   const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
   const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "always", style: "short" });
@@ -49,6 +70,20 @@ export function ago(iso: string, now: number, lang: string): string {
   if (s < 3600) return rtf.format(-Math.floor(s / 60), "minute");
   if (s < 86400) return rtf.format(-Math.floor(s / 3600), "hour");
   return rtf.format(-Math.floor(s / 86400), "day");
+}
+
+// relative is a short relative time for either a past instant (reusing ago) or a future one
+// ("in 2 h", "in 3 yr.").
+export function relative(iso: string, now: number, lang: string): string {
+  const ms = new Date(iso).getTime();
+  if (ms <= now) return ago(iso, now, lang);
+  const s = Math.max(0, Math.round((ms - now) / 1000));
+  const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "always", style: "short" });
+  if (s < 3600) return rtf.format(Math.max(1, Math.ceil(s / 60)), "minute");
+  if (s < 86400) return rtf.format(Math.round(s / 3600), "hour");
+  const days = Math.round(s / 86400);
+  if (days >= 365) return rtf.format(Math.round(days / 365), "year");
+  return rtf.format(days, "day");
 }
 
 // Since shows how long ago, with the exact time on hover and for screen readers.

@@ -6,7 +6,9 @@ import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
 import { ApiError, get } from "../api/client";
 import { Brand } from "../components/Brand";
-import { formatTime } from "../components/Time";
+import { dayTime, stamp } from "../components/Time";
+import { useNow } from "../components/useNow";
+import { When } from "../components/When";
 import s from "./StatusPage.module.css";
 import { blockDay, level, percent, type PublicEntry, type PublicPage } from "./status-pages-data";
 
@@ -22,7 +24,7 @@ function Strip({ entry, generated }: { entry: PublicEntry; generated: string }) 
   );
 }
 
-function Row({ entry, generated, lang }: { entry: PublicEntry; generated: string; lang: string }) {
+function Row({ entry, generated, now }: { entry: PublicEntry; generated: string; now: number }) {
   const { t } = useTranslation();
   return (
     <li className={s.row}>
@@ -44,7 +46,7 @@ function Row({ entry, generated, lang }: { entry: PublicEntry; generated: string
           {entry.incidents.map((x) => (
             <li key={x.opened_at + x.title}>
               <strong>{t("statuspage.incident", { name: x.title })}</strong>
-              <time dateTime={x.opened_at}>{t("statuspage.since", { time: formatTime(x.opened_at, lang) })}</time>
+              <When at={x.opened_at} now={now} since timeZone={null} />
             </li>
           ))}
         </ul>
@@ -57,6 +59,7 @@ function Row({ entry, generated, lang }: { entry: PublicEntry; generated: string
 // the administrator chose. It is outside the signed-in shell and reads the public route only.
 export default function StatusPage() {
   const { t, i18n } = useTranslation();
+  const now = useNow();
   const { slug } = useParams();
   const q = useQuery({
     queryKey: ["public-status", slug ?? ""],
@@ -84,10 +87,12 @@ export default function StatusPage() {
           </p>
           <ul className={s.rows}>
             {q.data.entries.map((e, i) => (
-              <Row key={i} entry={e} generated={q.data.generated_at} lang={i18n.language} />
+              <Row key={i} entry={e} generated={q.data.generated_at} now={now} />
             ))}
           </ul>
-          <p className={s.foot}>{t("statuspage.updated", { time: formatTime(q.data.generated_at, i18n.language) })}</p>
+          <p className={s.foot} title={stamp(q.data.generated_at, i18n.language)}>
+            {t("statuspage.updated", { time: dayTime(q.data.generated_at, i18n.language, undefined, now) })}
+          </p>
         </>
       )}
     </main>

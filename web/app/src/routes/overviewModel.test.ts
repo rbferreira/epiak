@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { Forecast } from "./forecast-data";
-import { alertAction, checkCounter, lastResolved, nearestForecast, watched } from "./overviewModel";
+import { alertAction, checkCounter, lastResolved, nearestForecast, severitySplit, watched } from "./overviewModel";
 
 const fc = (host: string, crosses_at: string): Forecast => ({
   host,
@@ -84,5 +84,21 @@ describe("alertAction", () => {
   it("has none when the series' host is unknown or the object has no screen", () => {
     expect(alertAction({ id: 8, root: "threshold:r3/abc" }, rows)).toBeNull();
     expect(alertAction({ id: 1, root: "target:node" }, rows)).toBeNull();
+  });
+});
+
+describe("severitySplit", () => {
+  it("counts open incidents in severity order with the top severity first", () => {
+    expect(severitySplit([{ severity: "high" }, { severity: "critical" }, { severity: "critical" }, { severity: "low" }])).toEqual({
+      top: "critical",
+      counts: [
+        { severity: "critical", count: 2 },
+        { severity: "high", count: 1 },
+        { severity: "low", count: 1 },
+      ],
+    });
+  });
+  it("returns null when there are no open incidents", () => {
+    expect(severitySplit([])).toBeNull();
   });
 });

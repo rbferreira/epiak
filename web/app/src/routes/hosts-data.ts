@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The Hosts screen's figures and ordering, apart from the screen so they can be tested.
+import { asRuleSeverity, worstSeverity, type RuleSeverity } from "../components/problemRule";
 import { level, worst, type HostMetrics, type Level, type Metric } from "./host-metrics";
-import type { OverviewRow } from "./overview-data";
+import type { IncidentSummary, OverviewRow } from "./overview-data";
 
 export interface HostCounts {
   total: number;
@@ -133,6 +134,82 @@ export function alertName(i: { root: string; root_name: string; reason: string; 
   // An incident whose name is empty still has a key: never a badge with no text.
   const shown = name.trim() || title || i.root;
   return value.length > 0 && value.length <= 10 && /\d/.test(value) && shown !== i.root ? `${shown} ${value}` : shown;
+}
+
+// hostRule is the 4 px left rule of a host or standalone check row (DESIGN.md §2, §4): critical
+// when down, else the worst open severity on it; a warning limit or impacted state is medium;
+// nothing when nothing is open (or while in maintenance or disabled).
+export function hostRule(r: OverviewRow, m: HostMetrics | undefined, incidents: readonly IncidentSummary[]): RuleSeverity | undefined {
+  if (r.state === "maintenance" || r.state === "disabled") return undefined;
+  if (r.state === "down") return "critical";
+  const severities: (string | undefined)[] = [];
+  const byId = new Map(incidents.map((i) => [i.id, i]));
+  const ids = new Set<number>(r.alerts ?? []);
+  if (r.incident !== undefined) ids.add(r.incident);
+  for (const id of ids) {
+    const inc = byId.get(id);
+    if (!inc || inc.maintenance) continue;
+    severities.push(asRuleSeverity(inc.severity) ?? (inc.severity === "info" ? undefined : "medium"));
+  }
+  if (r.kind === "host" && m) {
+    for (const k of ["cpu", "memory", "disk"] as const) {
+      const v = m[k];
+      if (v === undefined) continue;
+      const lv = level(k, v);
+      if (lv === "crit") severities.push("critical");
+      else if (lv === "warn") severities.push("medium");
+    }
+  }
+  if (r.state === "impacted") severities.push("medium");
+  if (r.state === "up" && r.problems > 0) {
+    const prefix = r.name + "/";
+    const checkSevs = incidents
+      .filter((i) => !i.maintenance && i.root.startsWith("check:") && i.root_name.startsWith(prefix))
+      .map((i) => asRuleSeverity(i.severity));
+    const worstCheck = worstSeverity(checkSevs);
+    severities.push(worstCheck ?? "high");
+  }
+  return worstSeverity(severities);
+}
+
+// shortAlertName turns an open incident on a host row into a short mark (a word or two, never a
+// sentence) and puts the full description in `title` (DESIGN.md §4, "Mark").
+export function shortAlertName(
+  i: { root: string; root_name: string; title?: string; reason: string; part?: string },
+  host: string,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): { label: string; title: string } {
+  const full = alertName(i, host);
+  if (full === null) {
+    const base = i.title || t("hosts.own_open");
+    return {
+      label: t("hosts.own_open_short"),
+      title: i.reason && !base.includes(i.reason) ? `${base} · ${i.reason}` : base,
+    };
+  }
+  const sentence = i.title || full;
+  const title = i.reason && !sentence.includes(i.reason) ? `${sentence} · ${i.reason}` : sentence;
+  if (i.root.startsWith("port:") || /^(?:porta nova|new port|exposed port)\b/i.test(full)) {
+    return { label: t("hosts.mark_new_port"), title };
+  }
+  if (
+    i.root.startsWith("container:") ||
+    /^(?:contêiner|container)\b/i.test(full) ||
+    /\b(?:fails its health check|falha na verificação de saúde|vanished|sumiu|out of memory|falta de memória)\b/i.test(full)
+  ) {
+    const vanished = /\b(?:vanished|sumiu)\b/i.test(`${full} ${i.title ?? ""}`);
+    return { label: t(vanished ? "hosts.mark_container_vanished" : "hosts.mark_container_failing"), title };
+  }
+  if (full.length > 24 && /\b(?:restarted|reiniciou)\b/i.test(full)) {
+    return { label: t("hosts.mark_restarted"), title };
+  }
+  if (full.length <= 24) return { label: full, title };
+  const part = i.part?.trim();
+  if (part && part.length <= 24) return { label: part, title };
+  if (i.root.startsWith("check:")) return { label: t("hosts.mark_check_failing"), title };
+  if (i.root.startsWith("agent:")) return { label: t("hosts.mark_agent_silent"), title };
+  const cut = full.slice(0, 23).replace(/\s+\S*$/, "").trim() || full.slice(0, 23).trim();
+  return { label: `${cut}…`, title };
 }
 
 export function inHostView(r: OverviewRow, m: HostMetrics | undefined, v: HostView): boolean {

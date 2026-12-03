@@ -88,9 +88,15 @@ test("the model's claim shows the fact it rests on, the invented one is left out
   const block = page.getByRole("region", { name: "Probable cause" });
   const model = block.getByRole("group", { name: "Written by fake-1" });
   await expect(model).toContainText("Nothing listens on the port.");
-  await expect(model).toContainText("it says it is fairly sure");
-  await expect(model).toContainText(claim);
-  await expect(model).toContainText("Rests on");
+  // Its own confidence is a short label, with the whole sentence on it.
+  await expect(model.getByTitle("it says it is fairly sure")).toHaveText("Fairly sure");
+  // The reasoning is folded behind one line that says how much is inside, and opens.
+  const reasoning = model.locator("details");
+  await expect(reasoning.locator("summary")).toContainText("1 point · 1 fact");
+  await expect(model.getByText(claim)).toBeHidden();
+  await reasoning.locator("summary").click();
+  await expect(model.getByText(claim)).toBeVisible();
+  await expect(reasoning.locator("[data-fact]")).toHaveCount(1);
   await expect(model).toContainText("1 unsupported claim left out");
   await expect(model).not.toContainText("A deploy ran just before.");
   await expect(model).not.toContainText("evil.example.net");

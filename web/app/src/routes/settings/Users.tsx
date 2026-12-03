@@ -6,10 +6,12 @@ import { Fragment, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, del, get, patch, post } from "../../api/client";
 import { useMe } from "../../api/session";
+import { ChoiceRow } from "../../forms/ChoiceRow";
 import { Confirm } from "../../forms/Confirm";
-import { Select, TextField, Toggle } from "../../forms/fields";
+import { Select, TextField } from "../../forms/fields";
 import { useUnsaved } from "../../forms/useUnsaved";
 import { placeError } from "../../forms/useForm";
+import { Mark } from "../../components/Mark";
 import { Sessions } from "../../components/Sessions";
 import { SettingsFrame } from "../../components/SettingsFrame";
 import f from "../Form.module.css";
@@ -44,6 +46,7 @@ export default function Users() {
   return (
     <SettingsFrame
       area="users"
+      wide
       actions={
         <button type="button" className={f.primary} disabled={adding} onClick={() => setAdding(true)}>
           {t("users.add")}
@@ -153,12 +156,12 @@ function UserLine({ user: u, policy, menuOpen, onMenu, pane, onPane }: {
   ];
   return (
     <Fragment>
-      <tr className={c.row} data-attention={needs ? "" : undefined} data-quiet={u.disabled ? "" : undefined}>
+      <tr className={c.row} data-rule={needs ? "medium" : undefined} data-quiet={u.disabled ? "" : undefined}>
         <td>
           <div className={c.line1}>
             <span className={`${c.name} ${c.mono}`}>{u.username}</span>
-            {isMe && <span className={c.badge} data-level="quiet">{t("users.you")}</span>}
-            {u.disabled && <span className={c.badge} data-level="quiet">{t("users.disabled")}</span>}
+            {isMe && <Mark data-level="quiet">{t("users.you")}</Mark>}
+            {u.disabled && <Mark data-level="quiet">{t("users.disabled")}</Mark>}
           </div>
           <div className={c.meta}>
             <span>{u.disabled ? t("users.disabled") : t("users.enabled")}</span>
@@ -166,7 +169,7 @@ function UserLine({ user: u, policy, menuOpen, onMenu, pane, onPane }: {
           </div>
         </td>
         <td>{t("role." + u.role)}</td>
-        <td>{u.two_factor ? t("users.two_factor_on") : needs ? <span className={c.badge}>{t("users.password_only")}</span> : <span className={c.muted}>{t("users.password_only")}</span>}</td>
+        <td>{u.two_factor ? t("users.two_factor_on") : needs ? <Mark tone="medium">{t("users.password_only")}</Mark> : <span className={c.muted}>{t("users.password_only")}</span>}</td>
         <td className={c.cellActions}>
           <span className={c.actions}>
             <button type="button" className={f.secondary} aria-expanded={pane === "edit"} onClick={() => onPane(pane === "edit" ? null : "edit")}>
@@ -264,9 +267,7 @@ function EditUser({ user: u, onClose }: { user: User; onClose: () => void }) {
         error={errors.role}
         options={roles.map((r) => ({ value: r, label: t("role." + r) }))}
       />
-      <div className={f.rows}>
-        <Toggle label={t("users.can_sign_in")} hint={t("users.can_sign_in_hint")} checked={!draft.disabled} onChange={(v) => setDraft({ ...draft, disabled: !v })} />
-      </div>
+      <ChoiceRow label={t("users.can_sign_in")} hint={t("users.can_sign_in_hint")} checked={!draft.disabled} onChange={(v) => setDraft({ ...draft, disabled: !v })} />
       {errors.disabled && (
         <p className={f.error} role="alert">
           {errors.disabled}
@@ -282,7 +283,7 @@ function EditUser({ user: u, onClose }: { user: User; onClose: () => void }) {
           {t("form.save")}
         </button>
         <button type="button" className={f.secondary} onClick={onClose}>
-          {t("common.cancel")}
+          {t("form.discard")}
         </button>
       </div>
       {leave}
@@ -326,7 +327,7 @@ function AddUser({ onDone }: { onDone: () => void }) {
       )}
       <div className={f.buttons}>
         <button className={f.primary} aria-busy={saving} disabled={saving}>
-          {t("users.add")}
+          {t("users.create")}
         </button>
         <button type="button" className={f.secondary} onClick={onDone}>
           {t("common.cancel")}

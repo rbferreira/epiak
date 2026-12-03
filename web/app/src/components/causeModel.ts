@@ -18,6 +18,7 @@ export interface Claim {
 
 export interface ModelAnswer {
   summary: string;
+  check_first?: string | null;
   confidence: "high" | "medium" | "low";
   claims: Claim[];
   dropped: number;
@@ -80,4 +81,23 @@ export function answerNotes(a: ModelAnswer): { key: string; count?: number }[] {
   else if (a.claims.length === 0) out.push({ key: "cause.no_claims" });
   if (a.dropped > 0) out.push({ key: "cause.dropped", count: a.dropped });
   return out;
+}
+
+// reasoningCounts returns how many claims and how many cited facts sit inside the folded reasoning
+// block (spec 105, US3.3).
+export function reasoningCounts(claims: readonly Claim[]): { claims: number; facts: number } {
+  let facts = 0;
+  for (const c of claims) facts += c.facts.length;
+  return { claims: claims.length, facts };
+}
+
+// checkFirstText trims the optional check_first field, returning null when absent or blank (spec 105, US3.2).
+export function checkFirstText(a: Pick<ModelAnswer, "check_first">): string | null {
+  const text = (a.check_first ?? "").trim();
+  return text ? text : null;
+}
+
+// formatClaimIndex numbers each claim as "01", "02", ... for clean tabular alignment.
+export function formatClaimIndex(index: number): string {
+  return String(index + 1).padStart(2, "0");
 }

@@ -7,14 +7,15 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { ApiError, del, patch } from "../api/client";
 import { format } from "../charts/query";
+import { Mark } from "../components/Mark";
+import { severityTone } from "../components/Status";
+import { When } from "../components/When";
 import { Confirm } from "../forms/Confirm";
 import { RowMenu, type MenuItem } from "./settings/ListParts";
 import c from "./settings/Lists.module.css";
 import f from "./Form.module.css";
 import m from "./Containers.module.css";
-import { actionsOf, facts, forgetTitle, labelOf, reasons, stateText, usageKey, type ContainerInfo, type Reason, type Usage } from "./containersModel";
-
-const critical: Reason[] = ["exited", "oom", "vanished"];
+import { actionsOf, containerRule, facts, forgetTitle, labelOf, reasons, rowStateWord, stateAt, usageKey, type ContainerInfo, type Reason, type Usage } from "./containersModel";
 
 // containerPath is where a container's own page is: its charts.
 export const containerPath = (host: string, name: string) => `/hosts/${encodeURIComponent(host)}/containers/${encodeURIComponent(name)}`;
@@ -46,14 +47,16 @@ function useContainerWrites(host: string, name: string) {
 interface RowProps {
   container: ContainerInfo;
   usage: Usage | undefined;
+  incidentSeverity?: string;
+  omitReasons?: readonly Reason[];
   operator: boolean;
   now: number;
 }
 
-// ContainerRow is one container in the house list pattern (DESIGN.md §4): its name, a badge only
-// when something needs someone, its state in words; a second line only when there is something to
-// say; compact CPU and memory; one action, and the rest behind "···".
-export function ContainerRow({ container: k, usage, operator, now }: RowProps) {
+// ContainerRow is one container in the house list pattern (DESIGN.md §4): its name, a mark only
+// when something needs someone (coloured only through an open incident), its state word when not
+// already marked, its age in the time column, compact CPU and memory, and one action.
+export function ContainerRow({ container: k, usage, incidentSeverity, omitReasons, operator, now }: RowProps) {
   const { t } = useTranslation();
   const [menu, setMenu] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -61,6 +64,11 @@ export function ContainerRow({ container: k, usage, operator, now }: RowProps) {
   const label = labelOf(k);
   const title = label.title;
   const why = reasons(k);
+  const shownWhy = omitReasons?.length ? why.filter((r) => !omitReasons.includes(r)) : why;
+  const rule = containerRule(k, incidentSeverity);
+  const incTone = incidentSeverity ? severityTone(incidentSeverity) : "medium";
+  const stateWord = rowStateWord(k, why, t);
+  const at = stateAt(k);
   const a = actionsOf(k, operator);
   const second = facts(k, usage?.exits24h, t);
   const running = k.state === "running" || k.state === "restarting";
@@ -73,24 +81,24 @@ export function ContainerRow({ container: k, usage, operator, now }: RowProps) {
   if (a.forget) items.push({ label: t("containers.menu_forget"), onClick: () => setAsking(true), danger: true });
   return (
     <>
-      <tr className={c.row} data-attention={why.length > 0 ? "" : undefined} data-quiet={!running && why.length === 0 ? "" : undefined} data-container={usageKey(k.host, k.name)}>
+      <tr className={c.row} data-rule={rule} data-quiet={!running && why.length === 0 ? "" : undefined} data-container={usageKey(k.host, k.name)}>
         <td className={c.cellMain}>
           <span className={`${c.line1} ${m.line}`}>
             <Link to={containerPath(k.host, k.name)} className={c.name}>
               {title}
             </Link>
-            {why.map((r) =>
+            {shownWhy.map((r) =>
               r === "incident" ? (
-                <Link key={r} to={`/incidents/${k.incident}`} className={c.badge} data-level="critical">
-                  {t("containers.why_incident")}
+                <Link key={r} to={`/incidents/${k.incident}`} className={m.badgeLink}>
+                  <Mark tone={incTone}>
+                    {t("containers.why_incident")}
+                  </Mark>
                 </Link>
               ) : (
-                <span key={r} className={c.badge} data-level={critical.includes(r) ? "critical" : undefined}>
-                  {t("containers.why_" + r)}
-                </span>
+                <Mark key={r}>{t("containers.why_" + r)}</Mark>
               ),
             )}
-            <span className={m.state}>{stateText(k, now, t)}</span>
+            {stateWord && <span className={m.state}>{stateWord}</span>}
           </span>
           {(second.length > 0 || k.coolify || label.raw) && (
             <span className={c.sub}>
@@ -120,6 +128,9 @@ export function ContainerRow({ container: k, usage, operator, now }: RowProps) {
         </td>
         <td className={m.num} data-none={memory === undefined ? "" : undefined} aria-label={t("containers.col_memory")} title={memoryTitle}>
           {memory ?? "–"}
+        </td>
+        <td className={`${c.cellFact} ${m.time}`} aria-label={t("containers.col_since")}>
+          {at ? <When at={at} now={now} since /> : <span className={c.muted}>—</span>}
         </td>
         <td className={c.cellActions}>
           <span className={c.actions}>
@@ -159,6 +170,7 @@ export function ContainerHead() {
         <col />
         <col style={{ width: 84 }} />
         <col style={{ width: 104 }} />
+        <col style={{ width: 120 }} />
         <col style={{ width: 210 }} />
       </colgroup>
       <thead>
@@ -169,6 +181,9 @@ export function ContainerHead() {
           </th>
           <th scope="col" className={m.num}>
             {t("containers.col_memory")}
+          </th>
+          <th scope="col" className={m.time}>
+            {t("containers.col_since")}
           </th>
           <th scope="col">
             <span className={c.sr}>{t("lists.col_actions")}</span>

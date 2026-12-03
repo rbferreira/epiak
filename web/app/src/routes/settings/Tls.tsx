@@ -5,11 +5,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, get, post, put } from "../../api/client";
-import { formatTime, useTimeZone } from "../../components/Time";
-import { Confirm } from "../../forms/Confirm";
+import { CopyButton } from "../../components/CopyText";
 import { SettingsFrame } from "../../components/SettingsFrame";
+import { When } from "../../components/When";
+import { Confirm } from "../../forms/Confirm";
 import f from "../Form.module.css";
-import h from "../Host.module.css";
+import { Fact } from "../HostHeader";
+import hh from "../HostHeader.module.css";
 import c from "./Settings.module.css";
 
 interface Info {
@@ -127,28 +129,20 @@ export default function Tls() {
 }
 
 function Describe({ info }: { info: Info }) {
-  const { t, i18n } = useTranslation();
-  const tz = useTimeZone();
+  const { t } = useTranslation();
   return (
-    <dl className={h.facts}>
-      <div>
-        <dt>{t("tls.names")}</dt>
-        <dd className={h.mono}>{info.dns_names.join(", ") || info.subject}</dd>
-      </div>
-      <div>
-        <dt>{t("tls.expires")}</dt>
-        <dd>{formatTime(info.not_after, i18n.language, tz)}</dd>
-      </div>
-      <div>
-        <dt>{t("tls.issuer")}</dt>
-        <dd>{info.self_signed ? t("tls.self_signed") : t("tls.ca_signed")}</dd>
-      </div>
-      <div>
-        <dt>{t("tls.fingerprint")}</dt>
-        <dd className={`${h.mono} ${c.wrap}`}>
-          {info.fingerprint_sha256}
-        </dd>
-      </div>
-    </dl>
+    <div className={hh.card}>
+      <dl className={hh.facts}>
+        <Fact label={t("tls.names")}>{info.dns_names.join(", ") || info.subject}</Fact>
+        <Fact label={t("tls.expires")}>
+          <When at={info.not_after} since align="left" />
+        </Fact>
+        <Fact label={t("tls.issuer")}>{info.self_signed ? t("tls.self_signed") : t("tls.ca_signed")}</Fact>
+        <Fact label={t("tls.fingerprint")}>
+          <span className={c.wrap}>{info.fingerprint_sha256}</span>
+          <CopyButton text={info.fingerprint_sha256} className={f.secondary} />
+        </Fact>
+      </dl>
+    </div>
   );
 }

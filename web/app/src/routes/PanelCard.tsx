@@ -5,22 +5,22 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { del, get, patch, put } from "../api/client";
+import { Mark } from "../components/Mark";
 import { Segmented } from "../components/Segmented";
-import { formatTime, useTimeZone } from "../components/Time";
+import { When } from "../components/When";
 import fm from "../forms/Forms.module.css";
 import f from "./Form.module.css";
 import p from "./Panels.module.css";
 import { PanelPicker } from "./PanelPicker";
 import { BoardLimit, miniLayout, shiftId, type BoardRow, type Content, type PanelAccess } from "./panels-data";
 
-// State is what a panel is doing as a word with its mark: a dot only for "in use" (DESIGN.md §2).
+// State is what a panel is doing as a plain mark with its state dot (DESIGN.md §4, "Mark").
 export function State({ state }: { state: PanelAccess["state"] }) {
   const { t } = useTranslation();
   return (
-    <span className={p.badge} data-state={state}>
-      <i aria-hidden="true" />
+    <Mark dot data-state={state}>
       {t("panels.state." + state)}
-    </span>
+    </Mark>
   );
 }
 
@@ -56,8 +56,7 @@ function Mini({ content, rows }: { content: Content; rows: BoardRow[] }) {
 // PanelCard is one live panel: what it is doing, what it shows, a miniature of it, and its board
 // (spec 024, spec 028).
 export function PanelCard({ panel, onRevoke }: { panel: PanelAccess; onRevoke: () => void }) {
-  const { t, i18n } = useTranslation();
-  const tz = useTimeZone();
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const [picking, setPicking] = useState(false);
   const board = useQuery({ queryKey: ["panel-board", panel.id], queryFn: () => get<BoardRow[]>(`/panels/${panel.id}/charts`) });
@@ -80,7 +79,6 @@ export function PanelCard({ panel, onRevoke }: { panel: PanelAccess; onRevoke: (
     onSettled: refreshBoard,
   });
   const ids = rows.map((r) => r.id);
-  const seen = panel.last_seen_at ? formatTime(panel.last_seen_at, i18n.language, tz) : t("panels.never");
   const error = setContent.error ?? drop.error ?? order.error;
 
   return (
@@ -89,7 +87,8 @@ export function PanelCard({ panel, onRevoke }: { panel: PanelAccess; onRevoke: (
         <h2>{panel.name}</h2>
         <State state={panel.state} />
       </header>
-      {panel.state !== "claimed" && <p className={p.note}>{t("panels.note." + panel.state)}</p>}
+      <div className={p.cardBody}>
+        {panel.state !== "claimed" && <p className={p.note}>{t("panels.note." + panel.state)}</p>}
       <div className={p.shows}>
         <Segmented<Content>
           label={t("panels.content")}
@@ -143,12 +142,16 @@ export function PanelCard({ panel, onRevoke }: { panel: PanelAccess; onRevoke: (
           {error.message}
         </p>
       )}
-      <footer className={p.cardFoot}>
-        <span className={p.seen}>{t("panels.last_seen", { time: seen })}</span>
-        <button type="button" className={`${f.secondary} ${fm.danger}`} onClick={onRevoke}>
-          {t("panels.revoke")}
-        </button>
-      </footer>
+        <footer className={p.cardFoot}>
+          <button type="button" className={`${f.secondary} ${fm.danger}`} onClick={onRevoke}>
+            {t("panels.revoke")}
+          </button>
+          <span className={p.seen}>
+            <span className={p.seenLabel}>{t("panels.last_contact")}</span>
+            {panel.last_seen_at ? <When at={panel.last_seen_at} since /> : <span className={p.seenNone}>{t("panels.never")}</span>}
+          </span>
+        </footer>
+      </div>
       {picking && <PanelPicker panel={panel} have={rows} onClose={() => setPicking(false)} />}
     </article>
   );

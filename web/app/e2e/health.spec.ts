@@ -54,7 +54,7 @@ test("a host's health checks: verdict, facts, the one that needs someone, and wh
   // What needs someone has its severity word and a link to its incident; nothing else does.
   const oom = block.locator('li[data-id="oom"]');
   await expect(oom).toContainText("4 programs stopped in the last 24 hours");
-  await expect(oom).toContainText("critical");
+  await expect(oom).toContainText("Critical");
   await expect(oom.getByRole("link", { name: /Incident 7/ })).toHaveAttribute("href", "/incidents/7");
   await expect(block.locator('li[data-state="attention"]')).toHaveCount(1);
   await expect(block.locator("[data-severity]")).toHaveCount(2); // the row and the word of its severity

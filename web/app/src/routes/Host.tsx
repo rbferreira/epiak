@@ -22,10 +22,12 @@ import { MaintenanceControl, MaintenanceNote, MaintenanceRow } from "../componen
 import { Segmented } from "../components/Segmented";
 import { TimeZoneNote } from "../components/TimeZoneNote";
 import { LabelChip } from "../components/LabelChip";
+import { asRuleSeverity } from "../components/problemRule";
 import { SeverityBadge, StateBadge } from "../components/Status";
 import { HostPorts } from "../components/HostPorts";
-import { formatTime, Since, useTimeZone } from "../components/Time";
+import { dayTime, useTimeZone } from "../components/Time";
 import { useNow } from "../components/useNow";
+import { When } from "../components/When";
 import { proposals } from "../api/knowledge";
 import { KnowledgeSection } from "../components/KnowledgeSection";
 import { BulkBar } from "../forms/BulkBar";
@@ -98,6 +100,8 @@ interface AgentView {
 
 interface IncidentRow {
   id: number;
+  title?: string;
+  root_name?: string;
   severity: string;
   state: string;
   reason: string;
@@ -310,7 +314,7 @@ export default function Host() {
               ? t("host.agent_connected", { version: agent.data.version })
               : t("host.agent_silent", {
                   version: agent.data.version,
-                  when: agent.data.last_seen_at ? formatTime(agent.data.last_seen_at, i18n.language, tz) : "–",
+                  when: agent.data.last_seen_at ? dayTime(agent.data.last_seen_at, i18n.language, tz, now) : "–",
                 })
             : t("host.no_agent")}
         </Fact>
@@ -511,14 +515,23 @@ export default function Host() {
           <p className={s.muted}>{t("host.no_incidents")}</p>
         ) : (
           <ul className={`${s.list} ${s.incidents}`}>
-            {incidents.data.map((i) => (
-              <li key={i.id}>
-                <SeverityBadge severity={i.severity} resolved={i.state === "resolved"} />
-                <Link to={`/incidents/${i.id}`}>{i.reason}</Link>
-                <span className={s.muted}>{t("incident.state." + i.state)}</span>
-                <Since iso={i.opened_at} now={now} />
-              </li>
-            ))}
+            {incidents.data.map((i) => {
+              const title = i.title || i.root_name || i.reason;
+              const sub = i.reason && i.reason !== title ? i.reason : null;
+              return (
+                <li key={i.id} className={s.incRow} data-rule={i.state === "resolved" ? "resolved" : asRuleSeverity(i.severity)}>
+                  <SeverityBadge severity={i.severity} resolved={i.state === "resolved"} />
+                  <span className={s.incBody}>
+                    <Link to={`/incidents/${i.id}`} className={s.incTitle}>
+                      {title}
+                    </Link>
+                    {sub && <span className={s.incReason}>{sub}</span>}
+                  </span>
+                  <span className={s.incState}>{t("incident.state." + i.state)}</span>
+                  <When at={i.opened_at} now={now} since />
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
@@ -602,7 +615,7 @@ function Install({ host, hasAgent }: { host: string; hasAgent: boolean }) {
       {cmd.data ? (
         <div className={s.install}>
           <CopyText text={cmd.data.command} />
-          <p className={s.muted}>{t("host.install_expires", { time: formatTime(cmd.data.expires_at, i18n.language, tz) })}</p>
+          <p className={s.muted}>{t("host.install_expires", { time: dayTime(cmd.data.expires_at, i18n.language, tz, Date.now()) })}</p>
         </div>
       ) : (
         <>

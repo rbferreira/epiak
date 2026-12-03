@@ -21,7 +21,7 @@ export default function Inside() {
   const q = useQuery({ queryKey: ["inside"], queryFn: () => get<InsideData>("/status/inside"), refetchInterval: 60_000 });
   const d = q.data;
   return (
-    <SettingsFrame area="inside" description={t("inside.lead")}>
+    <SettingsFrame area="inside" description={t("inside.lead")} wide>
       {d && (
         <p className={s.note}>
           {t("inside.profile." + d.profile)}

@@ -8,6 +8,7 @@ import { Link, useSearchParams } from "react-router";
 import { ApiError, get, patch, post } from "../api/client";
 import g from "../components/Glide.module.css";
 import { Icon } from "../components/Icon";
+import { Mark } from "../components/Mark";
 import { SettingsFrame } from "../components/SettingsFrame";
 import { Tick } from "../components/Tick";
 import { ago, formatTime, useTimeZone } from "../components/Time";
@@ -149,6 +150,7 @@ export default function Found() {
       title={t("found.title")}
       description={t("found.explain")}
       parent={{ to: "/settings/discovery", label: t("settings.area.discovery.title") }}
+      wide
       actions={
         <>
           <Link to="/network-map" className={f.secondary}>
@@ -315,14 +317,14 @@ export default function Found() {
                               {name || <span className={c.noName}>{t("found.no_name")}</span>}
                             </button>
                             {isNew(d) && (
-                              <span className={c.badgeNew} title={t("found.new_hint")}>
+                              <Mark title={t("found.new_hint")}>
                                 {t("found.badge_new")}
-                              </span>
+                              </Mark>
                             )}
                             {isExposed(d) && (
-                              <span className={c.badgeExposed} title={t("found.exposed_explain")}>
-                                {t("found.badge_exposed")} · {(d.exposed ?? []).join(", ")}
-                              </span>
+                              <Mark tone="medium" upper title={t("found.exposed_explain")}>
+                                {`${t("found.badge_exposed")} · ${(d.exposed ?? []).join(", ")}`}
+                              </Mark>
                             )}
                           </span>
                           <span className={c.meta}>
@@ -332,7 +334,6 @@ export default function Found() {
                           </span>
                         </td>
                         <td className={c.cellKind}>
-                          <span className={c.line1}>{t("found.type_" + (d.type ?? "unknown"))}</span>
                           {d.os && <span className={c.sub}>{t("found.os_short_" + d.os)}</span>}
                         </td>
                         <td className={c.cellPorts}>

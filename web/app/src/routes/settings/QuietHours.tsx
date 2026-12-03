@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useTranslation } from "react-i18next";
-import { ClockField, Select, Toggle } from "../../forms/fields";
+import { ChoiceRow } from "../../forms/ChoiceRow";
+import { ClockField, Select } from "../../forms/fields";
 import f from "../Form.module.css";
 import s from "../../forms/Forms.module.css";
 import q from "./QuietHours.module.css";
@@ -30,9 +31,7 @@ export function QuietHoursFields({ value, onChange, errors, held = 0 }: Props) {
       <span className={f.legend} id="quiet-title">
         {t("quiet.title")}
       </span>
-      <div className={f.rows}>
-        <Toggle label={t("quiet.enable")} hint={t("quiet.enable_hint")} checked={value !== null} onChange={(on) => onChange(on ? blankQuiet() : null)} />
-      </div>
+      <ChoiceRow label={t("quiet.enable")} hint={t("quiet.enable_hint")} checked={value !== null} onChange={(on) => onChange(on ? blankQuiet() : null)} />
       {value && (
         <div className={q.body}>
           <div className={q.fields}>

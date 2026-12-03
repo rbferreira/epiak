@@ -1,0 +1,36 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The one empty state (DESIGN.md §5): a panel's centred muted sentence with an optional action
+   under it. Standalone, it draws its own panel; inside an existing panel (inPanel), it draws no
+   inner box. */
+.empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 12px;
+  padding: 24px 18px;
+  text-align: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: var(--lift);
+  min-width: 0;
+}
+.inPanel {
+  padding: 20px 18px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.text {
+  margin: 0;
+  max-width: 72ch;
+  font: 400 14px/1.45 var(--font);
+  color: var(--muted);
+}
+.action {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}

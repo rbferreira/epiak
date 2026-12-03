@@ -5,7 +5,8 @@ import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { del, get, put } from "../api/client";
-import { NumberField, Toggle } from "../forms/fields";
+import { ChoiceRow } from "../forms/ChoiceRow";
+import { NumberField } from "../forms/fields";
 import { placeError } from "../forms/useForm";
 import f from "./Form.module.css";
 import s from "./Host.module.css";
@@ -133,9 +134,7 @@ function OverrideForm({ host, threshold, current, onDone }: { host: string; thre
         value={value}
         onChange={setValue}
       />
-      <div className={f.rows}>
-        <Toggle label={t("hostthresholds.enabled")} hint={t("hostthresholds.enabled_hint")} checked={enabled} onChange={setEnabled} />
-      </div>
+      <ChoiceRow label={t("hostthresholds.enabled")} hint={t("hostthresholds.enabled_hint")} checked={enabled} onChange={setEnabled} />
       {error && (
         <p className={f.error} role="alert">
           {error}
@@ -143,14 +142,14 @@ function OverrideForm({ host, threshold, current, onDone }: { host: string; thre
       )}
       <div className={f.buttons}>
         <button className={f.primary}>{t("form.save")}</button>
+        <button type="button" className={f.secondary} onClick={onDone}>
+          {t("form.discard")}
+        </button>
         {current.own && (
           <button type="button" className={f.secondary} onClick={backToPackage}>
             {t("hostthresholds.back_to_package")}
           </button>
         )}
-        <button type="button" className={f.secondary} onClick={onDone}>
-          {t("common.cancel")}
-        </button>
       </div>
     </form>
   );

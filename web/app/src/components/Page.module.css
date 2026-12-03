@@ -50,7 +50,7 @@
   color: var(--strong);
 }
 .error { color: var(--crit); margin: 0; }
-.muted { color: var(--muted); margin: 0; }
+.muted { color: var(--muted); margin: 0; max-width: 72ch; }
 .secret {
   font-family: var(--mono);
   font-size: 17px;

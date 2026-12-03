@@ -3,12 +3,13 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useOutletContext } from "react-router";
 import { ApiError, del, get, post } from "../api/client";
 import { CopyText } from "../components/CopyText";
 import { Segmented } from "../components/Segmented";
-import { formatTime, useTimeZone } from "../components/Time";
+import { When } from "../components/When";
 import { Confirm } from "../forms/Confirm";
 import f from "./Form.module.css";
 import p from "./Panels.module.css";
@@ -99,8 +100,8 @@ function NewPanel({ onClose }: { onClose: () => void }) {
 // Panels is where administrators create and revoke panel accesses and choose what each shows
 // (FR-018, FR-020, spec 024, spec 028): a card per live panel, the revoked ones folded away.
 export default function Panels() {
-  const { t, i18n } = useTranslation();
-  const tz = useTimeZone();
+  const { t } = useTranslation();
+  const tabs = useOutletContext<ReactNode>();
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ["panels"], queryFn: () => get<PanelAccess[]>("/panels") });
   const [creating, setCreating] = useState(false);
@@ -113,7 +114,6 @@ export default function Panels() {
     },
   });
   const { live, revoked } = splitPanels(list.data ?? []);
-  const when = (iso: string | null) => (iso ? formatTime(iso, i18n.language, tz) : "–");
 
   return (
     <section className={p.page}>
@@ -122,9 +122,12 @@ export default function Panels() {
           <h1>{t("panels.heading")}</h1>
           <p className={p.lead}>{t("panels.explain")}</p>
         </div>
-        <button type="button" className={f.primary} onClick={() => setCreating(true)}>
-          {t("panels.new")}
-        </button>
+        <div className={p.headActions}>
+          {tabs}
+          <button type="button" className={f.primary} onClick={() => setCreating(true)}>
+            {t("panels.new")}
+          </button>
+        </div>
       </header>
       {list.isSuccess && live.length === 0 && (
         <ol className={p.steps} aria-label={t("panels.steps")}>
@@ -152,7 +155,10 @@ export default function Panels() {
               <li key={x.id}>
                 <strong>{x.name}</strong>
                 <State state="revoked" />
-                <span className={p.seen}>{t("panels.last_seen", { time: when(x.last_seen_at) })}</span>
+                <span className={p.seen}>
+                  <span className={p.seenLabel}>{t("panels.last_contact")}</span>
+                  {x.last_seen_at ? <When at={x.last_seen_at} since /> : <span className={p.seenNone}>–</span>}
+                </span>
               </li>
             ))}
           </ul>

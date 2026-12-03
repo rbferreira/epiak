@@ -25,4 +25,6 @@
 }
 .tools button:disabled { opacity: 0.4; cursor: default; }
 .source { font-family: var(--mono); font-size: 13px; color: var(--muted); }
-.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.head h1 { margin: 0; font: 600 22px/1.2 var(--font); color: var(--strong); }
+.headRight { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

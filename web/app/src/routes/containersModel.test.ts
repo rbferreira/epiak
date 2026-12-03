@@ -7,6 +7,7 @@ import {
   actionsOf,
   COLLAPSE,
   containerLines,
+  containerRule,
   facts,
   forgetTitle,
   groupByHost,
@@ -16,9 +17,12 @@ import {
   matches,
   needsSomeone,
   reasons,
+  rowStateWord,
+  sharedReasons,
   shown,
   sorted,
   span,
+  stateAt,
   stateText,
   tally,
   usageByContainer,
@@ -215,7 +219,7 @@ describe("facts", () => {
   it("is the image alone for a plain container", () => {
     expect(facts(base, undefined, t)).toEqual(["nginx:1.27"]);
   });
-  it("adds only what there is to say", () => {
+  it("adds only what there is to say, omitting unhealthy and noting unexpected exit code", () => {
     const out = facts(c({ compose_project: "shop", health: "healthy", expected: true }), 3, t);
     expect(out).toEqual([
       "nginx:1.27",
@@ -224,6 +228,36 @@ describe("facts", () => {
       'containers.fact_restarts {"count":3}',
       "containers.fact_expected",
     ]);
+    expect(facts(c({ health: "unhealthy" }), undefined, t)).toEqual(["nginx:1.27"]);
+    expect(facts(c({ state: "exited", exit_requested: false, exit_code: 137 }), undefined, t)).toEqual([
+      "nginx:1.27",
+      'containers.fact_exit_code {"code":137}',
+    ]);
+  });
+});
+
+describe("containerRule, stateAt and rowStateWord", () => {
+  it("uses the incident's own severity, medium for non-incident attention, and none when calm", () => {
+    expect(containerRule(base)).toBeUndefined();
+    expect(containerRule(c({ health: "unhealthy" }))).toBe("medium");
+    expect(containerRule(c({ incident: 11, state: "gone", expected: true }), "high")).toBe("high");
+    expect(containerRule(c({ incident: 11 }), "critical")).toBe("critical");
+    expect(containerRule(c({ incident: 11 }), "info")).toBeUndefined();
+    expect(containerRule(c({ incident: 11, health: "unhealthy" }), "info")).toBe("medium");
+  });
+
+  it("picks the state timestamp and omits state words already shown as a mark", () => {
+    const vanished = c({ state: "gone", expected: true, gone_at: "2026-11-28T12:00:00Z" });
+    expect(stateAt(vanished)).toBe("2026-11-28T12:00:00Z");
+    expect(rowStateWord(vanished, reasons(vanished), t)).toBeNull();
+
+    const exited = c({ state: "exited", exit_requested: false, exit_code: 137, finished_at: "2026-11-29T10:00:00Z" });
+    expect(stateAt(exited)).toBe("2026-11-29T10:00:00Z");
+    expect(rowStateWord(exited, reasons(exited), t)).toBeNull();
+
+    const stopped = c({ state: "exited", exit_requested: true, exit_code: 0, finished_at: "2026-11-29T10:00:00Z" });
+    expect(rowStateWord(stopped, reasons(stopped), t)).toBe("containers.state_stopped_short");
+    expect(rowStateWord(base, reasons(base), t)).toBe("containers.state_running");
   });
 });
 
@@ -317,5 +351,17 @@ describe("containerLines", () => {
     expect(containerLines([ev("a", "2026-11-01T00:00:00Z")], since)).toEqual([]);
     const flood = Array.from({ length: 40 }, (_, i) => ev("a", "2026-11-29T10:00:00Z", "container_exited", `h${i}`));
     expect(containerLines(flood, since)).toHaveLength(12);
+  });
+});
+
+describe("sharedReasons", () => {
+  it("lifts reasons shared by every container in a group of two or more, never an incident", () => {
+    const a: ContainerInfo = { ...base, name: "a", state: "gone", expected: true, incident: 10 };
+    const b: ContainerInfo = { ...base, name: "b", health: "unhealthy", incident: 11 };
+    const c: ContainerInfo = { ...base, name: "c", health: "unhealthy" };
+    expect(sharedReasons([a, b])).toEqual([]); // each row keeps the link to its own incident
+    expect(sharedReasons([a])).toEqual([]);
+    expect(sharedReasons([b, c])).toEqual(["unhealthy"]);
+    expect(sharedReasons([a, c])).toEqual([]);
   });
 });

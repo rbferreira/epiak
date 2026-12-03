@@ -1,0 +1,36 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* One way to write a time (DESIGN.md §4, "Lines and blocks with room"): how long ago in the mono
+   at 600, and optionally the short date (never seconds) in --muted under or beside it. */
+.when {
+  display: inline-grid;
+  gap: 1px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: right;
+  justify-items: end;
+}
+
+.left {
+  text-align: left;
+  justify-items: start;
+}
+
+.inline {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  justify-items: normal;
+}
+
+.main {
+  font: 600 12.5px/1.25 var(--mono);
+  color: var(--strong);
+}
+
+.sub {
+  font: 400 11.5px/1.25 var(--mono);
+  color: var(--muted);
+}

@@ -17,22 +17,22 @@ export default function Charts() {
   const admin = useMe().data?.role === "admin";
   const nav = useNavigate();
   const tab: Tab = useLocation().pathname.startsWith("/charts/panels") ? "panels" : "mine";
+  const tabs = admin ? (
+    <div className={s.tabs}>
+      <Segmented<Tab>
+        label={t("charts.tabs")}
+        value={tab}
+        onChange={(v) => nav(v === "panels" ? "/charts/panels" : "/charts")}
+        options={[
+          { value: "mine", label: t("charts.tab_mine") },
+          { value: "panels", label: t("charts.tab_panels") },
+        ]}
+      />
+    </div>
+  ) : null;
   return (
     <div className={s.page}>
-      {admin && (
-        <div className={s.tabs}>
-          <Segmented<Tab>
-            label={t("charts.tabs")}
-            value={tab}
-            onChange={(v) => nav(v === "panels" ? "/charts/panels" : "/charts")}
-            options={[
-              { value: "mine", label: t("charts.tab_mine") },
-              { value: "panels", label: t("charts.tab_panels") },
-            ]}
-          />
-        </div>
-      )}
-      <Outlet />
+      <Outlet context={tabs} />
     </div>
   );
 }

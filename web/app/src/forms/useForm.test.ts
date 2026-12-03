@@ -4,7 +4,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../api/client";
-import { changedFields, placeError, useForm } from "./useForm";
+import { changedFields, changedLabels, placeError, useForm } from "./useForm";
 
 describe("placeError", () => {
   it("puts a field error under its field, with the API's message", () => {
@@ -27,6 +27,28 @@ describe("changedFields", () => {
     const a = { address: "192.0.2.1", labels: { site: "a" }, version: 3 };
     const b = { address: "192.0.2.1", labels: { site: "b" }, version: 4 };
     expect(changedFields(a, b)).toEqual(["labels"]);
+  });
+});
+
+describe("changedLabels", () => {
+  it("maps changed fields to their on-screen labels in the map's order, skipping version and duplicates", () => {
+    const a = { name: "web1", address: "192.0.2.1", keep: 7, auto: false, version: 1 };
+    const b = { name: "web1", address: "192.0.2.2", keep: 14, auto: true, version: 2 };
+    expect(
+      changedLabels(a, b, {
+        auto: "Automatic backups",
+        keep: "Backups kept",
+        address: "Backups kept",
+        name: "Name",
+      }),
+    ).toEqual(["Automatic backups", "Backups kept"]);
+  });
+
+  it("accepts a label function and skips keys whose label is empty", () => {
+    const a = { a: 1, b: 2, c: 3 };
+    const b = { a: 9, b: 2, c: 8 };
+    const map: Record<string, string | undefined> = { a: "First", c: "" };
+    expect(changedLabels(a, b, (k) => map[k])).toEqual(["First"]);
   });
 });
 
@@ -92,5 +114,22 @@ describe("useForm", () => {
     });
     expect(result.current.dirty).toBe(false);
     expect(result.current.draft.version).toBe(2);
+  });
+
+  it("lists changed fields by label and clears them on revert or save", async () => {
+    const labels = { name: "Host name", address: "Address" };
+    const { result } = renderHook(() => useForm(host, async () => host, "net"));
+    expect(result.current.changes(labels)).toEqual([]);
+    act(() => result.current.set("address", "192.0.2.9"));
+    expect(result.current.changes(labels)).toEqual(["Address"]);
+    act(() => result.current.set("name", "web2"));
+    expect(result.current.changes(labels)).toEqual(["Host name", "Address"]);
+    act(() => result.current.revert());
+    expect(result.current.changes(labels)).toEqual([]);
+    act(() => result.current.set("address", "192.0.2.10"));
+    await act(async () => {
+      await result.current.submit(async (d) => ({ ...d, version: 2 }));
+    });
+    expect(result.current.changes(labels)).toEqual([]);
   });
 });

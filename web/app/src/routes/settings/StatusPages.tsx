@@ -8,9 +8,11 @@ import { useTranslation } from "react-i18next";
 import { ApiError, del, get, patch, post } from "../../api/client";
 import { useLabels } from "../../api/labels";
 import { CopyText } from "../../components/CopyText";
+import { Empty } from "../../components/Empty";
+import { Mark } from "../../components/Mark";
 import { SettingsFrame } from "../../components/SettingsFrame";
+import { ChoiceRow } from "../../forms/ChoiceRow";
 import { Confirm } from "../../forms/Confirm";
-import { Toggle } from "../../forms/fields";
 import f from "../Form.module.css";
 import p from "../Panels.module.css";
 import {
@@ -22,6 +24,8 @@ import {
   type PageEntry,
   type StatusPage,
 } from "../status-pages-data";
+import { RowMenu } from "./ListParts";
+import c from "./Lists.module.css";
 import s from "./StatusPages.module.css";
 
 interface Saved extends StatusPage {
@@ -150,7 +154,7 @@ function Editor({ page, onClose }: { page: StatusPage | null; onClose: () => voi
                       key={i}
                       entry={e}
                       hosts={(hosts.data ?? []).map((h) => h.name)}
-                      checks={(checks.data ?? []).map((c) => ({ value: String(c.id), label: c.host ? `${c.host}/${c.name}` : c.name }))}
+                      checks={(checks.data ?? []).map((ck) => ({ value: String(ck.id), label: ck.host ? `${ck.host}/${ck.name}` : ck.name }))}
                       labels={(labels.data?.labels ?? []).map((l) => `${l.key}=${l.value}`)}
                       onChange={(x) => setEntry(i, x)}
                       onRemove={() => setEntries((all) => all.filter((_, j) => j !== i))}
@@ -163,14 +167,14 @@ function Editor({ page, onClose }: { page: StatusPage | null; onClose: () => voi
                   </button>
                 </div>
               </div>
-              <Toggle label={t("statuspages.open")} hint={t("statuspages.open_hint")} checked={open} onChange={setOpen} />
+              <ChoiceRow label={t("statuspages.open")} hint={t("statuspages.open_hint")} checked={open} onChange={setOpen} />
               {open && <p className={p.hint}>{t("statuspages.open_warning")}</p>}
               {save.error && <p className={f.error}>{save.error instanceof ApiError ? save.error.message : String(save.error)}</p>}
               <div className={p.dialogButtons}>
-                <Dialog.Close className={f.secondary}>{t("common.cancel")}</Dialog.Close>
                 <button className={f.primary} disabled={save.isPending || !complete(name, entries)}>
-                  {page ? t("form.save") : t("statuspages.publish")}
+                  {page ? t("form.save") : t("statuspages.create")}
                 </button>
+                <Dialog.Close className={f.secondary}>{page ? t("form.discard") : t("common.cancel")}</Dialog.Close>
               </div>
             </form>
           )}
@@ -181,13 +185,15 @@ function Editor({ page, onClose }: { page: StatusPage | null; onClose: () => voi
 }
 
 // StatusPages is where an administrator publishes, changes and revokes public status pages (spec
-// 055). Nothing is public until a page is made here; the link is shown once.
+// 055, spec 105): a list row per live page (name, access mark, objects count in the facts line,
+// Edit as the row's action and New link / Revoke behind the toggle).
 export default function StatusPages() {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ["status-pages"], queryFn: () => get<StatusPage[]>("/status-pages") });
   const [editing, setEditing] = useState<StatusPage | "new" | null>(null);
   const [revoking, setRevoking] = useState<StatusPage | null>(null);
+  const [menu, setMenu] = useState<number | null>(null);
   const [made, setMade] = useState<Made | null>(null);
   const revoke = useMutation({
     mutationFn: (id: number) => del(`/status-pages/${id}`),
@@ -213,36 +219,49 @@ export default function StatusPages() {
         </button>
       }
     >
-      {list.isSuccess && live.length === 0 && <p className={f.hint}>{t("statuspages.none")}</p>}
+      {list.isSuccess && live.length === 0 && <Empty>{t("statuspages.none")}</Empty>}
       {live.length > 0 && (
-        <ul className={s.cards}>
-          {live.map((x) => (
-            <li key={x.id} className={s.card}>
-              <div className={s.cardHead}>
-                <h2>{x.name}</h2>
-                {x.open && <span className={s.badge}>{t("statuspages.badge_open")}</span>}
-                {!x.linked && <span className={s.badge}>{t("statuspages.badge_nolink")}</span>}
-              </div>
-              <p className={f.hint}>{t("statuspages.shows", { count: x.entries.length })}</p>
-              <ul className={s.names}>
-                {x.entries.map((e, i) => (
-                  <li key={i}>{e.display_name}</li>
-                ))}
-              </ul>
-              <div className={s.actions}>
-                <button type="button" className={f.secondary} onClick={() => setEditing(x)}>
-                  {t("statuspages.edit")}
-                </button>
-                <button type="button" className={f.secondary} disabled={rotate.isPending} onClick={() => rotate.mutate(x)}>
-                  {t("statuspages.new_link")}
-                </button>
-                <button type="button" className={`${f.secondary} ${s.danger}`} onClick={() => setRevoking(x)}>
-                  {t("statuspages.revoke")}
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <div className={c.wrap}>
+          <table className={c.table} aria-label={t("settings.area.statuspages.title")}>
+            <colgroup>
+              <col />
+              <col style={{ width: 140 }} />
+            </colgroup>
+            <tbody>
+              {live.map((x) => {
+                const countText = t("statuspages.objects", { count: x.entries.length });
+                const names = x.entries.map((e) => e.display_name).join(", ");
+                const facts = names ? `${countText} · ${names}` : countText;
+                const items = [
+                  { label: t("statuspages.new_link"), onClick: () => rotate.mutate(x) },
+                  { label: t("statuspages.revoke"), danger: true, onClick: () => setRevoking(x) },
+                ];
+                return (
+                  <tr key={x.id} className={c.row}>
+                    <td className={c.cellMain}>
+                      <span className={c.line1}>
+                        <span className={c.name}>{x.name}</span>
+                        {x.open && <Mark>{t("statuspages.badge_open")}</Mark>}
+                        {!x.linked && <Mark dot>{t("statuspages.badge_nolink")}</Mark>}
+                      </span>
+                      <span className={c.sub} title={facts}>
+                        {facts}
+                      </span>
+                    </td>
+                    <td className={c.cellActions}>
+                      <span className={c.actions}>
+                        <button type="button" className={f.secondary} onClick={() => setEditing(x)}>
+                          {t("statuspages.edit")}
+                        </button>
+                        <RowMenu name={x.name} items={items} open={menu === x.id} onOpen={(o) => setMenu(o ? x.id : null)} />
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
       {rotate.error && <p className={f.error}>{rotate.error.message}</p>}
       {revoked.length > 0 && (

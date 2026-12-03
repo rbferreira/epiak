@@ -9,9 +9,13 @@ import { ApiError, del, get, post, put } from "../api/client";
 import { fieldsOf, missing, subjectLink, subjectWords, toInput, type Entry, type EntryInput } from "../api/knowledge";
 import { can, useMe } from "../api/session";
 import { useAiStatus } from "../api/ai";
+import { BackLink } from "../components/BackLink";
 import { EntryForm } from "../components/EntryForm";
+import { Mark } from "../components/Mark";
 import { Rewrite } from "../components/Rewrite";
-import { formatTime, useTimeZone } from "../components/Time";
+import { useNow } from "../components/useNow";
+import { When } from "../components/When";
+import { kindTone } from "./knowledgeModel";
 import s from "../components/Knowledge.module.css";
 
 // KnowledgeEntry is one entry (spec 009, US3; reorganised by spec 023): the content first, and
@@ -20,8 +24,8 @@ import s from "../components/Knowledge.module.css";
 // refused and keeps what was typed.
 export default function KnowledgeEntry() {
   const { id } = useParams();
-  const { t, i18n } = useTranslation();
-  const tz = useTimeZone();
+  const { t } = useTranslation();
+  const now = useNow();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const operator = can(useMe().data, "operator");
@@ -60,8 +64,8 @@ export default function KnowledgeEntry() {
   if (q.isError || !q.data) {
     return (
       <section className={s.page}>
+        <BackLink to="/knowledge" label={t("knowledge.back_library")} />
         <h1>{t("knowledge.not_found")}</h1>
-        <Link to="/knowledge">{t("knowledge.back_library")}</Link>
       </section>
     );
   }
@@ -70,7 +74,6 @@ export default function KnowledgeEntry() {
   const gone = new Set(e.subjects_gone ?? []);
   const goneIncidents = new Set(e.incidents_gone ?? []);
   const err = (save.error ?? status.error ?? discard.error) as Error | null;
-  const when = (iso: string | null) => (iso ? formatTime(iso, i18n.language, tz) : "");
   const who = e.origin === "ai" ? t("knowledge.origin.ai", { model: e.model }) : e.origin === "mechanical" ? t("knowledge.origin.mechanical") : e.created_by;
 
   // Confirm: when the draft already has all it needs, one click; otherwise the form opens and says
@@ -88,15 +91,23 @@ export default function KnowledgeEntry() {
 
   return (
     <article className={s.page}>
-      <header>
-        <p className={s.type}>
-          <Link to={draft ? "/knowledge?view=drafts" : "/knowledge"}>{draft ? t("knowledge.back_queue") : t("knowledge.back_library")}</Link>
-        </p>
-        <p className={s.type}>
-          {t("knowledge.type." + e.type)} · {t("knowledge.status." + e.status)}
-          {e.expired && ` · ${t("knowledge.expired")}`}
-        </p>
+      <BackLink to={draft ? "/knowledge?view=drafts" : "/knowledge"} label={draft ? t("knowledge.back_queue") : t("knowledge.back_library")} />
+      <header className={s.entryTitleRow}>
         <h1>{e.title}</h1>
+        <Mark tone={kindTone(e.type)} data-kind={e.type}>
+          {t("knowledge.kind_short." + e.type)}
+        </Mark>
+        {e.status === "draft" && (
+          <Mark tone="medium" dot data-state="draft">
+            {t("knowledge.state_short.draft")}
+          </Mark>
+        )}
+        {e.status === "archived" && (
+          <Mark data-state="archived">
+            {t("knowledge.state_short.archived")}
+          </Mark>
+        )}
+        {e.expired && <Mark>{t("knowledge.expired")}</Mark>}
       </header>
       {err && (
         <p className={s.error} role="alert">
@@ -241,15 +252,19 @@ export default function KnowledgeEntry() {
             <dd>
               {who}
               <br />
-              <span className={s.mono}>{when(e.created_at)}</span>
+              <When at={e.created_at} now={now} exact align="left" />
             </dd>
             {e.confirmed_by && (
               <>
                 <dt>{t("knowledge.confirmed_by")}</dt>
                 <dd>
                   {e.confirmed_by}
-                  <br />
-                  <span className={s.mono}>{when(e.confirmed_at)}</span>
+                  {e.confirmed_at && (
+                    <>
+                      <br />
+                      <When at={e.confirmed_at} now={now} exact align="left" />
+                    </>
+                  )}
                 </dd>
               </>
             )}
@@ -258,8 +273,12 @@ export default function KnowledgeEntry() {
                 <dt>{t("knowledge.updated_by")}</dt>
                 <dd>
                   {e.updated_by}
-                  <br />
-                  <span className={s.mono}>{when(e.updated_at)}</span>
+                  {e.updated_at && (
+                    <>
+                      <br />
+                      <When at={e.updated_at} now={now} exact align="left" />
+                    </>
+                  )}
                 </dd>
               </>
             )}

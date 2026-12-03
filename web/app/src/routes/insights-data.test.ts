@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { bounds, change, dur, hitShare, labelsCsv, objectLink, objectsCsv, readState, request, sorted, writeState, type ObjectRow } from "./insights-data";
+import { bounds, change, dur, hitShare, labelsCsv, objectDisplay, objectLink, objectsCsv, readState, request, sorted, writeState, type ObjectRow } from "./insights-data";
 
 const row = (name: string, incidents: number, recover: number | null): ObjectRow => ({
   object: "host:" + name,
@@ -94,8 +94,34 @@ describe("tables", () => {
     expect(objectLink("host:web 1", false)).toBe("/hosts/web%201");
     expect(objectLink("check:42/blips", false)).toBe("/checks/42");
     expect(objectLink("agent:web", false)).toBe("/hosts/web");
+    expect(objectLink("container:docker1/report-builder", false)).toBe("/hosts/docker1/containers/report-builder");
     expect(objectLink("host:gone", true)).toBeNull();
     expect(objectLink("epiak:backup", false)).toBeNull();
+  });
+});
+
+describe("objectDisplay", () => {
+  it("formats every object as its short name and kind, never an incident title", () => {
+    expect(objectDisplay("host:sensor1", "sensor1")).toEqual({ label: "sensor1", kind: "host" });
+    expect(objectDisplay("check:18", "git1/http")).toEqual({ label: "git1/http", kind: "check" });
+    expect(objectDisplay("agent:web1", "web1")).toEqual({ label: "web1", kind: "agent" });
+    expect(
+      objectDisplay("container:docker1/report-builder", "O contêiner report-builder no host docker1 foi encerrado por falta de memória"),
+    ).toEqual({ label: "docker1/report-builder", kind: "container" });
+    expect(
+      objectDisplay("threshold:42/abc", "O contêiner report-builder no host docker1 foi encerrado por falta de memória"),
+    ).toEqual({ label: "docker1/report-builder", kind: "container" });
+    expect(
+      objectDisplay("threshold:42/abc", "The container report-builder on host docker1 was killed out of memory"),
+    ).toEqual({ label: "docker1/report-builder", kind: "container" });
+    expect(objectDisplay("threshold:6/abc", "The nginx service failed on the host web1")).toEqual({
+      label: "web1/nginx",
+      kind: "threshold",
+    });
+    expect(objectDisplay("threshold:6/abc", "@linux_unit_failed|web1|nginx.service")).toEqual({
+      label: "web1/nginx.service",
+      kind: "threshold",
+    });
   });
 });
 

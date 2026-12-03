@@ -87,9 +87,13 @@ test("story 2: the provider is tested and a feature shows what it would send bef
   const request = summary.getByRole("region", { name: /Request of Incident summary/ });
   await expect(request).toContainText('"model": "fake-1"');
   await expect(request).toContainText("Answer in English.");
-  // The switch shows what the server saved: it turns on once the change is stored.
+  // Switching a feature on stays in the draft until Save in the screen's single SaveBar.
   await summary.getByRole("checkbox", { name: "Incident summary" }).click();
   await expect(summary.getByRole("checkbox", { name: "Incident summary" })).toBeChecked();
+  const bar = page.getByRole("group", { name: "Save or discard" });
+  await expect(bar).toContainText("1 change not saved: Incident summary.");
+  await bar.getByRole("button", { name: "Save" }).click();
+  await expect(bar.getByText("Saved", { exact: true })).toBeVisible();
   await expect(page.getByRole("table")).toContainText("Probable cause");
   await noSeriousViolations(page, "settings ai");
 });
@@ -104,6 +108,64 @@ test("stories 1 and 3: the model's cause on the incident, with the rules' facts,
   await expect(block).toContainText("admin said this was the cause");
   await expect(block.getByRole("button", { name: "Yes, this was the cause" })).toHaveAttribute("aria-pressed", "true");
   await noSeriousViolations(page, "incident cause");
+});
+
+// Spec 105, US3: structured probable cause shows summary and optional check_first upfront and folds
+// claims with their counts behind a <details> line that opens.
+test("structured probable cause shows check_first and folds reasoning until opened", async ({ page }) => {
+  await page.route(`**/api/v1/incidents/${incident}`, async (route) => {
+    const response = await route.fetch();
+    const data = (await response.json()) as Record<string, unknown>;
+    const existing = (data.probable_cause as Record<string, unknown> | null) ?? {};
+    data.probable_cause = {
+      ...existing,
+      found_at: (existing.found_at as string | undefined) ?? "2026-12-02T16:10:00Z",
+      candidates: (existing.candidates as unknown[] | undefined) ?? [],
+      model: "fake-1",
+      model_text: "Abrupt loss of network path to web1.",
+      model_at: "2026-12-02T16:10:46Z",
+      model_answer: {
+        summary: "Abrupt loss of network path to web1, not resource exhaustion.",
+        check_first: "Verify the uplink firmware version between switch-floor2 and switch-core.",
+        confidence: "medium",
+        claims: [
+          {
+            text: "Metrics stopped arriving seven minutes before the incident opened.",
+            facts: [
+              { id: "event:1", kind: "event", at: "2026-12-02T19:07:00Z", text: "19:07 UTC incident opened" },
+              { id: "object:host:web1", kind: "object", at: null, text: "host web1 is down" },
+            ],
+          },
+          {
+            text: "A prior resolution on the same host points to mismatched switch firmware.",
+            facts: [{ id: "knowledge:50", kind: "knowledge", at: null, text: "#50 web1: no reply to ping" }],
+          },
+        ],
+        dropped: 0,
+        structured: true,
+        model: "fake-1",
+        at: "2026-12-02T16:10:46Z",
+      },
+    };
+    await route.fulfill({ response, json: data });
+  });
+  await login(page, `/incidents/${incident}`);
+  const block = page.getByRole("region", { name: "Probable cause" });
+  await expect(block.getByText("Abrupt loss of network path to web1, not resource exhaustion.")).toBeVisible();
+  await expect(block.getByText("What to check first:")).toBeVisible();
+  await expect(block.getByText("Verify the uplink firmware version between switch-floor2 and switch-core.")).toBeVisible();
+  await expect(block.getByText("Fairly sure")).toBeVisible();
+
+  const summary = block.locator("details summary");
+  await expect(summary).toContainText("See reasoning and evidence");
+  await expect(summary).toContainText("2 points · 3 facts");
+  await expect(block.getByText("Metrics stopped arriving seven minutes before the incident opened.")).toBeHidden();
+
+  await summary.click();
+  await expect(block.getByText("Metrics stopped arriving seven minutes before the incident opened.")).toBeVisible();
+  await expect(block.getByText("A prior resolution on the same host points to mismatched switch firmware.")).toBeVisible();
+  await expect(block.getByRole("link", { name: "#50 web1: no reply to ping" })).toBeVisible();
+  await noSeriousViolations(page, "incident cause structured");
 });
 
 test("story 4: a draft rewritten by the model, compared, and taken", async ({ page }) => {
@@ -122,5 +184,9 @@ test("story 5: the MCP server is switched on, with its address", async ({ page }
   const mcp = page.getByRole("region", { name: "MCP server" });
   await mcp.getByRole("checkbox", { name: "Answer MCP clients" }).click();
   await expect(mcp.getByRole("checkbox", { name: "Answer MCP clients" })).toBeChecked();
+  const bar = page.getByRole("group", { name: "Save or discard" });
+  await expect(bar).toContainText("1 change not saved: Answer MCP clients.");
+  await bar.getByRole("button", { name: "Save" }).click();
+  await expect(bar.getByText("Saved", { exact: true })).toBeVisible();
   await expect(mcp.getByRole("textbox", { name: "Address" })).toHaveValue(/\/api\/v1\/mcp$/);
 });

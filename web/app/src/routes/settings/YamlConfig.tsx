@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, getText, upload } from "../../api/client";
 import { SettingsFrame } from "../../components/SettingsFrame";
+import { ChoiceRow } from "../../forms/ChoiceRow";
 import f from "../Form.module.css";
 import { type Diff, DiffView, isEmpty } from "./ConfigDiff";
 import { lineOf, offsetOfLine } from "./yamlError";
@@ -123,25 +124,15 @@ export default function YamlConfig() {
                 }}
               />
             </div>
-            <div className={f.rows}>
-              <div className={f.row}>
-                <div>
-                  <strong>
-                    <label htmlFor={id + "-remove"}>{t("config.remove_missing")}</label>
-                  </strong>
-                  <span>{t("config.remove_missing_hint")}</span>
-                </div>
-                <input
-                  id={id + "-remove"}
-                  type="checkbox"
-                  checked={removeMissing}
-                  onChange={(e) => {
-                    setRemoveMissing(e.target.checked);
-                    setPreview(null);
-                  }}
-                />
-              </div>
-            </div>
+            <ChoiceRow
+              label={t("config.remove_missing")}
+              hint={t("config.remove_missing_hint")}
+              checked={removeMissing}
+              onChange={(checked) => {
+                setRemoveMissing(checked);
+                setPreview(null);
+              }}
+            />
             {failure && (
               <p className={f.error} role="alert">
                 {failure.message}

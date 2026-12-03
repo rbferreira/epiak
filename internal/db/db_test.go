@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -509,5 +510,40 @@ func TestPanelCharts(t *testing.T) {
 	var left int
 	if err := d.Read().QueryRow(`SELECT COUNT(*) FROM panel_charts`).Scan(&left); err != nil || left != 0 {
 		t.Errorf("charts left after their panel: %d, err %v", left, err)
+	}
+}
+
+// A data directory may have "#", "?" or "%" in its name: the database opens inside it, and not at
+// the path cut where SQLite would end the address or begin its options.
+func TestOpenInADirectoryWhoseNameSQLiteWouldRead(t *testing.T) {
+	base := t.TempDir()
+	names := []string{"lab#1", "what?", "50%", "a%23b"}
+	for _, name := range names {
+		dir := filepath.Join(base, name)
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, "epiak.db")
+		d, err := Open(context.Background(), path)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if err := d.Close(); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("%s: the database is not where it was asked: %v", name, err)
+		}
+	}
+	entries, err := os.ReadDir(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != len(names) {
+		var got []string
+		for _, e := range entries {
+			got = append(got, e.Name())
+		}
+		t.Errorf("something was written beside the directories: %v", got)
 	}
 }

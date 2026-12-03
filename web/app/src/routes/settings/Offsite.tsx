@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, get, post, put } from "../../api/client";
 import { formatTime, useTimeZone } from "../../components/Time";
-import { NumberField, Select, TextField, Toggle } from "../../forms/fields";
-import { placeError } from "../../forms/useForm";
+import { ChoiceRow } from "../../forms/ChoiceRow";
+import { NumberField, Select, TextField } from "../../forms/fields";
+import { changedLabels, placeError, useForm } from "../../forms/useForm";
 import f from "../Form.module.css";
 import { body, hasSavedSecret, ready, toDraft, type Draft, type Kind, type Offsite } from "./offsiteModel";
 
@@ -17,53 +18,116 @@ interface TestResult {
   host_key_type?: string;
 }
 
-// OffsiteCopy is Settings › Backups › Off-site copy (spec 040): after each backup is written here, a
-// copy goes to one S3-compatible bucket or SFTP directory. The secret is write-only; an SFTP host
-// key is read by Test and confirmed by the administrator, never trusted on first use.
-export function OffsiteCopy({ formatSize }: { formatSize: (n: number, lang: string) => string }) {
-  const q = useQuery({ queryKey: ["backup-offsite"], queryFn: () => get<Offsite>("/settings/backup-offsite") });
-  if (!q.data) return null;
-  return <OffsiteForm key={q.data.version} saved={q.data} formatSize={formatSize} />;
+export interface OffsiteState {
+  saved: Offsite | undefined;
+  draft: Draft | undefined;
+  dirty: boolean;
+  canSave: boolean;
+  saving: boolean;
+  changes: string[];
+  msg: { ok: boolean; text: string } | null;
+  hostKey: { fingerprint: string; type: string } | null;
+  busy: boolean;
+  edit: (next: Partial<Draft>) => void;
+  s3: (k: keyof Draft["s3"], v: string | boolean) => void;
+  sftp: (k: keyof Draft["sftp"], v: string | number) => void;
+  clearHostKey: () => void;
+  test: () => Promise<void>;
+  save: () => Promise<boolean>;
+  revert: () => void;
 }
 
-function OffsiteForm({ saved, formatSize }: { saved: Offsite; formatSize: (n: number, lang: string) => string }) {
-  const { t, i18n } = useTranslation();
-  const tz = useTimeZone();
+const emptyOffsite: Offsite = { kind: "none", secret_set: false, version: 0 };
+
+// useOffsite manages Settings › Backups › Off-site copy (spec 040) so it saves through the screen's
+// single SaveBar (spec 105) instead of a second Save button.
+export function useOffsite(): OffsiteState {
+  const { t } = useTranslation();
   const qc = useQueryClient();
-  const id = useId();
-  const [d, setD] = useState<Draft>(toDraft(saved));
-  const [dirty, setDirty] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const q = useQuery({ queryKey: ["backup-offsite"], queryFn: () => get<Offsite>("/settings/backup-offsite") });
+  const reload = async () => toDraft(await get<Offsite>("/settings/backup-offsite"));
+  const form = useForm(toDraft(q.data ?? emptyOffsite), reload, t("common.network_error"));
+  const [testing, setTesting] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [hostKey, setHostKey] = useState<{ fingerprint: string; type: string } | null>(null);
-  const edit = (next: Partial<Draft>) => {
-    setD({ ...d, ...next });
-    setDirty(true);
-    setMsg(null);
-  };
-  const s3 = (k: keyof Draft["s3"], v: string | boolean) => edit({ s3: { ...d.s3, [k]: v } });
-  const sftp = (k: keyof Draft["sftp"], v: string | number) => edit({ sftp: { ...d.sftp, [k]: v } });
-  const savedSecret = hasSavedSecret(saved, d);
+
+  const saved = q.data;
+  const { dirty, reset } = form;
+  useEffect(() => {
+    if (saved && !dirty) reset(toDraft(saved));
+  }, [saved, dirty, reset]);
+
+  const d = form.draft;
   const failure = (e: unknown) => {
     const p = placeError(e, t("common.network_error"));
     return Object.values(p.fields)[0] ?? p.form ?? t("common.network_error");
   };
 
-  const save = async (ev: FormEvent) => {
-    ev.preventDefault();
-    setBusy(true);
+  const edit = (next: Partial<Draft>) => {
     setMsg(null);
-    try {
-      await put("/settings/backup-offsite", body(d), saved.version > 0 ? { ifMatch: saved.version } : undefined);
-      await qc.invalidateQueries({ queryKey: ["backup-offsite"] });
-    } catch (e) {
-      setMsg({ ok: false, text: failure(e) });
-    } finally {
-      setBusy(false);
-    }
+    if (next.kind !== undefined) form.set("kind", next.kind);
+    if (next.s3 !== undefined) form.set("s3", next.s3);
+    if (next.sftp !== undefined) form.set("sftp", next.sftp);
+    if ("secret" in next) form.set("secret", next.secret);
   };
+  const s3 = (k: keyof Draft["s3"], v: string | boolean) => edit({ s3: { ...d.s3, [k]: v } });
+  const sftp = (k: keyof Draft["sftp"], v: string | number) => edit({ sftp: { ...d.sftp, [k]: v } });
+
+  const changes: string[] = (() => {
+    if (!saved || !form.dirty) return [];
+    const base = toDraft(saved);
+    const out: string[] = [];
+    if (d.kind !== base.kind) out.push(t("offsite.kind"));
+    if (d.kind === "s3") {
+      out.push(
+        ...changedLabels(base.s3, d.s3, {
+          endpoint: t("offsite.endpoint"),
+          region: t("offsite.region"),
+          bucket: t("offsite.bucket"),
+          prefix: t("offsite.prefix"),
+          access_key_id: t("offsite.access_key_id"),
+          path_style: t("offsite.path_style"),
+        }),
+      );
+      if (d.secret) out.push(t("offsite.secret_access_key"));
+    } else if (d.kind === "sftp") {
+      out.push(
+        ...changedLabels(base.sftp, d.sftp, {
+          host: t("offsite.host"),
+          port: t("offsite.port"),
+          username: t("offsite.username"),
+          auth: t("offsite.auth"),
+          directory: t("offsite.directory"),
+          host_key_fingerprint: t("offsite.fingerprint"),
+        }),
+      );
+      if (d.secret) out.push(d.sftp.auth === "password" ? t("offsite.password") : t("offsite.private_key"));
+    }
+    return out.length > 0 ? out : [t("offsite.title")];
+  })();
+
+  const save = async () => {
+    if (!saved || !form.dirty) return true;
+    setMsg(null);
+    let saveError: string | null = null;
+    const ok = await form.submit(async (draft) => {
+      try {
+        const out = await put<Offsite>("/settings/backup-offsite", body(draft), saved.version > 0 ? { ifMatch: saved.version } : undefined);
+        const fresh = out && typeof out.version === "number" ? out : await get<Offsite>("/settings/backup-offsite");
+        qc.setQueryData<Offsite>(["backup-offsite"], fresh);
+        void qc.invalidateQueries({ queryKey: ["backup-offsite"] });
+        return toDraft(fresh);
+      } catch (e) {
+        saveError = failure(e);
+        throw e;
+      }
+    });
+    if (!ok && saveError) setMsg({ ok: false, text: saveError });
+    return ok;
+  };
+
   const test = async () => {
-    setBusy(true);
+    setTesting(true);
     setMsg(null);
     setHostKey(null);
     try {
@@ -77,18 +141,75 @@ function OffsiteForm({ saved, formatSize }: { saved: Offsite; formatSize: (n: nu
       }
       setMsg({ ok: false, text: failure(e) });
     } finally {
-      setBusy(false);
+      setTesting(false);
     }
   };
 
+  const revert = () => {
+    setMsg(null);
+    setHostKey(null);
+    form.revert();
+  };
+
+  return {
+    saved,
+    draft: saved ? d : undefined,
+    dirty: !!saved && form.dirty,
+    canSave: !saved || !form.dirty || ready(saved, d),
+    saving: form.saving,
+    changes,
+    msg,
+    hostKey,
+    busy: form.saving || testing,
+    edit,
+    s3,
+    sftp,
+    clearHostKey: () => setHostKey(null),
+    test,
+    save,
+    revert,
+  };
+}
+
+// OffsiteSection is Settings › Backups › Off-site copy (spec 040): fields inside the screen's single
+// form, plus its own Test action whose result shows in place.
+export function OffsiteSection({
+  state,
+  formatSize,
+  onEdit,
+}: {
+  state: OffsiteState;
+  formatSize: (n: number, lang: string) => string;
+  onEdit: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const tz = useTimeZone();
+  const id = useId();
+  if (!state.saved || !state.draft) return null;
+  const saved = state.saved;
+  const d = state.draft;
+  const savedSecret = hasSavedSecret(saved, d);
   const last = saved.last;
+  const edit = (next: Partial<Draft>) => {
+    onEdit();
+    state.edit(next);
+  };
+  const s3 = (k: keyof Draft["s3"], v: string | boolean) => {
+    onEdit();
+    state.s3(k, v);
+  };
+  const sftp = (k: keyof Draft["sftp"], v: string | number) => {
+    onEdit();
+    state.sftp(k, v);
+  };
+
   return (
     <section className={f.section} aria-labelledby={id}>
       <div className={f.about}>
         <h2 id={id}>{t("offsite.title")}</h2>
         <p>{t("offsite.explain")}</p>
       </div>
-      <form className={`${f.form} ${f.box}`} onSubmit={save} aria-label={t("offsite.title")}>
+      <div className={`${f.form} ${f.box}`}>
         <Select
           label={t("offsite.kind")}
           value={d.kind}
@@ -110,9 +231,7 @@ function OffsiteForm({ saved, formatSize }: { saved: Offsite; formatSize: (n: nu
               type="password"
               autoComplete="new-password"
             />
-            <div className={f.rows}>
-              <Toggle label={t("offsite.path_style")} hint={t("offsite.path_style_hint")} checked={d.s3.path_style} onChange={(v) => s3("path_style", v)} />
-            </div>
+            <ChoiceRow label={t("offsite.path_style")} hint={t("offsite.path_style_hint")} checked={d.s3.path_style} onChange={(v) => s3("path_style", v)} />
           </>
         )}
         {d.kind === "sftp" && (
@@ -151,23 +270,23 @@ function OffsiteForm({ saved, formatSize }: { saved: Offsite; formatSize: (n: nu
               onChange={(v) => sftp("host_key_fingerprint", v)}
               spellCheck={false}
             />
-            {hostKey && (
+            {state.hostKey && (
               <div className={f.done}>
-                <p>{t("offsite.host_key_read", { type: hostKey.type })}</p>
-                <code>{hostKey.fingerprint}</code>
+                <p>{t("offsite.host_key_read", { type: state.hostKey.type })}</p>
+                <code>{state.hostKey.fingerprint}</code>
                 <p className={f.hint}>{t("offsite.host_key_confirm")}</p>
-                <span>
+                <div className={f.buttons}>
                   <button
                     type="button"
                     className={f.secondary}
                     onClick={() => {
-                      sftp("host_key_fingerprint", hostKey.fingerprint);
-                      setHostKey(null);
+                      if (state.hostKey) sftp("host_key_fingerprint", state.hostKey.fingerprint);
+                      state.clearHostKey();
                     }}
                   >
                     {t("offsite.host_key_use")}
                   </button>
-                </span>
+                </div>
               </div>
             )}
           </>
@@ -181,22 +300,19 @@ function OffsiteForm({ saved, formatSize }: { saved: Offsite; formatSize: (n: nu
                 : t("offsite.last_failed", { when: formatTime(last.at, i18n.language, tz), error: last.error ?? "" })}
           </p>
         )}
-        {msg && (
-          <p className={msg.ok ? f.ok : f.error} role={msg.ok ? "status" : "alert"}>
-            {msg.text}
+        {state.msg && (
+          <p className={state.msg.ok ? f.ok : f.error} role={state.msg.ok ? "status" : "alert"}>
+            {state.msg.text}
           </p>
         )}
-        <div className={f.buttons}>
-          <button className={f.primary} aria-busy={busy} disabled={busy || !dirty || !ready(saved, d)}>
-            {t("form.save")}
-          </button>
-          {d.kind !== "none" && (
-            <button type="button" className={f.secondary} onClick={test} aria-busy={busy} disabled={busy || !ready(saved, d, true)}>
+        {d.kind !== "none" && (
+          <div className={f.buttons}>
+            <button type="button" className={f.secondary} onClick={() => void state.test()} aria-busy={state.busy} disabled={state.busy || !ready(saved, d, true)}>
               {t("offsite.test")}
             </button>
-          )}
-        </div>
-      </form>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

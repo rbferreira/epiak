@@ -7,7 +7,7 @@
 
 /* ---- Head ---- */
 .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; }
-.lead { margin: 6px 0 0; font-size: 13.5px; color: var(--muted); }
+.lead { margin: 6px 0 0; max-width: 72ch; font-size: 13.5px; color: var(--muted); }
 .headActions { display: flex; flex-wrap: wrap; gap: 10px; }
 .short { display: none; }
 
@@ -118,13 +118,10 @@
 }
 tbody + tbody .group th { border-top: 1px solid var(--line); }
 .count { margin-left: 6px; font: 500 12px/1 var(--mono); letter-spacing: 0; color: var(--muted); }
-.groupContext { margin-left: 10px; font: 400 12px/1 var(--mono); letter-spacing: 0; text-transform: none; color: var(--muted); }
-.groupContext::before { content: "·"; margin-right: 10px; color: var(--dim); }
 
+.row { composes: stackRow from "../components/ProblemRule.module.css"; }
 .row:hover td { background: color-mix(in srgb, var(--raised) 55%, transparent); transition-duration: 0s; }
 .row[data-picked] td { background: var(--raised); }
-/* A rule on the left marks what needs attention: the one colour of a calm row. */
-.row[data-attention] td:first-child { box-shadow: inset 3px 0 0 var(--med); }
 .row[data-silent] .name { color: var(--muted); }
 
 .line1 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; color: var(--text); font-size: 13.5px; line-height: 1.35; }
@@ -146,23 +143,16 @@ a.name:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
 .meta span:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .meta span + span::before { content: "·"; margin: 0 7px; color: var(--dim); }
 
-/* A reason for attention: the word and its value, in the colour of its level. */
-.badge {
-  display: inline-block;
-  padding: 0 6px;
-  font: 600 10px/17px var(--font);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  white-space: nowrap;
+/* A linked mark: no underline until hovered, capped to its container so a long mark never overflows. */
+.badgeLink {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  color: inherit;
   text-decoration: none;
-  border: 1px solid currentColor;
-  color: var(--med);
 }
-.badge[data-level="critical"] { color: var(--crit); }
-.badge[data-level="high"] { color: var(--high); }
-.badge[data-level="low"], .badge[data-level="info"] { color: var(--low); }
-a.badge:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
-a.badge:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
+.badgeLink:hover > span { text-decoration: underline; text-underline-offset: 2px; }
+.badgeLink:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
 
 /* The numbers now: three short meters side by side. */
 .numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
@@ -236,7 +226,6 @@ a.badge:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
   .table, .table tbody { display: block; }
   .table colgroup, .table thead { display: none; }
   .group, .group th { display: block; }
-  .groupContext { display: none; }
   /* A host is a block: the name and its badges, the meta line, then the state and the numbers on one
      line; the menu at the right. */
   .row {
@@ -253,7 +242,6 @@ a.badge:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
   .table:not([data-picking]) .row { grid-template-columns: 0 max-content minmax(0, 1fr) max-content; column-gap: 0; }
   .table:not([data-picking]) .cellNow { padding-left: 10px !important; }
   .row td { display: block; padding: 0; border: 0; background: none !important; box-shadow: none !important; }
-  .row[data-attention] { box-shadow: inset 3px 0 0 var(--med); }
   .row[data-picked] { background: var(--raised); }
   .cellCheck { grid-area: check; padding-top: 3px !important; }
   .cellHost { grid-area: host; min-width: 0; }

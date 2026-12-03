@@ -2,23 +2,45 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { get } from "../api/client";
 import { refetchEvery, useLive } from "../api/live";
 import { rememberList } from "../components/BackLink";
+import { Empty } from "../components/Empty";
+import g from "../components/Glide.module.css";
+import { capitalizeFirst, Mark } from "../components/Mark";
 import { bounds, RangePicker } from "../components/RangePicker";
 import { Segmented } from "../components/Segmented";
-import { bySeverity } from "../components/Status";
-import { formatTime, shortTime, useTimeZone } from "../components/Time";
+import { SeverityBadge, severityTone } from "../components/Status";
+import { Tick } from "../components/Tick";
+import { useTimeZone } from "../components/Time";
+import { useGlide } from "../components/useGlide";
 import { useNow } from "../components/useNow";
-import { matchesFilter, readIncidentsState, resolvedList, RESOLVED_CAP, severities, writeIncidentsState, type IncidentsState } from "./incidents-data";
+import { When } from "../components/When";
+import c from "./Found.module.css";
+import {
+  inView,
+  listViews,
+  matchesFilter,
+  readIncidentsState,
+  resolvedDetail,
+  RESOLVED_CAP,
+  severities,
+  viewCounts,
+  writeIncidentsState,
+  type IncidentsState,
+  type IncidentsView,
+  type ListView,
+} from "./incidents-data";
+import ic from "./Incidents.module.css";
 import { AlertCard } from "./Overview";
 import type { IncidentSummary } from "./overview-data";
+import { severitySplit } from "./overviewModel";
 import { IncidentTimeline } from "./IncidentTimeline";
 import { SettlingLine } from "./Settling";
-import { closedFor, periodEvents, titleOf, type IncidentSnapshot } from "./timeline-data";
+import { duration, noted, periodEvents, titleOf, type IncidentSnapshot } from "./timeline-data";
 import s from "./Overview.module.css";
 
 interface Resolved extends IncidentSummary {
@@ -28,20 +50,27 @@ interface Resolved extends IncidentSummary {
   closing?: string;
 }
 
-// Incidents lists the open ones as the overview does, most severe first, and those resolved in a
-// period, 7 days unless chosen, each with a green rule: it came back.
+// capital starts a word with a capital letter, as a choice among severities reads ("Critical").
+
+// Incidents is a list whose views are a row of counters, as on the devices found (spec 105,
+// DESIGN.md §4 "Pages"): it opens on what is open; Nobody on it, Resolved in the period and All are
+// one click away. The open ones are the overview's cards, most severe first; the resolved ones have
+// a green rule: they came back. The Timeline is the page's other shape.
 export default function Incidents() {
   const { t, i18n } = useTranslation();
   const live = useLive();
   const now = useNow();
   const tz = useTimeZone();
-  // The period, the search and the severity are in the URL, as Insights' are, so an incident
-  // opened from the list and a way back find the list as it was.
+  // The view, the period, the search and the severity are in the URL, as Insights' are, so an
+  // incident opened from the list and a way back find the list as it was.
   const [params, setParams] = useSearchParams();
   useEffect(() => rememberList("/incidents", params.toString()), [params]);
   const state = useMemo(() => readIncidentsState(params), [params]);
   const { range, search, severity, view } = state;
   const set = (next: Partial<IncidentsState>) => setParams(writeIncidentsState({ ...state, ...next }), { replace: true });
+  // Choosing a view is a step the back button undoes.
+  const choose = (v: IncidentsView) => setParams(writeIncidentsState({ ...state, view: v }));
+  const viewsGlide = useGlide<HTMLDivElement>({ items: "button", current: '[aria-pressed="true"]' });
   // A minute's precision keeps the query key, and so the cache, stable between renders.
   const [from, to] = bounds(range, Math.floor(now / 60_000) * 60_000);
   const since = from.toISOString();
@@ -51,12 +80,13 @@ export default function Incidents() {
     queryFn: () => get<IncidentSummary[]>("/incidents?state=open"),
     refetchInterval: refetchEvery(live),
   });
+  // The resolved ones are asked for in every view: the Resolved counter shows how many, even while
+  // another view or the timeline is on screen.
   const recent = useQuery({
     queryKey: ["incidents", "resolved", since.slice(0, 16), until.slice(0, 16)],
     queryFn: () =>
       get<Resolved[]>(`/incidents?state=resolved&since=${encodeURIComponent(since)}${until ? `&until=${encodeURIComponent(until)}` : ""}&limit=${RESOLVED_CAP}`),
     select: (list) => list.filter((i) => !i.resolved_at || Date.parse(i.resolved_at) <= to.getTime()),
-    enabled: view === "list",
     refetchInterval: refetchEvery(live),
   });
   // The timeline view asks for every incident that touched the period, open or not, and builds
@@ -74,17 +104,106 @@ export default function Incidents() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [touched.data, search, severity, since, until],
   );
-  const all = recent.data;
-  const shown = useMemo(() => resolvedList(all ?? [], search, severity), [all, search, severity]);
+  const counts = useMemo(() => viewCounts(open.data ?? [], recent.data ?? []), [open.data, recent.data]);
+  const split = useMemo(() => severitySplit(open.data ?? []), [open.data]);
+  const lists = useMemo(
+    () => inView(view === "timeline" ? "open" : view, open.data ?? [], recent.data ?? [], search, severity),
+    [view, open.data, recent.data, search, severity],
+  );
+  const period = "preset" in range ? t("incidents.in." + range.preset) : t("incidents.in.custom");
+  const showsResolved = view === "resolved" || view === "all";
+
+  // The line under each counter: what is in the view, in a few words.
+  const context = (v: ListView): string => {
+    switch (v) {
+      case "open":
+        return split ? split.counts.map((x) => t("alerts.split." + x.severity, { count: x.count })).join(" · ") : t("incidents.ctx_open_none");
+      case "nobody":
+        return counts.nobody > 0 ? t("incidents.ctx_nobody") : t("incidents.ctx_nobody_none");
+      case "resolved":
+        return period;
+      default:
+        return t("incidents.ctx_all");
+    }
+  };
+  // Colour only on what is open (DESIGN.md §4, Counters): Open in its worst severity, Nobody on it in
+  // --med while someone is awaited.
+  const tone = (v: ListView): string | undefined => {
+    if (v === "open" && split && severityTone(split.top) !== "plain") return split.top;
+    if (v === "nobody" && counts.nobody > 0) return "";
+    return undefined;
+  };
+
+  const openBody = (rows: IncidentSummary[]): ReactNode =>
+    open.isPending ? (
+      <p className={s.calm} role="status">
+        {t("common.loading")}
+      </p>
+    ) : rows.length > 0 ? (
+      <ol className={s.alerts}>
+        {rows.map((x) => (
+          <AlertCard key={x.id} incident={x} />
+        ))}
+      </ol>
+    ) : (
+      <Empty inPanel>
+        {!open.data?.length ? t("incidents.none_open") : view === "nobody" && counts.nobody === 0 ? t("incidents.none_nobody") : t("overview.no_match")}
+      </Empty>
+    );
+
+  const resolvedBody = (rows: Resolved[]): ReactNode =>
+    recent.isPending ? (
+      <p className={s.calm} role="status">
+        {t("common.loading")}
+      </p>
+    ) : !recent.data?.length ? (
+      <Empty inPanel>{t("incidents.none_recent")}</Empty>
+    ) : rows.length === 0 ? (
+      <Empty inPanel>{t("overview.no_match")}</Empty>
+    ) : (
+      <ol className={s.resolved}>
+        {rows.map((x) => {
+          const title = titleOf(x);
+          const detail = resolvedDetail(x);
+          const isNoted = noted(x);
+          const dur = x.resolved_at
+            ? isNoted
+              ? <span className={s.muted}>—</span>
+              : t("timeline24.lasted", { time: duration(new Date(x.opened_at), new Date(x.resolved_at)) })
+            : null;
+          return (
+            <li key={x.id} className={s.resolvedItem} data-rule="resolved">
+              <Link to={`/incidents/${x.id}`} className={s.resolvedRow}>
+                <SeverityBadge severity={x.severity} resolved />
+                <span className={s.resolvedWhat}>
+                  <span className={s.resolvedHead}>
+                    <b className={s.resolvedTitle}>{title}</b>
+                    {isNoted && <Mark>{t("timeline24.noted")}</Mark>}
+                  </span>
+                  {detail && <span className={s.resolvedDetail}>{detail}</span>}
+                </span>
+                {x.resolved_at ? (
+                  <When at={x.resolved_at} now={now} primary={dur} since />
+                ) : (
+                  <span className={s.muted}>—</span>
+                )}
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+    );
+
+  const capped = (view === "timeline" ? touched.data : showsResolved ? recent.data : undefined)?.length === RESOLVED_CAP;
 
   return (
     <div className={s.page}>
       <div className={s.titleRow}>
         <h1 className={s.title}>{t("nav.incidents")}</h1>
-        <Segmented<IncidentsState["view"]>
+        <Segmented<"list" | "timeline">
           label={t("incidents.view")}
-          value={view}
-          onChange={(v) => set({ view: v })}
+          value={view === "timeline" ? "timeline" : "list"}
+          onChange={(v) => set({ view: v === "timeline" ? "timeline" : "open" })}
           options={[
             { value: "list", label: t("incidents.view_list") },
             { value: "timeline", label: t("incidents.view_timeline") },
@@ -92,60 +211,43 @@ export default function Incidents() {
         />
       </div>
       <SettlingLine />
-      <section className={s.panel} aria-labelledby="open">
-        <div className={s.head}>
-          <h2 id="open">{t("overview.open_incidents")}</h2>
-          <span className={s.hint}>{t("overview.alerts_order")}</span>
-        </div>
-        {open.isPending ? (
-          <p className={s.calm} role="status">
-            {t("common.loading")}
-          </p>
-        ) : !open.data?.length ? (
-          <p className={s.calm}>{t("incidents.none_open")}</p>
-        ) : (
-          <ol className={s.alerts}>
-            {[...open.data].sort(bySeverity).map((i) => (
-              <AlertCard key={i.id} incident={i} />
-            ))}
-          </ol>
-        )}
-      </section>
-      <section className={s.panel} aria-labelledby="recent">
-        <div className={s.head}>
-          <h2 id="recent">{view === "timeline" ? t("incidents.timeline_title") : t("incidents.recent")}</h2>
-          <div className={s.tools}>
-            {view === "timeline" && touched.data && <span className={s.hint}>{t("timeline24.summary", { count: events.length })}</span>}
-            {view === "list" && all && (
-              <span className={s.hint}>
-                {shown.length === all.length
-                  ? t("incidents.recent_count", { count: all.length })
-                  : t("incidents.recent_of", { shown: shown.length, all: all.length })}
-                {" · "}
-                {t("incidents.order")}
-              </span>
-            )}
+
+      <div className={c.counters} data-n="4" role="group" aria-label={t("incidents.views")} ref={viewsGlide.box}>
+        <span ref={viewsGlide.mark} className={`${g.mark} ${c.counterMark}`} aria-hidden="true" />
+        {listViews.map((v) => (
+          <button key={v} type="button" aria-pressed={view === v} className={c.counter} data-alert={tone(v)} onClick={() => choose(v)}>
+            <span className={c.label}>{t("incidents.view_" + v)}</span>
+            <Tick className={counts[v] === 0 ? `${c.big} ${c.zero}` : c.big} value={counts[v]} />
+            <span className={c.context} title={context(v)}>
+              {context(v)}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <div className={ic.tools}>
+        <input type="search" value={search} placeholder={t("overview.search")} aria-label={t("overview.search")} onChange={(e) => set({ search: e.target.value })} />
+        <Segmented<IncidentsState["severity"]>
+          label={t("incidents.severity")}
+          value={severity}
+          onChange={(v) => set({ severity: v })}
+          options={[{ value: "", label: t("incidents.any_severity") }, ...severities.map((v) => ({ value: v, label: capitalizeFirst(t("severity." + v), i18n.language) }))]}
+        />
+        {(showsResolved || view === "timeline") && (
+          <div className={ic.period}>
             <RangePicker value={range} onChange={(r) => set({ range: r })} />
           </div>
-        </div>
-        <div className={s.filters}>
-          <input
-            type="search"
-            value={search}
-            placeholder={t("overview.search")}
-            aria-label={t("overview.search")}
-            onChange={(e) => set({ search: e.target.value })}
-          />
-          <Segmented<IncidentsState["severity"]>
-            label={t("incidents.severity")}
-            value={severity}
-            onChange={(v) => set({ severity: v })}
-            options={[{ value: "", label: t("incidents.any_severity") }, ...severities.map((v) => ({ value: v, label: t("severity." + v) }))]}
-          />
-        </div>
-        {(view === "timeline" ? touched.data : all)?.length === RESOLVED_CAP && <p className={s.notice}>{t("incidents.capped", { count: RESOLVED_CAP })}</p>}
-        {view === "timeline" ? (
-          touched.isPending ? (
+        )}
+      </div>
+
+      {view === "timeline" ? (
+        <section className={s.panel} aria-labelledby="timeline">
+          <div className={s.head}>
+            <h2 id="timeline">{t("incidents.timeline_title")}</h2>
+            {touched.data && <span className={s.hint}>{t("timeline24.summary", { count: events.length })}</span>}
+          </div>
+          {capped && <p className={s.notice}>{t("incidents.capped", { count: RESOLVED_CAP })}</p>}
+          {touched.isPending ? (
             <p className={s.calm} role="status">
               {t("common.loading")}
             </p>
@@ -153,33 +255,26 @@ export default function Incidents() {
             <p className={s.calm}>{search || severity ? t("overview.no_match") : t("incidents.none_events")}</p>
           ) : (
             <IncidentTimeline key={`${since.slice(0, 16)}${until.slice(0, 16)}${search}${severity}`} events={events} tz={tz} now={now} />
-          )
-        ) : !all?.length ? (
-          <p className={s.calm}>{t("incidents.none_recent")}</p>
-        ) : shown.length === 0 ? (
-          <p className={s.calm}>{t("overview.no_match")}</p>
-        ) : (
-          <ol className={s.resolved}>
-            {shown.map((i) => (
-              <li key={i.id}>
-                <Link to={`/incidents/${i.id}`} className={s.resolvedRow}>
-                  <time dateTime={i.resolved_at ?? undefined} title={i.resolved_at ? formatTime(i.resolved_at, i18n.language, tz) : undefined}>
-                    {i.resolved_at && shortTime(i.resolved_at, i18n.language, tz)}
-                  </time>
-                  <span className={s.resolvedSev}>{t("severity." + i.severity)}</span>
-                  <span className={s.resolvedWhat}>
-                    <b>{titleOf(i)}</b>
-                    {i.closing || i.reason}
-                  </span>
-                  <span className={s.resolvedFor}>
-                    {closedFor(i, t)}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
+          )}
+        </section>
+      ) : view === "all" ? (
+        <section className={s.panel} aria-label={t("incidents.view_all")}>
+          {capped && <p className={s.notice}>{t("incidents.capped", { count: RESOLVED_CAP })}</p>}
+          <h2 className={ic.group}>
+            {t("incidents.view_open")} <span className={c.count}>{lists.open?.length ?? 0}</span>
+          </h2>
+          {openBody(lists.open ?? [])}
+          <h2 className={ic.group}>
+            {t("incidents.group_resolved", { period })} <span className={c.count}>{lists.resolved?.length ?? 0}</span>
+          </h2>
+          {resolvedBody(lists.resolved ?? [])}
+        </section>
+      ) : (
+        <section className={s.panel} aria-label={t("incidents.view_" + view)}>
+          {capped && <p className={s.notice}>{t("incidents.capped", { count: RESOLVED_CAP })}</p>}
+          {view === "resolved" ? resolvedBody(lists.resolved ?? []) : openBody(lists.open ?? [])}
+        </section>
+      )}
     </div>
   );
 }

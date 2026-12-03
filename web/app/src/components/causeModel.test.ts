@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { answerNotes, factLink, factWords, type ModelAnswer } from "./causeModel";
+import { answerNotes, checkFirstText, factLink, factWords, formatClaimIndex, reasoningCounts, type ModelAnswer } from "./causeModel";
 
 describe("factLink", () => {
   it("links each kind of fact to where it lives", () => {
@@ -37,5 +37,27 @@ describe("answerNotes", () => {
     expect(answerNotes({ ...base, structured: false })).toEqual([{ key: "cause.unstructured" }]);
     expect(answerNotes({ ...base, dropped: 2 })).toEqual([{ key: "cause.no_claims" }, { key: "cause.dropped", count: 2 }]);
     expect(answerNotes({ ...base, claims: [{ text: "c", facts: [] }] })).toEqual([]);
+  });
+});
+
+describe("reasoning helpers", () => {
+  it("counts claims and cited facts across all claims", () => {
+    const f = (id: string) => ({ id, kind: "event", at: null, text: id });
+    expect(
+      reasoningCounts([
+        { text: "one", facts: [f("event:1"), f("event:2")] },
+        { text: "two", facts: [f("object:host:web1")] },
+      ]),
+    ).toEqual({ claims: 2, facts: 3 });
+    expect(reasoningCounts([])).toEqual({ claims: 0, facts: 0 });
+  });
+  it("extracts check_first when present and ignores absent or blank values", () => {
+    expect(checkFirstText({})).toBeNull();
+    expect(checkFirstText({ check_first: null })).toBeNull();
+    expect(checkFirstText({ check_first: "   " })).toBeNull();
+    expect(checkFirstText({ check_first: " Check the uplink switch firmware. " })).toBe("Check the uplink switch firmware.");
+  });
+  it("formats two-digit claim indices", () => {
+    expect([formatClaimIndex(0), formatClaimIndex(9)]).toEqual(["01", "10"]);
   });
 });

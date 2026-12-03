@@ -5,10 +5,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, del, get, patch, post, upload } from "../../api/client";
+import { Empty } from "../../components/Empty";
 import { formatTime, useTimeZone } from "../../components/Time";
+import { ChoiceRow, ChoiceRows } from "../../forms/ChoiceRow";
 import { Confirm } from "../../forms/Confirm";
 import { Conflict } from "../../forms/Conflict";
-import { NumberField, TextField, Toggle } from "../../forms/fields";
+import { NumberField, TextField } from "../../forms/fields";
 import { SecretField } from "../../forms/SecretField";
 import { useForm } from "../../forms/useForm";
 import { useUnsaved } from "../../forms/useUnsaved";
@@ -140,32 +142,35 @@ export default function Plugins() {
           }}
         />
       )}
-      <ul className={h.list}>
-        {(list.data?.plugins ?? []).map((p) => (
-          <li key={p.name}>
-            <strong className={h.mono}>{p.name}</strong>
-            <span className={h.mono}>{p.version}</span>
-            <span className={p.status?.health === "down" ? f.error : h.muted}>
-              {p.official ? t("plugins.official") : t("plugins.unofficial")}
-              {" · "}
-              {!p.active
-                ? t("plugins.inactive")
-                : p.status?.health === "down"
-                  ? t("plugins.failing", { error: p.status.last_error })
-                  : p.status?.last_read_at
-                    ? t("plugins.read", { when: formatTime(p.status.last_read_at, i18n.language, tz), count: p.status.objects })
-                    : t("plugins.not_read")}
-            </span>
-            {open !== p.name && (
-              <button type="button" className={f.secondary} onClick={() => setOpen(p.name)}>
-                {t("checkform.edit")}
-              </button>
-            )}
-            {open === p.name && <PluginForm plugin={p} onDone={() => setOpen(null)} />}
-          </li>
-        ))}
-      </ul>
-      {list.isSuccess && list.data.plugins.length === 0 && <p className={h.muted}>{t("plugins.none")}</p>}
+      {list.isSuccess && list.data.plugins.length === 0 ? (
+        <Empty>{t("plugins.none")}</Empty>
+      ) : (
+        <ul className={h.list}>
+          {(list.data?.plugins ?? []).map((p) => (
+            <li key={p.name}>
+              <strong className={h.mono}>{p.name}</strong>
+              <span className={h.mono}>{p.version}</span>
+              <span className={p.status?.health === "down" ? f.error : h.muted}>
+                {p.official ? t("plugins.official") : t("plugins.unofficial")}
+                {" · "}
+                {!p.active
+                  ? t("plugins.inactive")
+                  : p.status?.health === "down"
+                    ? t("plugins.failing", { error: p.status.last_error })
+                    : p.status?.last_read_at
+                      ? t("plugins.read", { when: formatTime(p.status.last_read_at, i18n.language, tz), count: p.status.objects })
+                      : t("plugins.not_read")}
+              </span>
+              {open !== p.name && (
+                <button type="button" className={f.secondary} onClick={() => setOpen(p.name)}>
+                  {t("checkform.edit")}
+                </button>
+              )}
+              {open === p.name && <PluginForm plugin={p} onDone={() => setOpen(null)} />}
+            </li>
+          ))}
+        </ul>
+      )}
       {(list.data?.refused ?? []).length > 0 && (
         <section className={f.box} aria-label={t("plugins.refused_title")}>
           <h2>{t("plugins.refused_title")}</h2>
@@ -318,17 +323,17 @@ function PluginForm({ plugin, onDone }: { plugin: Plugin; onDone: () => void }) 
           <strong>{t("plugins.disclaimer_title")}</strong>
           <p>{t("plugins.disclaimer")}</p>
           <p className={h.muted}>{t("plugins.disclaimer_source", { sha: plugin.module_sha256.slice(0, 12) })}</p>
-          <Toggle label={t("plugins.acknowledge")} checked={d.acknowledged} onChange={(v) => form.set("acknowledged", v || plugin.acknowledged_unofficial)} />
+          <ChoiceRow label={t("plugins.acknowledge")} checked={d.acknowledged} onChange={(v) => form.set("acknowledged", v || plugin.acknowledged_unofficial)} />
         </div>
       )}
       <section aria-label={t("plugins.asks_title")}>
         <h3>{t("plugins.asks_title")}</h3>
         {plugin.hosts.length === 0 ? <p className={h.muted}>{t("plugins.asks_no_hosts")}</p> : <p className={h.muted}>{t("plugins.asks_hosts")}</p>}
-        <div className={f.rows}>
+        <ChoiceRows>
           {plugin.hosts.map((x) => (
-            <Toggle key={x.host} label={t("plugins.approve_host", { host: x.host })} checked={d.approved.includes(x.host)} onChange={(v) => toggleHost(x.host, v)} />
+            <ChoiceRow key={x.host} label={t("plugins.approve_host", { host: x.host })} checked={d.approved.includes(x.host)} onChange={(v) => toggleHost(x.host, v)} />
           ))}
-        </div>
+        </ChoiceRows>
         {plugin.credentials.length > 0 && <p className={h.muted}>{t("plugins.asks_credentials", { list: plugin.credentials.join(", ") })}</p>}
         {form.errors.approved_hosts && <p className={f.error}>{form.errors.approved_hosts}</p>}
       </section>
@@ -349,7 +354,7 @@ function PluginForm({ plugin, onDone }: { plugin: Plugin; onDone: () => void }) 
           );
         }
         if (def.type === "bool") {
-          return <Toggle key={def.key} label={label} checked={d.values[def.key] === true} onChange={(v) => form.set("values", { ...d.values, [def.key]: v })} />;
+          return <ChoiceRow key={def.key} label={label} checked={d.values[def.key] === true} onChange={(v) => form.set("values", { ...d.values, [def.key]: v })} />;
         }
         return (
           <TextField
@@ -370,9 +375,7 @@ function PluginForm({ plugin, onDone }: { plugin: Plugin; onDone: () => void }) 
         <NumberField label={t("plugins.field_interval_s")} unit="s" min={30} max={3600} value={d.limits.interval_s} onChange={(v) => setLimit("interval_s", v)} error={form.errors.interval_s} />
         <NumberField label={t("plugins.field_http_cap_mib")} unit="MiB" min={1} max={16} value={d.limits.http_cap_mib} onChange={(v) => setLimit("http_cap_mib", v)} error={form.errors.http_cap_mib} />
       </details>
-      <div className={f.rows}>
-        <Toggle label={t("plugins.field_active")} hint={t("plugins.active_hint")} checked={d.active} onChange={(v) => form.set("active", v)} />
-      </div>
+      <ChoiceRow label={t("plugins.field_active")} hint={t("plugins.active_hint")} checked={d.active} onChange={(v) => form.set("active", v)} />
       {plugin.status?.health === "down" && plugin.status.last_error && (
         <p className={f.error} role="alert">
           {t("plugins.failing", { error: plugin.status.last_error })}
@@ -394,14 +397,14 @@ function PluginForm({ plugin, onDone }: { plugin: Plugin; onDone: () => void }) 
         <button className={f.primary} aria-busy={form.saving} disabled={form.saving || !form.dirty}>
           {t("form.save")}
         </button>
+        <button type="button" className={f.secondary} onClick={onDone}>
+          {t("form.discard")}
+        </button>
         <button type="button" className={f.secondary} onClick={() => void test()} disabled={form.dirty || testing}>
           {t("plugins.test")}
         </button>
         <button type="button" className={`${f.secondary} ${s.danger}`} onClick={() => setRemoving(true)}>
           {t("plugins.remove")}
-        </button>
-        <button type="button" className={f.secondary} onClick={onDone}>
-          {t("common.cancel")}
         </button>
       </div>
       <Confirm
