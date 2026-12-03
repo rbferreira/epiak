@@ -41,6 +41,11 @@ func (a *API) registerDiscovery() {
 	a.handle("POST", "/discovery/rules", admin, a.createDiscoveryRule)
 	a.handle("PATCH", "/discovery/rules/{id}", admin, a.updateDiscoveryRule)
 	a.handle("DELETE", "/discovery/rules/{id}", admin, a.deleteDiscoveryRule)
+	// Spec 106: the addresses never scanned.
+	a.handle("GET", "/discovery/exclusions", admin, a.listDiscoveryExclusions)
+	a.handle("POST", "/discovery/exclusions", admin, a.createDiscoveryExclusion)
+	a.handle("PATCH", "/discovery/exclusions/{id}", admin, a.updateDiscoveryExclusion)
+	a.handle("DELETE", "/discovery/exclusions/{id}", admin, a.deleteDiscoveryExclusion)
 }
 
 func (a *API) discoveryStore() *discovery.Store { return a.Discovery.Store }

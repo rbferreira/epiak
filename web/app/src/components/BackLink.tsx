@@ -8,10 +8,15 @@ import s from "./BackLink.module.css";
 // BackLink is the way back from a detail page to the list it belongs to (#238, as Settings'
 // crumbs, spec 030): an arrow and the list's name, above the page's title. A list that keeps its
 // search in the URL remembers it with rememberList, so going back finds the list as it was left.
-export function BackLink({ to, label }: { to: string; label: string }) {
+//
+// `remembered` names the list whose search was kept when it is not the page `to` itself: the
+// containers view of Hosts keeps its search under "/containers" (spec 107), so the way back finds
+// it as it was, and without one it opens the view.
+export function BackLink({ to, label, remembered }: { to: string; label: string; remembered?: string }) {
+  const kept = rememberedSearch(remembered ?? to);
   return (
     <nav className={s.back} aria-label={label}>
-      <Link to={to + rememberedSearch(to)}>
+      <Link to={kept && remembered ? to.split("?")[0] + kept : to + kept}>
         <Icon name="arrow" size={14} />
         {label}
       </Link>

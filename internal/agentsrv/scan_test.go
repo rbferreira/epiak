@@ -144,3 +144,18 @@ func TestScanEndsWhenTheAgentDisconnectsOrStopsReporting(t *testing.T) {
 		t.Fatalf("a disconnected agent: %+v %v", out.rep, out.err)
 	}
 }
+
+// Spec 106: only an agent that announced it reads the list of addresses never scanned is given a scan
+// that has one; an older agent that can scan is not.
+func TestOnlyAnAgentThatAnnouncedItIsGivenTheExclusions(t *testing.T) {
+	e := newEnv(t)
+	e.addHost("new")
+	e.addHost("old")
+	e.openStream(e.enrolledAgent("new"), agentproto.FeatureScan+","+agentproto.FeatureScanExclude)
+	e.openStream(e.enrolledAgent("old"), agentproto.FeatureScan)
+	e.waitConnected("new")
+	e.waitConnected("old")
+	if !e.svc.CanExclude("new") || e.svc.CanExclude("old") || e.svc.CanExclude("nobody") {
+		t.Errorf("new %v, old %v, nobody %v", e.svc.CanExclude("new"), e.svc.CanExclude("old"), e.svc.CanExclude("nobody"))
+	}
+}

@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { href, type Overview } from "../routes/overview-data";
 import g from "./Glide.module.css";
-import { aliasOf, goToItems, matches, settingPath, type GoToItem } from "./goto-data";
+import { aliasOf, goToItems, matches, screensInPlaces, settingPath, type GoToItem } from "./goto-data";
 import { Icon } from "./Icon";
 import { places } from "./places";
 import { sections } from "../routes/settings/sections";
@@ -78,8 +78,10 @@ export function GoTo({
   const glide = useGlide<HTMLUListElement>({ items: '[role="option"]', current: '[aria-selected="true"]' });
 
   const all = useMemo(() => {
-    const screens: { name: string; to: string; detail?: string }[] = places.filter((p) => !p.admin || admin).map((p) => ({ name: t(p.title), to: p.to, detail: aliasOf(t(p.title), t(p.label)) }));
+    const screens: { name: string; to: string; detail?: string; words?: string; quiet?: boolean }[] = places.filter((p) => !p.admin || admin).map((p) => ({ name: t(p.title), to: p.to, detail: aliasOf(t(p.title), t(p.label)) }));
     screens.push({ name: t("nav.explore"), to: "/explore" });
+    // What lives inside a place: found by its own name, with the place it is in.
+    for (const x of screensInPlaces(admin)) screens.push({ name: t(x.title), to: x.to, detail: t(x.place), words: t(`goto.words.${x.key}`), quiet: true });
     // Every screen of Settings, as the index lists it, found by its name or by a few more words.
     const settings = sections
       .filter((x) => (!x.admin || admin) && (!x.operator || operator))

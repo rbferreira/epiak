@@ -72,6 +72,12 @@ func TestValidate(t *testing.T) {
 		{"wait over the cap", func(j *agentproto.ScanJob) { j.WaitMS = 6000 }, own, errInvalid},
 		{"too many ports", func(j *agentproto.ScanJob) { j.Ports = make([]int, agentproto.ScanMaxPorts+1) }, own, errInvalid},
 		{"a port out of range", func(j *agentproto.ScanJob) { j.Ports = []int{0} }, own, errInvalid},
+		{"an exclusion it cannot read", func(j *agentproto.ScanJob) { j.Exclude = []string{"192.0.2.7", "web1"} }, own, errInvalid},
+		{"an exclusion in IPv6", func(j *agentproto.ScanJob) { j.Exclude = []string{"2001:db8::1"} }, own, errInvalid},
+		{"too many exclusions", func(j *agentproto.ScanJob) { j.Exclude = make([]string, agentproto.ScanMaxExclude+1) }, own, errInvalid},
+		{"exclusions that read", func(j *agentproto.ScanJob) {
+			j.Exclude = []string{"192.0.2.7", "192.0.2.10-192.0.2.20", "192.0.2.64/28"}
+		}, own, ""},
 		{"a segment the host is not in", func(j *agentproto.ScanJob) { j.CIDR = "198.51.100.0/24" }, own, errOutside},
 		{"a host with no address", func(*agentproto.ScanJob) {}, nil, errOutside},
 	}
@@ -116,6 +122,34 @@ func TestAgentScanNeverExceedsTheServersPace(t *testing.T) {
 	}
 }
 
+// Story 2.1, on the agent: nothing at all is asked of an excluded address, and the report counts only
+// what was probed.
+func TestAgentScanLeavesExcludedAddressesAlone(t *testing.T) {
+	clk := clock.NewFake(time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC))
+	fn := netscantest.New(clk)
+	for _, ip := range []string{"192.0.2.1", "192.0.2.3", "192.0.2.5"} {
+		fn.Add(ip, netscantest.Host{Ping: true, Open: []int{22}, MAC: "aa:bb:cc:00:00:01", Names: []string{"x.example.com"}, MDNS: []string{"x"}, NetBIOS: []string{"X"}})
+	}
+	out := &sink{}
+	j := job("192.0.2.0/28", netscan.Fast.Rate) // .1 to .14
+	j.Exclude = []string{"192.0.2.3", "192.0.2.5-192.0.2.6"}
+	done := make(chan struct{})
+	go func() { defer close(done); newRunner(clk, fn, out).Run(context.Background(), j) }()
+	netscantest.Drive(clk, fn, netscan.Fast, done)
+	for _, ip := range []string{"192.0.2.3", "192.0.2.5", "192.0.2.6"} {
+		if n := fn.Asked(netip.MustParseAddr(ip)); n != 0 {
+			t.Errorf("%s was asked %d times", ip, n)
+		}
+	}
+	if fn.Asked(netip.MustParseAddr("192.0.2.1")) == 0 {
+		t.Error("the address that is not excluded was not scanned")
+	}
+	rep := out.last()
+	if rep.State != agentproto.ScanDone || rep.Total != 11 || rep.Done != 11 || len(rep.Devices) != 1 || rep.Devices[0].Address != "192.0.2.1" {
+		t.Fatalf("report %+v", rep)
+	}
+}
+
 func TestAgentRefusesWithoutProbing(t *testing.T) {
 	clk := clock.NewFake(time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC))
 	fn := netscantest.New(clk)
@@ -157,5 +191,47 @@ func TestDevicesInAReportAreCapped(t *testing.T) {
 	netscantest.Drive(clk, fn, netscan.Pace{Rate: agentproto.ScanMaxRate}, done)
 	if rep := out.last(); rep.State != agentproto.ScanDone || len(rep.Devices) != agentproto.ScanMaxDevices {
 		t.Fatalf("state %s with %d devices", rep.State, len(rep.Devices))
+	}
+}
+
+// The server cancels a scan when the list of addresses never scanned changes while it runs: the scan
+// ends at once, reports nothing for it, and the agent is free for the job the server gives next. A
+// cancel for another scan changes nothing.
+func TestTheServerCanCancelTheScanThatRuns(t *testing.T) {
+	clk := clock.NewFake(time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC))
+	fn := netscantest.New(clk)
+	out := &sink{}
+	r := newRunner(clk, fn, out)
+	done := make(chan struct{})
+	go func() { defer close(done); r.Run(context.Background(), job("192.0.2.0/28", netscan.Fast.Rate)) }() // the clock is not driven: it waits for its first turns
+	for i := 0; ; i++ {
+		out.mu.Lock()
+		n := len(out.reps)
+		out.mu.Unlock()
+		if n > 0 {
+			break
+		}
+		if i > 2000 {
+			t.Fatal("the scan did not start")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	r.Cancel(99) // not the scan that runs
+	select {
+	case <-done:
+		t.Fatal("the scan of another id was cancelled")
+	case <-time.After(20 * time.Millisecond):
+	}
+	r.Cancel(7)
+	select {
+	case <-done:
+	default:
+		t.Fatal("Cancel returned before the scan ended")
+	}
+	if rep := out.last(); rep.State != agentproto.ScanRunning {
+		t.Errorf("a cancelled scan reported %+v", rep)
+	}
+	if r.busy.Load() {
+		t.Error("the agent is still busy")
 	}
 }

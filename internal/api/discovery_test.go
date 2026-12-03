@@ -449,3 +449,103 @@ func TestDiscoveryAgentRanges(t *testing.T) {
 		t.Errorf("range %s", r.raw)
 	}
 }
+
+// Spec 106: the addresses discovery never scans. Administrators only, every change audited, the
+// refusals say what to write, a device already found leaves the list.
+func TestDiscoveryExclusions(t *testing.T) {
+	e := newEnv(t, newPassword)
+	a := adminClient(e)
+	e.expect(a.do("POST", "/users", map[string]any{"username": "op", "password": newPassword, "role": "operator"}), 201, "")
+	op := e.client()
+	e.expect(op.login("op", newPassword), 200, "")
+	e.expect(op.do("GET", "/discovery/exclusions", nil), 403, "forbidden")
+	e.expect(op.do("POST", "/discovery/exclusions", map[string]any{"entry": "192.0.2.7"}), 403, "forbidden")
+
+	r := a.do("POST", "/discovery/ranges", map[string]any{"name": "lab", "cidr": "192.0.2.0/29"})
+	e.expect(r, 201, "")
+	if _, err := e.api.Discovery.Store.Upsert(context.Background(), int64(r.body["id"].(float64)), []discovery.Found{
+		{Address: netip.MustParseAddr("192.0.2.2"), Ports: []int{22}}, {Address: netip.MustParseAddr("192.0.2.3"), Ports: []int{}}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// The three forms, kept as they are written once normalized.
+	r = a.do("POST", "/discovery/exclusions", map[string]any{"entry": "192.0.2.2", "note": "a printer"})
+	e.expect(r, 201, "")
+	if r.body["kind"] != "address" || r.body["note"] != "a printer" || r.body["addresses"] != 1.0 {
+		t.Errorf("address: %s", r.raw)
+	}
+	one := r.body
+	e.expect(a.do("POST", "/discovery/exclusions", map[string]any{"entry": "192.0.2.10 - 192.0.2.20"}), 201, "")
+	r = a.do("POST", "/discovery/exclusions", map[string]any{"entry": "192.0.2.0/24"})
+	e.expect(r, 201, "")
+	if got := r.body["covers"].([]any); len(got) != 1 || got[0] != "lab" {
+		t.Errorf("an entry over the whole range should name it: %s", r.raw)
+	}
+	whole := r.body
+	if devs := a.do("GET", "/discovery/devices?show=all", nil).body["devices"].([]any); len(devs) != 0 {
+		t.Errorf("the devices inside the entries are still listed: %v", devs)
+	}
+
+	// What is refused says what to write.
+	e.expect(a.do("POST", "/discovery/exclusions", map[string]any{}), 400, "invalid_input")
+	e.expect(a.do("POST", "/discovery/exclusions", map[string]any{"entry": "web1"}), 400, "discovery_exclusion_invalid")
+	e.expect(a.do("POST", "/discovery/exclusions", map[string]any{"entry": "192.0.2.20-192.0.2.10"}), 400, "discovery_exclusion_order")
+	e.expect(a.do("POST", "/discovery/exclusions", map[string]any{"entry": "2001:db8::/32"}), 400, "discovery_exclusion_ipv6")
+	e.expect(a.do("POST", "/discovery/exclusions", map[string]any{"entry": "192.0.2.2"}), 400, "discovery_exclusion_taken")
+	e.expect(a.do("POST", "/discovery/exclusions", map[string]any{"entry": "192.0.2.9", "color": "red"}), 400, "bad_json")
+
+	// The list, changing, the stale version, removing.
+	list := a.do("GET", "/discovery/exclusions", nil)
+	e.expect(list, 200, "")
+	if got := list.body["exclusions"].([]any); len(got) != 3 || list.body["max"] != 256.0 {
+		t.Errorf("list: %s", list.raw)
+	}
+	id := fmt.Sprint(int64(one["id"].(float64)))
+	ver := fmt.Sprint(int64(one["version"].(float64)))
+	r = a.do("PATCH", "/discovery/exclusions/"+id, map[string]any{"note": "the lab printer"}, "If-Match", ver)
+	e.expect(r, 200, "")
+	e.expect(a.do("PATCH", "/discovery/exclusions/"+id, map[string]any{"note": "again"}, "If-Match", ver), 409, "version_conflict")
+	e.expect(a.do("PATCH", "/discovery/exclusions/"+id, map[string]any{"entry": "nope"}, "If-Match", versionOf(r)), 400, "discovery_exclusion_invalid")
+	e.expect(a.do("PATCH", "/discovery/exclusions/9999", map[string]any{"note": "x"}, "If-Match", "1"), 404, "not_found")
+	e.expect(a.do("DELETE", "/discovery/exclusions/"+id, nil, "If-Match", ver), 409, "version_conflict")
+	e.expect(a.do("DELETE", "/discovery/exclusions/"+id, nil, "If-Match", versionOf(r)), 204, "")
+	e.expect(a.do("DELETE", "/discovery/exclusions/"+fmt.Sprint(int64(whole["id"].(float64))), nil, "If-Match", fmt.Sprint(int64(whole["version"].(float64)))), 204, "")
+
+	// A range shows how many of its addresses are left alone.
+	rg := a.do("GET", "/discovery/ranges", nil).body["ranges"].([]any)[0].(map[string]any)
+	if rg["excluded"] != 0.0 {
+		t.Errorf("the range: %v", rg)
+	}
+	for _, action := range []string{"discovery.exclusion_create", "discovery.exclusion_update", "discovery.exclusion_delete"} {
+		if got := a.do("GET", "/audit?action="+action, nil); len(got.list) == 0 {
+			t.Errorf("no audit entry for %s: %s", action, strings.TrimSpace(got.raw))
+		}
+	}
+}
+
+// A change that changes nothing is answered with the entry as it is: the version stays, nothing is
+// recorded in the audit log.
+func TestAPatchOfAnExclusionThatChangesNothingTouchesNothing(t *testing.T) {
+	e := newEnv(t, newPassword)
+	a := adminClient(e)
+	r := a.do("POST", "/discovery/exclusions", map[string]any{"entry": "192.0.2.2", "note": "a printer"})
+	e.expect(r, 201, "")
+	id := fmt.Sprint(int64(r.body["id"].(float64)))
+	ver := fmt.Sprint(int64(r.body["version"].(float64)))
+	audited := len(a.do("GET", "/audit?action=discovery.exclusion_update", nil).list)
+	for _, body := range []map[string]any{{}, {"note": "a printer"}, {"entry": "192.0.2.2", "note": "a printer"}} {
+		got := a.do("PATCH", "/discovery/exclusions/"+id, body, "If-Match", ver)
+		e.expect(got, 200, "")
+		if versionOf(got) != ver || fmt.Sprint(int64(got.body["version"].(float64))) != ver || got.body["entry"] != "192.0.2.2" {
+			t.Errorf("%v changed the entry: %s (ETag %s)", body, got.raw, versionOf(got))
+		}
+	}
+	if n := len(a.do("GET", "/audit?action=discovery.exclusion_update", nil).list); n != audited {
+		t.Errorf("%d audit entries for changes that changed nothing", n-audited)
+	}
+	got := a.do("PATCH", "/discovery/exclusions/"+id, map[string]any{"note": "the lab printer"}, "If-Match", ver)
+	e.expect(got, 200, "")
+	if fmt.Sprint(int64(got.body["version"].(float64))) == ver {
+		t.Error("a real change did not bump the version")
+	}
+}

@@ -59,7 +59,9 @@ alerts and opens the incident list.
 
 **Hosts**, in the side bar, starts with how many are up, how many are down, how many are in
 maintenance, how many are disabled, how many send metrics through the agent and how many only answer
-ping. Below, every host and standalone check, problems
+ping. Beside *List*, *Tree* and *Map* there is a fourth choice, **Containers**, which swaps the host
+counters for those of the containers of every host (see the *Docker* guide); Containers is no longer
+a place of its own in the side bar. Below the counters, every host and standalone check, problems
 first:
 
 - under each name, how it is watched (agent, or ping only) or how many depend on it;
@@ -195,7 +197,8 @@ check is saved and has data after the first run, within 5 minutes.
 
 ## My charts and Explore
 
-**Charts** has two tabs. "My charts" shows the charts you pinned, in a grid. Drag them into the order you want, or use the
+**Charts** has two tabs, and three for an administrator: **Panels** and **Status pages** (the public
+pages of the *Public status pages* guide) sit beside it. "My charts" shows the charts you pinned, in a grid. Drag them into the order you want, or use the
 arrow buttons. They are kept on the server, so every device you log in from shows the same.
 
 **Explore**, in the **Advanced** menu, runs any PromQL query over Epiak's data, with suggestions of

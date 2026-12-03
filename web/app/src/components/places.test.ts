@@ -12,4 +12,9 @@ describe("places", () => {
     expect(tabs.length + more.length).toBe(places.length);
     expect(more.map((p) => p.to)).toContain("/insights");
   });
+
+  it("has no place of its own for Containers: it is a view of Hosts (spec 107)", () => {
+    expect(places.map((p) => p.to)).not.toContain("/containers");
+    expect(places.map((p) => p.to)).toContain("/hosts");
+  });
 });

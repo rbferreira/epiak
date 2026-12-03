@@ -441,6 +441,10 @@ func (h *handler) Request(r agentproto.Request) {
 		if r.Scan != nil {
 			go h.scan.Run(h.ctx, *r.Scan)
 		}
+	case agentproto.TypeScanCancel:
+		if r.Scan != nil {
+			h.scan.Cancel(r.Scan.ID)
+		}
 	case agentproto.TypeProbe:
 		if r.Probe != nil {
 			go h.probes.Run(h.ctx, *r.Probe)

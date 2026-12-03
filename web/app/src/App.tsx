@@ -22,6 +22,8 @@ import { Layout } from "./components/Layout";
 import { Reauth } from "./components/Reauth";
 import { LiveBadge } from "./components/Status";
 import Login from "./routes/Login";
+import { Moved } from "./routes/Moved";
+import { containersAddress, statusPagesAddress } from "./routes/movedPlaces";
 import Overview from "./routes/Overview";
 
 // Every screen but the overview and login loads its code when first opened (FR-032).
@@ -32,7 +34,6 @@ const Incident = lazy(() => import("./routes/Incident"));
 const Incidents = lazy(() => import("./routes/Incidents"));
 const Host = lazy(() => import("./routes/Host"));
 const Hosts = lazy(() => import("./routes/Hosts"));
-const Containers = lazy(() => import("./routes/Containers"));
 const Container = lazy(() => import("./routes/Container"));
 const Check = lazy(() => import("./routes/Check"));
 const NewHost = lazy(() => import("./routes/NewHost"));
@@ -74,7 +75,7 @@ const SettingsLabels = lazy(() => import("./routes/settings/Labels"));
 const SettingsDiscovery = lazy(() => import("./routes/settings/Discovery"));
 const Found = lazy(() => import("./routes/Found"));
 const NetworkMap = lazy(() => import("./routes/NetworkMap"));
-const SettingsStatusPages = lazy(() => import("./routes/settings/StatusPages"));
+const StatusPages = lazy(() => import("./routes/StatusPages"));
 const StatusPage = lazy(() => import("./routes/StatusPage"));
 const SettingsRouting = lazy(() => import("./routes/settings/Routing"));
 const Knowledge = lazy(() => import("./routes/Knowledge"));
@@ -207,7 +208,7 @@ const router = createBrowserRouter(
         <Route path="/knowledge" element={<Knowledge />} />
         <Route path="/knowledge/:id" element={<KnowledgeEntry />} />
         <Route path="/hosts" element={<Hosts />} />
-        <Route path="/containers" element={<Containers />} />
+        <Route path="/containers" element={<Moved to={containersAddress} />} />
         <Route path="/hosts/new" element={<NewHost />} />
         <Route path="/proxmox/new" element={<NewCluster />} />
         <Route path="/coolify/new" element={<NewCoolify />} />
@@ -218,6 +219,7 @@ const router = createBrowserRouter(
         <Route path="/charts" element={<Charts />}>
           <Route index element={<MyCharts />} />
           <Route path="panels" element={<RequireAdmin><Panels /></RequireAdmin>} />
+          <Route path="status-pages" element={<RequireAdmin><StatusPages /></RequireAdmin>} />
         </Route>
         <Route path="/explore" element={<Explore />} />
         <Route path="/settings" element={<SettingsIndex />} />
@@ -248,7 +250,7 @@ const router = createBrowserRouter(
         <Route path="/settings/discovery" element={<SettingsDiscovery />} />
         <Route path="/discovery" element={<Found />} />
         <Route path="/network-map" element={<NetworkMap />} />
-        <Route path="/settings/status-pages" element={<SettingsStatusPages />} />
+        <Route path="/settings/status-pages" element={<Moved to={statusPagesAddress} />} />
         <Route path="/settings/routing" element={<SettingsRouting />} />
         <Route path="/hosts/:name" element={<Host />} />
         <Route path="/hosts/:name/containers/:container" element={<Container />} />

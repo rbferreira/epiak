@@ -1,7 +1,7 @@
 /* Copyright The Epiak Authors */
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* Settings › Status pages (spec 055, spec 105): the editor dialog and its object rows. */
+/* Status pages, in Charts (spec 055, spec 105, spec 107): the editor dialog and its object rows. */
 .dialog { max-width: min(760px, calc(100vw - 24px)); }
 .entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .entry { display: grid; grid-template-columns: 110px minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; }

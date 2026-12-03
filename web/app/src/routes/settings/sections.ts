@@ -14,7 +14,7 @@ export interface Section {
 
 // The index groups its sections under small headings (settings.group.<id> in the catalogs). A new
 // section joins a group by naming it; the URLs do not change.
-export const groups = ["alerts", "access", "system", "advanced"] as const;
+export const groups = ["alerts", "access", "system", "plugins", "advanced"] as const;
 export type Group = (typeof groups)[number];
 
 // grouped lays the sections shown out for the index: those with no group first, then each group
@@ -39,11 +39,10 @@ export const sections: Section[] = [
   { to: "/settings/config", key: "config", admin: true, group: "system" },
   { to: "/settings/clusters", key: "clusters", admin: true, group: "system" },
   { to: "/settings/coolify", key: "coolify", admin: true, group: "system" },
-  { to: "/settings/plugins", key: "plugins", admin: true, group: "system" },
+  { to: "/settings/plugins", key: "plugins", admin: true, group: "plugins" },
   { to: "/settings/targets", key: "targets", admin: true, group: "system" },
   { to: "/settings/labels", key: "labels", admin: true, group: "system" },
   { to: "/settings/discovery", key: "discovery", admin: true, group: "system" },
-  { to: "/settings/status-pages", key: "statuspages", admin: true, group: "access" },
   { to: "/settings/agents", key: "agents", admin: true, group: "system" },
   { to: "/settings/ai", key: "ai", admin: true, group: "system" },
   { to: "/settings/health-report", key: "health_report", admin: true, group: "alerts" },

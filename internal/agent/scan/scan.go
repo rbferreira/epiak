@@ -41,6 +41,11 @@ type Runner struct {
 	clock clock.Clock
 	addrs func() []netip.Addr // the host's own addresses
 	busy  atomic.Bool
+
+	mu     sync.Mutex
+	curID  int64              // the job running, 0 when none
+	cancel context.CancelFunc // ends it
+	idle   chan struct{}      // closed when it has ended
 }
 
 // New returns a Runner on the real network.
@@ -81,9 +86,10 @@ const (
 
 // Plan is a job that passed the checks: what to probe and how fast.
 type Plan struct {
-	Addrs []netip.Addr
-	Ports []int
-	Pace  netscan.Pace
+	Addrs   []netip.Addr
+	Ports   []int
+	Pace    netscan.Pace
+	Exclude netscan.Exclusions // never probed (spec 106)
 }
 
 // Validate checks a job against the agent's limits and the host's own addresses. The error is a
@@ -104,10 +110,17 @@ func Validate(job agentproto.ScanJob, own []netip.Addr) (Plan, error) {
 			return Plan{}, errors.New(errInvalid)
 		}
 	}
+	if len(job.Exclude) > agentproto.ScanMaxExclude {
+		return Plan{}, errors.New(errInvalid)
+	}
+	exclude, err := netscan.ParseEntries(job.Exclude) // an entry the agent cannot read is a refusal, never a scan that ignores it
+	if err != nil {
+		return Plan{}, errors.New(errInvalid)
+	}
 	if !slices.ContainsFunc(own, p.Contains) {
 		return Plan{}, errors.New(errOutside)
 	}
-	return Plan{Addrs: netscan.Addresses(p), Ports: slices.Clone(job.Ports), Pace: netscan.Pace{Name: "server", Rate: job.Rate, Wait: wait}}, nil
+	return Plan{Addrs: netscan.Addresses(p), Ports: slices.Clone(job.Ports), Pace: netscan.Pace{Name: "server", Rate: job.Rate, Wait: wait}, Exclude: exclude}, nil
 }
 
 // Run scans for the job and reports progress and the result. It returns when the scan ends; the
@@ -117,15 +130,28 @@ func (r *Runner) Run(ctx context.Context, job agentproto.ScanJob) {
 		r.report(ctx, agentproto.ScanReport{ID: job.ID, State: agentproto.ScanRefused, Error: errBusy})
 		return
 	}
-	defer r.busy.Store(false)
+	sctx, cancel := context.WithCancel(ctx)
+	idle := make(chan struct{})
+	r.mu.Lock()
+	r.curID, r.cancel, r.idle = job.ID, cancel, idle
+	r.mu.Unlock()
+	defer func() {
+		cancel()
+		r.mu.Lock()
+		r.curID, r.cancel, r.idle = 0, nil, nil
+		r.mu.Unlock()
+		r.busy.Store(false)
+		close(idle)
+	}()
 	plan, err := Validate(job, r.addrs())
 	if err != nil {
 		r.log.Warn("refused a scan", "range", job.CIDR, "reason", err.Error())
 		r.report(ctx, agentproto.ScanReport{ID: job.ID, State: agentproto.ScanRefused, Error: err.Error()})
 		return
 	}
-	total := len(plan.Addrs)
-	r.log.Info("scanning", "range", job.CIDR, "addresses", total, "rate", job.Rate, "ports", len(plan.Ports))
+	_, skipped := plan.Exclude.Filter(plan.Addrs)
+	total := len(plan.Addrs) - skipped
+	r.log.Info("scanning", "range", job.CIDR, "addresses", total, "never_scanned", skipped, "rate", job.Rate, "ports", len(plan.Ports))
 	r.report(ctx, agentproto.ScanReport{ID: job.ID, State: agentproto.ScanRunning, Total: total})
 
 	var (
@@ -144,9 +170,13 @@ func (r *Runner) Run(ctx context.Context, job agentproto.ScanJob) {
 			r.report(ctx, agentproto.ScanReport{ID: job.ID, State: agentproto.ScanRunning, Done: done, Total: total})
 		}
 	}
-	found, err := (&netscan.Scanner{Net: r.net, Clock: r.clock}).Scan(ctx, plan.Addrs, plan.Ports, plan.Pace, progress)
+	found, _, err := (&netscan.Scanner{Net: r.net, Clock: r.clock}).ScanExcluding(sctx, plan.Addrs, plan.Exclude, plan.Ports, plan.Pace, progress)
 	if ctx.Err() != nil {
 		return // the agent is stopping: the server sees the connection end
+	}
+	if sctx.Err() != nil {
+		r.log.Info("scan cancelled by the server", "range", job.CIDR) // it gives the job again, with a changed list
+		return
 	}
 	rep := agentproto.ScanReport{ID: job.ID, State: agentproto.ScanDone, Done: total, Total: total}
 	if err != nil {
@@ -163,6 +193,25 @@ func (r *Runner) Run(ctx context.Context, job agentproto.ScanJob) {
 	// A scan parks dozens of goroutines at once; give their stacks and the garbage back, so the agent
 	// returns to its usual size (ADR-0011's 25 MB) when it is over.
 	debug.FreeOSMemory()
+}
+
+// Cancel stops the scan with this id, if it is the one running, and waits until it has ended, so that
+// the job the server gives next finds the agent free. It is a request of the server, which sends it
+// when the list of addresses never scanned changes while the scan runs; nothing is reported for the
+// scan it stopped.
+func (r *Runner) Cancel(id int64) {
+	r.mu.Lock()
+	cancel, idle := r.cancel, r.idle
+	match := r.curID == id
+	r.mu.Unlock()
+	if !match || cancel == nil {
+		return
+	}
+	cancel()
+	select {
+	case <-idle:
+	case <-time.After(5 * time.Second):
+	}
 }
 
 // report sends one report. The final ones are tried again a few times, since the connection may be

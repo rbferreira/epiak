@@ -12,6 +12,7 @@ import (
 	"sort"
 
 	"github.com/rbferreira/epiak/internal/discovery"
+	"github.com/rbferreira/epiak/internal/netscan"
 )
 
 // FileDiscovery is network discovery (spec 065): the server-wide choices and the ranges. What the
@@ -27,6 +28,13 @@ type FileDiscovery struct {
 	VendorRegistry bool                          `yaml:"vendor_registry,omitempty"`
 	Passive        bool                          `yaml:"passive,omitempty"`
 	Rules          map[string]*FileDiscoveryRule `yaml:"rules,omitempty"`
+	// Spec 106: the addresses never scanned, keyed by the entry: an address, first-last, or a network.
+	Exclude map[string]*FileExclusion `yaml:"exclude,omitempty"`
+}
+
+// FileExclusion is an entry of the list of addresses discovery never scans, with the reason.
+type FileExclusion struct {
+	Note string `yaml:"note,omitempty"`
 }
 
 // FileDiscoveryRule is a rule, keyed by name: a match on range (by name), open ports and vendor, and
@@ -52,13 +60,19 @@ type FileRange struct {
 	Agent    string `yaml:"agent,omitempty"`
 }
 
-func fromDiscovery(s discovery.Settings, rs []discovery.Range, rules []discovery.Rule) *FileDiscovery {
+func fromDiscovery(s discovery.Settings, rs []discovery.Range, rules []discovery.Rule, ex []discovery.Exclusion) *FileDiscovery {
 	fd := &FileDiscovery{ExtraPorts: s.ExtraPorts, VendorRegistry: s.OUIEnabled, Passive: s.PassiveEnabled}
 	if len(rules) > 0 {
 		fd.Rules = map[string]*FileDiscoveryRule{}
 	}
 	for _, r := range rules {
 		fd.Rules[r.Name] = fromDiscoveryRule(r)
+	}
+	if len(ex) > 0 {
+		fd.Exclude = map[string]*FileExclusion{}
+	}
+	for _, e := range ex {
+		fd.Exclude[e.Entry] = &FileExclusion{Note: e.Note}
 	}
 	if s.Pace != discovery.Normal.Name {
 		fd.Pace = s.Pace
@@ -113,7 +127,11 @@ func (s *Service) currentDiscovery(ctx context.Context, f *File) error {
 	if err != nil {
 		return err
 	}
-	if fd := fromDiscovery(set, rs, rules); set.Pace != discovery.Normal.Name || set.PortList != discovery.ListShort || len(set.ExtraPorts) > 0 || len(rs) > 0 ||
+	ex, err := s.Discovery.ListExclusions(ctx)
+	if err != nil {
+		return err
+	}
+	if fd := fromDiscovery(set, rs, rules, ex); len(ex) > 0 || set.Pace != discovery.Normal.Name || set.PortList != discovery.ListShort || len(set.ExtraPorts) > 0 || len(rs) > 0 ||
 		set.OUIEnabled || set.PassiveEnabled || len(rules) > 0 {
 		f.Discovery = fd
 	}
@@ -165,7 +183,7 @@ func (s *Service) planDiscovery(ctx context.Context, in, cur *File, p *plan, rem
 		if next.PassiveEnabled && !discovery.PassiveSupported {
 			return invalid("discovery", &discovery.FieldError{Field: "passive", Code: "discovery_passive_unsupported"})
 		}
-		if fields := diffAny(settingsFile(cur), settingsFile(&File{Discovery: fromDiscovery(next, nil, nil)}), false); len(fields) > 0 {
+		if fields := diffAny(settingsFile(cur), settingsFile(&File{Discovery: fromDiscovery(next, nil, nil, nil)}), false); len(fields) > 0 {
 			version := stored.Version
 			p.diff.Changed = append(p.diff.Changed, Change{Kind: "discovery_settings", Name: "discovery", Fields: fields})
 			p.ops = append(p.ops, func(ctx context.Context, tx *sql.Tx, _ map[string]int64) error {
@@ -215,6 +233,9 @@ func (s *Service) planDiscovery(ctx context.Context, in, cur *File, p *plan, rem
 		})
 	}
 	if err := s.planDiscoveryRules(ctx, in, cur, p, removeMissing, invalid); err != nil {
+		return err
+	}
+	if err := s.planDiscoveryExclusions(ctx, in, cur, p, removeMissing, invalid); err != nil {
 		return err
 	}
 	if removeMissing {
@@ -297,6 +318,108 @@ func (s *Service) planDiscoveryRules(ctx context.Context, in, cur *File, p *plan
 				return s.Discovery.DeleteRuleTx(ctx, tx, r.ID, r.Version)
 			})
 		}
+	}
+	return nil
+}
+
+// planDiscoveryExclusions sets the list of addresses never scanned as the file has it. An entry is
+// kept as ParseEntry normalizes it, so "192.0.2.5/28" and "192.0.2.0/28" are the same entry. Adding
+// one takes the devices already found inside it out of the list, as the screen does.
+func (s *Service) planDiscoveryExclusions(ctx context.Context, in, cur *File, p *plan, removeMissing bool, invalid func(string, error) error) error {
+	stored, err := s.Discovery.ListExclusions(ctx)
+	if err != nil {
+		return err
+	}
+	byEntry := map[string]discovery.Exclusion{}
+	for _, e := range stored {
+		byEntry[e.Entry] = e
+		p.versions["discovery_exclusion:"+e.Entry] = e.Version
+	}
+	var want map[string]*FileExclusion
+	if in.Discovery != nil {
+		want = in.Discovery.Exclude
+	}
+	if len(want) > discovery.MaxExclusions {
+		return invalid("discovery exclude", &discovery.FieldError{Field: "exclude", Code: "discovery_exclusion_limit", Params: map[string]any{"max": discovery.MaxExclusions}})
+	}
+	// What the file keeps, by the form the list keeps it in. The removals are planned before the
+	// creations: a list that is full and is replaced by another of the same size must not be refused at
+	// the limit by a creation that comes before the removal that makes room for it.
+	wanted := map[string]bool{}
+	for _, key := range sortedKeys(want) {
+		if _, _, entry, err := netscan.ParseEntry(key); err == nil {
+			wanted[entry] = true
+		}
+	}
+	removed, added := 0, 0
+	if removeMissing {
+		for _, e := range stored {
+			if wanted[e.Entry] {
+				continue
+			}
+			e := e
+			removed++
+			p.diff.Removed = append(p.diff.Removed, Change{Kind: "discovery_exclusion", Name: e.Entry})
+			p.ops = append(p.ops, func(ctx context.Context, tx *sql.Tx, _ map[string]int64) error {
+				return s.Discovery.DeleteExclusionTx(ctx, tx, e.ID, e.Version)
+			})
+		}
+	}
+	wanted = map[string]bool{}
+	for _, key := range sortedKeys(want) {
+		fe := want[key]
+		if fe == nil {
+			fe = &FileExclusion{}
+		}
+		e := discovery.Exclusion{Entry: key, Note: fe.Note}
+		if _, _, entry, err := netscan.ParseEntry(key); err != nil {
+			return invalid("discovery exclude "+key, &discovery.FieldError{Field: "entry", Code: "discovery_exclusion_invalid"})
+		} else if wanted[entry] {
+			return invalid("discovery exclude "+key, &discovery.FieldError{Field: "entry", Code: "discovery_exclusion_taken"})
+		} else {
+			wanted[entry] = true
+			e.Entry = entry
+		}
+		old, exists := byEntry[e.Entry]
+		if !exists {
+			added++
+			p.diff.Added = append(p.diff.Added, Change{Kind: "discovery_exclusion", Name: e.Entry})
+			p.ops = append(p.ops, func(ctx context.Context, tx *sql.Tx, _ map[string]int64) error {
+				_, err := s.Discovery.CreateExclusionTx(ctx, tx, e, "config.import")
+				return invalid("discovery exclude "+e.Entry, err)
+			})
+			if err := entryFieldError(e); err != nil { // validated now, so a bad file fails the preview
+				return invalid("discovery exclude "+e.Entry, err)
+			}
+			continue
+		}
+		e.ID, e.Version = old.ID, old.Version
+		var curEx *FileExclusion
+		if cur != nil && cur.Discovery != nil {
+			curEx = cur.Discovery.Exclude[e.Entry]
+		}
+		fields := diffAny(curEx, &FileExclusion{Note: e.Note}, false)
+		if len(fields) == 0 {
+			continue
+		}
+		if err := entryFieldError(e); err != nil { // validated now, so a bad file fails the preview and not the apply
+			return invalid("discovery exclude "+e.Entry, err)
+		}
+		p.diff.Changed = append(p.diff.Changed, Change{Kind: "discovery_exclusion", Name: e.Entry, Fields: fields})
+		p.ops = append(p.ops, func(ctx context.Context, tx *sql.Tx, _ map[string]int64) error {
+			return invalid("discovery exclude "+e.Entry, s.Discovery.UpdateExclusionTx(ctx, tx, e))
+		})
+	}
+	if len(stored)-removed+added > discovery.MaxExclusions { // what is kept and what is added, when the file does not remove the rest
+		return invalid("discovery exclude", &discovery.FieldError{Field: "exclude", Code: "discovery_exclusion_limit", Params: map[string]any{"max": discovery.MaxExclusions}})
+	}
+	return nil
+}
+
+// entryFieldError is nil for a note the list accepts.
+func entryFieldError(e discovery.Exclusion) error {
+	if len([]rune(e.Note)) > 200 {
+		return &discovery.FieldError{Field: "note", Code: "discovery_invalid_text", Params: map[string]any{"max": 200}}
 	}
 	return nil
 }

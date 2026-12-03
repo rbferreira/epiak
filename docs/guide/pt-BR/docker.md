@@ -45,10 +45,11 @@ distinguida de uma saída que ninguém pediu.
   para o host inteiro numa consulta só. O que precisa de alguém vem primeiro, depois o que está em
   execução, por nome, depois o que está parado. Acima de dez contêineres há um campo de filtro; acima de
   trinta a seção recolhe para os que precisam de alguém, com **Mostrar todos**.
-- **Contêineres**, na barra lateral, lista todos os contêineres de todos os hosts: os contadores são as
-  visões (*Pedem atenção*, em que ela abre quando conta algo, *Em execução*, *Parados*, *Todos*), a
-  busca acha um nome, uma imagem, um host ou um projeto Compose, e as linhas ficam agrupadas sob o host.
-  A visão e a busca ficam no endereço.
+- **Contêineres**, a quarta escolha de **Hosts** (ao lado de *Lista*, *Árvore* e *Mapa*), lista todos
+  os contêineres de todos os hosts: os contadores são as visões (*Pedem atenção*, em que ela abre
+  quando conta algo, *Em execução*, *Parados*, *Todos*), a busca acha um nome, uma imagem, um host ou
+  um projeto Compose, e as linhas ficam agrupadas sob o host. A visão e a busca ficam no endereço
+  (`/hosts?view=containers&show=all&q=web`); o endereço antigo `/containers` ainda abre esta tela.
 - **A página própria de um contêiner** (o nome numa linha, ou **Gráficos** no menu dela) tem os
   gráficos: CPU em núcleos, memória com o limite desenhado como linha tracejada, rede, e as saídas e
   mortes por falta de memória.

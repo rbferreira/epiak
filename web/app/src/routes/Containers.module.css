@@ -34,6 +34,8 @@
 .hostLink:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
 
 .back { margin: 0; }
+/* The Hosts view switch, at the right end of the tools row (spec 107). */
+.switch { margin-left: auto; display: flex; }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); box-shadow: var(--lift); }
 .fact { display: grid; gap: 4px; padding: 10px 14px 11px; background: var(--panel); min-width: 0; }
 .fact dt { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }

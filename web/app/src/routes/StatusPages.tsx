@@ -3,18 +3,18 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiError, del, get, patch, post } from "../../api/client";
-import { useLabels } from "../../api/labels";
-import { CopyText } from "../../components/CopyText";
-import { Empty } from "../../components/Empty";
-import { Mark } from "../../components/Mark";
-import { SettingsFrame } from "../../components/SettingsFrame";
-import { ChoiceRow } from "../../forms/ChoiceRow";
-import { Confirm } from "../../forms/Confirm";
-import f from "../Form.module.css";
-import p from "../Panels.module.css";
+import { useOutletContext } from "react-router";
+import { ApiError, del, get, patch, post } from "../api/client";
+import { useLabels } from "../api/labels";
+import { CopyText } from "../components/CopyText";
+import { Empty } from "../components/Empty";
+import { Mark } from "../components/Mark";
+import { ChoiceRow } from "../forms/ChoiceRow";
+import { Confirm } from "../forms/Confirm";
+import f from "./Form.module.css";
+import p from "./Panels.module.css";
 import {
   blankEntry,
   complete,
@@ -23,9 +23,9 @@ import {
   type EntryKind,
   type PageEntry,
   type StatusPage,
-} from "../status-pages-data";
-import { RowMenu } from "./ListParts";
-import c from "./Lists.module.css";
+} from "./status-pages-data";
+import { RowMenu } from "./settings/ListParts";
+import c from "./settings/Lists.module.css";
 import s from "./StatusPages.module.css";
 
 interface Saved extends StatusPage {
@@ -185,10 +185,11 @@ function Editor({ page, onClose }: { page: StatusPage | null; onClose: () => voi
 }
 
 // StatusPages is where an administrator publishes, changes and revokes public status pages (spec
-// 055, spec 105): a list row per live page (name, access mark, objects count in the facts line,
+// 055, spec 105), the third choice of Charts (spec 107): a list row per live page (name, access mark, objects count in the facts line,
 // Edit as the row's action and New link / Revoke behind the toggle).
 export default function StatusPages() {
   const { t } = useTranslation();
+  const tabs = useOutletContext<ReactNode>();
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ["status-pages"], queryFn: () => get<StatusPage[]>("/status-pages") });
   const [editing, setEditing] = useState<StatusPage | "new" | null>(null);
@@ -211,18 +212,23 @@ export default function StatusPages() {
   });
   const { live, revoked } = splitPages(list.data ?? []);
   return (
-    <SettingsFrame
-      area="statuspages"
-      actions={
-        <button type="button" className={f.primary} onClick={() => setEditing("new")}>
-          {t("statuspages.new")}
-        </button>
-      }
-    >
+    <section className={p.page}>
+      <header className={p.head}>
+        <div>
+          <h1>{t("statuspages.heading")}</h1>
+          <p className={p.lead}>{t("statuspages.explain")}</p>
+        </div>
+        <div className={p.headActions}>
+          {tabs}
+          <button type="button" className={f.primary} onClick={() => setEditing("new")}>
+            {t("statuspages.new")}
+          </button>
+        </div>
+      </header>
       {list.isSuccess && live.length === 0 && <Empty>{t("statuspages.none")}</Empty>}
       {live.length > 0 && (
         <div className={c.wrap}>
-          <table className={c.table} aria-label={t("settings.area.statuspages.title")}>
+          <table className={c.table} aria-label={t("statuspages.heading")}>
             <colgroup>
               <col />
               <col style={{ width: 140 }} />
@@ -304,6 +310,6 @@ export default function StatusPages() {
         onConfirm={() => revoking && revoke.mutate(revoking.id)}
         onCancel={() => setRevoking(null)}
       />
-    </SettingsFrame>
+    </section>
   );
 }

@@ -1,12 +1,13 @@
 // Copyright The Epiak Authors
 // SPDX-License-Identifier: Apache-2.0
 
-// The Containers screen (spec 081, FR-031): every container of every host, in the house list
-// pattern (spec 077, DESIGN.md §4). It opens on what needs someone when something does; the views
-// are the counters, the search and the view live in the address, and the rows are grouped by host,
-// each group's heading linking to the host.
+// The containers view of Hosts (spec 081, FR-031, moved by spec 107): every container of every host,
+// in the house list pattern (spec 077, DESIGN.md §4). It opens on what needs someone when something
+// does; the views are the counters, the search and the view live in the address (?show= and ?q=,
+// since ?view=containers is Hosts' own), and the rows are grouped by host, each group's heading
+// linking to the host.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { get } from "../api/client";
@@ -26,12 +27,13 @@ import c from "./settings/Lists.module.css";
 
 const COLUMNS = 5;
 
-export default function Containers() {
+export function ContainersView({ switcher }: { switcher: ReactNode }) {
   const { t } = useTranslation();
   const live = useLive();
   const now = useNow();
   const operator = can(useMe().data, "operator");
   const [params, setParams] = useSearchParams();
+  // The container's own page goes back to this list as it was left.
   useEffect(() => rememberList("/containers", params.toString()), [params]);
   // The search is typed at once and asked of the server a moment later; the address keeps it.
   const q = params.get("q") ?? "";
@@ -57,7 +59,7 @@ export default function Containers() {
     placeholderData: keepPreviousData,
   });
   // Opens on what needs someone when it counts something (DESIGN.md §4: open on the question).
-  const [view, choose] = useView<ContainerView>(containerViews, counts.isSuccess ? (counts.data.attention > 0 ? "attention" : "all") : null);
+  const [view, choose] = useView<ContainerView>(containerViews, counts.isSuccess ? (counts.data.attention > 0 ? "attention" : "all") : null, "show");
   const list = useQuery({
     queryKey: ["containers", "list", view, asked],
     queryFn: () => get<ContainerInfo[]>(`/containers?view=${view}&q=${encodeURIComponent(asked)}`),
@@ -79,18 +81,19 @@ export default function Containers() {
   const none = n !== undefined && n.all === 0 && asked === "";
 
   return (
-    <div className={m.page}>
-      <div>
-        <h1 className={m.title}>{t("nav.containers")}</h1>
-        <p className={m.lead}>{t("containers.lead")}</p>
-      </div>
+    <>
       {counts.isError && (
         <p className={c.notice} role="alert">
           {t("overview.load_failed")}
         </p>
       )}
       {none && n.omitted === 0 ? (
-        <p className={c.empty}>{t("containers.screen_empty")}</p>
+        <>
+          <div className={c.tools}>
+            <div className={m.switch}>{switcher}</div>
+          </div>
+          <p className={c.empty}>{t("containers.screen_empty")}</p>
+        </>
       ) : (
         <>
           <ViewCounters<ContainerView>
@@ -108,6 +111,7 @@ export default function Containers() {
             <div className={c.search}>
               <TextField label={t("containers.search")} value={typed} onChange={setTyped} placeholder={t("containers.search_hint")} spellCheck={false} type="search" />
             </div>
+            <div className={m.switch}>{switcher}</div>
           </div>
           {n !== undefined && n.omitted > 0 && <p className={c.notice}>{t("containers.omitted_all", { count: n.omitted })}</p>}
           {!view || list.isPending ? (
@@ -161,6 +165,6 @@ export default function Containers() {
           )}
         </>
       )}
-    </div>
+    </>
   );
 }

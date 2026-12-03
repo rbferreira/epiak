@@ -574,6 +574,9 @@ func (s *Service) Apply(ctx context.Context, raw []byte, removeMissing bool, has
 	if err != nil {
 		return Diff{}, err
 	}
+	if s.Discovery != nil {
+		_ = s.Discovery.RefreshExclusions(ctx) // the scans that run read the list as it is now
+	}
 	if p.reload && s.Windows != nil {
 		if err := s.Windows.Load(ctx); err != nil {
 			return p.diff, err

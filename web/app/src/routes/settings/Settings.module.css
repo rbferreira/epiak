@@ -10,7 +10,7 @@ section.indexPage { max-width: none; gap: 8px; }
 .index li { display: flex; min-width: 0; }
 .entry { flex: 1; display: grid; align-content: start; gap: 6px; padding: 16px 18px 18px; min-height: 96px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--line-2); box-shadow: var(--lift); color: var(--text); text-decoration: none; min-width: 0; }
 .entry strong { font: 600 15.5px/1.25 var(--font); color: var(--strong); }
-.entry span { font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.entry > span { font-size: 13.5px; line-height: 1.45; color: var(--muted); }
 .entry:hover, .entry:focus-visible { background: var(--raised); border-color: var(--line-2); border-top-color: var(--strong); }
 
 /* Maintenance (spec 006 story 3): the next runs of a window being edited, and the 30-day calendar,

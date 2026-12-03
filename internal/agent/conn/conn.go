@@ -232,7 +232,7 @@ func (c *Client) request(ctx context.Context, method, path string, body []byte) 
 	req.Header.Set(agentproto.HeaderArch, c.cfg.Arch)
 	// Specs 059, 070, 092: what this agent understands. Probe says the agent can run a check for the
 	// server; whether its host allows it is in the policy it reports.
-	req.Header.Set(agentproto.HeaderFeatures, agentproto.FeatureUninstall+","+agentproto.FeatureScan+","+agentproto.FeatureProbe)
+	req.Header.Set(agentproto.HeaderFeatures, agentproto.FeatureUninstall+","+agentproto.FeatureScan+","+agentproto.FeatureScanExclude+","+agentproto.FeatureProbe)
 	if len(c.cfg.Collectors) > 0 {
 		req.Header.Set(agentproto.HeaderCollectors, strings.Join(c.cfg.Collectors, ","))
 	}

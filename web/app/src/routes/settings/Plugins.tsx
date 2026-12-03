@@ -2,11 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { Fragment, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { useLocation } from "react-router";
 import { ApiError, del, get, patch, post, upload } from "../../api/client";
 import { Empty } from "../../components/Empty";
+import { Mark } from "../../components/Mark";
 import { formatTime, useTimeZone } from "../../components/Time";
+import { When } from "../../components/When";
 import { ChoiceRow, ChoiceRows } from "../../forms/ChoiceRow";
 import { Confirm } from "../../forms/Confirm";
 import { Conflict } from "../../forms/Conflict";
@@ -18,6 +21,9 @@ import { SettingsFrame } from "../../components/SettingsFrame";
 import f from "../Form.module.css";
 import h from "../Host.module.css";
 import s from "../../forms/Forms.module.css";
+import { RowMenu, type MenuItem } from "./ListParts";
+import c from "./Lists.module.css";
+import { anchorOf, menuOf, rowAction, stateOf } from "./pluginsModel";
 
 interface SettingView {
   key: string;
@@ -94,15 +100,46 @@ const toDraft = (p: Plugin): Draft => ({
 
 // Plugins lists the discovery plugins (spec 067, ADR-0017): upload a module or place it in the
 // plugins folder, see what it asks for, give it its settings, approve the hosts it will reach, test
-// it, switch it on. Only an administrator does any of it.
+// it, switch it on. Only an administrator does any of it. Each installed plugin is a row of the house
+// list, with Turn off and Remove at hand (spec 107).
 export default function Plugins() {
-  const { t, i18n } = useTranslation();
-  const tz = useTimeZone();
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ["plugins"], queryFn: () => get<{ plugins: Plugin[]; refused: Refused[] }>("/plugins") });
   const [open, setOpen] = useState<string | null>(null);
   const [installing, setInstalling] = useState(false);
   const [rescanError, setRescanError] = useState<string | null>(null);
+  const [menu, setMenu] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<Plugin | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [rowError, setRowError] = useState<string | null>(null);
+  // A card of the Settings index goes to a plugin's row: scroll to it once the list is there.
+  const hash = useLocation().hash;
+  useEffect(() => {
+    if (list.isSuccess && hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: "center" });
+  }, [list.isSuccess, hash]);
+
+  // Turn on or off from the row: only the switch changes, what it was given stays.
+  const setActive = async (p: Plugin, on: boolean) => {
+    setRowError(null);
+    try {
+      await patch(`/plugins/${encodeURIComponent(p.name)}`, { active: on }, { ifMatch: p.version_etag });
+      await qc.invalidateQueries({ queryKey: ["plugins"] });
+    } catch (e) {
+      setRowError(e instanceof ApiError ? e.message : t("common.network_error"));
+    }
+  };
+  const remove = async () => {
+    if (!removing) return;
+    try {
+      await del(`/plugins/${encodeURIComponent(removing.name)}`, { ifMatch: removing.version_etag });
+      await qc.invalidateQueries({ queryKey: ["plugins"] });
+      setRemoving(null);
+      setRemoveError(null);
+    } catch (e) {
+      setRemoveError(e instanceof ApiError ? e.message : t("common.network_error"));
+    }
+  };
 
   const rescan = async () => {
     setRescanError(null);
@@ -122,8 +159,8 @@ export default function Plugins() {
           <button type="button" className={f.secondary} onClick={() => void rescan()}>
             {t("plugins.rescan")}
           </button>
-          <button type="button" className={f.primary} onClick={() => setInstalling(true)}>
-            {t("plugins.upload")}
+          <button type="button" className={installing ? f.secondary : f.primary} onClick={() => setInstalling(true)}>
+            {t("plugins.install_open")}
           </button>
         </>
       }
@@ -142,35 +179,104 @@ export default function Plugins() {
           }}
         />
       )}
-      {list.isSuccess && list.data.plugins.length === 0 ? (
-        <Empty>{t("plugins.none")}</Empty>
-      ) : (
-        <ul className={h.list}>
-          {(list.data?.plugins ?? []).map((p) => (
-            <li key={p.name}>
-              <strong className={h.mono}>{p.name}</strong>
-              <span className={h.mono}>{p.version}</span>
-              <span className={p.status?.health === "down" ? f.error : h.muted}>
-                {p.official ? t("plugins.official") : t("plugins.unofficial")}
-                {" · "}
-                {!p.active
-                  ? t("plugins.inactive")
-                  : p.status?.health === "down"
-                    ? t("plugins.failing", { error: p.status.last_error })
-                    : p.status?.last_read_at
-                      ? t("plugins.read", { when: formatTime(p.status.last_read_at, i18n.language, tz), count: p.status.objects })
-                      : t("plugins.not_read")}
-              </span>
-              {open !== p.name && (
-                <button type="button" className={f.secondary} onClick={() => setOpen(p.name)}>
-                  {t("checkform.edit")}
-                </button>
-              )}
-              {open === p.name && <PluginForm plugin={p} onDone={() => setOpen(null)} />}
-            </li>
-          ))}
-        </ul>
+      {rowError && (
+        <p className={f.error} role="alert">
+          {rowError}
+        </p>
       )}
+      {list.isSuccess && list.data.plugins.length === 0 ? (
+        <Empty
+          action={
+            <button type="button" className={installing ? f.secondary : f.primary} onClick={() => setInstalling(true)}>
+              {t("plugins.install_open")}
+            </button>
+          }
+        >
+          {t("plugins.none")}
+        </Empty>
+      ) : (
+        <div className={c.wrap}>
+          <table className={c.table} aria-label={t("plugins.list")}>
+            <colgroup>
+              <col />
+              <col style={{ width: 200 }} />
+            </colgroup>
+            <tbody>
+              {(list.data?.plugins ?? []).map((p) => {
+                const state = stateOf(p);
+                const items: MenuItem[] = menuOf(p).map((a) =>
+                  a === "turn_off"
+                    ? { label: t("plugins.turn_off"), onClick: () => void setActive(p, false) }
+                    : { label: t("plugins.menu_remove"), danger: true, onClick: () => setRemoving(p) },
+                );
+                return (
+                  <Fragment key={p.name}>
+                    <tr className={c.row} data-plugin={p.name} id={anchorOf(p.name)}>
+                      <td className={c.cellMain}>
+                        <span className={c.line1}>
+                          <span className={c.name}>{p.name}</span>
+                          <Mark tone={state === "on" ? "up" : state === "failing" ? "high" : "plain"} dot={state !== "off"}>
+                            {t("plugins.state_" + state)}
+                          </Mark>
+                        </span>
+                        <span className={c.meta}>
+                          <span>{p.version}</span>
+                          <span>{p.official ? t("plugins.maker_official") : t("plugins.maker_other")}</span>
+                          {p.active && <span>{t("plugins.objects", { count: p.status?.objects ?? 0 })}</span>}
+                          <span>
+                            {p.status?.last_read_at ? (
+                              <>
+                                {t("plugins.last_read")} <When at={p.status.last_read_at} inline align="left" />
+                              </>
+                            ) : (
+                              t("plugins.not_read")
+                            )}
+                          </span>
+                        </span>
+                        {state === "failing" && p.status?.last_error && (
+                          <span className={`${c.sub} ${f.error}`} title={p.status.last_error}>
+                            {t("plugins.failing", { error: p.status.last_error })}
+                          </span>
+                        )}
+                      </td>
+                      <td className={c.cellActions}>
+                        <span className={c.actions}>
+                          {open !== p.name && (
+                            <button type="button" className={f.secondary} onClick={() => (rowAction(p) === "turn_on" ? void setActive(p, true) : setOpen(p.name))}>
+                              {rowAction(p) === "turn_on" ? t("plugins.turn_on") : t("plugins.open")}
+                            </button>
+                          )}
+                          <RowMenu name={p.name} items={items} open={menu === p.name} onOpen={(o) => setMenu(o ? p.name : null)} />
+                        </span>
+                      </td>
+                    </tr>
+                    {open === p.name && (
+                      <tr>
+                        <td colSpan={2}>
+                          <PluginForm plugin={p} onDone={() => setOpen(null)} />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <Confirm
+        open={removing !== null}
+        title={t("plugins.remove_title", { name: removing?.name })}
+        consequences={[t("plugins.remove_created"), t("plugins.remove_adopted"), t("plugins.remove_settings"), t("plugins.remove_module")]}
+        action={t("plugins.remove")}
+        danger
+        error={removeError}
+        onConfirm={() => void remove()}
+        onCancel={() => {
+          setRemoving(null);
+          setRemoveError(null);
+        }}
+      />
       {(list.data?.refused ?? []).length > 0 && (
         <section className={f.box} aria-label={t("plugins.refused_title")}>
           <h2>{t("plugins.refused_title")}</h2>

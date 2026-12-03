@@ -20,12 +20,13 @@ var ErrOffline = errors.New("agentsrv: the agent is not connected")
 
 // stream is one agent's open request stream.
 type stream struct {
-	host      string
-	send      chan agentproto.Request
-	done      chan struct{}
-	uninstall bool // the agent announced it understands TypeUninstall (spec 059)
-	scan      bool // the agent announced it understands TypeScan (spec 070)
-	probe     bool // the agent announced it understands TypeProbe (spec 092)
+	host        string
+	send        chan agentproto.Request
+	done        chan struct{}
+	uninstall   bool // the agent announced it understands TypeUninstall (spec 059)
+	scan        bool // the agent announced it understands TypeScan (spec 070)
+	scanExclude bool // and that it reads ScanJob.Exclude (spec 106)
+	probe       bool // the agent announced it understands TypeProbe (spec 092)
 	// policy is what the agent's host allows, as reported on this stream (spec 092); nil until it
 	// reports, and guarded by the service's mutex.
 	policy *agentproto.ProbePolicy
@@ -61,7 +62,7 @@ func (s *Service) stream(w http.ResponseWriter, r *http.Request, host string) {
 	// Registered before the hello: once the agent reads it, the server already counts it as
 	// connected on its version.
 	st := &stream{host: host, send: make(chan agentproto.Request, 16), done: make(chan struct{}),
-		uninstall: hasFeature(r.Header, agentproto.FeatureUninstall), scan: hasFeature(r.Header, agentproto.FeatureScan),
+		uninstall: hasFeature(r.Header, agentproto.FeatureUninstall), scan: hasFeature(r.Header, agentproto.FeatureScan), scanExclude: hasFeature(r.Header, agentproto.FeatureScanExclude),
 		probe:      hasFeature(r.Header, agentproto.FeatureProbe),
 		collectors: agentproto.ParseCollectors(r.Header.Get(agentproto.HeaderCollectors))}
 	s.mu.Lock()

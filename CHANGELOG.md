@@ -7,6 +7,29 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-03
+
+### Changed: three places moved to where you look for them
+
+- Status pages are now the third choice of Charts, Containers are a view of Hosts (next to the
+  hosts' own views, with its counters and search), and Plugins in Settings is a list with a
+  group of its own, where a plugin is turned off or removed from its row. The old addresses
+  (`/settings/status-pages`, `/containers`) still work: they open the new place with the same filters.
+- Installing a plugin is always in plain sight: "Install a plugin" is at the top of the Plugins
+  screen, whether or not any is installed, and the Settings index shows a card for each installed
+  plugin.
+
+### Added: addresses discovery never scans
+
+- Settings › Discovery has a list called "Never scanned": an address, a range of addresses or a
+  network, each with a note saying why (a printer that crashes when probed, a neighbour's
+  equipment). Discovery never scans, checks or looks up the name of what is listed, a device
+  already found there leaves the Found devices list, and the form warns when an entry covers a
+  whole registered range. The list is in the configuration export and import.
+- An address added to the list while a scan is running is left alone from that moment: the
+  server's scan checks the list before every probe, and a scan running on an agent is cancelled
+  and given again with the new list.
+
 ## [0.1.3] - 2026-12-03
 
 ### Changed: screens you can read at a glance
@@ -403,7 +426,8 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
 - Apache License 2.0. Built from specifications and architecture decision records kept in the
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
-[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/rbferreira/epiak/releases/tag/v0.1.4
 [0.1.3]: https://github.com/rbferreira/epiak/releases/tag/v0.1.3
 [0.1.2]: https://github.com/rbferreira/epiak/releases/tag/v0.1.2
 [0.1.1]: https://github.com/rbferreira/epiak/releases/tag/v0.1.1

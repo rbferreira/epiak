@@ -76,6 +76,10 @@ token GET /api/v1/discovery/devices
 token POST /api/v1/discovery/devices/hosts
 token PATCH /api/v1/discovery/devices/{id}
 token GET /api/v1/discovery/estimate
+token GET /api/v1/discovery/exclusions
+token POST /api/v1/discovery/exclusions
+token DELETE /api/v1/discovery/exclusions/{id}
+token PATCH /api/v1/discovery/exclusions/{id}
 token GET /api/v1/discovery/new-devices
 token GET /api/v1/discovery/ranges
 token POST /api/v1/discovery/ranges

@@ -35,7 +35,7 @@ A tela se atualiza sozinha. A barra superior diz **Ao vivo** enquanto acompanha 
 
 ## Hosts
 
-**Hosts**, na barra lateral, começa com quantos estão no ar, quantos estão fora do ar, quantos estão em manutenção, quantos estão desativados, quantos enviam métricas pelo agente e quantos apenas respondem a ping. Abaixo, cada host e checagem avulsa aparecem, com problemas primeiro:
+**Hosts**, na barra lateral, começa com quantos estão no ar, quantos estão fora do ar, quantos estão em manutenção, quantos estão desativados, quantos enviam métricas pelo agente e quantos apenas respondem a ping. Ao lado de *Lista*, *Árvore* e *Mapa* há uma quarta escolha, **Contêineres**, que troca os contadores dos hosts pelos dos contêineres de todos os hosts (veja o guia *Docker*); Contêineres deixou de ser um lugar próprio na barra lateral. Abaixo dos contadores, cada host e checagem avulsa aparecem, com problemas primeiro:
 
 - sob cada nome, como ele é monitorado (agente ou só ping) ou quantos dependem dele;
 - seus **rótulos**, como pequenas etiquetas com o valor (a chave aparece ao passar o mouse), e **Roda em**: a máquina em que ele roda, como link, quando um leitor de Proxmox VE ou de Coolify a encontrou (um traço, caso contrário);
@@ -98,7 +98,8 @@ Um host com checagem de velocidade da internet habilitada mostra também **Veloc
 
 ## Meus gráficos e Explorar
 
-**Gráficos** tem duas abas. "Meus gráficos" exibe os gráficos que você fixou, em uma grade. Arraste-os para a ordem desejada ou use os botões de seta. Eles são mantidos no servidor, então todos os dispositivos nos quais você faz login mostram o mesmo conteúdo.
+**Gráficos** tem duas abas, e três para um administrador: **Painéis** e **Páginas de status** (as páginas
+públicas do guia *Páginas de status públicas*) ficam ao lado dela. "Meus gráficos" exibe os gráficos que você fixou, em uma grade. Arraste-os para a ordem desejada ou use os botões de seta. Eles são mantidos no servidor, então todos os dispositivos nos quais você faz login mostram o mesmo conteúdo.
 
 **Explorar**, no menu **Avançado**, executa qualquer consulta PromQL sobre os dados do Epiak, com sugestões de nomes de métricas, labels e valores enquanto você digita. Nada mais no Epiak requer PromQL. Uma consulta que ultrapasse os limites do servidor é interrompida com um erro indicando qual limite foi atingido. Acima da consulta, um operador com um provedor de IA ligado pode descrever o que quer em linguagem simples e receber uma consulta para usar, editar ou descartar; veja [o guia de IA](ai.md#promql-a-partir-de-uma-pergunta).
 

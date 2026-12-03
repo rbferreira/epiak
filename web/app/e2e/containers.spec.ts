@@ -176,10 +176,11 @@ test("a host with no engine has no Containers section", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Containers", exact: true })).toHaveCount(0);
 });
 
-test("the Containers screen opens on what needs someone, groups by host and keeps its state in the address", async ({ page }) => {
+test("the containers view of Hosts opens on what needs someone, groups by host and keeps its state in the address", async ({ page }) => {
   await mocks(page);
-  await login(page, "/containers");
-  await expect(page.getByRole("heading", { name: "Containers", level: 1 })).toBeVisible();
+  await login(page, "/hosts?view=containers");
+  await expect(page.getByRole("heading", { name: "Hosts", level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Containers", exact: true })).toHaveAttribute("aria-pressed", "true");
   const attention = page.getByRole("button", { name: /Need attention/ });
   await expect(attention).toHaveAttribute("aria-pressed", "true");
   await expect(attention).toContainText("4");
@@ -191,7 +192,8 @@ test("the Containers screen opens on what needs someone, groups by host and keep
   await expect(page.locator("tr[data-container]")).toHaveCount(3);
   // Another view, and a search, live in the address.
   await page.getByRole("button", { name: /^All/ }).click();
-  await expect(page).toHaveURL(/view=all/);
+  await expect(page).toHaveURL(/view=containers/);
+  await expect(page).toHaveURL(/show=all/);
   await expect(page.locator("tr[data-container]")).toHaveCount(6);
   await page.getByLabel("Search").fill("wor");
   await expect(page).toHaveURL(/q=wor/);
@@ -205,9 +207,10 @@ test("the Containers screen opens on what needs someone, groups by host and keep
   expect(serious.map((v) => v.id)).toEqual([]);
 });
 
-test("the Containers screen says so when there is nothing to list", async ({ page }) => {
-  await login(page, "/containers");
+test("the containers view says so when there is nothing to list, and still switches back", async ({ page }) => {
+  await login(page, "/hosts?view=containers");
   await expect(page.getByText(/No container yet/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "List", exact: true })).toBeVisible();
   await noSideways(page);
 });
 

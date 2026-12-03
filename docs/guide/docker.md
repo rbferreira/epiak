@@ -44,10 +44,11 @@ exit nobody asked for.
   memory sit at the right, read for the whole host in one query. What needs someone is first, then
   what runs, by name, then what is stopped. Above ten containers there is a filter field; above
   thirty the section folds to the ones that need someone, with **Show all**.
-- **Containers**, in the side bar, lists every container of every host: the counters are the views
-  (*Need attention*, which it opens on when it counts something, *Running*, *Stopped*, *All*), the
-  search finds a name, an image, a host or a Compose project, and the rows are grouped under their
-  host. The view and the search are in the address.
+- **Containers**, the fourth choice of **Hosts** (beside *List*, *Tree* and *Map*), lists every
+  container of every host: the counters are the views (*Need attention*, which it opens on when it
+  counts something, *Running*, *Stopped*, *All*), the search finds a name, an image, a host or a
+  Compose project, and the rows are grouped under their host. The view and the search are in the
+  address (`/hosts?view=containers&show=all&q=web`); the old `/containers` address still opens it.
 - **A container's own page** (a row's name, or **Charts** in its menu) has its charts: CPU in cores,
   memory with its limit drawn as a dashed line, network, and the exits and kills for memory.
 - **The overview's last 24 hours** has a line for what containers did: an exit nobody asked for, a
