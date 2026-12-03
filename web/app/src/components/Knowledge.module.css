@@ -6,8 +6,8 @@
    (DESIGN.md §2). */
 .primary { composes: primary from "./Button.module.css"; }
 .secondary { composes: secondary from "./Button.module.css"; }
-.panel { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); min-width: 0; scroll-margin-top: 64px; }
-.head { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 44px; padding: 8px 18px; background: var(--raised); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.panel { background: var(--surface-ground); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); min-width: 0; scroll-margin-top: 64px; border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 44px; padding: 8px 18px; background: var(--surface-head); border-bottom: 1px solid var(--surface-edge); flex-wrap: wrap; }
 .head h2 { margin: 0; font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
 .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .calm { margin: 0; padding: 16px 18px; color: var(--muted); }
@@ -35,9 +35,9 @@
   justify-content: space-between;
   gap: 8px;
   padding: 8px 18px;
-  background: var(--raised);
+  background: var(--surface-head);
   border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--surface-edge);
 }
 .secGroup:first-of-type .secGroupHead { border-top: 0; }
 .secGroupTitle { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font: 600 12.5px/1.25 var(--font); color: var(--strong); }
@@ -81,7 +81,7 @@
   padding: 4px 10px;
   font: 400 14px/1.4 var(--font);
   border: 1px solid var(--line-2);
-  border-radius: 0;
+  border-radius: var(--r-small);
   background: var(--raised);
   color: var(--strong);
   max-width: 100%;
@@ -127,8 +127,9 @@
   background: var(--panel);
   border: 1px solid var(--line-2);
   box-shadow: var(--float-shadow);
+  border-radius: var(--r-panel);
 }
-.dialog textarea { width: 100%; min-height: 50vh; font: 400 12.5px/1.45 var(--mono); background: var(--raised); color: var(--text); border: 1px solid var(--line-2); border-radius: 0; }
+.dialog textarea { width: 100%; min-height: 50vh; font: 400 12.5px/1.45 var(--mono); background: var(--raised); color: var(--text); border: 1px solid var(--line-2); border-radius: var(--r-small); }
 
 /* Spec 023: the Library and the Review queue, and the entry page's side panel. */
 .how { margin: 0; padding: 12px max(18px, calc(100% - 72ch)) 12px 18px; border-bottom: 1px solid var(--line); color: var(--muted); }
@@ -138,8 +139,8 @@
 .empty { display: grid; gap: 12px; justify-items: start; padding: 16px 18px; }
 .empty p { margin: 0; color: var(--muted); max-width: 70ch; }
 .group + .group { border-top: 1px solid var(--line-2); }
-.groupHead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0; padding: 10px 18px; background: var(--raised); border-bottom: 1px solid var(--line); font: 500 14px/1.3 var(--mono); color: var(--strong); overflow-wrap: anywhere; }
-.cue { margin-left: auto; font: 600 12px/1 var(--font); letter-spacing: 0; color: var(--strong); border: 1px solid var(--line-2); padding: 5px 8px; }
+.groupHead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0; padding: 10px 18px; background: var(--surface-head); border-bottom: 1px solid var(--surface-edge); font: 500 14px/1.3 var(--mono); color: var(--strong); overflow-wrap: anywhere; }
+.cue { margin-left: auto; font: 600 12px/1 var(--font); letter-spacing: 0; color: var(--strong); border: 1px solid var(--line-2); padding: 5px 8px; border-radius: var(--r-small); }
 .rowLink:hover .cue { background: var(--strong); color: var(--bg); border-color: var(--strong); }
 .entryHead { align-items: center; }
 .files > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 12px 18px; cursor: pointer; min-height: 46px; }
@@ -155,7 +156,7 @@
 .side dt:first-child { margin-top: 0; }
 .side dd { margin: 0; overflow-wrap: anywhere; }
 .plainList { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.draftBar { display: grid; gap: 12px; padding: 14px 18px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--strong); }
+.draftBar { display: grid; gap: 12px; padding: 14px 18px; background: var(--surface-ground); border: 1px solid var(--surface-edge); border-left: 3px solid var(--strong); border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .draftBar p { margin: 0; max-width: 72ch; }
 .ask { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 @media (min-width: 960px) {

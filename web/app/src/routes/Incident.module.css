@@ -17,14 +17,21 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 16px 24px;
+  position: relative;
+  isolation: isolate;
   padding: 20px 22px 0;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  box-shadow: inset 4px 0 0 var(--edge, var(--c)), var(--lift);
+  background: var(--surface-ground);
+  border: 1px solid var(--surface-edge);
+  box-shadow: var(--surface-shadow);
+  border-radius: var(--r-panel);
+  -webkit-backdrop-filter: var(--surface-filter);
+  backdrop-filter: var(--surface-filter);
 }
+/* The rule, placed by the look (ProblemRule.module.css says how). */
+.head::after { content: ""; position: absolute; z-index: -1; left: var(--rule-off); top: var(--rule-end); bottom: var(--rule-end); width: 4px; border-radius: var(--r-pill); background: var(--edge, var(--c)); pointer-events: none; }
 /* An incident still open glows softly in its severity (critical and high only); once resolved it does not. */
-.page[data-severity="critical"]:not([data-state="resolved"]) .head { box-shadow: inset 4px 0 0 var(--c), var(--glow-crit-edge); }
-.page[data-severity="high"]:not([data-state="resolved"]) .head { box-shadow: inset 4px 0 0 var(--c), var(--glow-high-edge); }
+.page[data-severity="critical"]:not([data-state="resolved"]) .head { box-shadow: var(--glow-crit-edge); }
+.page[data-severity="high"]:not([data-state="resolved"]) .head { box-shadow: var(--glow-high-edge); }
 .headMain { display: grid; gap: 8px; min-width: 0; }
 .badges { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .title { margin: 0; font: 600 28px/1.15 var(--font); color: var(--strong); overflow-wrap: anywhere; }
@@ -36,7 +43,7 @@
   min-height: var(--control-h);
   padding: 6px 10px;
   border: 1px solid var(--line-2);
-  border-radius: 0;
+  border-radius: var(--r-small);
   background: var(--raised);
   color: var(--strong);
 }
@@ -58,15 +65,15 @@
 .facts dd[data-zero] { color: var(--muted); }
 .page[data-state="resolved"] .facts dd[data-nobody] { color: var(--muted); }
 
-.notice { margin: 0; max-width: 72ch; padding: 10px 14px; border-left: 3px solid var(--maint); background: var(--panel); }
+.notice { margin: 0; max-width: 72ch; padding: 10px 14px; border-left: 3px solid var(--maint); background: var(--surface-ground); border-radius: var(--r-small); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .error { margin: 0; color: var(--crit); }
 
 /* ---- Body: what happened, beside the pings and the dependents ---- */
 .body { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 .body[data-solo] { grid-template-columns: minmax(0, 1fr); }
 .side { display: grid; gap: 18px; min-width: 0; }
-.panel { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); min-width: 0; }
-.panelHead { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; min-height: 46px; padding: 8px 18px; background: var(--raised); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.panel { background: var(--surface-ground); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); min-width: 0; border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
+.panelHead { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; min-height: 46px; padding: 8px 18px; background: var(--surface-head); border-bottom: 1px solid var(--surface-edge); flex-wrap: wrap; }
 .panelHead h2 { margin: 0; font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
 .hint { font: 400 12.5px/1.35 var(--font); color: var(--muted); max-width: 72ch; }
 .muted { color: var(--muted); }
@@ -91,6 +98,7 @@
   overflow-wrap: anywhere;
   max-height: 240px;
   overflow: auto;
+  border-radius: var(--r-small);
 }
 .what code { font: 500 13px/1 var(--mono); color: var(--strong); }
 .via[data-state="failed"] { color: var(--crit); }
@@ -118,6 +126,7 @@
   width: min(440px, calc(100vw - 32px));
   background: var(--raised);
   border: 1px solid var(--line);
+  border-radius: var(--r-panel);
   padding: 20px;
   display: grid;
   gap: 14px;

@@ -13,6 +13,7 @@
   border: 1px solid var(--line-2);
   box-shadow: var(--float-shadow);
   color: var(--text);
+  border-radius: var(--r-panel);
 }
 .field {
   display: flex;
@@ -32,7 +33,7 @@
   font-size: 16px;
   outline: none;
 }
-.esc { font: 500 10.5px/1 var(--mono); border: 1px solid var(--line-2); padding: 4px 6px; color: var(--muted); }
+.esc { font: 500 10.5px/1 var(--mono); border: 1px solid var(--line-2); padding: 4px 6px; color: var(--muted); border-radius: var(--r-small); }
 .list { position: relative; list-style: none; margin: 0; padding: 4px; max-height: min(60vh, 520px); overflow-y: auto; }
 .option {
   display: grid;
@@ -42,10 +43,10 @@
   padding: 10px 12px;
   cursor: pointer;
 }
-.option[aria-selected="true"] { background: var(--raised); box-shadow: inset 2px 0 0 var(--strong); }
+.option[aria-selected="true"] { background: var(--raised); box-shadow: inset 2px 0 0 var(--strong); border-radius: var(--r-small); }
 .option { position: relative; z-index: 1; }
 /* The chosen line's highlight glides between the lines (DESIGN.md §10). */
-.optionMark { background: var(--raised); box-shadow: inset 2px 0 0 var(--strong); }
+.optionMark { background: var(--raised); box-shadow: inset 2px 0 0 var(--strong); border-radius: var(--r-small); }
 .list[data-glide] .option[aria-selected="true"] { background: none; box-shadow: none; }
 .kind { font: 600 11.5px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
 .name { font: 500 14px/1.3 var(--mono); color: var(--strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

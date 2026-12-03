@@ -21,6 +21,7 @@
   border: 1px solid var(--line-2);
   background: var(--raised);
   cursor: pointer;
+  border-radius: var(--r-small);
 }
 .twist:hover { border-color: var(--strong); }
 .twist::after {

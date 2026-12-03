@@ -15,14 +15,19 @@
 .card {
   position: relative;
   width: min(420px, 100%);
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: var(--surface-ground);
+  border: 1px solid var(--surface-edge);
   border-top: 0;
   padding: 0 24px 26px;
   display: grid;
   gap: 18px;
+  border-radius: var(--r-panel);
+  -webkit-backdrop-filter: var(--surface-filter);
+  backdrop-filter: var(--surface-filter);
 }
 .band {
+  composes: end from "./Cut.module.css";
+  --cut: var(--bar-h);
   display: flex;
   align-items: center;
   height: var(--bar-h);
@@ -30,7 +35,7 @@
   padding: 0 calc(var(--bar-h) + 16px) 0 24px;
   background: var(--bar);
   color: var(--bar-fg);
-  clip-path: polygon(0 0, 100% 0, calc(100% - var(--bar-h)) 100%, 0 100%);
+  border-radius: var(--r-panel-in) var(--r-panel-in) 0 0;
   font: 600 15px/1 var(--font);
   letter-spacing: 0.22em;
 }
@@ -45,7 +50,7 @@
   min-height: var(--control-h);
   padding: 8px 12px;
   border: 1px solid var(--line-2);
-  border-radius: 0;
+  border-radius: var(--r-small);
   background: var(--raised);
   color: var(--strong);
 }
@@ -60,6 +65,7 @@
   color: var(--strong);
   word-break: break-all;
   user-select: all;
+  border-radius: var(--r-small);
 }
 .row { display: flex; gap: 10px; flex-wrap: wrap; }
 .row > * { flex: 1 1 140px; }

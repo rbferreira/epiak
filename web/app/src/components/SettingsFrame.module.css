@@ -18,7 +18,7 @@ section.wide { max-width: none; }
 
 /* The bar of a form screen: Save and Discard stay in view while the form scrolls; both are off
    until something changed (spec 030, spec 105). */
-.savebar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); }
+.savebar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); border-radius: var(--r-panel); }
 .savebar[data-dirty="true"] { border-color: var(--strong); }
 .status { font-size: 13.5px; color: var(--muted); }
 .statusOk { color: var(--text); }

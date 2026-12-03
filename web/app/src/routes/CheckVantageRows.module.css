@@ -9,7 +9,7 @@
 .combined strong { font-weight: 600; color: var(--strong); }
 .muted { margin: 0; color: var(--muted); font: 400 12.5px/1.45 var(--font); }
 
-.list { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); }
+.list { list-style: none; margin: 0; padding: 0; background: var(--surface-ground); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .row {
   display: grid;
   grid-template-columns: minmax(7em, 12em) 9em 6em minmax(0, 1fr);

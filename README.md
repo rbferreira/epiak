@@ -87,12 +87,12 @@ docker run -d --name epiak --restart unless-stopped -p 8443:8443 \
   -e EPIAK_BACKUP_PASSWORD='another-long-password' \
   -v epiak-data:/var/lib/epiak \
   --sysctl net.ipv4.ping_group_range="0 65534" --cap-drop ALL --cap-add NET_RAW \
-  ghcr.io/rbferreira/epiak:v0.1.4
+  ghcr.io/rbferreira/epiak:v0.1.5
 # then open https://<this machine>:8443 and sign in as admin
 ```
 
 ```sh
-# Binary: server and agents for the machine's architecture, from the release v0.1.4
+# Binary: server and agents for the machine's architecture, from the release v0.1.5
 sudo install -d /var/lib/epiak/agents
 sudo cp epiak-agent-linux-* /var/lib/epiak/agents/
 sudo env EPIAK_ADMIN_PASSWORD='…' EPIAK_BACKUP_PASSWORD='…' ./epiak-linux-amd64 --data-dir /var/lib/epiak

@@ -52,6 +52,20 @@
   --seq-5: #2460a8;
   --seq-6: #164781;
 
+  /* Glass (spec 108): the grounds, edges and lights of the glass looks, and the shapes of colour
+     on their canvas. Light: the shapes are tints of the series toward white, never darker than the
+     canvas, so muted text on it keeps 4.5:1 (specs/108-themes/contrast.md). */
+  --glass: rgba(255, 255, 255, 0.64);
+  --glass-head: rgba(255, 255, 255, 0.8);
+  --glass-edge: rgba(255, 255, 255, 0.75);
+  --glass-hi: rgba(255, 255, 255, 0.9);
+  --glass-low: rgba(20, 22, 25, 0.06);
+  --glass-cast: 0 14px 34px rgba(20, 22, 25, 0.16);
+  --glow-1: color-mix(in srgb, var(--s1) 30%, #ffffff);
+  --glow-2: color-mix(in srgb, var(--s6) 30%, #ffffff);
+  --glow-3: color-mix(in srgb, var(--s2) 26%, #ffffff);
+  /* The tick of a checkbox drawn by a round look: --bg's side of the scale on a --strong box. */
+  --check-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23ffffff' stroke-width='2'/%3E%3C/svg%3E");
   --graticule: rgba(0, 0, 0, 0.05);
   --well: rgba(0, 0, 0, 0.05);
   --float-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
@@ -72,7 +86,6 @@
 
   --font: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
-  --radius: 0;
   --gap: 18px;
   --bar-h: 48px;
   --rail-w: 76px;
@@ -119,6 +132,186 @@
    its animationend still gets it. */
 @media (prefers-reduced-motion: reduce) {
   :root { --dur-fast: 0.01ms; --dur-base: 0.01ms; --dur-slow: 0.01ms; --dur-press: 0.01ms; --shift: 0px; --press: 0px; --press-scale: 1; --step: 0ms; }
+}
+
+/* Shape and surface (spec 108, DESIGN.md "Themes"). A look decides how round a corner is, whether
+   the frame's bars float and are cut, and what a panel is made of; no module writes a radius, a
+   blur, a panel's ground or a shadow of its own. These are Instrument's values, today's pixels;
+   the glass looks below redefine them under :root[data-look]. */
+:root {
+  /* Corners: small things (inputs, buttons, menu items), panels (and inside their 1 px border),
+     the frame's bars, pills (marks, the alert button, the go-to field), and a square dot's 1 px. */
+  --r-small: 0px;
+  --r-small-in: max(0px, calc(var(--r-small) - 1px));
+  --r-panel: 0px;
+  --r-panel-in: max(0px, calc(var(--r-panel) - 1px));
+  --r-bar: 0px;
+  --r-pill: 0px;
+  --r-tick: 1px;
+  /* The frame: how far its bars stand off the window's edges, and whether its cut is drawn (1)
+     or not (0). */
+  --frame-float: 0px;
+  --frame-cut: 1;
+  --frame-ground: var(--bar);
+  --frame-filter: none;
+  --frame-light: 0 0 0 0 transparent;
+  /* Where a 3 or 4 px rule (a severity, a pressed view) sits: how far off the edge it is drawn on,
+     and how far in from its ends. Instrument: against the edge, end to end. */
+  --rule-off: 0px;
+  --rule-end: 0px;
+  /* A panel: its ground, its heading row, its border, its inner light, its shadow, its filter. */
+  --surface-ground: var(--panel);
+  --surface-head: var(--raised);
+  --surface-edge: var(--line);
+  --surface-light: 0 0 0 0 transparent;
+  --surface-shadow: var(--lift);
+  --surface-filter: none;
+  /* Cells divided by 1 px gaps (the counters, a host's facts): the ground the gaps show, a cell's
+     ground, and the ring that draws the gap when the cells have no ground of their own. */
+  --surface-seam: var(--line);
+  --surface-cell: var(--panel);
+  --surface-cell-ring: 0 0 0 0 transparent;
+  /* A grid of cells, whose focus is drawn inside them, may clip them to its round corners. */
+  --surface-clip: visible;
+  /* What the canvas shows behind the panels. */
+  --canvas-image: none;
+}
+/* The bar may be glass in Instrument (Settings › Appearance); the glass looks decide it themselves. */
+:root[data-bar="glass"]:not([data-look^="glass"]) {
+  --frame-ground: color-mix(in srgb, var(--bar) 86%, transparent);
+  --frame-filter: blur(14px) saturate(150%);
+}
+
+/* The looks (spec 108). Each is a set of shape and surface tokens and nothing else: colour, its
+   meaning, type and text stay the theme's. A look applies to the page (:root) or to an element
+   that carries data-look (the samples in My settings). Instrument is the block above, also written
+   here so a sample of it inside another look is itself. */
+[data-look="instrument"] {
+  --r-small: 0px;
+  --r-panel: 0px;
+  --r-bar: 0px;
+  --r-pill: 0px;
+  --frame-float: 0px;
+  --frame-cut: 1;
+  --frame-ground: var(--bar);
+  --frame-filter: none;
+  --frame-light: 0 0 0 0 transparent;
+  --rule-off: 0px;
+  --rule-end: 0px;
+  --surface-ground: var(--panel);
+  --surface-head: var(--raised);
+  --surface-edge: var(--line);
+  --surface-light: 0 0 0 0 transparent;
+  --surface-shadow: var(--lift);
+  --surface-filter: none;
+  --surface-seam: var(--line);
+  --surface-cell: var(--panel);
+  --surface-cell-ring: 0 0 0 0 transparent;
+  --surface-clip: visible;
+  --canvas-image: none;
+}
+/* Glass A, "Epiak's glass": the same square shapes and the frame's cut; panels and bars are glass
+   with a light blur over the canvas's soft shapes of colour. */
+[data-look="glass-a"] {
+  --r-small: 0px;
+  --r-panel: 0px;
+  --r-bar: 0px;
+  --r-pill: 0px;
+  --frame-float: 0px;
+  --frame-cut: 1;
+  --frame-ground: color-mix(in srgb, var(--bar) 86%, transparent);
+  --frame-filter: blur(14px) saturate(150%);
+  --frame-light: 0 0 0 0 transparent;
+  --rule-off: 0px;
+  --rule-end: 0px;
+  --surface-ground: var(--glass);
+  --surface-head: var(--glass-head);
+  --surface-edge: var(--glass-edge);
+  --surface-light: inset 0 1px 0 var(--glass-hi);
+  --surface-shadow: var(--surface-light), var(--lift);
+  --surface-filter: blur(14px) saturate(130%);
+  --surface-seam: transparent;
+  --surface-cell: transparent;
+  --surface-cell-ring: 0 0 0 0.5px var(--surface-edge);
+  --surface-clip: visible;
+  --canvas-image:
+    radial-gradient(38% 46% at 18% 22%, color-mix(in srgb, var(--glow-1) 55%, transparent), transparent 70%),
+    radial-gradient(34% 42% at 82% 18%, color-mix(in srgb, var(--glow-2) 55%, transparent), transparent 70%),
+    radial-gradient(42% 46% at 62% 88%, color-mix(in srgb, var(--glow-3) 55%, transparent), transparent 72%);
+}
+/* Glass B, "liquid": round panels that float, round bars standing off the window's edges, marks
+   and the alert button as pills, a stronger light on the edges and a deeper blur. */
+[data-look="glass-b"] {
+  --r-small: 10px;
+  --r-panel: 18px;
+  --r-bar: 16px;
+  --r-pill: 999px;
+  --frame-float: 10px;
+  --frame-cut: 0;
+  --frame-ground: color-mix(in srgb, var(--bar) 86%, transparent);
+  --frame-filter: blur(26px) saturate(170%);
+  --frame-light: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --rule-off: 6px;
+  --rule-end: 8px;
+  --surface-ground: var(--glass);
+  --surface-head: transparent;
+  --surface-edge: var(--glass-edge);
+  --surface-light: inset 0 1px 0 var(--glass-hi), inset 0 -1px 0 var(--glass-low);
+  --surface-shadow: var(--surface-light), var(--glass-cast);
+  --surface-filter: blur(26px) saturate(170%);
+  --surface-seam: transparent;
+  --surface-cell: transparent;
+  --surface-cell-ring: 0 0 0 0.5px var(--surface-edge);
+  --surface-clip: clip;
+  --canvas-image:
+    radial-gradient(38% 46% at 18% 22%, var(--glow-1), transparent 70%),
+    radial-gradient(34% 42% at 82% 18%, var(--glow-2), transparent 70%),
+    radial-gradient(42% 46% at 62% 88%, var(--glow-3), transparent 72%);
+}
+/* A checkbox in Glass B is drawn by Epiak, so it takes the look's small corner beside the round
+   fields and buttons: a --line-2 box on --raised, --strong with a tick when checked. The browser's
+   own box stays in Instrument and Glass A. A classed checkbox (the switch) draws itself. */
+[data-look="glass-b"] input[type="checkbox"]:not([class]) {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border: 1px solid var(--line-2);
+  border-radius: calc(var(--r-small) * 0.4);
+  background: var(--raised) center / 13px 13px no-repeat;
+  vertical-align: -2px;
+  cursor: pointer;
+}
+[data-look="glass-b"] input[type="checkbox"]:not([class]):hover:not(:disabled) { border-color: var(--strong); }
+[data-look="glass-b"] input[type="checkbox"]:not([class]):checked { border-color: var(--strong); background-color: var(--strong); background-image: var(--check-tick); }
+[data-look="glass-b"] input[type="checkbox"]:not([class]):disabled { opacity: 0.5; cursor: default; }
+/* What follows from a look's radii, worked out where the look is set. */
+[data-look] {
+  --r-small-in: max(0px, calc(var(--r-small) - 1px));
+  --r-panel-in: max(0px, calc(var(--r-panel) - 1px));
+}
+
+/* It never costs the reading (US3): where the browser cannot blur, or the system asks for less
+   transparency, every surface and bar is solid in the theme's colours, the look's shapes kept.
+   :root:root:root outranks the looks and the bar's choice above. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root:root:root, [data-look][data-look] {
+    --frame-ground: var(--bar);
+    --frame-filter: none;
+    --surface-ground: var(--panel);
+    --surface-edge: var(--line);
+    --surface-filter: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root:root:root, [data-look][data-look] {
+    --frame-ground: var(--bar);
+    --frame-filter: none;
+    --surface-ground: var(--panel);
+    --surface-edge: var(--line);
+    --surface-filter: none;
+  }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -173,6 +366,16 @@
     --glow-high-edge: 0 0 8px color-mix(in srgb, var(--high) 32%, transparent);
     --glow-r: 8px;
     --glow-a: 32%;
+    --glass: rgba(42, 45, 48, 0.56);
+    --glass-head: rgba(53, 56, 60, 0.66);
+    --glass-edge: rgba(255, 255, 255, 0.14);
+    --glass-hi: rgba(255, 255, 255, 0.18);
+    --glass-low: rgba(0, 0, 0, 0.25);
+    --glass-cast: 0 14px 34px rgba(0, 0, 0, 0.36);
+    --glow-1: color-mix(in srgb, var(--s1) 30%, transparent);
+    --glow-2: color-mix(in srgb, var(--s6) 26%, transparent);
+    --glow-3: color-mix(in srgb, var(--s2) 22%, transparent);
+    --check-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23131416' stroke-width='2'/%3E%3C/svg%3E");
     color-scheme: dark;
   }
 }
@@ -228,6 +431,16 @@
   --glow-high-edge: 0 0 8px color-mix(in srgb, var(--high) 32%, transparent);
   --glow-r: 8px;
   --glow-a: 32%;
+  --glass: rgba(42, 45, 48, 0.56);
+  --glass-head: rgba(53, 56, 60, 0.66);
+  --glass-edge: rgba(255, 255, 255, 0.14);
+  --glass-hi: rgba(255, 255, 255, 0.18);
+  --glass-low: rgba(0, 0, 0, 0.25);
+  --glass-cast: 0 14px 34px rgba(0, 0, 0, 0.36);
+  --glow-1: color-mix(in srgb, var(--s1) 30%, transparent);
+  --glow-2: color-mix(in srgb, var(--s6) 26%, transparent);
+  --glow-3: color-mix(in srgb, var(--s2) 22%, transparent);
+  --check-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23131416' stroke-width='2'/%3E%3C/svg%3E");
   color-scheme: dark;
 }
 
@@ -269,8 +482,19 @@ body {
   -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
 }
-/* The grid background, a device choice (Settings › Appearance). */
-:root[data-grid="on"] body {
+/* The canvas of a look (spec 108): soft shapes of colour behind the glass, fixed while the page
+   scrolls, never moving on their own. Nothing in Instrument. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--canvas-image);
+}
+/* The grid background, a device choice (Settings › Appearance), for Instrument: a glass look has
+   its own canvas. */
+:root[data-grid="on"]:not([data-look^="glass"]) body {
   background-image:
     linear-gradient(var(--graticule) 1px, transparent 1px),
     linear-gradient(90deg, var(--graticule) 1px, transparent 1px);
@@ -279,12 +503,16 @@ body {
 a { color: var(--strong); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 button, input, select, textarea { font: inherit; color: inherit; border-radius: 0; }
+/* A field takes the look's small corner; a button takes it from its own kind (Button.module.css), so
+   the buttons that are pieces of a larger thing (a cell, a segment, a row) stay square inside it. */
+input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea { border-radius: var(--r-small); }
 /* One base button, so a plain <button> never falls back to the browser's look. Only buttons
    without a class take it: a classed button (search, period, pickers) keeps its own type. */
 :where(button:not([class])) {
   min-height: var(--control-h);
   padding: 0 14px;
   border: 1px solid var(--strong);
+  border-radius: var(--r-small);
   background: var(--raised);
   color: var(--strong);
   font: 500 13px/1 var(--font);

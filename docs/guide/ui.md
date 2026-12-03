@@ -390,10 +390,17 @@ settings** is the first entry (also in the menu of your user, at the bottom of t
   end with a line that names the zone (*Times in UTC · change*); *change* opens My settings.
 - **Appearance**, on this device only:
   - **Theme**: light, dark, or the same as the system.
+  - **Look**: **Instrument** (the default: solid panels, square corners, the frame's cut),
+    **Glass A** (the same square shapes and cut; panels and bars of glass with a light blur over a
+    soft canvas of colour) or **Glass B** (round panels that float, round bars, marks as pills).
+    Each has a small live sample. Colour still means only what is open, in every look. The glass
+    turns solid when the system asks for less transparency or the browser cannot blur, and a panel
+    on a television is always Instrument.
   - **Bar**: glass, which lets the content show through as it scrolls under the bar, or solid,
     lighter for televisions and slow machines. The bar is solid anyway when the system asks for
     less transparency.
-  - **Background**: plain, or with a faint grid.
+  - **Background**: plain, or with a faint grid. Bar and Background apply to Instrument: in the
+    glass looks the bar is always glass and the background is the look's own.
 - Your **password**. Changing it ends your other sessions.
 
 ## Configuration

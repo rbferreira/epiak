@@ -5,7 +5,7 @@
 .dialog { max-width: min(760px, calc(100vw - 24px)); }
 .entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .entry { display: grid; grid-template-columns: 110px minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
-.entry select, .entry input { min-height: var(--control-h); padding: 4px 8px; font-size: 14px; border: 1px solid var(--line-2); border-radius: 0; background: var(--raised); color: var(--strong); min-width: 0; max-width: none; }
+.entry select, .entry input { min-height: var(--control-h); padding: 4px 8px; font-size: 14px; border: 1px solid var(--line-2); border-radius: var(--r-small); background: var(--raised); color: var(--strong); min-width: 0; max-width: none; }
 @media (max-width: 640px) {
   .entry { grid-template-columns: 1fr 1fr; }
   .entry input { grid-column: 1 / -1; }

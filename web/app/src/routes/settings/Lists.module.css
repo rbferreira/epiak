@@ -12,9 +12,13 @@
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   gap: 1px;
-  background: var(--line);
-  border: 1px solid var(--line);
-  box-shadow: var(--lift);
+  background: linear-gradient(var(--surface-seam), var(--surface-seam)), var(--surface-ground);
+  overflow: var(--surface-clip);
+  border: 1px solid var(--surface-edge);
+  box-shadow: var(--surface-shadow);
+  border-radius: var(--r-panel);
+  -webkit-backdrop-filter: var(--surface-filter);
+  backdrop-filter: var(--surface-filter);
 }
 .counter {
   position: relative;
@@ -23,7 +27,8 @@
   min-width: 0;
   padding: 10px 14px 11px;
   border: 0;
-  background: var(--panel);
+  background: var(--surface-cell);
+  box-shadow: var(--surface-cell-ring);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -35,10 +40,10 @@
 .counter[aria-pressed="true"] { background: var(--raised); }
 /* The pressed counter's rule: drawn by the counter itself until the sliding mark is ready, then by
    the mark, which travels to the counter chosen (DESIGN.md §10). */
-.counters:not([data-glide]) .counter[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--strong); }
+.counters:not([data-glide]) .counter[aria-pressed="true"]::after { content: ""; position: absolute; left: var(--rule-end); right: var(--rule-end); bottom: var(--rule-off); height: 3px; border-radius: var(--r-pill); background: var(--strong); }
 .counterMark { z-index: 2; }
-.counterMark::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--strong); }
-.counter[data-alert]::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--med); }
+.counterMark::after { content: ""; position: absolute; left: var(--rule-end); right: var(--rule-end); bottom: var(--rule-off); height: 3px; border-radius: var(--r-pill); background: var(--strong); }
+.counter[data-alert]::before { content: ""; position: absolute; left: var(--rule-end); right: var(--rule-end); top: var(--rule-off); height: 3px; border-radius: var(--r-pill); background: var(--med); }
 .label { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
 .counter[aria-pressed="true"] .label { color: var(--strong); }
 .counter[data-alert] .label, .counter[data-alert] .big { color: var(--med); }
@@ -51,12 +56,12 @@
 .tools { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: end; }
 .search { flex: 0 1 380px; min-width: 220px; }
 .period { flex: 0 1 220px; min-width: 160px; }
-.notice { margin: 0; padding: 8px 12px; border-left: 3px solid var(--line-2); background: var(--panel); color: var(--muted); font-size: 13px; }
-.empty { margin: 0; padding: 22px 18px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); color: var(--muted); font-size: 14px; }
+.notice { margin: 0; padding: 8px 12px; border-left: 3px solid var(--line-2); background: var(--surface-ground); color: var(--muted); font-size: 13px; border-radius: var(--r-small); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
+.empty { margin: 0; padding: 22px 18px; background: var(--surface-ground); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); color: var(--muted); font-size: 14px; border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .more { display: flex; justify-content: center; }
 
 /* ---- The list ---- */
-.wrap { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); }
+.wrap { background: var(--surface-ground); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
 .table thead th {
   padding: 9px 12px;
@@ -73,8 +78,8 @@
 .group th {
   padding: 8px 12px 7px;
   text-align: left;
-  background: var(--raised);
-  border-bottom: 1px solid var(--line);
+  background: var(--surface-head);
+  border-bottom: 1px solid var(--surface-edge);
   font: 600 13.5px/1.2 var(--font);
   letter-spacing: 0;
   color: var(--strong);
@@ -137,6 +142,7 @@ a.name:focus-visible, a.objectLink:focus-visible { outline: 2px solid var(--stro
   background: var(--raised);
   border: 1px solid var(--line-2);
   box-shadow: var(--float-shadow);
+  border-radius: var(--r-panel);
 }
 .menu a, .menu button {
   position: relative;
@@ -155,9 +161,9 @@ a.name:focus-visible, a.objectLink:focus-visible { outline: 2px solid var(--stro
   white-space: nowrap;
   cursor: pointer;
 }
-.menu a:hover, .menu a:focus-visible, .menu button:hover, .menu button:focus-visible { background: var(--panel); color: var(--strong); outline: none; }
+.menu a:hover, .menu a:focus-visible, .menu button:hover, .menu button:focus-visible { background: var(--panel); border-radius: var(--r-small); color: var(--strong); outline: none; }
 /* The highlight slides between the items (DESIGN.md §10); without it each item lights itself. */
-.menuMark { background: var(--panel); }
+.menuMark { background: var(--panel); border-radius: var(--r-small); }
 .menu[data-glide] :is(a, button):is(:hover, :focus-visible) { background: none; }
 .menu .danger { color: var(--crit); }
 .menu .danger:hover, .menu .danger:focus-visible { color: var(--crit); }

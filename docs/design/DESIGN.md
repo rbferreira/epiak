@@ -23,8 +23,9 @@ the same fact sits in the same place on every line, nothing is said twice, and a
 says what differs from the rest (§4, "Mark" and "Lines and blocks with room"). A screen that reads
 as a block of text is a bug to fix.
 
-What Epiak never looks like: a dashboard template. No gradients, no glow, no colored cards, no
-icon for every label, no rounded tiles, no marketing words.
+What Epiak never looks like: a dashboard template. No gradients on content, no glow, no colored
+cards, no icon for every label, no marketing words. How round a corner is and what a panel is made
+of belong to the look (§11, "Themes"): Instrument, the default, is square and solid.
 
 ## 2. Color
 
@@ -183,7 +184,8 @@ sans-serif` and `ui-monospace, Menlo, Consolas, monospace`.
 - **The cut.** The top bar ends in a 45-degree cut, followed by two parallel 45-degree stripes,
   11 px wide with 6 px gaps (`___///`), reaching the right edge of the window. The side bar ends
   the same way at the bottom. The cut is Epiak's mark; nothing else on the screen is cut at 45
-  degrees, except the alert button.
+  degrees, except the alert button. A look may leave it out (Glass B's bars are round and float,
+  §11); it is drawn in one place, `components/Cut.module.css`.
 - **Top bar, left to right:** `EPIAK` in the corner where the two bars meet; the live status
   ("Live", a small dot); the **alert button**; and, at the far right, the **go-to field**.
 - **Side bar, top to bottom:** the places (Overview, Incidents, Hosts, SLA, Charts, and Panels for
@@ -191,7 +193,8 @@ sans-serif` and `ui-monospace, Menlo, Consolas, monospace`.
   menu with My settings, Explore (kept out of the way, ADR-0010) and sign-out. The current place
   has a light rule on its left edge and a lighter background. Labels are short, one word, so they
   fit the 76 px bar.
-- **Alert button:** a solid `--crit-fill` block with white text, its right end cut at 45 degrees.
+- **Alert button:** a solid `--crit-fill` block with white text, its right end cut at 45 degrees (a
+  pill in Glass B).
   It shows the number of open alerts, the word "Alerts", and the split by severity ("1 critical ·
   1 medium").
   With nothing open it turns gray and says "No alerts". It opens the incident list.
@@ -319,7 +322,8 @@ A mark is a small label in Epiak's own words that says what a thing is, when tha
 what is around it: a severity, a state (a draft), a kind (a resolution, a note), how sure a model
 says it is, "same host". It lets a line say one thing at a glance without a sentence (spec 105).
 
-- **Shape.** The word in the sans, 11 px, 600, padding 2 px 6 px, a 1 px border, square corners;
+- **Shape.** The word in the sans, 11 px, 600, padding 2 px 6 px, a 1 px border, the look's pill
+  corners (`--r-pill`: square in Instrument and Glass A, a pill in Glass B);
   for a state, a 6 px round dot before the word. A count or a time in a mark is in the mono, 500.
   It is never taller than the line of text it sits on.
 - **Three tones, one set of numbers** (measured: text at least 4.7:1 on `--bg`, `--panel` and
@@ -447,7 +451,7 @@ the rules.
 
 ### Buttons and inputs
 
-- Square corners. Every control is `--control-h` tall: 32 px on a desk, 44 px on a phone. A
+- Corners from the look (`--r-small`: square in Instrument and Glass A). Every control is `--control-h` tall: 32 px on a desk, 44 px on a phone. A
   setting is changed by a small control; only the phone's "I'm on it" is larger (52 px).
 - Fields are as wide as what goes in them (at most 320 px), never the width of the page.
 - **Buttons are ranked by weight, border and fill, never by hue** (spec 085, review of 2026-11-29:
@@ -481,8 +485,8 @@ the rules.
     cut the focus ring.
 - **Segmented choice** (theme, bar, background): one bordered strip; the selected option has a
   `--strong` block that slides to it. It is a radio group: the arrow keys move the choice.
-- **A boolean setting** (`Toggle`, a host's switches, "with maintenance") is a square switch: a
-  36 × 20 px box with a 12 px knob that slides with the segmented knob's time and a 4% spring;
+- **A boolean setting** (`Toggle`, a host's switches, "with maintenance") is a square switch (a
+  pill where the look is round, `--r-pill`): a 36 × 20 px box with a 12 px knob that slides with the segmented knob's time and a 4% spring;
   on, the box is `--strong` and the knob `--bg`. It is still a checkbox. A checkbox that selects
   rows, or one of several choices, stays a checkbox.
 - Inputs: `--raised` background, 1 px `--line-2` border, focus ring 2 px `--strong`.
@@ -573,8 +577,10 @@ written in color and bold. Maintenance has a square dot; no data has a hollow on
 - Two panels side by side are one block: the same height, at least a full page of the taller one
   (the timeline's eight lines), their feet at the bottom. An empty panel says so in its middle; one
   alert, or none, never leaves a hole beside a long timeline.
-- Panels: 1 px `--line` border, `--panel` background, `--lift`, and a heading row on `--raised` of
-  13.5 px `--strong` with a divider under it.
+- Panels: a 1 px `--surface-edge` border, a `--surface-ground` background, `--surface-shadow`, the
+  look's `--r-panel` and `--surface-filter`, and a heading row on `--surface-head` of 13.5 px
+  `--strong` with a divider under it. In Instrument these are `--line`, `--panel`, `--lift`, square,
+  no filter and `--raised` (§11).
 
 ## 6. Depth
 
@@ -593,10 +599,11 @@ written in color and bold. Maintenance has a square dot; no data has a hollow on
   glows, medium never does, and a resolved incident does not. It follows "color only on what is
   open".
 - Only floating things cast a real shadow: menus, the go-to list, chart tooltips.
-- **Glass** is for the frame only, never for content: the bar at 82 to 84% opacity, with a 14 px
-  blur of what scrolls under it. It is a device choice (Settings › Appearance) and turns solid on
-  its own when the browser cannot draw it or the system asks for reduced transparency.
-- **Grid background** is a device choice: a 48 px graticule at 4 to 5% contrast.
+- **Glass, in Instrument,** is for the frame only, never for content: the bar at 82 to 84% opacity,
+  with a 14 px blur of what scrolls under it. It is a device choice (Settings › Appearance) and
+  turns solid on its own when the browser cannot draw it or the system asks for reduced
+  transparency. The glass looks (§11) make panels glass too.
+- **Grid background** is a device choice in Instrument: a 48 px graticule at 4 to 5% contrast.
 
 ## 7. Do and don't
 
@@ -608,7 +615,8 @@ written in color and bold. Maintenance has a square dot; no data has a hollow on
 - Write the value and its limit together: "87% · limit 85%".
 - Show what a number means in words next to it: "1 host down", not "1".
 - Keep zeros gray, and keep "no data" distinct from zero.
-- Keep corners square; keep the 45-degree cut for the frame and the alert button.
+- Take corners, panel grounds, blurs and shadows from the look's tokens (§11); keep the 45-degree
+  cut for the frame and the alert button, drawn in `components/Cut.module.css` only.
 - Use the mono face for anything a person compares: numbers and times. Names are in the sans, in
   every list, card and table; the two exceptions are the large name in a host's or a check's
   header, and a name inside a mono line of facts.
@@ -623,7 +631,8 @@ written in color and bold. Maintenance has a square dot; no data has a hollow on
 - Don't color what is fine: no green numbers, green cards or green rings.
 - Don't give each metric its own color. Series colors are for marks on a chart.
 - Don't put a bar behind text, and don't draw a dot for a zero.
-- Don't add gradients, rounded cards or decorative icons, and don't glow anything that is not open.
+- Don't add gradients or decorative icons, don't write a radius, a blur or a panel's ground of your
+  own, and don't glow anything that is not open.
 - Don't write running text in uppercase.
 - Don't load anything from another host: fonts and icons ship with Epiak.
 
@@ -645,8 +654,10 @@ written in color and bold. Maintenance has a square dot; no data has a hollow on
 
 ## 9. Brief for an agent building a screen
 
-- Gray canvas (`--bg`), gray panels (`--panel`) with 1 px `--line` borders and `--lift`, heading
-  rows on `--raised`, square corners.
+- Gray canvas (`--bg`), panels from the surface tokens (`--surface-ground`, a 1 px `--surface-edge`
+  border, `--surface-shadow`, `--surface-filter`, `--r-panel`), heading rows on `--surface-head`,
+  small things with `--r-small`, marks with `--r-pill`. Never a literal radius or blur: a test fails
+  (§11).
 - Text and names in IBM Plex Sans; every number and time in IBM Plex Mono with tabular figures (a
   host's name is mono only in its header and inside a mono line of facts).
 - Severity colors only on something open now, as a line, a dot, a word, a number or a mark. Never a
@@ -735,7 +746,8 @@ No component writes a duration, a curve or a distance: it names a token.
 ### Banned
 
 A glow or a shadow bloom on hover; a light, a gradient or a spotlight that follows the cursor; a
-tilt; a scale on text that is read (a button's label is not read while it is pressed); a rounded corner on anything that moves; an animation library. CSS and a few
+tilt; a scale on text that is read (a button's label is not read while it is pressed); a rounded corner on anything that moves, in Instrument (a round look rounds what its tokens
+round, §11); an animation library. CSS and a few
 lines of TypeScript do it all, inside the first-load budget.
 
 ### Reduced motion
@@ -744,3 +756,98 @@ lines of TypeScript do it all, inside the first-load budget.
 tokens: changes are instant, an exit still ends (so a menu still unmounts), the pulse stops. A net
 in `tokens.css` does the same for anything outside the tokens. Waiting is not motion: a loading
 message still waits `--wait`.
+
+## 11. Themes
+
+Spec 108, chosen by the maintainer on 2026-12-03, revising ADR-0014: the look of Epiak is a theme.
+"Square corners, no glow, solid panels" is the theme called **Instrument**, not a law of the
+product. A device chooses its look in My settings › Appearance, beside light and dark (every look
+has both); it is kept in the browser (`epiak.look`) and written on `<html>` as `data-look`.
+
+### What a look may change, and what it may not
+
+A look decides three things, through tokens only (`theme/tokens.css`):
+
+- **Shape**: how round a corner is (`--r-small` for inputs, buttons and menu items; `--r-panel`
+  for panels, dialogs and menus; `--r-bar` for the frame's bars; `--r-pill` for marks, the alert
+  button and the go-to field; `--r-tick`, a square dot's 1 px, the same everywhere), whether the
+  frame's bars float (`--frame-float`) and whether its cut is drawn (`--frame-cut`, 1 or 0), and
+  where a 3 or 4 px rule sits on its row (`--rule-off` off its edge, `--rule-end` in from its ends).
+- **Surface**: what a panel is made of: `--surface-ground`, `--surface-head` (its heading row),
+  `--surface-edge`, `--surface-light` (an inner light), `--surface-shadow`, `--surface-filter`;
+  for cells divided by 1 px gaps, `--surface-seam`, `--surface-cell`, `--surface-cell-ring` and
+  `--surface-clip`; for the bars, `--frame-ground`, `--frame-filter`, `--frame-light`; and the
+  canvas behind the panels, `--canvas-image`.
+- **Colour** stays the theme's: light or dark. A look adds the glass grounds and the shapes of its
+  canvas (`--glass`, `--glass-head`, `--glass-edge`, `--glass-hi`, `--glass-low`, `--glass-cast`,
+  `--glow-1` to `--glow-3`), nothing else.
+
+What no look changes: saturated colour only on what is open; marks, their tones and their words;
+lines and blocks with room; the faces and sizes; the sentences; text at 4.5:1 or more against
+what is really behind it (for glass, the worst place of its canvas, `specs/108-themes/contrast.md`).
+
+No module writes a radius, a blur, a panel's ground or a shadow of its own: `theme/shape.test.ts`
+fails on a literal `border-radius` (a round dot, `50%`, is the one exception), a `backdrop-filter`
+that is not a token, a shadow with a colour of its own, or a `clip-path` outside the cut's place
+(`components/Cut.module.css`; the ink of a button keeps its own lean in `Button.module.css`).
+Frozen files (`IncidentTimeline.module.css`, the alert card of an open incident) only ever trade a
+literal for the token whose Instrument value is that literal.
+
+### The three looks
+
+| Token | Instrument | Glass A | Glass B |
+|---|---|---|---|
+| `--r-small` / `--r-panel` / `--r-bar` / `--r-pill` | 0 | 0 | 10 / 18 / 16 / 999 px |
+| `--frame-float` / `--frame-cut` | 0 / 1 | 0 / 1 | 10 px / 0 |
+| `--rule-off` / `--rule-end` | 0 / 0 | 0 / 0 | 6 px / 8 px |
+| `--surface-ground` | `--panel` | `--glass` | `--glass` |
+| `--surface-head` | `--raised` | `--glass-head` | transparent |
+| `--surface-edge` | `--line` | `--glass-edge` | `--glass-edge` |
+| `--surface-shadow` | `--lift` | inner light, `--lift` | inner light and shade, `--glass-cast` |
+| `--surface-filter` | none | blur 14 px, saturate 130% | blur 26 px, saturate 170% |
+| `--frame-ground` | `--bar` (or `--bar-glass` with the glass bar) | `--bar` at 86% | `--bar` at 86% |
+| `--frame-filter` | none (or blur 14 px) | blur 14 px | blur 26 px, saturate 170% |
+| `--canvas-image` | none | the shapes at 55% | the shapes |
+
+- **Instrument** (the default): today's look, pixel for pixel. The bar and the background choices
+  apply to it only.
+- **Glass A**, "Epiak's glass": the same square shapes and the frame's cut; panels and bars are
+  glass with a light blur.
+- **Glass B**, "liquid": panels round and floating, the top bar and the rail round and standing
+  10 px off the window's edges, without the cut; marks, the alert button and the go-to field are
+  pills; a stronger light on the edges and a deeper blur. A severity rule is inset and round
+  (6 px off the edge, 8 px in from its ends), so a corner never cuts it.
+
+The glass grounds, measured (`contrast.md`): light `--glass` is white at 64% (a heading row 80%),
+dark `--panel` at 56% (raised 66%); the edges white at 75% light, 14% dark. The bars are `--bar`
+at 86% in both glass looks, a step more solid than Instrument's glass bar: at 84% the bar's muted
+text measures 4.45:1 over a raised panel in the light theme.
+
+### The canvas
+
+Behind the glass the canvas is Epiak's own: three soft shapes of colour made from the series
+tokens (`--s1` blue, `--s6` teal, `--s2` magenta), never an image and never a severity colour. In
+the light theme they are tints toward white, so muted text on the canvas keeps 4.65:1 at the
+worst; in the dark theme they are the series at 22 to 30% over `--bg` (4.7:1 at the worst). The canvas is
+fixed while the page scrolls and does not move on its own (§10: nothing at rest moves).
+
+### Where a look gives way
+
+- **Panel mode** (a television) is always Instrument, solid and plain: `Panel` holds the look
+  while it shows.
+- **Reduced transparency** (`prefers-reduced-transparency: reduce`) or a browser without
+  `backdrop-filter`: every surface and bar is solid in the theme's colours (`--panel`, `--line`,
+  `--bar`), the look's shapes kept.
+- **Blur is on surfaces**, never on rows: a row is drawn on its panel (its ground is transparent in
+  a glass look). Menus, dialogs, pickers, tooltips, the save bar and the bulk bar stay solid in
+  every look: they float over content, not over the canvas.
+- **Controls take the small corner** (`--r-small`): fields, buttons, a label tag (its colour stays
+  a square), a segmented strip rounded as one shape with its sliding block rounded inside it. In
+  Glass B a checkbox is drawn by Epiak (a `--line-2` box, `--strong` with a tick when checked) so it
+  can take a smaller share of that corner; Instrument and Glass A keep the browser's box. The switch
+  and the alert button take `--r-pill`.
+- Inside a round panel nothing is clipped: content and focus rings keep their place; a grid of
+  cells whose focus is drawn inside them (the counters) is clipped to its corners
+  (`--surface-clip`), and a rule or a heading row at an edge takes the panel's inner radius
+  (`--r-panel-in`).
+

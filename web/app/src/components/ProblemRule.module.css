@@ -3,7 +3,11 @@
 
 /* One shared definition for the 4 px left rule on a row or card with something open now, or a
    resolved incident's --up rule (DESIGN.md §2, §4, §6). Critical and high carry the faint dark
-   glow (--glow-r / --glow-a are 0 in the light theme); nothing is drawn when data-rule is absent. */
+   glow (--glow-r / --glow-a are 0 in the light theme); nothing is drawn when data-rule is absent.
+   The rule is a small block of its own, placed by the look (spec 108): against the left edge and
+   end to end in Instrument, inset and with round ends where the look is round (--rule-off,
+   --rule-end, --r-pill), so a round panel's corner never cuts it. It sits under what the row draws (z-index -1 in its own
+   stacking context), as the inset shadow it replaces did. */
 .rule,
 .tableRow,
 .stackRow {
@@ -40,47 +44,75 @@
   --rule-c: var(--up);
 }
 
-/* A block row or card (<li>, <article>, <div>). */
-.rule[data-rule] {
-  box-shadow: inset 4px 0 0 var(--rule-c);
+/* A block row or card (<li>, <article>, <div>) carries the rule; a table row's first cell does,
+   so its cells stay tabular at every width. */
+.rule[data-rule],
+.tableRow[data-rule] > :first-child,
+.stackRow[data-rule] > :first-child {
+  position: relative;
+  isolation: isolate;
+}
+.rule[data-rule]::after,
+.tableRow[data-rule] > :first-child::after,
+.stackRow[data-rule] > :first-child::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: var(--rule-off);
+  top: var(--rule-end);
+  bottom: var(--rule-end);
+  width: 4px;
+  border-radius: var(--r-pill);
+  background: var(--rule-c);
+  pointer-events: none;
 }
 
 .rule[data-rule="critical"],
-.rule[data-rule="high"] {
-  box-shadow:
-    inset 4px 0 0 var(--rule-c),
-    inset var(--glow-r) 0 var(--glow-r) calc(var(--glow-r) * -0.5) color-mix(in srgb, var(--rule-c) var(--glow-a), transparent);
-}
-
-/* A table row whose cells stay tabular at every width: the first cell carries the inset rule. */
-.tableRow[data-rule] > :first-child,
-.stackRow[data-rule] > :first-child {
-  box-shadow: inset 4px 0 0 var(--rule-c);
-}
-
+.rule[data-rule="high"],
 .tableRow[data-rule="critical"] > :first-child,
 .tableRow[data-rule="high"] > :first-child,
 .stackRow[data-rule="critical"] > :first-child,
 .stackRow[data-rule="high"] > :first-child {
-  box-shadow:
-    inset 4px 0 0 var(--rule-c),
-    inset var(--glow-r) 0 var(--glow-r) calc(var(--glow-r) * -0.5) color-mix(in srgb, var(--rule-c) var(--glow-a), transparent);
+  box-shadow: inset var(--glow-r) 0 var(--glow-r) calc(var(--glow-r) * -0.5) color-mix(in srgb, var(--rule-c) var(--glow-a), transparent);
 }
 
 /* A table row that turns into a stacked block at <= 760 px: the rule moves to the row itself. */
 @media (max-width: 760px) {
+  .stackRow[data-rule] > :first-child::after {
+    content: none;
+  }
+
   .stackRow[data-rule] > :first-child {
     box-shadow: none;
   }
 
   .stackRow[data-rule] {
-    box-shadow: inset 4px 0 0 var(--rule-c);
+    position: relative;
+    isolation: isolate;
+  }
+
+  .stackRow[data-rule]::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    left: var(--rule-off);
+    top: var(--rule-end);
+    bottom: var(--rule-end);
+    width: 4px;
+    border-radius: var(--r-pill);
+    background: var(--rule-c);
+    pointer-events: none;
   }
 
   .stackRow[data-rule="critical"],
   .stackRow[data-rule="high"] {
-    box-shadow:
-      inset 4px 0 0 var(--rule-c),
-      inset var(--glow-r) 0 var(--glow-r) calc(var(--glow-r) * -0.5) color-mix(in srgb, var(--rule-c) var(--glow-a), transparent);
+    box-shadow: inset var(--glow-r) 0 var(--glow-r) calc(var(--glow-r) * -0.5) color-mix(in srgb, var(--rule-c) var(--glow-a), transparent);
   }
+}
+
+/* A row with its rule is a layer of its own, and a later row would be drawn over an earlier row's
+   open menu: the row whose menu is open comes above its neighbours. */
+.rule[data-rule]:has([aria-expanded="true"]),
+.stackRow[data-rule]:has([aria-expanded="true"]) {
+  z-index: 1;
 }

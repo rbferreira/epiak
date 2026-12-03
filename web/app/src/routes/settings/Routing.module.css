@@ -4,19 +4,19 @@
 /* Settings › Routing (spec 060). Tokens only, square corners (DESIGN.md). */
 .form { display: grid; gap: 16px; }
 .list { display: grid; gap: 14px; align-content: start; margin: 0; padding: 0; list-style: none; }
-.card { display: grid; gap: 14px; padding: 16px 18px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); }
+.card { display: grid; gap: 14px; padding: 16px 18px; background: var(--surface-ground); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .head h3 { margin: 0; font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
 .tools { display: flex; flex-wrap: wrap; gap: 8px; }
 .group { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .group legend { padding: 0; font-size: 13.5px; font-weight: 600; color: var(--text); }
 .checks { display: flex; flex-wrap: wrap; gap: 6px 8px; }
-.check { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-h); padding: 3px 10px; border: 1px solid var(--line-2); background: var(--raised); color: var(--text); font-size: 13.5px; cursor: pointer; }
+.check { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-h); padding: 3px 10px; border: 1px solid var(--line-2); background: var(--raised); color: var(--text); font-size: 13.5px; cursor: pointer; border-radius: var(--r-small); }
 .check:has(input:checked) { border-color: var(--strong); color: var(--strong); box-shadow: inset 3px 0 0 var(--strong); }
 .check:has(input:focus-visible) { outline: 2px solid var(--strong); outline-offset: 2px; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 14px; align-items: start; }
 .members { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.member { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); background: var(--bg); }
+.member { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); background: var(--bg); border-radius: var(--r-small); }
 .who { display: grid; gap: 2px; font-size: 13.5px; color: var(--muted); }
 .who strong { color: var(--strong); font-weight: 600; }
 .note { margin: 0; font-size: 13px; color: var(--muted); }

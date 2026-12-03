@@ -7,6 +7,21 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-03
+
+### Added: three looks to choose from
+
+- My settings › Appearance has a choice of look, kept on the device beside light and dark, each
+  with a small live sample. **Instrument** is today's and stays the default: solid panels, square
+  corners, the frame's cut. **Glass A** keeps the square shapes and the cut, with panels and bars
+  of glass over a soft canvas of colour. **Glass B** has round panels that float, round bars, and
+  marks and the alert button as pills.
+- No look changes what the screens say: colour still means only what is open, marks, type and
+  sentences are the same, and text keeps 4.5:1 over the worst place of the canvas behind the glass.
+- Glass turns solid, keeping the look's shapes, when the system asks for less transparency or the
+  browser cannot blur. A panel on a television is always Instrument. The bar and background
+  choices apply to Instrument.
+
 ## [0.1.4] - 2026-12-03
 
 ### Changed: three places moved to where you look for them
@@ -426,7 +441,8 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
 - Apache License 2.0. Built from specifications and architecture decision records kept in the
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
-[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/rbferreira/epiak/releases/tag/v0.1.5
 [0.1.4]: https://github.com/rbferreira/epiak/releases/tag/v0.1.4
 [0.1.3]: https://github.com/rbferreira/epiak/releases/tag/v0.1.3
 [0.1.2]: https://github.com/rbferreira/epiak/releases/tag/v0.1.2

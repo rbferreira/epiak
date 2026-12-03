@@ -4,7 +4,7 @@
 /* Spec 010, spec 090, spec 105 US3: the probable cause on the incident page. The conclusion sits
    in its own elevated block at readable width (~72 ch) with optional check_first right under it;
    reasoning and evidence fold behind one <details> line with claim and fact counts. */
-.panel { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); min-width: 0; }
+.panel { background: var(--surface-ground); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); min-width: 0; border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .head {
   display: flex;
   align-items: center;
@@ -12,8 +12,8 @@
   gap: 10px 16px;
   min-height: 44px;
   padding: 8px 18px;
-  background: var(--raised);
-  border-bottom: 1px solid var(--line);
+  background: var(--surface-head);
+  border-bottom: 1px solid var(--surface-edge);
   flex-wrap: wrap;
 }
 .head h2 { margin: 0; font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }

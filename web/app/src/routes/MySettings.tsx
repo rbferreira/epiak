@@ -9,7 +9,8 @@ import { changePassword, meKey, useMe } from "../api/session";
 import { languages, setLanguage, type Language } from "../i18n";
 import { Segmented } from "../components/Segmented";
 import { formatTime, useTimeZone } from "../components/Time";
-import { setAppearance, storedAppearance, type Appearance } from "../theme/theme";
+import { lookHasOwnBars, setAppearance, storedAppearance, type Appearance } from "../theme/theme";
+import { LookChoice } from "../components/LookChoice";
 import { ChoiceRow } from "../forms/ChoiceRow";
 import { SaveBar } from "../forms/SaveBar";
 import { useUnsaved } from "../forms/useUnsaved";
@@ -61,6 +62,7 @@ export default function MySettings() {
     setAppearance(k, v);
     setLook((a) => ({ ...a, [k]: v }));
   };
+  const ownBars = lookHasOwnBars(look.look);
   const [prefSaved, setPrefSaved] = useState(false);
   const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -225,6 +227,13 @@ export default function MySettings() {
                 options={(["light", "system", "dark"] as const).map((v) => ({ value: v, label: t("appearance.theme_" + v) }))}
               />
             </div>
+            <div className={`${f.row} ${f.rowWide}`}>
+              <div>
+                <strong>{t("appearance.look")}</strong>
+                <span>{t("appearance.look_explain")}</span>
+              </div>
+              <LookChoice label={t("appearance.look")} value={look.look} onChange={(v) => choose("look", v)} />
+            </div>
             <div className={f.row}>
               <div>
                 <strong>{t("appearance.bar")}</strong>
@@ -234,6 +243,7 @@ export default function MySettings() {
                 label={t("appearance.bar")}
                 value={look.bar}
                 onChange={(v) => choose("bar", v)}
+                disabled={ownBars}
                 options={(["glass", "solid"] as const).map((v) => ({ value: v, label: t("appearance.bar_" + v) }))}
               />
             </div>
@@ -246,9 +256,11 @@ export default function MySettings() {
                 label={t("appearance.background")}
                 value={look.background}
                 onChange={(v) => choose("background", v)}
+                disabled={ownBars}
                 options={(["plain", "grid"] as const).map((v) => ({ value: v, label: t("appearance.background_" + v) }))}
               />
             </div>
+            {ownBars && <p className={f.rowNote}>{t("appearance.look_own_bars")}</p>}
           </div>
         </section>
 

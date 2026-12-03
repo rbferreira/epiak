@@ -11,10 +11,13 @@
   gap: 12px;
   padding: 24px 18px;
   text-align: center;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  box-shadow: var(--lift);
+  background: var(--surface-ground);
+  border: 1px solid var(--surface-edge);
+  box-shadow: var(--surface-shadow);
   min-width: 0;
+  border-radius: var(--r-panel);
+  -webkit-backdrop-filter: var(--surface-filter);
+  backdrop-filter: var(--surface-filter);
 }
 .inPanel {
   padding: 20px 18px;

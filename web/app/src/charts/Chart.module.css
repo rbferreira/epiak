@@ -3,9 +3,9 @@
 
 .chart {
   margin: 0;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  box-shadow: var(--lift);
+  border: 1px solid var(--surface-edge);
+  background: var(--surface-ground);
+  box-shadow: var(--surface-shadow);
   padding: 0 0 6px;
   display: flex;
   flex-direction: column;
@@ -13,12 +13,15 @@
   min-width: 0;
   /* A narrow card (a phone, a third of a screen) drops what its title row cannot hold. */
   container: chart / inline-size;
+  border-radius: var(--r-panel);
+  -webkit-backdrop-filter: var(--surface-filter);
+  backdrop-filter: var(--surface-filter);
 }
 /* In a grid the rows are as tall as the tallest card (grid-auto-rows: 1fr in the grids), the legend
    is capped, and the plot grows into the spare height, so every card has one size and no hole
    opens inside one. */
 /* A one-line title row on --raised: the name, the time of the values shown, the actions. */
-.head { display: flex; align-items: center; gap: 8px 10px; min-height: 34px; padding: 3px 8px 3px 12px; background: var(--raised); border-bottom: 1px solid var(--line); }
+.head { display: flex; align-items: center; gap: 8px 10px; min-height: 34px; padding: 3px 8px 3px 12px; background: var(--surface-head); border-bottom: 1px solid var(--surface-edge); }
 .title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
 .reset { composes: secondary from "../components/Button.module.css"; min-height: 24px; padding: 0 8px; font-size: 12px; }
 /* On a touch screen the chart's buttons are as large as a control (DESIGN.md §8). */
@@ -54,10 +57,12 @@
 /* uPlot's own legend and selection, in the theme's grays. */
 .plot :global(.u-legend) { font-size: 12px; color: var(--muted); }
 .plot :global(.u-select) { background: color-mix(in srgb, var(--fg) 12%, transparent); }
-.plot :global(.u-legend .u-marker) { border-radius: 0; }
+.plot :global(.u-legend .u-marker) { border-radius: var(--r-small); }
 
 /* The period of a chart that offers one (the overview's CPU): small, side by side. */
-.ranges { display: flex; gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.ranges { display: flex; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-small); }
+.ranges button:first-child, .toggle:first-child { border-radius: var(--r-small-in) 0 0 var(--r-small-in); }
+.ranges button:last-child, .toggle:last-child { border-radius: 0 var(--r-small-in) var(--r-small-in) 0; }
 .ranges button { height: 28px; padding: 0 10px; border: 0; background: var(--panel); color: var(--muted); font: 500 12.5px/1 var(--mono); cursor: pointer; }
 .ranges button:hover { color: var(--strong); }
 .ranges button[aria-pressed="true"] { background: var(--strong); color: var(--bg); }
@@ -99,7 +104,7 @@
 }
 
 /* The two toggles of spec 043, Events and Baseline: small, side by side, pressed = filled. */
-.toggles { display: flex; gap: 1px; background: var(--line); border: 1px solid var(--line); flex: none; }
+.toggles { display: flex; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-small); flex: none; }
 .toggle { height: 24px; padding: 0 8px; border: 0; background: var(--panel); color: var(--muted); font: 600 11.5px/1 var(--font); letter-spacing: 0; cursor: pointer; }
 .toggle:hover { color: var(--strong); }
 .toggle[aria-pressed="true"] { background: var(--strong); color: var(--bg); }
@@ -107,6 +112,6 @@
   .toggle { min-height: var(--control-h); min-width: var(--control-h); }
 }
 /* The label of an event under the cursor: a floating thing, so it casts a shadow (DESIGN.md). */
-.tip { position: absolute; z-index: 2; margin: 4px 0 0 6px; max-width: min(320px, 80%); padding: 6px 8px; display: grid; gap: 2px; pointer-events: none; background: var(--raised); border: 1px solid var(--line-2); box-shadow: var(--float-shadow); font: 400 12px/1.3 var(--font); color: var(--strong); }
+.tip { position: absolute; z-index: 2; margin: 4px 0 0 6px; max-width: min(320px, 80%); padding: 6px 8px; display: grid; gap: 2px; pointer-events: none; background: var(--raised); border: 1px solid var(--line-2); box-shadow: var(--float-shadow); font: 400 12px/1.3 var(--font); color: var(--strong); border-radius: var(--r-panel); }
 .tip[data-flip] { transform: translateX(calc(-100% - 12px)); }
 .tip time { font: 400 11px/1.2 var(--mono); color: var(--muted); }
