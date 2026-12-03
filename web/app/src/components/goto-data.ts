@@ -26,7 +26,7 @@ export function goToItems(
   settings: { name: string; to: string; words: string; detail?: string }[] = [],
 ): GoToItem[] {
   const out: GoToItem[] = [];
-  for (const i of o?.incidents ?? []) out.push({ kind: "incident", name: i.root_name, to: `/incidents/${i.id}`, detail: i.reason });
+  for (const i of o?.incidents ?? []) out.push({ kind: "incident", name: i.title || i.root_name, to: `/incidents/${i.id}`, detail: i.reason });
   for (const r of o?.objects ?? []) {
     const to = href(r);
     if (to && (r.kind === "host" || r.kind === "check")) out.push({ kind: r.kind, name: r.name, to });

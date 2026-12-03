@@ -53,7 +53,7 @@ history stays.
 
 A host's page draws the package's charts in sections: **Overview**, **Storage**, **Network** and
 **Pressure and processes**. A chart for something the host does not have (swap on a machine with
-none, SMART on a virtual disk, pressure on a kernel without it: on the Red Hat family PSI is compiled in but off, and `psi=1` on the kernel command line turns it on) has no data and is not drawn, and a
+none, SMART on a virtual disk, pressure on a kernel without it: on the Red Hat family and on Alpine PSI is compiled in but off, and `psi=1` on the kernel command line turns it on) has no data and is not drawn, and a
 section with no chart is not drawn either.
 
 | Package | Overview | Storage | Network | Pressure and processes |
@@ -144,8 +144,8 @@ Two more collectors, `listeners` and `firewall`, send their data to the server r
 series. The agent reads `/proc/net/tcp{,6}` and `udp{,6}` and, **only for a port that is new**, which
 program holds it (one walk of `/proc/<pid>/fd`; the program's name only, never its command line). It
 reads the state of `ufw`, `nftables`, `firewalld`, `iptables`, `ip6tables` and `pve-firewall` from
-systemd, and a hash and a rule count of `/etc/ufw/*.rules` and `ufw.conf`, `/etc/default/ufw`,
-`/etc/nftables.conf` and `/etc/sysconfig/nftables.conf`, with the files their `include` lines name, directly or through other included files (a relative name is looked for in `/etc`, as `nft` does; a wildcard only in the file name; only regular files under `/etc`, with no link on the way; at most 64, and a file whose name has unusual characters (a space, a `#`) is not read; the samples the Red Hat family ships in `/etc/nftables` are not read until an `include` names them), `/etc/iptables/rules.v4` and `rules.v6`, `/etc/sysconfig/iptables` and
+systemd (on OpenRC, from `/run/openrc`: started, failed or neither), and a hash and a rule count of `/etc/ufw/*.rules` and `ufw.conf`, `/etc/default/ufw`,
+`/etc/nftables.conf`, Alpine's `/etc/nftables.nft` and `/etc/sysconfig/nftables.conf`, with the files their `include` lines name, directly or through other included files (a relative name is looked for in `/etc`, as `nft` does; a wildcard only in the file name; only regular files under `/etc`, with no link on the way; at most 64, and a file whose name has unusual characters (a space, a `#`) is not read; the samples the Red Hat family ships in `/etc/nftables` are not read until an `include` names them), `/etc/iptables/rules.v4` and `rules.v6` (Alpine: `rules-save` and `rules6-save`, where the counters `iptables-save -c` writes are ignored), `/etc/sysconfig/iptables` and
 `ip6tables`, `/etc/firewalld/firewalld.conf`, `direct.xml`, `zones/*.xml` and `ipsets/*.xml`, and
 `/etc/pve/firewall/*.fw`: never their contents, and it runs nothing (not `iptables`, not `nft`). A
 default policy that refuses (`policy drop`, `:INPUT DROP`, `DEFAULT_INPUT_POLICY="DROP"`) counts as a
@@ -210,7 +210,7 @@ severity. The Linux package:
 | Memory available | less than 5% of the memory is available | 10 min | high |
 | Swap used | more than 80% of the swap is used | 15 min | medium |
 | CPU busy | the CPU is more than 95% busy | 15 min | medium |
-| Unit failed | a systemd unit has failed | 1 min | high |
+| A service failed | a service of the host has failed (a systemd unit, or an OpenRC service) | 1 min | high |
 | Filesystem error | a filesystem reports a device error, or `/` is read-only | 1 min | high |
 | Temperature high | the hottest sensor of the machine is above 85 °C | 5 min | high |
 | Temperature critical | the hottest sensor of the machine is above 95 °C | 1 min | critical |

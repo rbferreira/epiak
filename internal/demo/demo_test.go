@@ -680,7 +680,7 @@ func TestContainersHaveEveryViewAndTheirStory(t *testing.T) {
 	if c := byName["ddns-updater"]; !c.Expected || c.State != containers.StateGone {
 		t.Errorf("ddns-updater: expected %v, state %s", c.Expected, c.State)
 	}
-	if c := byName["image-resizer"]; c.RestartCount != 3 {
+	if c := byName["image-resizer"]; c.RestartCount != 4 {
 		t.Errorf("image-resizer restarted %d times", c.RestartCount)
 	}
 	if c := byName[coolApps[0]]; c.Coolify == "" {

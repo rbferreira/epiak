@@ -522,7 +522,7 @@ components:
         acknowledged_at: { type: [string, "null"], format: date-time }
         opened_at: { type: string, format: date-time }
         resolved_at: { type: [string, "null"], format: date-time }
-        resolution: { type: [string, "null"], enum: [recovered, merged, removed, no_data, maintenance, null] }
+        resolution: { type: [string, "null"], enum: [recovered, merged, removed, no_data, maintenance, disabled, on_demand, noted, null] } # disabled: spec 020; on_demand, noted: spec 099
         merged_into: { type: [integer, "null"] }
     IncidentDetail:
       allOf:

@@ -34,7 +34,7 @@ curl -X PATCH https://epiak.example.com:8443/api/v1/hosts/web-01 -H "Authorizati
 
 ## Os gráficos do host e todas as suas métricas
 
-A página de um host desenha os gráficos do pacote em seções: **Visão geral**, **Armazenamento**, **Rede** e **Pressão e processos**. Um gráfico de algo que o host não tem (swap numa máquina sem swap, SMART num disco virtual, pressão num kernel sem ela: na família Red Hat o PSI vem compilado, mas desligado, e `psi=1` na linha de comando do kernel o liga) não tem dados e não é desenhado, e uma seção sem gráfico também não.
+A página de um host desenha os gráficos do pacote em seções: **Visão geral**, **Armazenamento**, **Rede** e **Pressão e processos**. Um gráfico de algo que o host não tem (swap numa máquina sem swap, SMART num disco virtual, pressão num kernel sem ela: na família Red Hat e no Alpine o PSI vem compilado, mas desligado, e `psi=1` na linha de comando do kernel o liga) não tem dados e não é desenhado, e uma seção sem gráfico também não.
 
 | Pacote | Visão geral | Armazenamento | Rede | Pressão e processos |
 |---|---|---|---|---|
@@ -74,9 +74,9 @@ Cerca de cinco séries num host saudável. Cada uma das sete regras acima é um 
 Dois coletores, `listeners` e `firewall`, mandam os dados ao servidor, não como séries. O agente lê
 `/proc/net/tcp{,6}` e `udp{,6}` e, **só para uma porta nova**, qual programa a mantém (uma volta por
 `/proc/<pid>/fd`; só o nome do programa, nunca a linha de comando). Lê o estado de `ufw`, `nftables`,
-`firewalld`, `iptables`, `ip6tables` e `pve-firewall` pelo systemd, e um hash e a contagem de regras de
-`/etc/ufw/*.rules` e `ufw.conf`, `/etc/default/ufw`, `/etc/nftables.conf` e `/etc/sysconfig/nftables.conf`, com os arquivos que as linhas `include` deles nomeiam, direta ou por outros arquivos incluídos (um nome relativo é procurado em `/etc`, como o `nft` faz; curinga só no nome do arquivo; só arquivos comuns sob `/etc`, sem nenhum link no caminho; no máximo 64, e um arquivo com caracteres incomuns no nome (um espaço, um `#`) não é lido; os exemplos que a família Red Hat instala em `/etc/nftables` não são lidos enquanto nenhum `include` os nomeia), `/etc/iptables/rules.v4` e
-`rules.v6`, `/etc/sysconfig/iptables` e `ip6tables`, `/etc/firewalld/firewalld.conf`, `direct.xml`,
+`firewalld`, `iptables`, `ip6tables` e `pve-firewall` pelo systemd (no OpenRC, por `/run/openrc`: iniciado, com falha ou nenhum dos dois), e um hash e a contagem de regras de
+`/etc/ufw/*.rules` e `ufw.conf`, `/etc/default/ufw`, `/etc/nftables.conf`, o `/etc/nftables.nft` do Alpine e `/etc/sysconfig/nftables.conf`, com os arquivos que as linhas `include` deles nomeiam, direta ou por outros arquivos incluídos (um nome relativo é procurado em `/etc`, como o `nft` faz; curinga só no nome do arquivo; só arquivos comuns sob `/etc`, sem nenhum link no caminho; no máximo 64, e um arquivo com caracteres incomuns no nome (um espaço, um `#`) não é lido; os exemplos que a família Red Hat instala em `/etc/nftables` não são lidos enquanto nenhum `include` os nomeia), `/etc/iptables/rules.v4` e
+`rules.v6` (no Alpine: `rules-save` e `rules6-save`, ignorando os contadores que o `iptables-save -c` escreve), `/etc/sysconfig/iptables` e `ip6tables`, `/etc/firewalld/firewalld.conf`, `direct.xml`,
 `zones/*.xml` e `ipsets/*.xml`, e `/etc/pve/firewall/*.fw`: nunca o conteúdo, e não executa nada (nem
 `iptables`, nem `nft`). Uma política padrão que recusa (`policy drop`, `:INPUT DROP`,
 `DEFAULT_INPUT_POLICY="DROP"`) conta como uma regra, então afrouxá-la para aceitar é "regras removidas".
@@ -135,7 +135,7 @@ Cada limite tem um valor, um tempo durante o qual a condição deve persistir an
 | Memória disponível | menos de 5% da memória está disponível | 10 min | alta |
 | Uso de swap | mais de 80% do swap está em uso | 15 min | média |
 | CPU ocupada | a CPU está mais de 95% ocupada | 15 min | média |
-| Unidade falhou | uma unidade systemd falhou | 1 min | alta |
+| Um serviço falhou | um serviço do host falhou (uma unidade systemd ou um serviço do OpenRC) | 1 min | alta |
 | Erro no sistema de arquivos | um sistema de arquivos relata erro de dispositivo, ou `/` está somente leitura | 1 min | alta |
 | Temperatura alta | o sensor mais quente da máquina passa de 85 °C | 5 min | alta |
 | Temperatura crítica | o sensor mais quente da máquina passa de 95 °C | 1 min | crítica |

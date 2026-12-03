@@ -20,6 +20,7 @@ import (
 	"github.com/rbferreira/epiak/internal/i18n"
 	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/inventory"
+	"github.com/rbferreira/epiak/internal/notify"
 	"github.com/rbferreira/epiak/internal/query"
 	"github.com/rbferreira/epiak/internal/thresholds"
 	"github.com/rbferreira/epiak/locales"
@@ -113,12 +114,16 @@ func newService(t *testing.T, q *fakeQuery) (*Service, *clock.Fake, *said) {
 	}
 	clk := clock.NewFake(t0)
 	out := &said{}
-	s := &Service{DB: d, Clock: clk, Log: slog.New(slog.DiscardHandler), Query: q, Catalog: cat,
+	words := &notify.Renderer{Catalog: cat}
+	s := &Service{DB: d, Clock: clk, Log: slog.New(slog.DiscardHandler), Query: q, Catalog: cat, Name: words.Name, Watched: words.Watched,
 		Threshold: func(_ context.Context, id int64) (thresholds.Threshold, error) {
-			if id != 12 {
-				return thresholds.Threshold{}, thresholds.ErrNotFound
+			switch id {
+			case 12:
+				return thresholds.Threshold{ID: 12, Expr: "disk_used_percent", Op: ">", Unit: thresholds.Percent, Value: 85, Enabled: true}, nil
+			case 13: // a state flagged 1 or 0 against "> 0", as most package limits are
+				return thresholds.Threshold{ID: 13, Expr: "disk_used_percent", Op: ">", Value: 0, Enabled: true}, nil
 			}
-			return thresholds.Threshold{ID: 12, Expr: "disk_used_percent", Op: ">", Unit: thresholds.Percent, Value: 85, Enabled: true}, nil
+			return thresholds.Threshold{}, thresholds.ErrNotFound
 		},
 		Checks: func(context.Context) ([]inventory.Resolved, error) {
 			return []inventory.Resolved{{Check: inventory.Check{ID: 7, Host: "", Name: "web", IntervalS: 30, RecoverS: 600}}}, nil
@@ -204,16 +209,16 @@ func TestTakenThresholdHolds(t *testing.T) {
 	if w.Kind != MetricBelow || *w.Value != 83 || *w.Minutes != 15 || w.Source != FromRule || *w.StartedBy != "ana" {
 		t.Fatalf("default watch %+v", w)
 	}
-	if !strings.Contains(w.Text, "stays under 83% for 15 min. Held for 0 of 15 min.") {
+	if !strings.Contains(w.Text, "once disk use of / on the host nas1 stays below 83% for 15 min. So far 0 of 15 min.") {
 		t.Errorf("words: %q", w.Text)
 	}
 	run(t, s, clk, 10)
-	if w := current(t, s, 1); w.State != Watching || w.HeldS == 0 || !strings.Contains(w.Text, "Held for 5 of 15 min") {
+	if w := current(t, s, 1); w.State != Watching || w.HeldS == 0 || !strings.Contains(w.Text, "So far 5 of 15 min") {
 		t.Fatalf("after 10 min: %+v", w)
 	}
 	run(t, s, clk, 10)
 	w = current(t, s, 1)
-	if w.State != Held || !strings.HasPrefix(w.Text, "The fix held:") {
+	if w.State != Held || !strings.HasPrefix(w.Text, "The fix held. The condition was that disk use of / on the host nas1 stays below 83% for 15 min.") {
 		t.Fatalf("after 20 min: %+v", w)
 	}
 	if got := strings.Join(events_(t, s, 1), ","); got != "watch_started,fix_held" {
@@ -267,7 +272,7 @@ func TestBrokenAndStale(t *testing.T) {
 	}
 	run(t, s2, clk2, 30)
 	w = current(t, s2, 1)
-	if w.State != Watching || w.Fresh || !strings.Contains(w.Text, "No recent data since") {
+	if w.State != Watching || w.Fresh || !strings.Contains(w.Text, "No data has arrived since") {
 		t.Fatalf("stale: %+v", w)
 	}
 }
@@ -368,7 +373,7 @@ func TestProposal(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, _ := s.Of(ctx, 1, "en")
-	if v.Proposal == nil || v.Current != nil || !strings.HasPrefix(v.Proposal.Text, "Proposed by fake-1:") {
+	if v.Proposal == nil || v.Current != nil || !strings.HasPrefix(v.Proposal.Text, "fake-1 proposes that the fix holds once") {
 		t.Fatalf("view %+v", v)
 	}
 	run(t, s, clk, 20)
@@ -505,5 +510,86 @@ func TestObserveRetriesAfterAFullQueue(t *testing.T) {
 	defer s.mu.Unlock()
 	if s.asked[5] {
 		t.Error("a resolved incident is still remembered")
+	}
+}
+
+// TestFlagAtZeroHolds: a limit at 0 with no margin (a state flagged 1 or 0) holds once the value
+// is 0 again, as its incident closes; below 0, which it never goes, would never hold.
+func TestFlagAtZeroHolds(t *testing.T) {
+	q := &fakeQuery{value: func(at time.Time) float64 {
+		if at.Before(t0.Add(3 * time.Minute)) {
+			return 1
+		}
+		return 0
+	}}
+	s, clk, _ := newService(t, q)
+	flag := thresholds.Key(13, labels)
+	addIncident(t, s, 1, flag, "@linux_container_exited|nas1|blog", "")
+	w, err := s.Start(ctx, 1, Input{Target: flag}, "alex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *w.Value != 0 || w.Clause != "the container blog on the host nas1 runs again" || !w.Event {
+		t.Fatalf("condition %+v", w.Condition)
+	}
+	run(t, s, clk, 25)
+	if w := current(t, s, 1); w.State != Held {
+		t.Fatalf("after 25 min: %s %+v", w.State, w)
+	}
+}
+
+// TestSentencesByKindOfLimit: what a watch says, per kind of limit, in both languages
+// (MESSAGES.md): a noun phrase for what is measured, a value on the good side, a count as a whole
+// number or as "it stops", a check by its passes.
+func TestSentencesByKindOfLimit(t *testing.T) {
+	cat, err := i18n.Load(locales.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	words := &notify.Renderer{Catalog: cat}
+	lims := map[int64]thresholds.Threshold{
+		1: {ID: 1, Op: "<", Unit: thresholds.Percent, Value: 5},
+		2: {ID: 2, Op: ">", Unit: thresholds.Percent, Value: 90},
+		3: {ID: 3, Op: ">", Value: 2},
+		4: {ID: 4, Op: ">", Value: 0},
+		5: {ID: 5, Op: ">", Unit: "bytes", Value: 4e9},
+	}
+	s := &Service{Catalog: cat, Name: words.Name, Watched: words.Watched,
+		Threshold: func(_ context.Context, id int64) (thresholds.Threshold, error) { return lims[id], nil }}
+	f := func(v float64) *float64 { return &v }
+	thirty := 30
+	for _, c := range []struct {
+		name, key, kind string
+		value           *float64
+		en, pt          string
+	}{
+		{"@linux_memory_available|web1", "threshold:1/a", MetricAbove, f(7),
+			"free memory on the host web1 stays above 7%", "a memória livre do host web1 ficar acima de 7%"},
+		{"@linux_filesystem_used|web1|/var", "threshold:2/a", MetricBelow, f(88.5),
+			"disk use of /var on the host web1 stays below 88.5%", "o uso de disco de /var no host web1 ficar abaixo de 88,5%"},
+		{"@linux_container_restart_loop|docker1|image-resizer", "threshold:3/a", MetricBelow, f(1.96),
+			"the container image-resizer on the host docker1 restarts at most 1 time per 30 minutes",
+			"o contêiner image-resizer no host docker1 reiniciar no máximo 1 vez a cada 30 minutos"},
+		{"@linux_container_restart_loop|docker1|image-resizer", "threshold:3/a", MetricBelow, f(1),
+			"the container image-resizer on the host docker1 stops restarting", "o contêiner image-resizer no host docker1 parar de reiniciar"},
+		{"@linux_oom_kill_many|web1", "threshold:3/a", MetricBelow, f(1.96),
+			"the kernel of the host web1 kills programs for lack of memory at most 1 time per 30 minutes",
+			"o kernel do host web1 encerrar progr" + "amas por falta de memória no máximo 1 vez a cada 30 minutos"},
+		{"@linux_container_exited|docker1|image-resizer", "threshold:4/a", MetricBelow, f(0),
+			"the container image-resizer on the host docker1 runs again", "o contêiner image-resizer no host docker1 voltar a rodar"},
+		{"@linux_unit_failed|web1|chronyd.service", "threshold:4/a", MetricBelow, f(0),
+			"the service chronyd on the host web1 works again", "o serviço chronyd do host web1 voltar a funcionar"},
+		{"@some_new_limit|web1", "threshold:5/a", MetricBelow, f(3.5e9),
+			"the value behind “@some_new_limit|web1” stays below 3.26 GiB", "o valor por trás de “@some_new_limit|web1” ficar abaixo de 3,26 GiB"},
+		{"git1/http", "check:7", CheckPasses, nil,
+			"the http check of git1 passes 30 checks in a row", "a checagem http de git1 passar em 30 verificações seguidas"},
+	} {
+		for lang, want := range map[string]string{"en": c.en, "pt-BR": c.pt} {
+			cond := Condition{Kind: c.kind, Target: c.key, Value: c.value, Unit: lims[ThresholdID(c.key)].Unit, Times: &thirty, name: c.name}
+			s.phrase(ctx, lang, &cond)
+			if cond.Clause != want {
+				t.Errorf("%s %s:\n got  %q\n want %q", lang, c.name, cond.Clause, want)
+			}
+		}
 	}
 }

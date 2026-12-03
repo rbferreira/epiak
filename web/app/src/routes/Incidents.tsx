@@ -17,11 +17,15 @@ import { matchesFilter, readIncidentsState, resolvedList, RESOLVED_CAP, severiti
 import { AlertCard } from "./Overview";
 import type { IncidentSummary } from "./overview-data";
 import { IncidentTimeline } from "./IncidentTimeline";
-import { duration, periodEvents, type IncidentSnapshot } from "./timeline-data";
+import { SettlingLine } from "./Settling";
+import { closedFor, periodEvents, titleOf, type IncidentSnapshot } from "./timeline-data";
 import s from "./Overview.module.css";
 
 interface Resolved extends IncidentSummary {
   resolved_at: string | null;
+  resolution?: string | null;
+  title?: string;
+  closing?: string;
 }
 
 // Incidents lists the open ones as the overview does, most severe first, and those resolved in a
@@ -87,6 +91,7 @@ export default function Incidents() {
           ]}
         />
       </div>
+      <SettlingLine />
       <section className={s.panel} aria-labelledby="open">
         <div className={s.head}>
           <h2 id="open">{t("overview.open_incidents")}</h2>
@@ -163,11 +168,11 @@ export default function Incidents() {
                   </time>
                   <span className={s.resolvedSev}>{t("severity." + i.severity)}</span>
                   <span className={s.resolvedWhat}>
-                    <b>{i.root_name}</b>
-                    {i.reason}
+                    <b>{titleOf(i)}</b>
+                    {i.closing || i.reason}
                   </span>
                   <span className={s.resolvedFor}>
-                    {i.resolved_at && t("timeline24.lasted", { time: duration(new Date(i.opened_at), new Date(i.resolved_at)) })}
+                    {closedFor(i, t)}
                   </span>
                 </Link>
               </li>

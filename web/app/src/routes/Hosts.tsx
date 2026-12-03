@@ -595,7 +595,7 @@ function HostRow({
           : types.join(" · ") || t("hosts.no_check");
   const stateSub: ReactNode =
     r.state === "maintenance" ? (
-      t("hosts.silenced")
+      t(r.info?.stopped_normal ? "hosts.on_demand_off" : "hosts.silenced")
     ) : r.state === "disabled" ? (
       t("hosts.not_collected")
     ) : last !== undefined ? (

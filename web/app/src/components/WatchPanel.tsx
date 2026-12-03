@@ -57,7 +57,7 @@ export function WatchPanel({ incident, view, canEdit }: { incident: number; view
       </div>
       <div className={s.main}>
         {cur && <Current w={cur} clock={clock} />}
-        {!cur && view.default && <p className={s.muted}>{t("watch.can_watch", { what: what(t, view.default) })}</p>}
+        {!cur && view.default && <p className={s.muted}>{t("watch.can_watch", { what: conditionFor(t, view.default) })}</p>}
         {view.proposal && (
           <div className={s.proposal}>
             <p>{t("watch.proposal", { model: view.proposal.model ?? "", what: conditionFor(t, view.proposal) })}</p>
@@ -157,9 +157,11 @@ function Current({ w, clock }: { w: Watch; clock: (iso: string) => string }) {
         ? t("watch.ended.held", { what: conditionFor(t, w) })
         : w.state !== "broken"
           ? t("watch.ended." + w.state)
-          : isMetric(w)
-            ? t("watch.ended.broken_metric", { name: w.target_name, value: formatValue(w.last_value, w.unit), time })
-            : t("watch.ended.broken_check", { name: w.target_name, time });
+          : !isMetric(w)
+            ? t("watch.ended.broken_check", { name: w.measure || w.target_name, time })
+            : w.event
+              ? t("watch.ended.broken_event", { time })
+              : t("watch.ended.broken_metric", { name: w.measure || w.target_name, value: formatValue(w.last_value, w.unit), time });
     return (
       <div className={s.current}>
         <p className={s.what} data-state={w.state}>

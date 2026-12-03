@@ -279,7 +279,9 @@ func (e *Engine) Load(ctx context.Context) error {
 // the caller.
 func (e *Engine) loadIncidents(ctx context.Context) error {
 	rows, err := e.db.Read().QueryContext(ctx, `SELECT id, root, root_name, severity, state, reason, maintenance,
-		notified, IFNULL(acknowledged_by, ''), acknowledged_at, opened_at, last_reminder_at, changes
+		notified, IFNULL(acknowledged_by, ''), acknowledged_at, opened_at, last_reminder_at, changes,
+		IFNULL((SELECT e.detail FROM incident_events e WHERE e.incident_id = incidents.id AND e.kind = 'data_stopped'
+			ORDER BY e.id DESC LIMIT 1), '')
 		FROM incidents WHERE state != 'resolved' ORDER BY id`)
 	if err != nil {
 		return fmt.Errorf("incident: load: %w", err)
@@ -288,10 +290,18 @@ func (e *Engine) loadIncidents(ctx context.Context) error {
 	for rows.Next() {
 		inc := &incident{impacts: map[string]*Impact{}}
 		var ackAt, lastRem sql.NullString
-		var opened string
+		var opened, stopped string
 		if err := rows.Scan(&inc.id, &inc.root, &inc.rootName, &inc.severity, &inc.state, &inc.reason, &inc.maintenance,
-			&inc.notified, &inc.ackBy, &ackAt, &opened, &lastRem, &inc.changes); err != nil {
+			&inc.notified, &inc.ackBy, &ackAt, &opened, &lastRem, &inc.changes, &stopped); err != nil {
 			return fmt.Errorf("incident: load: %w", err)
+		}
+		if stopped != "" { // the last gap in its data that was said, so a restart does not say it again (spec 099)
+			var d struct {
+				Since string `json:"since"`
+			}
+			if json.Unmarshal([]byte(stopped), &d) == nil {
+				inc.stoppedSince = d.Since
+			}
 		}
 		if inc.openedAt, err = db.ParseTime(opened); err != nil {
 			return err

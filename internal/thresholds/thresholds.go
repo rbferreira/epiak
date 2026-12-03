@@ -93,7 +93,8 @@ type Store struct {
 func NewStore(database *db.DB, clk clock.Clock) *Store { return &Store{db: database, clock: clk} }
 
 // Define creates or updates a package's threshold. An existing one keeps the user's
-// adjustments; its expression, comparison, unit and defaults follow the package.
+// adjustments; its expression, comparison, unit and defaults follow the package, and so does a
+// value, a duration or a severity that still was the package's: one nobody adjusted.
 func (s *Store) Define(ctx context.Context, d Definition) error {
 	if d.Package == "" || d.Name == "" || d.Expr == "" || (d.Op != ">" && d.Op != "<") ||
 		!inventory.ValidSeverity(d.Severity) || d.ForS < 0 {
@@ -103,6 +104,9 @@ func (s *Store) Define(ctx context.Context, d Definition) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO thresholds (package, name, expr, op, unit, value, for_s, severity,
 			default_value, default_for_s, default_severity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (package, name) DO UPDATE SET expr = excluded.expr, op = excluded.op, unit = excluded.unit,
+			value = CASE WHEN thresholds.value = thresholds.default_value THEN excluded.value ELSE thresholds.value END,
+			for_s = CASE WHEN thresholds.for_s = thresholds.default_for_s THEN excluded.for_s ELSE thresholds.for_s END,
+			severity = CASE WHEN thresholds.severity = thresholds.default_severity THEN excluded.severity ELSE thresholds.severity END,
 			default_value = excluded.default_value, default_for_s = excluded.default_for_s,
 			default_severity = excluded.default_severity, version = version + 1`,
 			d.Package, d.Name, d.Expr, d.Op, d.Unit, d.Value, d.ForS, d.Severity, d.Value, d.ForS, d.Severity)
@@ -205,10 +209,11 @@ type Querier interface {
 
 // series is what the evaluator remembers of one series of one threshold.
 type series struct {
-	pending  time.Time // the condition holds since; zero when it does not
-	firing   bool
-	lastSeen time.Time
-	labels   map[string]string // as last seen; after a restart, only the host its incident names
+	pending     time.Time // the condition holds since; zero when it does not
+	firing      bool
+	lastSeen    time.Time
+	endedRounds int               // evaluations in a row the series was a remnant the source answered without (Absence.EndedWhen)
+	labels      map[string]string // as last seen; after a restart, only the host its incident names
 }
 
 // Absence says what a missing series of a package's threshold means (spec 081, FR-022). The zero
@@ -223,6 +228,19 @@ type Absence struct {
 	// changes. A failed query holds too. "epiak_docker_up == 0" (job, instance and host) holds a
 	// container's series (host and container) while that host's Docker is down.
 	HeldWhile string
+	// EndedWhen is PromQL that returns the series the source has stopped sending while it kept
+	// reporting: series whose last sample is older than a companion series of the same collection
+	// (every push is one request, stored in one commit, so a series of the same push has the same
+	// timestamp). Such a series is a remnant of the look-back, never the condition: it opens
+	// nothing. EndedProof is PromQL for the companion's own word that the source answered (a failed
+	// service is gone only if systemd listed the units); a remnant it holds for closes as recovered
+	// once two evaluations in a row said so, so a view that is only half there closes nothing. A
+	// failed query ends nothing. Only for a series that exists while its condition holds (spec 099,
+	// issue 326); never with an occurrence, which ends by its window.
+	EndedWhen, EndedProof string
+	// Occurrence is the package's word that the threshold describes something that happened (spec
+	// 099): its series' objects are occurrences, and their incidents close as "noted".
+	Occurrence bool
 }
 
 // containerPrefix starts the key of a container's engine object (internal/containers).
@@ -251,6 +269,9 @@ type Evaluator struct {
 	// Absent says what a missing series of a package's threshold means (spec 081); nil, or the
 	// zero Absence, closes it as "no data".
 	Absent func(pkg, name string) Absence
+	// SourceQuiet says why a host's data stopped arriving ("host_down": it does not answer;
+	// "agent_silent": its agent sends nothing), or "" while it answers (spec 099). nil: never.
+	SourceQuiet func(host string) string
 
 	mu     sync.Mutex
 	series map[string]*series // object key → state
@@ -460,6 +481,11 @@ func (ev *Evaluator) Once(ctx context.Context) {
 		if ev.Absent != nil && t.rule == nil {
 			absent = ev.Absent(t.Package, t.Name)
 		}
+		if absent.Occurrence {
+			absent.EndedWhen, absent.EndedProof = "", ""
+		}
+		remnant := ev.guard(ctx, absent.EndedWhen, now, false)
+		proof := ev.guard(ctx, absent.EndedProof, now, false)
 		for _, smp := range samples {
 			// An agent's series carry their host; a target's, their job.
 			host := smp.Labels["host"]
@@ -484,6 +510,9 @@ func (ev *Evaluator) Once(ctx context.Context) {
 					continue
 				}
 			}
+			if absent.EndedWhen != "" && remnant(smp.Labels) {
+				continue // only the look-back still shows it: the source reported since, without it
+			}
 			forDur := time.Duration(t.ForS) * time.Second
 			key := ev.key(t, smp.Labels)
 			live[key] = true
@@ -492,7 +521,7 @@ func (ev *Evaluator) Once(ctx context.Context) {
 				st = &series{}
 				ev.series[key] = st
 			}
-			st.lastSeen, st.labels = now, smp.Labels
+			st.lastSeen, st.labels, st.endedRounds = now, smp.Labels, 0
 			name := displayName(t, smp.Labels, host)
 			if named != nil {
 				name = codedName(t, smp.Labels, host, named)
@@ -501,7 +530,7 @@ func (ev *Evaluator) Once(ctx context.Context) {
 				name = ruleName(t.rule, smp.Labels, host)
 			}
 			node := inventory.Node{Key: key, Name: name, Severity: t.Severity,
-				Flapping: true, Reminders: true}
+				Flapping: true, Reminders: true, Occurrence: absent.Occurrence}
 			if host != "" {
 				// Held while its host is down; once the host is back, its series may still be the
 				// outage's until the next scrape or read, so it crosses for its duration again (T043).
@@ -532,7 +561,7 @@ func (ev *Evaluator) Once(ctx context.Context) {
 			switch {
 			case st.firing && recovered:
 				st.firing, st.pending = false, time.Time{}
-				ev.Engine.Report(key, false, "", now)
+				ev.Engine.Report(key, false, reason(t, v), now) // what came back, for the closing (spec 099)
 			case st.firing:
 				ev.Engine.Report(key, true, reason(t, v), now)
 			case crossed:
@@ -549,7 +578,7 @@ func (ev *Evaluator) Once(ctx context.Context) {
 		}
 		// A series that stops receiving data for the threshold's duration closes as "no data",
 		// or as the package says (Absence); the missing data is reported by the collection itself.
-		held := ev.guard(ctx, absent.HeldWhile, now)
+		held := ev.guard(ctx, absent.HeldWhile, now, true)
 		for key, st := range ev.series {
 			if !strings.HasPrefix(key, prefix) || live[key] {
 				continue
@@ -559,11 +588,37 @@ func (ev *Evaluator) Once(ctx context.Context) {
 				delete(ev.series, key)
 				continue
 			}
+			if absent.EndedWhen != "" && remnant(st.labels) && proof(st.labels) {
+				// The source reported, and could answer, without it. Twice in a row: one evaluation
+				// is a view that may be half there, and a service still failing must not close.
+				if st.endedRounds++; st.endedRounds >= 2 {
+					ev.Engine.Forget(ctx, key, incident.Recovered)
+					delete(ev.series, key)
+					continue
+				}
+				live[key] = true
+				continue
+			}
+			st.endedRounds = 0
 			if held(st.labels) {
 				live[key] = true
 				continue
 			}
 			if now.Sub(st.lastSeen) >= max(time.Duration(t.ForS)*time.Second, ev.Interval) {
+				// Silence is not a recovery (spec 099): when the host stopped answering or its agent
+				// stopped sending, the problem did not go away, Epiak stopped seeing it. The incident
+				// stays open and says so; it closes once the data is back and the condition gone.
+				host := st.labels["host"]
+				if host == "" {
+					host = hosts[st.labels["job"]]
+				}
+				if why := ev.sourceQuiet(host); why != "" {
+					if q, ok := ev.Engine.(dataStopper); ok {
+						q.DataStopped(ctx, key, why, st.lastSeen)
+					}
+					live[key] = true
+					continue
+				}
 				resolution := incident.NoData
 				if absent.Resolution != "" {
 					resolution = absent.Resolution
@@ -584,9 +639,24 @@ func (ev *Evaluator) Once(ctx context.Context) {
 	}
 }
 
-// guard evaluates an Absence's HeldWhile once and says whether a missing series with the given
-// labels is held by it. A guard that cannot be evaluated holds every series.
-func (ev *Evaluator) guard(ctx context.Context, expr string, now time.Time) func(map[string]string) bool {
+// dataStopper is the part of the incident engine that says on an incident that its data stopped.
+type dataStopper interface {
+	DataStopped(ctx context.Context, key, why string, since time.Time)
+}
+
+// sourceQuiet says why a missing series' source went quiet ("host_down", "agent_silent"), or ""
+// when it still answers or nobody can tell.
+func (ev *Evaluator) sourceQuiet(host string) string {
+	if ev.SourceQuiet == nil || host == "" {
+		return ""
+	}
+	return ev.SourceQuiet(host)
+}
+
+// guard evaluates an Absence's HeldWhile (or EndedWhen) once and says whether a series with the
+// given labels is matched by it. A guard that cannot be evaluated answers onError for every series:
+// true for a hold, which must not let go, false for an end, which must not close.
+func (ev *Evaluator) guard(ctx context.Context, expr string, now time.Time, onError bool) func(map[string]string) bool {
 	if expr == "" {
 		return func(map[string]string) bool { return false }
 	}
@@ -608,7 +678,7 @@ func (ev *Evaluator) guard(ctx context.Context, expr string, now time.Time) func
 			}
 		}
 		if failed {
-			return true
+			return onError
 		}
 		return slices.ContainsFunc(sets, func(g map[string]string) bool { return holds(g, labels) })
 	}

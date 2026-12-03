@@ -36,6 +36,10 @@ Durante a manutenção:
 - quando a manutenção termina (a janela acabou, você a encerrou ou o guest parado ligou) e o objeto ainda falha, um incidente comum abre nesse momento e é notificado como qualquer outro;
 - um incidente que já estava aberto quando a manutenção começou não é tocado: o problema é anterior a ela. Ele mantém sua conversa: sua resolução é notificada e ele não recebe lembretes enquanto a janela durar.
 
+Um host **Sob demanda** desligado fica em silêncio em tudo o que é dele: o ping, o agente, as checagens, os limites, os contêineres, as portas e o firewall. Marcar um host Sob demanda enquanto ele está desligado encerra o que está aberto nele, e o mesmo vale quando a máquina desliga depois: o encerramento de cada incidente diz "encerrado, o host foi marcado Sob demanda", e a página do incidente diz quem marcou. Quando a máquina liga de novo, tudo volta a ser vigiado; um agente que continua sem enviar dados um minuto depois de a máquina responder abre um incidente.
+
+Alguns incidentes falam de algo que **aconteceu**, e não de um estado: um contêiner atualizado para uma imagem nova, um programa encerrado por falta de memória, um reinício sem desligar direito, um firewall alterado ou enfraquecido, uma porta nova acessível por outras máquinas. Eles ficam abertos por um tempo para serem vistos e depois fecham como **registrado**, nunca como "voltou ao normal".
+
 ## Relatórios de disponibilidade
 
 ```sh

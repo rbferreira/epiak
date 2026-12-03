@@ -297,6 +297,37 @@ func TestListSearchMatchesDisplayAndRawNames(t *testing.T) {
 	}
 }
 
+// Spec 099: messages name a Coolify container as the screens do, never by its uuid.
+func TestTitles(t *testing.T) {
+	e := newEnv(t, "docker1", "blog")
+	_ = e.store.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE hosts SET coolify_id = 'application/jc8wo4cwg4ks' WHERE name = 'blog'`)
+		return err
+	})
+	app := running("jc8wo4cwg4ks", "x")
+	app.Labels = map[string]string{"coolify.managed": "true", "coolify.type": "application", "coolify.applicationUuid": "jc8wo4cwg4ks"}
+	e.report(t, "docker1", agentproto.ContainerReport{Engine: "docker", Containers: []agentproto.Container{app, running("traefik", "x")}})
+	got, err := e.store.Titles(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got["docker1/jc8wo4cwg4ks"] != "blog" {
+		t.Errorf("Titles = %v", got)
+	}
+	for _, c := range []struct {
+		c    Container
+		want string
+	}{
+		{Container{Name: "traefik"}, "traefik"},
+		{Container{Name: "jc8", Coolify: "blog"}, "blog"},
+		{Container{Name: "pg-svc", Coolify: "n8n", CoolifyComponent: "db"}, "n8n (db)"},
+	} {
+		if got := c.c.Title(); got != c.want {
+			t.Errorf("Title(%+v) = %q, want %q", c.c, got, c.want)
+		}
+	}
+}
+
 // CoolifyComponent is computed over the whole host per Coolify resource identity, regardless of
 // search filtering, and distinguishes scaled replicas sharing a Compose service (spec 098).
 func TestCoolifyComponentOverWholeHostAndReplicas(t *testing.T) {

@@ -34,7 +34,7 @@ func TestInsights(t *testing.T) {
 	}
 	r := admin.do("GET", period(""), nil)
 	e.expect(r, 200, "")
-	if top := r.body["overview"].(map[string]any)["top_objects"].([]any); len(top) == 0 || top[0].(map[string]any)["name"] != "web1 · nginx.service" {
+	if top := r.body["overview"].(map[string]any)["top_objects"].([]any); len(top) == 0 || top[0].(map[string]any)["name"] != "The nginx service failed on the host web1" {
 		t.Errorf("top objects = %v", top)
 	}
 	rng := r.body["range"].(map[string]any)

@@ -77,6 +77,13 @@ const (
 	// InMaintenance closes an incident that an older version opened in maintenance (spec 032): no
 	// incident exists while its object is in maintenance; it opens again if the failure outlasts it.
 	InMaintenance = "maintenance"
+	// OnDemand closes an incident whose object belongs to a host that is On demand and off (spec
+	// 099): being off is normal for it, so nothing about it is a problem. Not "recovered": it did
+	// not come back.
+	OnDemand = "on_demand"
+	// Noted closes an occurrence's incident when its window is over (spec 099): something happened
+	// and was noted; no state "returned to normal".
+	Noted = "noted"
 )
 
 // Muter says that an object's failures do not count right now: a guest that is stopped on purpose
@@ -127,6 +134,23 @@ type Snapshot struct {
 	MergedInto     *int64     `json:"merged_into"`
 	Changes        int        `json:"-"`
 	Impacted       []Impact   `json:"-"` // still failing, oldest first
+	// How it ended, for the closing sentence (spec 099): who closed it, the result that showed it
+	// back (a coded reason with the value, "@threshold|12|percent|<|5|…"), and the seconds it
+	// passed before closing.
+	EndBy          string `json:"-"`
+	EndBack        string `json:"-"`
+	EndRecoveryS   int64  `json:"-"`
+	EndRemovedHost string `json:"-"` // closed because this host was removed
+	// The sentences of MESSAGES.md, in the reader's language, filled by the API (spec 099): the
+	// situation, a host row's short name of a limit, and how it ended in two sentences.
+	Title       string `json:"title,omitempty" i18n:"translated"`
+	Subject     string `json:"subject,omitempty" i18n:"translated"` // who it is about, by kind: "O host web1"
+	Part        string `json:"part,omitempty" i18n:"translated"`
+	Closing     string `json:"closing,omitempty" i18n:"translated"`
+	ClosingTail string `json:"closing_tail,omitempty" i18n:"translated"`
+	// Occurrence says its root stands for something that happened, not a state (spec 099): the
+	// health score does not count it (spec 100). Known for an incident the engine holds open.
+	Occurrence bool `json:"-"`
 }
 
 type incident struct {
@@ -138,7 +162,10 @@ type incident struct {
 	reason       string
 	maintenance  bool // opened in maintenance and not notified yet
 	notified     bool
-	recoveryS    int64 // the recovery time it closed after, for the "resolved" event; 0 if none
+	recoveryS    int64  // the recovery time it closed after, for the "resolved" event; 0 if none
+	back         string // the passing result it closed on, coded, for the closing sentence (spec 099)
+	stoppedSince string // the gap in its data last said, its start (RFC 3339); "" when none (spec 099)
+	removedHost  string // closed because this host was removed (spec 099)
 	ackBy        string
 	ackAt        time.Time
 	openedAt     time.Time
@@ -159,9 +186,17 @@ type objState struct {
 	released  bool      // failing since a parent's incident ended: confirms after the node's ReleaseS
 	held      bool      // quiet and held by an ancestor's incident
 	deferred  bool      // confirmed while in maintenance: no incident until the maintenance ends (spec 032)
-	seen      bool      // reported since the engine started
-	lastAt    time.Time // the last result of any kind
-	badAt     time.Time // the last failing result, for the network's quiet time (spec 019)
+	passWhy   string    // the last passing result's coded reason, what came back (spec 099)
+	offHeld   bool      // deferred because its On-demand host is off: confirms again once it is on (spec 099)
+	undecided bool      // passed first after a restart, incident open, its On-demand host not known yet (spec 099)
+	heldAt    time.Time // when offHeld began, to bound the wait for a host whose state stays unknown
+	waited    bool      // held once for a host whose state stayed unknown: not held for that again
+	// settleHeld: confirmed while Epiak settles after an outage (spec 101); opens when the settling
+	// ends if it still fails, forgotten if it passes before.
+	settleHeld bool
+	seen       bool      // reported since the engine started
+	lastAt     time.Time // the last result of any kind
+	badAt      time.Time // the last failing result, for the network's quiet time (spec 019)
 
 	// recovering: a confirmed failure that has started passing and is waiting out the node's
 	// RecoverS (spec 014). failing and confirmed stay set meanwhile, because the incident is open.
@@ -198,8 +233,19 @@ type Engine struct {
 	// incidents, for their closing line.
 	disabledHosts map[string]bool
 	disabledBy    map[string]string
+	removedBy     map[string]removal // spec 099: who removed an object, by its key or its host's ("host:" key)
+
+	// Spec 099: who marked a host On demand, and when, for the closing lines that follow; and
+	// whether any object is On demand, so the engine looks for it only then.
+	onDemandBy  map[string]onDemandMark
+	anyOnDemand bool
 
 	observe func(events.Event) // live changes for GET /events (spec 004); nil: none
+
+	// Spec 101: the settling after an outage, nil when not settling; and the incidents a settling
+	// opened or recorded, which the summary said (no probable-cause message for them).
+	settle  *settling
+	settled map[int64]bool
 
 	// Spec 046: when Run last finished a tick (Unix nanoseconds, 0 before the first). A tick that
 	// hangs on the lock never stores, so Alive turns false.
@@ -281,7 +327,7 @@ func (e *Engine) objectState(key string, at time.Time) ObjectState {
 	switch {
 	case e.disabled(key):
 		o.State = "disabled"
-	case e.inMaintenance(key, at), s != nil && e.offOnDemand(key, s.down, at):
+	case e.inMaintenance(key, at), s != nil && e.offOnDemand(key, s.down, at), e.offDemandHost(key, at) != "":
 		o.State = "maintenance"
 	case s == nil:
 		o.State = "unknown"
@@ -313,12 +359,87 @@ func (e *Engine) Objects(at time.Time) map[string]ObjectState {
 func New(database *db.DB, clk clock.Clock, log *slog.Logger, n Notifier, m Maintenance) *Engine {
 	return &Engine{db: database, clock: clk, log: log, notify: n, maint: m, settings: DefaultSettings,
 		nodes: map[string]inventory.Node{}, extra: map[string]inventory.Node{}, state: map[string]*objState{}, open: map[int64]*incident{},
-		byRoot: map[string]*incident{}, impactOf: map[string]*incident{}, vantage: map[string]bool{}, disabledHosts: map[string]bool{}, disabledBy: map[string]string{}}
+		byRoot: map[string]*incident{}, impactOf: map[string]*incident{}, vantage: map[string]bool{}, disabledHosts: map[string]bool{}, disabledBy: map[string]string{}, removedBy: map[string]removal{},
+		onDemandBy: map[string]onDemandMark{}, settled: map[int64]bool{}}
+}
+
+// HostOf is the host the object key belongs to, and whether the engine knows the object (spec 099):
+// the words of a check's incident take its host from here, not from its name.
+func (e *Engine) HostOf(key string) (string, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	n, ok := e.nodes[key]
+	return n.Host, ok
 }
 
 // SetMuter sets who says that an object's failures do not count (spec 020). Call it before the
 // engine is used.
 func (e *Engine) SetMuter(m Muter) { e.muter = m }
+
+// removal is who removed an object and when: the closings that follow within removalNamed name them.
+type removal struct {
+	by string
+	at time.Time
+}
+
+// removalNamed is how long a removal names who did it: the incidents of a removed host's limits
+// close at the evaluator's next pass, after the reload.
+const removalNamed = 10 * time.Minute
+
+// RemovedBy records who is removing the objects keys name (a host's "host:" key covers every
+// object of that host; a check's key covers the check), for the closing sentence of the incidents
+// that close because they are gone (spec 099). Call it before the removal is stored, so whichever
+// reload closes them finds it; by "" forgets it, when the removal failed.
+func (e *Engine) RemovedBy(keys []string, by string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, k := range keys {
+		if by == "" {
+			delete(e.removedBy, k)
+			continue
+		}
+		e.removedBy[k] = removal{by: by, at: e.clock.Now()}
+	}
+}
+
+// removedActor says who removed key, or the host it belonged to, recently enough to be why it
+// closes now; host is "" when it was not the host's removal.
+func (e *Engine) removedActor(key, host string, at time.Time) (by, removedHost string) {
+	recent := func(r removal, ok bool) bool { return ok && !at.Before(r.at) && at.Sub(r.at) <= removalNamed }
+	if host != "" && key != "host:"+host {
+		if r, ok := e.removedBy["host:"+host]; recent(r, ok) {
+			return r.by, host
+		}
+	}
+	if r, ok := e.removedBy[key]; recent(r, ok) {
+		if strings.HasPrefix(key, "host:") {
+			return r.by, strings.TrimPrefix(key, "host:")
+		}
+		return r.by, ""
+	}
+	return "", ""
+}
+
+// DataStopped says on key's open incident that its data stopped arriving because its source went
+// quiet (why: host_down, agent_silent), once until it reports again (spec 099). The incident
+// stays open: the problem did not go away, Epiak stopped seeing it.
+func (e *Engine) DataStopped(ctx context.Context, key, why string, since time.Time) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	inc := e.byRoot[key]
+	gap := since.UTC().Format(time.RFC3339)
+	if inc == nil || inc.stoppedSince == gap {
+		return // this gap was said already; a new one starts at a new time
+	}
+	err := e.write(ctx, func(w *writer) error {
+		return w.event(inc, e.clock.Now(), "data_stopped", "", map[string]any{"why": why, "host": e.nodes[key].Host, "since": gap})
+	})
+	if err != nil {
+		e.log.Error("incident engine", "object", key, "err", err)
+		return
+	}
+	inc.stoppedSince = gap
+}
 
 // DisabledBy records who disabled host, for the closing line of the incidents the next Reload
 // closes because of it. Call it before the change is applied.
@@ -328,6 +449,125 @@ func (e *Engine) DisabledBy(host, by string) {
 	e.disabledBy[host] = by
 }
 
+// onDemandMark is who marked a host On demand and when.
+type onDemandMark struct {
+	by string
+	at time.Time
+}
+
+// onDemandNamed is how long after a host is marked On demand a closing it causes names who marked
+// it: the reader's next read may come minutes later.
+const onDemandNamed = 10 * time.Minute
+
+// OnDemandBy records who marked host On demand, for the closing line of the incidents that closes
+// (spec 099). Call it before the change is applied.
+func (e *Engine) OnDemandBy(host, by string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if by == "" {
+		delete(e.onDemandBy, host) // un-marked: a later closing is not theirs
+		return
+	}
+	e.onDemandBy[host] = onDemandMark{by: by, at: e.clock.Now()}
+}
+
+// onDemandActor is who marked host On demand, if that was recent enough to be why it closes.
+func (e *Engine) onDemandActor(host string, at time.Time) string {
+	if m, ok := e.onDemandBy[host]; ok && !at.Before(m.at) && at.Sub(m.at) <= onDemandNamed {
+		return m.by
+	}
+	return ""
+}
+
+// offDemandHost names the On-demand host that is off and that key belongs to: key itself, the host
+// of its Node.Host, or any object it depends on. "" when there is none (spec 099: a host that is off
+// on purpose is silent through every one of its objects, #322).
+func (e *Engine) offDemandHost(key string, at time.Time) string {
+	if !e.anyOnDemand {
+		return ""
+	}
+	for _, c := range e.ownersOf(key) {
+		if !e.nodes[c].OnDemand {
+			continue
+		}
+		s := e.state[c]
+		if e.mutedOne(c, s != nil && s.down, at) {
+			return strings.TrimPrefix(c, "host:")
+		}
+	}
+	return ""
+}
+
+// ownersOf lists key itself, the host its Node.Host names and every object it depends on: what
+// may be an On-demand host it belongs to. A notice or micro-outages object follows its check.
+func (e *Engine) ownersOf(key string) []string {
+	base := key
+	for _, s := range []string{"/blips", "/notice"} {
+		if b, ok := strings.CutSuffix(key, s); ok {
+			base = b
+			break
+		}
+	}
+	cands := []string{base}
+	if h := e.nodes[base].Host; h != "" {
+		cands = append(cands, "host:"+h)
+	}
+	return append(cands, e.ancestors(base)...)
+}
+
+// onDemandUnknown says whether key belongs to an On-demand host whose state is not known yet: no
+// result since the engine started, and no read of its reader.
+func (e *Engine) onDemandUnknown(key string, at time.Time) bool {
+	if !e.anyOnDemand {
+		return false
+	}
+	for _, c := range e.ownersOf(key) {
+		if !e.nodes[c].OnDemand {
+			continue
+		}
+		if s := e.state[c]; s != nil && s.seen {
+			continue
+		}
+		if e.muter != nil && (e.muter.Muted(c, at) || e.muter.Running(c, at)) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+// undecidedFor bounds the wait of an undecided passing result for its host's state.
+const undecidedFor = 5 * time.Minute
+
+// decide settles the passing results left undecided after a restart once their host's state is
+// known: closed as on_demand while it is off, as back to normal otherwise.
+func (e *Engine) decide(w *writer, now time.Time) error {
+	for _, key := range e.sortedKeys() {
+		s := e.state[key]
+		if !s.undecided {
+			continue
+		}
+		if s.failing || (e.byRoot[key] == nil && e.impactOf[key] == nil) {
+			s.undecided = false
+			continue
+		}
+		if e.onDemandUnknown(key, now) && now.Sub(s.passSince) < undecidedFor {
+			continue
+		}
+		s.undecided = false
+		var err error
+		if e.offDemandHost(key, now) != "" {
+			err = e.closeOnDemand(w, key, now)
+		} else {
+			err = e.recover(w, key, now)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // HostRenamed brings the engine in line with a host's new name (spec 036). The incidents' rows
 // were moved in the database already, in the transaction of the rename: the engine rekeys what it
 // knows of the host's objects (the host, its agent and their micro-outages) and reads the open
@@ -335,6 +575,10 @@ func (e *Engine) DisabledBy(host, by string) {
 func (e *Engine) HostRenamed(ctx context.Context, from, to string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if m, ok := e.onDemandBy[from]; ok {
+		e.onDemandBy[to] = m
+		delete(e.onDemandBy, from)
+	}
 	for _, kind := range []string{"host:", "agent:"} {
 		old, next := kind+from, kind+to
 		var keys []string
@@ -412,11 +656,16 @@ func (e *Engine) Reload(ctx context.Context, nodes []inventory.Node, s Settings)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.settings = s
+	prev := e.nodes // what a removed object belonged to, for its closing (spec 099)
 	e.nodes = map[string]inventory.Node{}
 	e.disabledHosts = map[string]bool{}
+	e.anyOnDemand = false
 	for _, n := range nodes {
 		if n.Disabled && n.Host != "" {
 			e.disabledHosts[n.Host] = true
+		}
+		if n.OnDemand {
+			e.anyOnDemand = true
 		}
 	}
 	for _, n := range e.extra {
@@ -436,12 +685,19 @@ func (e *Engine) Reload(ctx context.Context, nodes []inventory.Node, s Settings)
 	}
 	now := e.clock.Now()
 	defer clear(e.disabledBy)
+	for k, r := range e.removedBy {
+		if now.Sub(r.at) > removalNamed {
+			delete(e.removedBy, k)
+		}
+	}
 	return e.write(ctx, func(w *writer) error {
 		for _, inc := range e.openByAge() {
 			n, ok := e.nodes[inc.root]
 			switch {
 			case !ok:
-				if err := e.resolve(w, inc, now, Removed); err != nil {
+				by, host := e.removedActor(inc.root, prev[inc.root].Host, now)
+				inc.removedHost = host
+				if err := e.resolveBy(w, inc, now, Removed, by); err != nil {
 					return err
 				}
 			case e.nodeDisabled(n):
@@ -460,8 +716,34 @@ func (e *Engine) Reload(ctx context.Context, nodes []inventory.Node, s Settings)
 				}
 			}
 		}
-		return nil
+		return e.closeOffDemand(w, now)
 	})
+}
+
+// closeOffDemand closes every open incident whose object belongs to an On-demand host that is off
+// (spec 099, #322): at the marking, or at the first tick after the machine switches off. The
+// failure the incident stood for is held again from now: if the machine comes back and it is still
+// there, it confirms once more and opens an ordinary incident.
+func (e *Engine) closeOffDemand(w *writer, at time.Time) error {
+	if !e.anyOnDemand {
+		return nil
+	}
+	for _, inc := range e.openByAge() {
+		if e.open[inc.id] == nil {
+			continue // closed earlier in this pass, merged or released
+		}
+		h := e.offDemandHost(inc.root, at)
+		if h == "" {
+			continue
+		}
+		if s := e.state[inc.root]; s != nil && s.failing {
+			s.confirmed, s.recovering, s.waiting, s.held, s.since, s.released = false, false, false, false, at, true
+		}
+		if err := e.resolveBy(w, inc, at, OnDemand, e.onDemandActor(h, at)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // SelfAppearing starts the key of every object that appears on its own, a threshold's series.
@@ -512,7 +794,11 @@ func (e *Engine) Forget(ctx context.Context, key, resolution string) {
 	now := e.clock.Now()
 	err := e.write(ctx, func(w *writer) error {
 		if inc := e.byRoot[key]; inc != nil {
-			if err := e.resolve(w, inc, now, resolution); err != nil {
+			by := ""
+			if resolution == Removed { // a limit of a host just removed closes naming who (spec 099)
+				by, inc.removedHost = e.removedActor(key, e.nodes[key].Host, now)
+			}
+			if err := e.resolveBy(w, inc, now, resolution, by); err != nil {
 				return err
 			}
 		}
@@ -597,7 +883,16 @@ func (e *Engine) Report(key string, failing bool, reason string, at time.Time) {
 		return
 	}
 	down := failing
-	silenced := failing && e.muted(key, failing, at)
+	// A part of an On-demand host that is off (its agent, a check, a series) keeps its failure, and
+	// confirm holds it: an agent's silence is reported once, so a failure read as a pass would be
+	// lost, and the machine that comes back with its agent still silent would never be told (#322).
+	// The host's own result, and a machine muted by its reader, read as a pass instead.
+	offHost := ""
+	if failing {
+		offHost = e.offDemandHost(key, at)
+	}
+	hold := offHost != "" && !n.OnDemand
+	silenced := failing && !hold && (offHost != "" || e.muted(key, failing, at))
 	if silenced {
 		failing, reason = false, "" // stopped on purpose, or on demand and off (spec 020)
 	}
@@ -632,7 +927,14 @@ func (e *Engine) Report(key string, failing bool, reason string, at time.Time) {
 			}
 			return e.settleWaiting(w, at)
 		}
+		if s.settleHeld {
+			s.forgetSettled() // passed before the settling ended: as if it never failed (spec 101)
+			return e.settleWaiting(w, at)
+		}
 		wasFailing, wasConfirmed := s.failing, s.confirmed
+		if strings.HasPrefix(reason, "@threshold|") {
+			s.passWhy = reason // what came back, with its value, for the closing sentence (spec 099)
+		}
 		if n.RecoverS > 0 && !silenced {
 			// Silenced, it ends at once: stopped is normal, there is no recovery to wait out.
 			// The failure ends only after the object has passed for the whole recovery time. After a
@@ -651,7 +953,7 @@ func (e *Engine) Report(key string, failing bool, reason string, at time.Time) {
 			}
 			s.recoveredS = n.RecoverS
 		}
-		s.failing, s.confirmed, s.waiting, s.released, s.recovering = false, false, false, false, false
+		s.failing, s.confirmed, s.waiting, s.released, s.recovering, s.waited = false, false, false, false, false, false
 		if wasFailing && !wasConfirmed && n.MicroOutages {
 			if err := e.blip(w, key, at); err != nil {
 				return err
@@ -659,6 +961,17 @@ func (e *Engine) Report(key string, failing bool, reason string, at time.Time) {
 		}
 		// A recovery is a change from a confirmed failure, or the first result after a restart of
 		// an object that has an incident.
+		if firstReport && !wasFailing && (e.byRoot[key] != nil || e.impactOf[key] != nil) && e.onDemandUnknown(key, at) {
+			// After a restart an agent reads as not silent until its minute has passed, which says
+			// nothing of the machine: whether it closes as back or as off waits for its host.
+			s.undecided, s.passSince = true, at
+			return nil
+		}
+		// Off on purpose (#321), or a part of a machine that is off on purpose passing (an agent read
+		// as not silent yet when the server starts): not back to normal, so it closes as what it is.
+		if e.offDemandHost(key, at) != "" && (wasConfirmed || e.byRoot[key] != nil || e.impactOf[key] != nil) {
+			return e.closeOnDemand(w, key, at)
+		}
 		if wasConfirmed || firstReport && (e.byRoot[key] != nil || e.impactOf[key] != nil) {
 			if err := e.recover(w, key, at); err != nil {
 				return err
@@ -680,6 +993,16 @@ func (e *Engine) Report(key string, failing bool, reason string, at time.Time) {
 // confirm handles an object whose failure is now confirmed (research R6, rules 1–3).
 func (e *Engine) confirm(w *writer, key string, at time.Time) error {
 	s := e.st(key)
+	// An object of an On-demand host that is off opens nothing, however its failure got here: a
+	// failure reported once and confirmed by the tick, or released by a closing parent (#322). It is
+	// held, and starts again when the machine is on (openDeferred).
+	if e.offDemandHost(key, at) != "" || (e.onDemandUnknown(key, at) && !s.waited) {
+		if !s.offHeld {
+			s.heldAt = at
+		}
+		s.deferred, s.offHeld, s.waiting = true, true, false
+		return nil
+	}
 	if inc := e.byRoot[key]; inc != nil { // its own incident is open (unstable, or loaded after a restart)
 		return e.rootFailed(w, inc, at)
 	}
@@ -704,6 +1027,11 @@ func (e *Engine) confirm(w *writer, key string, at time.Time) error {
 	if e.inMaintenance(key, at) {
 		s.deferred = true
 		s.waiting = false
+		return nil
+	}
+	// Nothing opens while Epiak settles after an outage (spec 101): the failure is held with its
+	// true start, and opens when the settling ends if it is still there.
+	if e.holdSettling(key) {
 		return nil
 	}
 	for _, a := range e.ancestors(key) {
@@ -808,8 +1136,12 @@ func (e *Engine) openOwn(w *writer, key string, at time.Time) error {
 	if raised != "" {
 		severity = raised
 	}
+	opened := at
+	if e.settle != nil && e.settle.ending && s.since.Before(at) {
+		opened = s.since // held while settling: it opens with the start it really had (spec 101)
+	}
 	inc := &incident{root: key, rootName: n.Name, severity: severity, state: "open", reason: s.reason,
-		openedAt: at, impacts: map[string]*Impact{}}
+		openedAt: opened, impacts: map[string]*Impact{}}
 	unstable := e.change(key, at)
 	if unstable {
 		inc.state = "unstable"
@@ -820,7 +1152,7 @@ func (e *Engine) openOwn(w *writer, key string, at time.Time) error {
 	}
 	e.open[inc.id] = inc
 	e.byRoot[key] = inc
-	if err := w.event(inc, at, "opened", "", map[string]any{"reason": s.reason}); err != nil {
+	if err := w.event(inc, opened, "opened", "", map[string]any{"reason": s.reason}); err != nil {
 		return err
 	}
 	if raised != "" {
@@ -893,7 +1225,7 @@ func (e *Engine) escalate(w *writer, key, severity string, at time.Time) (string
 	var prior int
 	err = tx.QueryRowContext(w.ctx, `SELECT COUNT(*) FROM incidents WHERE root = ? AND opened_at >= ? AND opened_at <= ?
 		AND maintenance = 0 AND merged_into IS NULL
-		AND IFNULL(resolution, '') NOT IN ('merged', 'removed', 'disabled', 'maintenance')`,
+		AND IFNULL(resolution, '') NOT IN ('merged', 'removed', 'disabled', 'maintenance', 'on_demand')`,
 		key, db.FormatTime(at.Add(-e.settings.EscalationWindow)), db.FormatTime(at)).Scan(&prior)
 	if err != nil {
 		return "", 0, fmt.Errorf("incident: escalation count: %w", err)
@@ -908,6 +1240,9 @@ func (e *Engine) escalate(w *writer, key, severity string, at time.Time) (string
 // the window ends) or of severity Info (panel only, ADR-0005), and nothing but an opening for an
 // incident whose opening was never sent.
 func (e *Engine) announce(w *writer, inc *incident, kind string, at time.Time) error {
+	if took, err := e.announceSettling(w, inc, kind); took || err != nil {
+		return err // said by the settling's summary, or recorded without a message (spec 101)
+	}
 	if inc.maintenance || inc.severity == inventory.Info {
 		return nil
 	}
@@ -997,7 +1332,28 @@ func (e *Engine) recover(w *writer, key string, at time.Time) error {
 		return e.releaseImpacts(w, inc, at)
 	}
 	inc.recoveryS, s.recoveredS = s.recoveredS, 0
+	inc.back, s.passWhy = s.passWhy, ""
 	return e.resolve(w, inc, at, Recovered)
+}
+
+// closeOnDemand ends key's failure because its On-demand host is off: its own incident closes as
+// on_demand, naming who marked the host if that is why, and it leaves any incident it was listed in.
+func (e *Engine) closeOnDemand(w *writer, key string, at time.Time) error {
+	s := e.st(key)
+	s.held, s.recoveredS = false, 0
+	if inc := e.impactOf[key]; inc != nil {
+		if err := e.impactLeft(w, inc, key, at, OnDemand); err != nil {
+			return err
+		}
+	}
+	inc := e.byRoot[key]
+	if inc == nil {
+		return e.settleWaiting(w, at)
+	}
+	if err := e.resolveBy(w, inc, at, OnDemand, e.onDemandActor(e.offDemandHost(key, at), at)); err != nil {
+		return err
+	}
+	return e.settleWaiting(w, at)
 }
 
 // resolve closes inc and re-evaluates every object it was holding.
@@ -1007,6 +1363,9 @@ func (e *Engine) resolve(w *writer, inc *incident, at time.Time, resolution stri
 
 // resolveBy is resolve with the name of the person whose action closes inc, for its closing line.
 func (e *Engine) resolveBy(w *writer, inc *incident, at time.Time, resolution, by string) error {
+	if resolution == Recovered && e.nodes[inc.root].Occurrence {
+		resolution = Noted // something that happened does not come back to normal (spec 099)
+	}
 	delete(e.open, inc.id)
 	if e.byRoot[inc.root] == inc {
 		delete(e.byRoot, inc.root)
@@ -1021,13 +1380,28 @@ func (e *Engine) resolveBy(w *writer, inc *incident, at time.Time, resolution, b
 	if by != "" {
 		detail["by"] = by
 	}
+	if inc.back != "" && resolution == Recovered {
+		detail["back"] = inc.back // what came back, with its value (spec 099)
+	}
+	if inc.removedHost != "" && resolution == Removed {
+		detail["removed_host"] = inc.removedHost // closed because its host was removed (spec 099)
+	}
 	if err := w.event(inc, at, "resolved", by, detail); err != nil {
 		return err
 	}
 	snap := e.snapshot(inc)
+	snap.EndBy, snap.EndRecoveryS = by, inc.recoveryS
+	if resolution == Removed {
+		snap.EndRemovedHost = inc.removedHost
+	}
+	if resolution == Recovered {
+		snap.EndBack = inc.back
+	}
 	snap.ResolvedAt, snap.Resolution = &at, &resolution
 	inc.state = "resolved"
-	if inc.notified && !inc.maintenance && inc.severity != inventory.Info {
+	// An informative record's closing is said nowhere but on its page (spec 101, FR-016): what
+	// happened was said once, when it happened.
+	if inc.notified && !inc.maintenance && inc.severity != inventory.Info && resolution != Noted {
 		if err := w.event(inc, at, "notified", "", map[string]any{"event": EventResolved}); err != nil {
 			return err
 		}
@@ -1132,6 +1506,12 @@ func (e *Engine) addImpact(w *writer, inc *incident, key, name string, since tim
 }
 
 func (e *Engine) impactRecovered(w *writer, inc *incident, key string, at time.Time) error {
+	return e.impactLeft(w, inc, key, at, "")
+}
+
+// impactLeft records key leaving inc; reason says why when it did not come back ("on_demand": its
+// machine is off on purpose, spec 099), for its line on the incident's timeline.
+func (e *Engine) impactLeft(w *writer, inc *incident, key string, at time.Time, reason string) error {
 	imp := inc.impacts[key]
 	if imp == nil || imp.RecoveredAt != nil {
 		return nil
@@ -1140,7 +1520,11 @@ func (e *Engine) impactRecovered(w *writer, inc *incident, key string, at time.T
 	if err := w.impactRecovered(inc, key, at); err != nil {
 		return err
 	}
-	return w.event(inc, at, "impact_recovered", "", map[string]any{"object": key})
+	detail := map[string]any{"object": key}
+	if reason != "" {
+		detail["reason"] = reason
+	}
+	return w.event(inc, at, "impact_recovered", "", detail)
 }
 
 // blip counts a short failure of key and fails its micro-outages object at the threshold.
@@ -1232,10 +1616,19 @@ func (e *Engine) Tick(ctx context.Context) {
 		if err := e.openDeferred(w, now); err != nil {
 			return err
 		}
+		if err := e.decide(w, now); err != nil {
+			return err
+		}
+		if err := e.closeOffDemand(w, now); err != nil {
+			return err
+		}
 		for _, inc := range e.openByAge() {
 			if err := e.tickIncident(w, inc, now); err != nil {
 				return err
 			}
+		}
+		if err := e.tickSettling(w, now); err != nil {
+			return err
 		}
 		return e.settleWaiting(w, now)
 	})
@@ -1255,7 +1648,18 @@ func (e *Engine) openDeferred(w *writer, now time.Time) error {
 			continue
 		}
 		if _, ok := e.nodes[key]; !ok || !s.failing || !s.confirmed || e.byRoot[key] != nil || e.impactOf[key] != nil {
-			s.deferred = false
+			s.deferred, s.offHeld = false, false
+			continue
+		}
+		if s.offHeld {
+			if e.offDemandHost(key, now) != "" || (e.onDemandUnknown(key, now) && now.Sub(s.heldAt) < undecidedFor) {
+				continue
+			}
+			// The machine is on (or its state stayed unknown for too long): the held failure counts
+			// again from now, as one released by a closing parent, so an agent reconnecting while the
+			// machine boots opens nothing.
+			s.waited = e.onDemandUnknown(key, now)
+			s.deferred, s.offHeld, s.confirmed, s.since, s.released = false, false, false, now, true
 			continue
 		}
 		if s.recovering || e.inMaintenance(key, now) {
@@ -1396,7 +1800,8 @@ func (e *Engine) openByAge() []*incident {
 
 func (e *Engine) snapshot(inc *incident) Snapshot {
 	s := Snapshot{ID: inc.id, Root: inc.root, RootName: inc.rootName, Severity: inc.severity, State: inc.state,
-		Reason: inc.reason, Maintenance: inc.maintenance, OpenedAt: inc.openedAt, Changes: inc.changes}
+		Reason: inc.reason, Maintenance: inc.maintenance, OpenedAt: inc.openedAt, Changes: inc.changes,
+		Occurrence: e.nodes[inc.root].Occurrence}
 	if inc.ackBy != "" {
 		by, at := inc.ackBy, inc.ackAt
 		s.AcknowledgedBy, s.AcknowledgedAt = &by, &at

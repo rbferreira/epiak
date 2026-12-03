@@ -292,7 +292,7 @@ func TestEmailThreadsAnIncident(t *testing.T) {
 					t.Errorf("message %d repeats Message-ID %s", i, id)
 				}
 				ids[id] = true
-				if subjectOf(t, p) != "[Epiak] Incident #42: pve1" {
+				if subjectOf(t, p) != "[Epiak] Incident #42 · The host pve1 is down" {
 					t.Errorf("message %d subject %q", i, subjectOf(t, p))
 				}
 				if i == 0 {
@@ -310,13 +310,13 @@ func TestEmailThreadsAnIncident(t *testing.T) {
 				}
 			}
 			first := parseMail(t, msgs[0].data)
-			if !strings.HasPrefix(first.plain, "🔴 pve1 is down · +3 impacted\n") || !strings.Contains(first.plain, "https://epiak.example.com/incidents/42") {
+			if !strings.HasPrefix(first.plain, "🔴 The host pve1 is down · +3 affected\n") || !strings.Contains(first.plain, "https://epiak.example.com/incidents/42") {
 				t.Errorf("plain body: %q", first.plain)
 			}
 			if got := parseMail(t, msgs[2].data).plain; !strings.Contains(got, "alexander is on it") {
 				t.Errorf("acknowledged: %q", got)
 			}
-			if got := parseMail(t, msgs[3].data).plain; !strings.HasPrefix(got, "✅ pve1 resolved after 1h 12m") {
+			if got := parseMail(t, msgs[3].data).plain; !strings.HasPrefix(got, "✅ The host pve1 answers again") {
 				t.Errorf("resolved: %q", got)
 			}
 		})
@@ -405,7 +405,7 @@ func TestNtfyPayload(t *testing.T) {
 		t.Fatalf("requests: %v %v %v", paths, auths, bodies)
 	}
 	o := bodies[0]
-	if o["topic"] != "epiak-alerts" || o["title"] != "🔴 pve1 is down · +2 impacted" || o["priority"] != float64(5) ||
+	if o["topic"] != "epiak-alerts" || o["title"] != "🔴 The host pve1 is down · +2 affected" || o["priority"] != float64(5) ||
 		o["click"] != "https://epiak.example.com/incidents/42" || !strings.Contains(o["message"].(string), "Since 2026-10-14 03:11") {
 		t.Errorf("opened: %v", o)
 	}
@@ -480,7 +480,7 @@ func TestSlackPayload(t *testing.T) {
 	}
 	raw, _ := json.Marshal(bodies[0])
 	section := bodies[0]["blocks"].([]any)[0].(map[string]any)["text"].(map[string]any)["text"].(string)
-	if !strings.HasPrefix(section, "🔴 a&lt;b&gt;&amp;c is down") { // Slack reads these three characters as markup
+	if !strings.HasPrefix(section, "🔴 The host a&lt;b&gt;&amp;c is down") { // Slack reads these three characters as markup
 		t.Errorf("section text: %q", section)
 	}
 	for _, want := range []string{`"type":"mrkdwn"`, `"type":"button"`, "https://epiak.example.com/incidents/42", "Open in Epiak"} {
@@ -488,7 +488,7 @@ func TestSlackPayload(t *testing.T) {
 			t.Errorf("opened lacks %s: %s", want, raw)
 		}
 	}
-	if !strings.HasPrefix(bodies[0]["text"].(string), "🔴 a<b>&c is down") {
+	if !strings.HasPrefix(bodies[0]["text"].(string), "🔴 The host a<b>&c is down") {
 		t.Errorf("fallback text: %v", bodies[0]["text"])
 	}
 	// The webhook address is a credential: a failed send must not repeat it.
@@ -561,7 +561,7 @@ func TestDiscordEditsTheOpening(t *testing.T) {
 		t.Fatalf("calls:\n%s\nwant\n%s", strings.Join(calls, "\n"), strings.Join(want, "\n"))
 	}
 	embed := func(i int) map[string]any { return bodies[i]["embeds"].([]any)[0].(map[string]any) }
-	if embed(0)["color"] != float64(0xE5484D) || embed(0)["title"] != "🔴 pve1 is down · +1 impacted" || embed(0)["url"] != "https://epiak.example.com/incidents/42" {
+	if embed(0)["color"] != float64(0xE5484D) || embed(0)["title"] != "🔴 The host pve1 is down · +1 affected" || embed(0)["url"] != "https://epiak.example.com/incidents/42" {
 		t.Errorf("opening embed: %v", embed(0))
 	}
 	if mentions := bodies[0]["allowed_mentions"].(map[string]any)["parse"].([]any); len(mentions) != 0 {
@@ -570,10 +570,10 @@ func TestDiscordEditsTheOpening(t *testing.T) {
 	if !strings.Contains(embed(2)["description"].(string), "alexander is on it") || embed(2)["color"] != float64(0xE5484D) {
 		t.Errorf("acknowledged edit: %v", embed(2))
 	}
-	if embed(3)["color"] != float64(discordGray) || !strings.HasPrefix(embed(3)["title"].(string), "✅ Resolved after 1h 12m") {
+	if embed(3)["color"] != float64(discordGray) || !strings.HasPrefix(embed(3)["title"].(string), "✅ The host pve1 answers again") {
 		t.Errorf("resolved edit: %v", embed(3))
 	}
-	if !strings.HasPrefix(embed(4)["title"].(string), "✅ pve1 resolved after 1h 12m") {
+	if !strings.HasPrefix(embed(4)["title"].(string), "✅ The host pve1 answers again") {
 		t.Errorf("resolved message: %v", embed(4))
 	}
 	if _, has := bodies[2]["username"]; has {

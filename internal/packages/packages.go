@@ -109,6 +109,17 @@ type Threshold struct {
 	// (or any labels the series carries), holds it open instead.
 	Missing   string `yaml:"missing" json:"missing,omitempty"`
 	HeldWhile string `yaml:"held_while" json:"held_while,omitempty"`
+	// EndedWhen and EndedProof say when a series that exists only while its condition holds has
+	// ended rather than gone quiet (spec 099, issue 326). EndedWhen is PromQL naming the series
+	// the source stopped sending while it kept reporting: older than a companion series of the same
+	// push. EndedProof is PromQL for the companion's own word that the source could answer. Both
+	// match on the agent's whole identity (host, instance, job). Together they close the incident
+	// as recovered after two evaluations; neither is allowed on an occurrence.
+	EndedWhen  string `yaml:"ended_when" json:"ended_when,omitempty"`
+	EndedProof string `yaml:"ended_proof" json:"ended_proof,omitempty"`
+	// Occurrence says the threshold describes something that happened, kept open for a window,
+	// not a condition that ends (spec 099): its incident closes as "noted".
+	Occurrence bool `yaml:"occurrence" json:"occurrence,omitempty"`
 }
 
 // Values of Threshold.Missing.
@@ -386,6 +397,19 @@ func parse(b []byte, validate func(string) error) (*Package, error) {
 		if t.HeldWhile != "" {
 			if err := validate(t.HeldWhile); err != nil {
 				return nil, fmt.Errorf("threshold %s: held_while: %w", t.Name, err)
+			}
+		}
+		if (t.EndedWhen == "") != (t.EndedProof == "") {
+			return nil, fmt.Errorf("threshold %s: ended_when and ended_proof go together", t.Name)
+		}
+		if t.EndedWhen != "" {
+			if t.Occurrence {
+				return nil, fmt.Errorf("threshold %s: an occurrence ends by its window, not by ended_when", t.Name)
+			}
+			for _, q := range []string{t.EndedWhen, t.EndedProof} {
+				if err := validate(q); err != nil {
+					return nil, fmt.Errorf("threshold %s: ended_when: %w", t.Name, err)
+				}
 			}
 		}
 		names[t.Name] = true

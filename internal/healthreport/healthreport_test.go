@@ -537,7 +537,7 @@ func TestTextAndMarkdown(t *testing.T) {
 	}
 	en := svc.Writer.Text(c, "en", 7, "A quiet week, mostly.", time.UTC)
 	for _, want := range []string{"📋 Epiak health report", "2026-11-16 08:00 to 2026-11-23 08:00", "A quiet week, mostly.", "Still open (1):",
-		"Critical · db, open for 3d", "Failed again after a fix:", "https://epiak.example.com/reports/7"} {
+		"Critical · db, open for 3 d", "Failed again after a fix:", "https://epiak.example.com/reports/7"} {
 		if !strings.Contains(en, want) {
 			t.Errorf("en lacks %q:\n%s", want, en)
 		}

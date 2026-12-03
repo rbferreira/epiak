@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/rbferreira/epiak/internal/oomwhere"
 )
 
 var now = time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
@@ -102,6 +104,26 @@ func TestOpenIncidentsMakeAnItemNeedSomeone(t *testing.T) {
 	}
 	if h.Attention != 2 {
 		t.Errorf("%d to look at", h.Attention)
+	}
+}
+
+// The out-of-memory item says where the latest kill happened (issue #329).
+func TestOOMItemSaysWhereTheLastKillHappened(t *testing.T) {
+	in := healthy()
+	in.OOM24h = ptr(8)
+	in.OOMLast = &oomwhere.Kill{Scope: oomwhere.ScopeCgroup, Process: "notes-server", Kind: oomwhere.KindLXC, Ref: "117", Name: "notes"}
+	v := byID(Build(in))["oom"].Value
+	if v["last_scope"] != "cgroup" || v["last_process"] != "notes-server" || v["last_place_kind"] != "lxc" || v["last_place"] != "notes" || v["last_place_named"] != true {
+		t.Errorf("%v", v)
+	}
+	in.OOMLast = &oomwhere.Kill{Scope: oomwhere.ScopeHost, Process: "java"}
+	v = byID(Build(in))["oom"].Value
+	if v["last_scope"] != "host" || v["last_process"] != "java" || v["last_place"] != nil {
+		t.Errorf("%v", v)
+	}
+	in.OOM24h = ptr(0)
+	if v := byID(Build(in))["oom"].Value; v["last_scope"] != nil {
+		t.Errorf("no kills, no last one: %v", v)
 	}
 }
 

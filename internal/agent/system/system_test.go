@@ -340,6 +340,118 @@ func TestOOMEventFromTheKernelLog(t *testing.T) {
 	}
 }
 
+// The two lines the kernel writes for a kill, as the agent reads them (issue #329): the one that
+// says what ran out, and the one that names the victim.
+func TestOOMKnowsWhoseLimitWasHit(t *testing.T) {
+	const pid = "3270333"
+	memcg := func(constraint, oom, task string) string {
+		return "oom-kill:constraint=" + constraint + ",nodemask=(null),cpuset=ns,mems_allowed=0,oom_memcg=" + oom + ",task_memcg=" + task + ",task=notes-server,pid=" + pid + ",uid=100000"
+	}
+	hex64 := strings.Repeat("ab12", 16)
+	for _, tc := range []struct {
+		name, hint, kill        string
+		scope, kind, place, who string
+	}{
+		{"a guest that reached its limit", memcg("CONSTRAINT_MEMCG", "/lxc/117", "/lxc/117/ns/system.slice/notes.service"),
+			"Memory cgroup out of memory: Killed process " + pid + " (notes-server) total-vm:5491624kB, anon-rss:4052248kB", "cgroup", "lxc", "117", "notes-server"},
+		{"a guest on a newer layout", memcg("CONSTRAINT_MEMCG", "/lxc.payload.117", "/lxc.payload.117/system.slice/x.service"),
+			"Memory cgroup out of memory: Killed process " + pid + " (notes-server)", "cgroup", "lxc", "117", "notes-server"},
+		{"the whole machine", memcg("CONSTRAINT_NONE", "/", "/user.slice/user-1000.slice/session-3.scope"),
+			"Out of memory: Killed process " + pid + " (notes-server) total-vm:1kB", "host", "", "", "notes-server"},
+		{"a cpuset is the machine's too", memcg("CONSTRAINT_CPUSET", "/", "/x"),
+			"Out of memory: Killed process " + pid + " (notes-server)", "host", "", "", "notes-server"},
+		{"a docker container", memcg("CONSTRAINT_MEMCG", "/system.slice/docker-"+hex64+".scope", "/system.slice/docker-"+hex64+".scope"),
+			"Memory cgroup out of memory: Killed process " + pid + " (notes-server)", "cgroup", "container", hex64[:12], "notes-server"},
+		{"a docker container on cgroupfs", memcg("CONSTRAINT_MEMCG", "/docker/"+hex64, "/docker/"+hex64),
+			"Memory cgroup out of memory: Killed process " + pid + " (notes-server)", "cgroup", "container", hex64[:12], "notes-server"},
+		{"a podman container", memcg("CONSTRAINT_MEMCG", "/machine.slice/libpod-"+hex64+".scope", "/machine.slice/libpod-"+hex64+".scope"),
+			"Memory cgroup out of memory: Killed process " + pid + " (notes-server)", "cgroup", "container", hex64[:12], "notes-server"},
+		{"a service with a limit", memcg("CONSTRAINT_MEMCG", "/system.slice/foo.service", "/system.slice/foo.service"),
+			"Memory cgroup out of memory: Killed process " + pid + " (notes-server)", "cgroup", "service", "foo.service", "notes-server"},
+		{"another kind of group", memcg("CONSTRAINT_MEMCG", "/user.slice/user-1000.slice", "/user.slice/user-1000.slice/session-3.scope"),
+			"Memory cgroup out of memory: Killed process " + pid + " (notes-server)", "cgroup", "other", "user-1000.slice", "notes-server"},
+		{"a line cut short", "oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),oom_mem",
+			"Memory cgroup out of memory: Killed process " + pid + " (notes-server)", "cgroup", "", "", "notes-server"},
+		{"a task that names itself pid 1", "oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=ns,mems_allowed=0,oom_memcg=/lxc/117,task_memcg=/lxc/117/ns,task=x,pid=1,uid=0,pid=" + pid + ",uid=100000",
+			"Memory cgroup out of memory: Killed process " + pid + " (x,pid=1,uid=0)", "cgroup", "lxc", "117", "x?pid?1?uid?0"},
+		{"a cgroup name with a space and a comma", memcg("CONSTRAINT_MEMCG", "/system.slice/my app,x.service", "/x"),
+			"Memory cgroup out of memory: Killed process " + pid + " (notes-server)", "cgroup", "service", "my?app?x.service", "notes-server"},
+		{"a cgroup hint never turns the line's own word around", memcg("CONSTRAINT_NONE", "/", "/x"),
+			"Memory cgroup out of memory: Killed process " + pid + " (notes-server)", "cgroup", "", "", "notes-server"},
+		{"odd characters in the names", memcg("CONSTRAINT_MEMCG", "/system.slice/we\x1b[31mird;rm.service", "/x"),
+			"Memory cgroup out of memory: Killed process " + pid + " (a\x1b[31m b)", "cgroup", "service", "we??31mird?rm.service", "a??31m?b"},
+		{"a hint for another process is ignored", "oom-kill:constraint=CONSTRAINT_MEMCG,oom_memcg=/lxc/9,pid=1,uid=0",
+			"Out of memory: Killed process " + pid + " (notes-server)", "host", "", "", "notes-server"},
+		{"an older kernel, no hint", "",
+			"Memory cgroup out of memory: Killed process " + pid + " (notes-server)", "cgroup", "", "", "notes-server"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var hint *oomHint
+			if tc.hint != "" {
+				if h, ok := parseOOMLine(tc.hint); ok {
+					hint = &h
+				} else if !strings.Contains(tc.name, "cut short") {
+					t.Fatalf("the oom-kill line does not parse: %q", tc.hint)
+				}
+			}
+			r, ok := parseRecord("3,500,9000,-;" + tc.kill)
+			if !ok {
+				t.Fatal("record")
+			}
+			e, ok := oomEventWith("abcd", r, hint)
+			if !ok {
+				t.Fatalf("not an event: %q", tc.kill)
+			}
+			d := e.Detail
+			if d["scope"] != tc.scope || d["place_kind"] != tc.kind || d["place"] != tc.place || d["process"] != tc.who {
+				t.Errorf("got %v", d)
+			}
+		})
+	}
+	// An "oom-kill:" line is not itself an event, and a line that merely starts like one is not a hint.
+	if _, ok := parseOOMLine("oom-kill: nothing useful"); ok {
+		t.Error("a hint without a constraint")
+	}
+	if _, ok := parseOOMLine("usb 1-1: oom-kill:constraint=CONSTRAINT_MEMCG,"); ok {
+		t.Error("a hint that does not start the line")
+	}
+	// A line cut before its tail has no pid to pair with: it is no hint.
+	long := "oom-kill:constraint=CONSTRAINT_MEMCG,oom_memcg=/" + strings.Repeat("x", 5000) + ",task_memcg=/x,task=a,pid=5,uid=0"
+	if h, ok := parseOOMLine(long); ok {
+		t.Errorf("a line cut at the limit is a hint: %+v", h)
+	}
+	if h, ok := parseOOMLine("oom-kill:constraint=CONSTRAINT_MEMCG,oom_memcg=/" + strings.Repeat("x", 400) + ",task_memcg=/x,task=a,pid=5,uid=0"); ok && len(h.cgroup) > 256 {
+		t.Errorf("a long cgroup is bounded: %d", len(h.cgroup))
+	}
+}
+
+// A hint belongs to the kill that follows it. One whose kill was never read does not turn a later
+// kill of another cgroup into the whole machine's, or the other way round.
+func TestAnOldOOMHintIsForgotten(t *testing.T) {
+	tr := newTree(t)
+	s := New(tr.opts())
+	s.boot = "boot-one"
+	lines := []string{
+		"6,100,1000,-;oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),oom_memcg=/lxc/117,task_memcg=/lxc/117/ns,task=a,pid=11,uid=0",
+		// its kill never arrives; much later another one does, for the same pid by chance
+		"6,300,2000,-;Out of memory: Killed process 11 (a) total-vm:1kB",
+	}
+	i := 0
+	s.kmsg = &kmsgReader{rd: func(_ int, p []byte) (int, error) {
+		if i == len(lines) {
+			return 0, os.ErrClosed
+		}
+		n := copy(p, lines[i])
+		i++
+		return n, nil
+	}}
+	s.readOOM()
+	pend := s.Pending()
+	if len(pend) != 1 || pend[0].Detail["scope"] != "host" || pend[0].Detail["place"] != "" {
+		t.Fatalf("a stale hint was used: %+v", pend)
+	}
+}
+
 // With no kernel log to read, the growth of the counter is the event, without a name.
 func TestOOMFallsBackToTheVmstatCounter(t *testing.T) {
 	tr := newTree(t)

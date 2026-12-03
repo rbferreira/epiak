@@ -8,6 +8,8 @@ export interface IncidentSummary {
   id: number;
   root: string;
   root_name: string;
+  title?: string; // the situation as a sentence (MESSAGES.md)
+  part?: string; // a host row's short name of a limit
   severity: string;
   state: string;
   reason: string;

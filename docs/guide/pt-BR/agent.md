@@ -1,6 +1,6 @@
 # O agente Linux
 
-O `epiak-agent` é executado em um host Linux (amd64 ou arm64, com systemd) e envia ao Epiak o que apenas o próprio host pode ver: CPU, memória, discos e sistemas de arquivos, rede, carga, tempo de atividade, pressão, as unidades do systemd que falharam e os sinais de uma máquina em apuros: programas que o kernel encerrou por falta de memória, falhas do kernel, um reinício sem desligamento limpo, relógio fora de sincronia, reinício necessário e atualizações esperando ([Sinais do sistema](packages.md#sinais-do-sistema)). Ele também executa as [checagens locais e ações](actions-and-local-checks.md) escritas no host.
+O `epiak-agent` é executado em um host Linux (amd64 ou arm64, com systemd ou OpenRC) e envia ao Epiak o que apenas o próprio host pode ver: CPU, memória, discos e sistemas de arquivos, rede, carga, tempo de atividade, pressão, as unidades do systemd que falharam (no OpenRC, os serviços que ele marcou como falhos ou cujo daemon sumiu) e os sinais de uma máquina em apuros: programas que o kernel encerrou por falta de memória, falhas do kernel, um reinício sem desligamento limpo, relógio fora de sincronia, reinício necessário e atualizações esperando ([Sinais do sistema](packages.md#sinais-do-sistema)). Ele também executa as [checagens locais e ações](actions-and-local-checks.md) escritas no host.
 
 O agente apenas se conecta para fora, à porta HTTPS do próprio Epiak. Ele não abre nenhuma porta no host, e nada na rede consegue acessá-lo.
 
@@ -13,14 +13,17 @@ curl -fsSLk --pinnedpubkey 'sha256//…' https://epiak.example.com:8443/install.
   | EPIAK_URL=https://epiak.example.com:8443 EPIAK_TOKEN=… EPIAK_PIN='sha256//…' sh
 ```
 
-Execute-o como root no host. São necessários apenas `sh`, `curl` e systemd. Ele não usa o gerenciador de
+Execute-o como root no host. São necessários apenas `sh`, `curl` e um init que ele conhece: systemd ou OpenRC (Alpine Linux:
+rode `apk add curl` antes, pois a linha começa por ele; o `ash` do BusyBox basta e o `bash` não é
+necessário). Sem `curl` a linha imprime `sh: curl: not found` e não altera nada. Qualquer outro init
+(runit, s6, SysV) é recusado com `systemd or OpenRC is required`. Ele não usa o gerenciador de
 pacotes do sistema e não precisa de política SELinux: num host da família Red Hat com SELinux em modo
 enforcing o serviço roda sem confinamento (`unconfined_service_t`) e nada é negado. O script executa, em ordem:
 
 1. verifica o certificado do Epiak contra o pin, garantindo que o script e o agente venham do seu Epiak mesmo com certificado autoassinado;
 2. baixa o agente para a arquitetura do host e valida sua soma de verificação;
 3. faz o registro: o agente gera sua própria chave no host, que nunca sai dele, e o Epiak assina um certificado para ele. Se o Epiak recusar (comando usado ou expirado), o script para aqui e nada é alterado no host;
-4. instala os arquivos e inicia o serviço `epiak-agent`.
+4. instala os arquivos e inicia o serviço `epiak-agent`: uma unidade systemd ou, no OpenRC, um script de init (`/etc/init.d/epiak-agent`, executado pelo `supervise-daemon`, que sobe o agente de novo cinco segundos depois de ele sair) no runlevel `default`, para iniciar no boot.
 
 Um registro recusado fica no log de auditoria como `agent.enroll_refused`, no máximo uma vez por minuto para cada endereço, por mais tentativas que faça.
 
@@ -73,7 +76,7 @@ Cada host com um agente recebe um objeto "agent is not reporting", filho do host
 `POST /api/v1/hosts/web1/agent/update` atualiza um agente para a versão do Epiak.
 `POST /api/v1/agents/update` atualiza todos os agentes desatualizados em duas ondas: cerca de um décimo deles primeiro (no mínimo 1, no máximo 10), e o restante só depois que todos da primeira onda retornarem na nova versão. Se qualquer agente da primeira onda falhar ou não retornar dentro de 5 minutos, a segunda onda não inicia. Com a configuração `agent_auto_update` ativada, o Epiak faz isso automaticamente após ser atualizado. As duas rotas exigem um administrador conectado (a tela **Agentes**); um token de API é recusado.
 
-Uma atualização nunca deixa um host sem um agente. O agente em execução baixa o novo binário, verifica seu checksum e o inicia como teste. Somente se o teste se conectar ao Epiak dentro de 60 s ele se substitui e reinicia. Caso contrário, o novo arquivo é excluído, o agente antigo continua em execução e a atualização aparece como falha, com o motivo, em `GET /api/v1/agent-updates`. O binário anterior permanece como `/usr/local/bin/epiak-agent.prev`.
+O reinício após uma atualização é do gerenciador de serviços: o `Restart=always` do systemd ou o `supervise-daemon` no OpenRC. Uma atualização nunca deixa um host sem um agente. O agente em execução baixa o novo binário, verifica seu checksum e o inicia como teste. Somente se o teste se conectar ao Epiak dentro de 60 s ele se substitui e reinicia. Caso contrário, o novo arquivo é excluído, o agente antigo continua em execução e a atualização aparece como falha, com o motivo, em `GET /api/v1/agent-updates`. O binário anterior permanece como `/usr/local/bin/epiak-agent.prev`.
 
 O Epiak aceita agentes de sua própria versão e da versão menor anterior. Um agente mais antigo é recusado ao se conectar; instale-o novamente com um novo comando.
 
@@ -86,6 +89,12 @@ O Epiak aceita agentes de sua própria versão e da versão menor anterior. Um a
 
 ```sh
 systemctl disable --now epiak-agent; rm -rf /usr/local/bin/epiak-agent /usr/local/bin/epiak-agent.prev /etc/epiak/agent.yaml /var/lib/epiak-agent /etc/systemd/system/epiak-agent.service; systemctl daemon-reload
+```
+
+No OpenRC (Alpine):
+
+```sh
+rc-service epiak-agent stop; rc-update del epiak-agent default; rm -rf /usr/local/bin/epiak-agent /usr/local/bin/epiak-agent.prev /etc/epiak/agent.yaml /var/lib/epiak-agent /etc/init.d/epiak-agent
 ```
 
 ## Deixando o servidor rodar checagens a partir deste host
@@ -176,9 +185,14 @@ listadas no ritmo listado: mantenha `targets` estreito. A decisão e as alternat
 | `/var/lib/epiak-agent/` | a chave, o certificado e o buffer (somente root) |
 | `/etc/epiak/actions.d/` | checagens locais e ações, escritas pelo root |
 | `/etc/epiak/vantage.yaml` | deixa o servidor rodar suas checagens a partir deste host (opcional, escrito pelo root) |
-| `/etc/systemd/system/epiak-agent.service` | o serviço |
+| `/etc/systemd/system/epiak-agent.service` | o serviço (systemd) |
+| `/etc/init.d/epiak-agent` | o serviço (OpenRC) |
 
-O agente é executado como root nesta versão. Os logs estão em `journalctl -u epiak-agent`.
+O agente é executado como root nesta versão. Os logs estão em `journalctl -u epiak-agent` ou, no OpenRC, no log do sistema com a etiqueta `epiak-agent` (`grep epiak-agent /var/log/messages` no Alpine).
+
+### O que muda no OpenRC
+
+O agente, as métricas, as atualizações, os itens de reinício e relógio, as portas em escuta, os contêineres e os arquivos do firewall funcionam como no systemd (o estado do serviço de firewall vem de `/run/openrc`). A item de **serviços com falha** e seu alerta ("Um serviço falhou") vêm de `/run/openrc`: um serviço que o OpenRC marcou como falho, ou que ele mantém como iniciado mas cujo daemon (o pidfile que registrou) sumiu, é informado pelo nome, sem executar nada. O diagnóstico de **processos mais ativos** executa o `top` do BusyBox, num instantâneo em lote, onde o `ps` é o do BusyBox, que não tem `--sort`. O diagnóstico de **estado do serviço** executa `rc-service <nome> status`. As atualizações pendentes no Alpine são contadas com `apk` a partir das listas de pacotes que o host já tem (o `apk update` é seu, o agente nunca o executa) e não dizem quantas são de segurança, porque o `apk` não distingue.
 
 ## Contêineres
 

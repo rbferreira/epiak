@@ -112,20 +112,27 @@ export function needsAttention(r: OverviewRow, m: HostMetrics | undefined): bool
   );
 }
 
-// alertName is an incident's name on its host's row: the threshold's part of "app-node3 · swap",
-// with its value ("swap 100.0%") when the reason starts with a short one. The host's own incident is
-// on its row only while the host answers and the incident is still open, an unstable one between two
-// failures (spec 096): null, for the row to word it as that.
-export function alertName(i: { root: string; root_name: string; reason: string }, host: string): string | null {
+// alertName is an incident's name on its host's row: its title without the host, which the row
+// already names ("Low memory on web1" is "Low memory" on web1's row, spec 099), with its value
+// ("Low memory 4.2%") when the reason starts with a short one. The host's own incident is on its row
+// only while the host answers and the incident is still open, an unstable one between two failures
+// (spec 096): null, for the row to word it as that.
+export function alertName(i: { root: string; root_name: string; reason: string; part?: string }, host: string): string | null {
   if (i.root === "host:" + host) return null;
-  const name = i.root_name
-    .split(" · ")
-    .filter((p) => p !== host)
-    .join(" · ");
-  const value = (i.reason.split(",")[0] ?? "").trim();
+  if (i.part) {
+    const now = (i.reason.split(" · ")[0] ?? "").replace(/^(agora|now) /, "").trim();
+    return now.length > 0 && now.length <= 10 && /\d/.test(now) ? `${i.part} · ${now}` : i.part;
+  }
+  const h = host.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const title = i.root_name.trim();
+  let name = title
+    .replace(new RegExp(`\\s+(?:on|of|for|em|de|do|da|no|na)\\s+${h}(?=$|[\\s:(,])`), "")
+    .replace(new RegExp(`^${h}\\s+`), "");
+  if (name === title) name = title.split(" · ").filter((p) => p !== host).join(" · "); // a rule's own name
+  const value = (i.reason.split(" (")[0] ?? "").trim();
   // An incident whose name is empty still has a key: never a badge with no text.
-  const shown = name.trim() || i.root_name.trim() || i.root;
-  return value.length > 0 && value.length <= 10 && shown !== i.root ? `${shown} ${value}` : shown;
+  const shown = name.trim() || title || i.root;
+  return value.length > 0 && value.length <= 10 && /\d/.test(value) && shown !== i.root ? `${shown} ${value}` : shown;
 }
 
 export function inHostView(r: OverviewRow, m: HostMetrics | undefined, v: HostView): boolean {
@@ -159,6 +166,7 @@ export interface HostInfo {
   proxmox?: { cluster: string; id: string } | null;
   coolify?: { instance: string; id: string } | null;
   plugin?: { plugin: string; id: string } | null;
+  stopped_normal?: boolean; // On demand: normally off (spec 020)
 }
 
 export type OriginKind = "proxmox" | "coolify" | "plugin" | "manual" | "checks";

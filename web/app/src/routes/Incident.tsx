@@ -20,7 +20,7 @@ import { DiagnosePanel } from "../components/DiagnosePanel";
 import { ProbableCause, type CauseRating, type CauseRatings, type ProbableCauseData } from "../components/ProbableCause";
 import { WatchPanel } from "../components/WatchPanel";
 import { timelineWhat, formatValue, type WatchView } from "../components/watchModel";
-import { affected, story, type StoryLine, type StoryNotice } from "./incident-story";
+import { affected, closedNotResolved, closing, dataStopped, joinClosing, namesText, story, type StoryLine, type StoryNotice } from "./incident-story";
 import { formatDuration } from "../forms/fields";
 import { duration } from "./timeline-data";
 import s from "./Incident.module.css";
@@ -55,6 +55,11 @@ export interface IncidentDetail {
   resolved_at: string | null;
   resolution: string | null;
   merged_into: number | null;
+  title?: string; // MESSAGES.md: the situation, and how it ended in two sentences
+  closing?: string;
+  closing_tail?: string;
+  subject?: string; // who it is about, by kind: "O host web1"
+  merged_into_title?: string; // the incident it became part of, by its title
   impacted: Impact[];
   timeline: TimelineEvent[];
   notifications?: StoryNotice[];
@@ -158,7 +163,8 @@ export default function Incident() {
   // The error of whichever action was taken last: an old failure does not outlive a later success.
   const error = (ack.submittedAt > maintain.submittedAt ? ack.error : maintain.error) as Error | null;
   const when = (iso: string) => `${dayOf(iso, i18n.language, tz)} ${clock(iso, i18n.language, tz)}`;
-  const lines = story(inc.timeline, inc.notifications ?? [], inc.root_name);
+  const lines = story(inc.timeline, inc.notifications ?? [], inc.root_name, Object.fromEntries(inc.impacted.map((i) => [i.object, i.name])));
+  const closed = closedNotResolved(inc.resolution);
   const openedS = Date.parse(inc.opened_at) / 1000;
   const endS = inc.resolved_at ? Date.parse(inc.resolved_at) / 1000 : now / 1000;
   // The incident with time on each side, so the chart shows before, during and after.
@@ -172,11 +178,12 @@ export default function Incident() {
         <div className={s.headMain}>
           <div className={s.badges}>
             <span className={s.sev}>{t("severity." + inc.severity)}</span>
-            <span className={s.state}>{t("incident.state." + inc.state)}</span>
+            <span className={s.state}>{t(closed ? "incident.state.closed" : "incident.state." + inc.state)}</span>
             {inc.maintenance && <span className={s.state}>{t("incident.in_maintenance")}</span>}
           </div>
-          <h1 className={s.title}>{inc.root_name}</h1>
+          <h1 className={s.title}>{inc.title || inc.root_name}</h1>
           <p className={s.reason}>{inc.reason}</p>
+          {resolved && inc.closing && <p className={s.reason}>{joinClosing(inc.closing, inc.closing_tail)}</p>}
         </div>
         <div className={s.headSide}>
           {!resolved && operator && (
@@ -224,11 +231,12 @@ export default function Incident() {
           {resolved && inc.resolved_at ? (
             <>
               <div>
-                <dt>{t("incident.resolved_at")}</dt>
+                <dt>{t(closed ? "incident.closed_at" : "incident.resolved_at")}</dt>
                 <dd>
                   <Since iso={inc.resolved_at} now={now} /> · <time dateTime={inc.resolved_at}>{stamp(inc.resolved_at, i18n.language, tz)}</time>
                 </dd>
               </div>
+
               <div>
                 <dt>{t("incident.lasted")}</dt>
                 <dd>{duration(new Date(inc.opened_at), new Date(inc.resolved_at))}</dd>
@@ -292,7 +300,7 @@ export default function Incident() {
                     {clock(ev.at, i18n.language, tz)}
                   </time>
                   <span className={s.mark} aria-hidden="true" />
-                  <span className={s.what}>{describe(t, line, inc, (iso) => when(iso))}</span>
+                  <span className={s.what}>{describe(t, line, inc, (iso) => when(iso), (iso) => clock(iso, i18n.language, tz))}</span>
                 </li>
               );
             })}
@@ -395,28 +403,28 @@ type T = (key: string, opts?: Record<string, unknown>) => string;
 
 // describe says in words what a line of the timeline was; a notice names the channels it went to,
 // and a run of reminders says how many and until when.
-function describe(t: T, line: StoryLine, inc: IncidentDetail, when: (iso: string) => string): ReactNode {
+function describe(t: T, line: StoryLine, inc: IncidentDetail, when: (iso: string) => string, hm: (iso: string) => string): ReactNode {
   const ev = line.event;
   const d = ev.detail ?? {};
   switch (ev.kind) {
     case "opened":
       return (
         <>
-          <b>{t("timeline.opened")}</b> · {inc.reason}
+          <b>{inc.title || inc.root_name}</b>
+          {inc.reason ? " · " + inc.reason : ""}
         </>
       );
     case "notified": {
       const event = String(d.event ?? "opened");
       const sent = line.notices;
+      if (sent.length === 0) return <span className={s.muted}>{t("timeline.no_channel")}</span>;
       return (
         <>
           {line.count > 1 && line.until
             ? t("timeline.reminders", { count: line.count, until: when(line.until) })
-            : t("timeline.notified." + event)}
-          {" · "}
-          {sent.length === 0 ? (
-            <span className={s.muted}>{t("timeline.no_channel")}</span>
-          ) : (
+            : t("timeline.notified." + event)}{" "}
+          {t("timeline.via")}{" "}
+          {sent.length === 0 ? null : (
             sent.map((n, i) => (
               <span key={i} className={s.via} data-state={n.state}>
                 {i > 0 && ", "}
@@ -435,20 +443,17 @@ function describe(t: T, line: StoryLine, inc: IncidentDetail, when: (iso: string
         </>
       );
     case "impacted":
+      return t("timeline.impacted_line", { count: line.names.length, names: namesText(line.names, t) });
     case "impact_recovered":
-      return (
-        <>
-          <b>{t("timeline." + ev.kind + "_many", { count: line.names.length })}</b> · {line.names.join(", ")}
-        </>
-      );
+      return t(d.reason === "on_demand" ? "timeline.impact_off" : "timeline.impact_back", { count: line.names.length, names: namesText(line.names, t) });
+    case "change":
+      return line.count > 1 && line.until
+        ? t("timeline.changes", { count: line.count, from: hm(ev.at), until: hm(line.until), subject: inc.subject || inc.root_name })
+        : t("timeline.change", { subject: inc.subject || inc.root_name });
     case "resolved":
-      return (
-        <>
-          <b>{t("timeline.resolved_word")}</b> · {t("resolution." + String(d.resolution ?? "recovered"))}
-          {typeof d.recovery_s === "number" && d.recovery_s > 0 ? " · " + t("timeline.resolved_after", { count: d.recovery_s }) : ""}
-          {typeof d.by === "string" && d.by ? " · " + t("timeline.resolved_by", { who: d.by }) : ""}
-        </>
-      );
+      return inc.closing ? joinClosing(inc.closing, inc.closing_tail) : closing(d, t, inc.subject || inc.root_name);
+    case "data_stopped":
+      return dataStopped(t, d.why, String(d.host ?? "") || hostOf(inc.root) || "", typeof d.since === "string" && d.since ? hm(d.since) : "");
     case "escalated":
       return t("timeline.escalated", {
         from: t("severity." + String(d.from ?? "")),
@@ -457,11 +462,13 @@ function describe(t: T, line: StoryLine, inc: IncidentDetail, when: (iso: string
         window: formatDuration(Number(d.window_s ?? 0)),
       });
     case "merged":
-      return t("timeline.merged", { id: String(d.into ?? "") });
+      return inc.merged_into_title
+        ? t("timeline.merged", { id: String(d.into ?? ""), title: inc.merged_into_title })
+        : t("timeline.merged_untitled", { id: String(d.into ?? "") });
     case "diagnostic":
       return (
         <>
-          <b>{t("timeline.diagnostic", { what: t("diagnose.kind." + String(d.action ?? "disk")) })}</b>
+          <b>{t("timeline.diagnostic", { what: lowerFirst(t("diagnose.kind." + String(d.action ?? "disk"))) })}</b>
           {typeof d.param === "string" && d.param ? <> · <code>{d.param}</code></> : null}
           {" · "}
           {t("run." + String(d.state ?? "done"))}
@@ -485,29 +492,31 @@ function describe(t: T, line: StoryLine, inc: IncidentDetail, when: (iso: string
     case "watch_started":
       return (
         <>
-          <b>{t("timeline.watch_started")}</b> · {timelineWhat(t, d)}
-          {typeof d.note === "string" && d.note ? " · " + t("watch.note", { note: d.note }) : ""}
+          {t("timeline.watch_started", { what: timelineWhat(t, d) })}
+          {typeof d.note === "string" && d.note ? " " + t("watch.note", { note: d.note }) : ""}
         </>
       );
     case "fix_held":
       return (
         <>
-          <b>{t("timeline.fix_held")}</b> · {timelineWhat(t, d)}
-          {typeof d.note === "string" && d.note ? " · " + t("watch.note", { note: d.note }) : ""}
+          {t("timeline.fix_held", { what: timelineWhat(t, d) })}
+          {typeof d.note === "string" && d.note ? " " + t("watch.note", { note: d.note }) : ""}
         </>
       );
-    case "watch_broken":
-      return (
-        <>
-          <b>{t("timeline.watch_broken")}</b> ·{" "}
-          {d.kind === "check_passes"
-            ? t("timeline.watch_broken_check", { name: String(d.name ?? "") })
-            : t("timeline.watch_broken_metric", { name: String(d.name ?? ""), value: formatValue(typeof d.at_value === "number" ? d.at_value : null, String(d.unit ?? "")) })}
-        </>
-      );
+    case "watch_broken": {
+      const name = typeof d.measure === "string" && d.measure ? d.measure : String(d.name ?? "");
+      if (d.kind === "check_passes") return t("timeline.watch_broken_check", { name });
+      if (d.event === true) return t("timeline.watch_broken_event");
+      return t("timeline.watch_broken_metric", { name, value: formatValue(typeof d.at_value === "number" ? d.at_value : null, String(d.unit ?? "")) });
+    }
     case "watch_stopped":
       return t("timeline.watch_stopped", { who: ev.actor });
     default:
-      return t("timeline." + ev.kind);
+      return t("timeline." + ev.kind, { subject: inc.subject || inc.root_name });
   }
+}
+
+// lowerFirst puts a label inside a sentence: "Uso de disco" becomes "uso de disco".
+function lowerFirst(s: string): string {
+  return s.charAt(0).toLowerCase() + s.slice(1);
 }

@@ -54,8 +54,8 @@ distinguida de uma saída que ninguém pediu.
   mortes por falta de memória.
 - **As últimas 24 horas da visão geral** têm uma linha para o que os contêineres fizeram: uma saída que
   ninguém pediu, uma imagem nova atrás de um nome, uma morte por falta de memória, um sumiço. São
-  informação, não incidentes; uma linha vale por um host, um tipo e uma hora, então um laço de
-  reinícios é uma linha só.
+  informação, não incidentes; uma linha vale por um host, um tipo e uma hora, então um contêiner que
+  reinicia repetidamente é uma linha só.
 - **O servidor MCP** tem `list_containers` (só leitura). Ele devolve host, nome, imagem, estado, saúde,
   projeto Compose e incidente aberto de cada contêiner, e nunca rótulos, portas, ids ou ambiente.
 
@@ -67,7 +67,7 @@ contêineres e os gráficos e nada para apertar.
 | Regra | Abre quando | Fecha quando | Padrão |
 |---|---|---|---|
 | Saiu | um contêiner para sozinho com erro (uma saída que ninguém pediu) e fica parado por um minuto | ele roda de novo | alta |
-| Laço de reinícios | sai sem ser pedido mais de duas vezes em 30 minutos | fica 30 minutos quieto | alta |
+| Reinícios repetidos | sai sem ser pedido pelo menos quatro vezes em 30 minutos | fica 30 minutos quieto | alta |
 | Sem memória | o kernel matou um processo dele por falta de memória (nos últimos 15 minutos) | 15 minutos quieto | média |
 | Não saudável | o teste de saúde falha por dois minutos | fica saudável, ou some (*Saiu* assume) | alta |
 | Imagem trocada | a imagem atrás de um nome mudou (na última hora) | uma hora depois | info |

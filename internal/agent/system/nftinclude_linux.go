@@ -101,7 +101,7 @@ func nftTarget(t string) string {
 }
 
 // nftIncludes lists, by their path on the host, the files nftables loads because
-// /etc/nftables.conf or /etc/sysconfig/nftables.conf includes them, directly or through another
+// /etc/nftables.conf, /etc/nftables.nft (Alpine) or /etc/sysconfig/nftables.conf includes them, directly or through another
 // included file, and the marks of everything it did not follow, for the report's Truncated: the
 // include target itself, an exact path or a wildcard, so only what was cut is taken for not lost.
 // Only the include lines are read; nothing of them is kept or sent.
@@ -119,7 +119,7 @@ func (f *Firewall) nftIncludes() (files, marks []string, err error) {
 		rel   string
 		depth int
 	}
-	queue := []item{{"nftables.conf", 0}, {"sysconfig/nftables.conf", 0}}
+	queue := []item{{"nftables.conf", 0}, {"nftables.nft", 0}, {"sysconfig/nftables.conf", 0}} // nftables.nft is Alpine's main file
 	visited := map[string]bool{}
 	got := map[string]bool{}
 	marked := map[string]bool{}

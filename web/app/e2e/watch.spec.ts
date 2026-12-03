@@ -57,7 +57,7 @@ test("a watch goes from held for none to the fix held", async ({ page }) => {
   test.setTimeout(10 * 60_000);
   await login(page, `/incidents/${incident}`);
   const panel = page.getByRole("region", { name: "Watching the fix" });
-  await expect(panel).toContainText("passes 90 times in a row");
+  await expect(panel).toContainText("passes 90 checks in a row");
   await expect(panel).toContainText("From the incident's rule.");
   await expect(panel).toContainText("0 of 90 passes");
 
@@ -70,7 +70,7 @@ test("a watch goes from held for none to the fix held", async ({ page }) => {
   await form.getByLabel("What did you do?").fill("Started the app again");
   await form.getByRole("button", { name: "Start watching" }).click();
   await expect(panel).toContainText("0 of 30 passes");
-  await expect(panel).toContainText("Done: Started the app again");
+  await expect(panel).toContainText("The person on it noted: “Started the app again”.");
   await settle(page);
   const a11y = await new AxeBuilder({ page }).analyze();
   expect(a11y.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
@@ -80,7 +80,7 @@ test("a watch goes from held for none to the fix held", async ({ page }) => {
   service = createServer((sock) => sock.end());
   await new Promise<void>((r) => service?.listen(port, "127.0.0.1", r));
   await expect(panel.getByRole("progressbar")).not.toHaveAttribute("aria-valuenow", "0", { timeout: 3 * 60_000 });
-  await expect(panel).toContainText(/The fix held: .*passes 30 times in a row\./, { timeout: 8 * 60_000 });
+  await expect(panel).toContainText(/The fix held\. The condition was that .*passes 30 checks in a row\./, { timeout: 8 * 60_000 });
   await expect(page.getByRole("region", { name: "What happened" })).toContainText("The fix held");
 
   const draft = await waitFor(async () => {

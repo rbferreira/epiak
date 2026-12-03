@@ -101,7 +101,7 @@ export function eventText(e: ChartEvent, t: TFunction, when: (sec: number) => st
     case "incident_opened":
       return t("chart.event.incident_opened", { id: String(d.id ?? ""), severity: t("severity." + s("severity"), { defaultValue: s("severity") }) });
     case "incident_resolved":
-      return s("resolution")
+      return s("resolution") && s("resolution") !== "recovered"
         ? t("chart.event.incident_resolved_by", { id: String(d.id ?? ""), resolution: t("resolution." + s("resolution"), { defaultValue: s("resolution") }) })
         : t("chart.event.incident_resolved", { id: String(d.id ?? "") });
     case "maintenance":

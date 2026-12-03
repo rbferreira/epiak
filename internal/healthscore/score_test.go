@@ -3,7 +3,11 @@
 
 package healthscore
 
-import "testing"
+import (
+	"fmt"
+	"slices"
+	"testing"
+)
 
 func f(x float64) *float64 { return &x }
 
@@ -188,5 +192,101 @@ func TestSeverityWeight(t *testing.T) {
 		if SeverityWeight(s) != w {
 			t.Errorf("%q = %d, want %d", s, SeverityWeight(s), w)
 		}
+	}
+}
+
+// Spec 100 (#328): a host with open problems does not read 100. Each open incident on a host that
+// answers costs points by severity; what is only noted, info, the host's own outage and planned work
+// cost nothing, and a host that answers never goes below 1.
+func TestOpenIncidentsCost(t *testing.T) {
+	inc := func(id int64, sev string) Incident {
+		return Incident{ID: id, Severity: sev, Title: "problem " + sev}
+	}
+	noted := Incident{ID: 7, Severity: "high", Title: "blog on docker1 was updated to a new image", Noted: true}
+	own := Incident{ID: 8, Severity: "critical", Title: "web1", Own: true}
+	planned := Incident{ID: 9, Severity: "critical", Title: "The http check failed on web1", Planned: true}
+	for _, c := range []struct {
+		name  string
+		in    Input
+		score int // -1: no score
+		ids   []int64
+		pts   []int
+	}{
+		{"critical costs 30", Input{State: "up", Incidents: []Incident{inc(1, "critical")}}, 70, []int64{1}, []int{30}},
+		{"high costs 20", Input{State: "up", Incidents: []Incident{inc(1, "high")}}, 80, []int64{1}, []int{20}},
+		{"medium costs 10", Input{State: "up", Incidents: []Incident{inc(1, "medium")}}, 90, []int64{1}, []int{10}},
+		{"info costs nothing", Input{State: "up", Incidents: []Incident{inc(1, "info")}}, 100, nil, nil},
+		{"something noted costs nothing", Input{State: "up", Incidents: []Incident{noted}}, 100, nil, nil},
+		{"the host's own outage is in its availability, not counted twice",
+			Input{State: "up", AvailabilityPct: f(98.1), Incidents: []Incident{own}}, 81, nil, nil},
+		{"an object in maintenance costs nothing", Input{State: "up", Incidents: []Incident{planned}}, 100, nil, nil},
+		{"most severe first, then oldest", Input{State: "up", Incidents: []Incident{inc(5, "medium"), inc(4, "critical"), inc(2, "medium"), noted}},
+			50, []int64{4, 2, 5}, []int{30, 10, 10}},
+		{"with availability, latency and temperature", Input{State: "up", AvailabilityPct: f(98.1), TempC: f(90), Incidents: []Incident{inc(3, "high")}},
+			51, []int64{3}, []int{20}},
+		{"a host that answers never goes below 1; one left with nothing is not listed",
+			Input{State: "up", AvailabilityPct: f(95), TempC: f(95), Incidents: []Incident{inc(1, "critical"), inc(2, "critical"), inc(3, "medium")}},
+			1, []int64{1}, []int{29}},
+		{"many problems stop at 1", Input{State: "up", Incidents: []Incident{inc(1, "critical"), inc(2, "critical"), inc(3, "critical"), inc(4, "critical")}},
+			1, []int64{1, 2, 3, 4}, []int{30, 30, 30, 9}},
+		{"down stays 0 with one line", Input{State: "down", Incidents: []Incident{inc(1, "critical")}}, 0, nil, nil},
+		{"affected stays 0 with one line", Input{State: "impacted", Incidents: []Incident{inc(1, "critical")}}, 0, nil, nil},
+		{"maintenance has no score", Input{State: "maintenance", Incidents: []Incident{inc(1, "critical")}}, -1, nil, nil},
+		{"disabled has no score", Input{State: "disabled", Incidents: []Incident{inc(1, "critical")}}, -1, nil, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := Of(c.in)
+			if c.score < 0 {
+				if s.Score != nil || s.Excluded == "" {
+					t.Fatalf("want no score with a reason, got %+v", s)
+				}
+				return
+			}
+			if s.Score == nil || *s.Score != c.score {
+				t.Fatalf("score = %v, want %d (%+v)", s.Score, c.score, s.Losses)
+			}
+			var ids []int64
+			var pts []int
+			for _, l := range s.Losses {
+				if l.Kind != KindIncident {
+					continue
+				}
+				if l.Incident == nil || l.Title == "" || l.Severity == "" {
+					t.Errorf("an incident's loss names it: %+v", l)
+					continue
+				}
+				ids, pts = append(ids, *l.Incident), append(pts, l.Points)
+			}
+			if fmt.Sprint(ids) != fmt.Sprint(c.ids) || fmt.Sprint(pts) != fmt.Sprint(c.pts) {
+				t.Errorf("incidents %v costing %v, want %v costing %v", ids, pts, c.ids, c.pts)
+			}
+			if *s.Score == 0 {
+				if len(s.Losses) != 1 || s.Losses[0].Kind != KindDown {
+					t.Errorf("down: %+v", s.Losses)
+				}
+			} else if *s.Score != 100-sum(s.Losses) {
+				t.Errorf("score %d is not 100 - losses %d", *s.Score, sum(s.Losses))
+			}
+			want := c.ids
+			slices.Sort(want)
+			if fmt.Sprint(s.Counted()) != fmt.Sprint(append([]int64{}, want...)) {
+				t.Errorf("counted = %v, want %v", s.Counted(), want)
+			}
+		})
+	}
+}
+
+// The network follows from the hosts: a host at 100 with a problem open now costs it.
+func TestNetworkPaysForOpenIncidents(t *testing.T) {
+	score := func(host string, in Input) HostScore {
+		return HostScore{Host: host, Weight: 2, Score: Of(in)}
+	}
+	n := Combine([]HostScore{
+		score("docker1", Input{State: "up", Incidents: []Incident{{ID: 18, Severity: "high", Title: "The container ddns-updater vanished from docker1"}}}),
+		score("web1", Input{State: "up"}),
+	})
+	if n.Score == nil || *n.Score != 90 || len(n.Worst) != 1 || n.Worst[0].Host != "docker1" || n.Worst[0].Top == nil ||
+		n.Worst[0].Top.Kind != KindIncident || n.Worst[0].Top.Title == "" || n.Worst[0].Lost != 10 {
+		t.Errorf("network: %+v %+v", n, n.Worst)
 	}
 }

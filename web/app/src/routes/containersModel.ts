@@ -327,6 +327,7 @@ export interface ContainerEvent {
   at: string;
   kind: "container_image_changed" | "container_exited" | "container_oom_kill" | "container_vanished";
   container: string;
+  title?: string; // the name a person knows it by (its Coolify resource), when not its own (spec 099)
   detail: Record<string, string>;
 }
 
@@ -335,6 +336,7 @@ export interface ContainerLine {
   kind: ContainerEvent["kind"];
   at: Date; // the latest of the line
   containers: string[]; // names, newest first, without repeats
+  titles: string[]; // what each is called, in the same order
   count: number; // happenings in the line
   first: ContainerEvent; // the newest, whose detail the line may quote
 }
@@ -352,10 +354,13 @@ export function containerLines(events: readonly ContainerEvent[], since: Date): 
     const key = `${e.host}|${e.kind}|${hour}`;
     const line = lines.get(key);
     if (!line) {
-      lines.set(key, { host: e.host, kind: e.kind, at, containers: [e.container], count: 1, first: e });
+      lines.set(key, { host: e.host, kind: e.kind, at, containers: [e.container], titles: [e.title || e.container], count: 1, first: e });
     } else {
       line.count++;
-      if (!line.containers.includes(e.container)) line.containers.push(e.container);
+      if (!line.containers.includes(e.container)) {
+        line.containers.push(e.container);
+        line.titles.push(e.title || e.container);
+      }
     }
   }
   return [...lines.values()].sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, MAX_LINES);

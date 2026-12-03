@@ -46,6 +46,20 @@ type payload struct {
 	Texts map[string]string `json:"texts,omitempty"`
 	// Watch is what a watch of a fix says, by language (spec 090): the {watch} variable.
 	Watch map[string]string `json:"watch,omitempty"`
+	// End is how the incident ended, for the closing sentence (spec 099): who closed it, the result
+	// that showed it back, the seconds it passed before closing.
+	End *payloadEnd `json:"end,omitempty"`
+	// Spec 101: a start that settles says until when it waits; the settling's partial and summary
+	// carry what they say.
+	SettleUntil *time.Time     `json:"settle_until,omitempty"`
+	Settle      *payloadSettle `json:"settle,omitempty"`
+}
+
+type payloadEnd struct {
+	By          string `json:"by,omitempty"`
+	Back        string `json:"back,omitempty"`
+	RecoveryS   int64  `json:"recovery_s,omitempty"`
+	RemovedHost string `json:"removed_host,omitempty"`
 }
 
 // watchFor is the watch's words in lang: the language's own, English, or "".
@@ -79,6 +93,9 @@ func (p payload) snapshot() incident.Snapshot {
 	}
 	s := *p.Incident
 	s.Impacted, s.Changes = p.Impacted, p.Changes
+	if p.End != nil {
+		s.EndBy, s.EndBack, s.EndRecoveryS, s.EndRemovedHost = p.End.By, p.End.Back, p.End.RecoveryS, p.End.RemovedHost
+	}
 	return s
 }
 
@@ -171,6 +188,9 @@ func (s *Service) init() {
 // (incident.Notifier).
 func (s *Service) Enqueue(ctx context.Context, tx *sql.Tx, kind string, snap incident.Snapshot) error {
 	p := payload{Event: kind, Incident: &snap, Impacted: snap.Impacted, Changes: snap.Changes, At: s.Clock.Now()}
+	if snap.EndBy != "" || snap.EndBack != "" || snap.EndRecoveryS > 0 || snap.EndRemovedHost != "" {
+		p.End = &payloadEnd{By: snap.EndBy, Back: snap.EndBack, RecoveryS: snap.EndRecoveryS, RemovedHost: snap.EndRemovedHost}
+	}
 	return s.enqueue(ctx, tx, p, snap.ID)
 }
 
@@ -203,13 +223,7 @@ func (s *Service) waker(id int64) chan struct{} {
 // EnqueueLifecycle queues Epiak's own started, restarted or stopping message (FR-029); a start
 // says how long Epiak was away, when it knows.
 func (s *Service) EnqueueLifecycle(ctx context.Context, kind string, away time.Duration) error {
-	err := s.DB.Write(ctx, func(tx *sql.Tx) error {
-		return s.enqueue(ctx, tx, payload{Event: kind, At: s.Clock.Now(), DownS: int64(away / time.Second)}, 0)
-	})
-	if err == nil {
-		s.Committed()
-	}
-	return err
+	return s.EnqueueStart(ctx, kind, away, time.Time{})
 }
 
 // EnqueueText queues a message that is already written, one text per language, for one channel
@@ -242,9 +256,10 @@ func (s *Service) EnqueueText(ctx context.Context, channelID int64, event string
 }
 
 // EnqueueCause queues the edit that adds the model's probable cause to an incident's opening
-// message (spec 010, research R6). An incident never notified has no message to edit.
+// message (spec 010, research R6). An incident never notified has no message to edit, and one
+// already closed is not explained after the fact (spec 101, FR-017): the cause stays on its page.
 func (s *Service) EnqueueCause(ctx context.Context, snap incident.Snapshot, notified bool) error {
-	if !notified {
+	if !notified || snap.ResolvedAt != nil {
 		return nil
 	}
 	p := payload{Event: incident.EventCause, Incident: &snap, Impacted: snap.Impacted, Changes: snap.Changes, At: s.Clock.Now()}

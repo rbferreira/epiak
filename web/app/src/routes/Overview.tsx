@@ -18,6 +18,7 @@ import { forecastWhen, type Forecast } from "./forecast-data";
 import type { IncidentSummary, Overview as Data, OverviewRow } from "./overview-data";
 import { Timeline } from "./Timeline";
 import { NetworkScore } from "./HealthScore";
+import { SettlingLine } from "./Settling";
 import { useSummary } from "../api/knowledge";
 import s from "./Overview.module.css";
 
@@ -63,6 +64,7 @@ export default function Overview() {
   return (
     <div className={s.page}>
       <h1 className="visually-hidden">{t("nav.overview")}</h1>
+      <SettlingLine />
       <Counters data={data} />
       <NetworkScore />
       {can(me, "operator") && <ToReview />}
@@ -114,7 +116,7 @@ function Counters({ data }: { data: Data }) {
             <span className={s.label}>{t("counters." + sev)}</span>
             <span className={s.value}>
               <span className={open.length ? s.big : `${s.big} ${s.zero}`}>{open.length}</span>
-              {open.length === 1 && first && <span className={s.context}>{first.root_name}</span>}
+              {open.length === 1 && first && <span className={s.context}>{first.title || first.root_name}</span>}
               {open.length > 1 && <span className={s.context}>{t("counters.incidents", { count: open.length })}</span>}
             </span>
           </div>
@@ -209,7 +211,7 @@ export function AlertCard({ incident: i, rows = [] }: { incident: IncidentSummar
       <div className={s.alertMain}>
         <span className={s.sev}>{t("severity." + i.severity)}</span>
         <Link to={`/incidents/${i.id}`} className={s.alertName}>
-          {i.root_name}
+          {i.title || i.root_name}
         </Link>
         <span className={s.reason}>{i.reason}</span>
       </div>
@@ -227,8 +229,7 @@ export function AlertCard({ incident: i, rows = [] }: { incident: IncidentSummar
         {i.maintenance && <span>{t("state.maintenance")}</span>}
         {i.acknowledged_by ? (
           <span>
-            {t("overview.taken", { name: i.acknowledged_by })}
-            {i.acknowledged_at && `, ${hm(i.acknowledged_at)}`}
+            {i.acknowledged_at ? t("overview.taken_since", { name: i.acknowledged_by, time: hm(i.acknowledged_at) }) : t("overview.taken", { name: i.acknowledged_by })}
           </span>
         ) : (
           <span className={s.nobody}>{t("overview.nobody")}</span>

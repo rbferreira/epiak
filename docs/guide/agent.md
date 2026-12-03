@@ -1,8 +1,8 @@
 # The Linux agent
 
-`epiak-agent` runs on a Linux host (amd64 or arm64, with systemd) and sends Epiak what only the host
+`epiak-agent` runs on a Linux host (amd64 or arm64, with systemd or OpenRC) and sends Epiak what only the host
 itself can see: CPU, memory, disks and filesystems, network, load, uptime, pressure, the systemd
-units that failed, and the signs of a machine in trouble: programs the kernel stopped for lack of
+units that failed (on OpenRC, the services it marked failed or whose daemon is gone), and the signs of a machine in trouble: programs the kernel stopped for lack of
 memory, kernel faults, an unclean restart, an unsynchronised clock, a reboot required and the updates
 waiting ([System signals](packages.md#system-signals)). It also runs the [local checks and actions](actions-and-local-checks.md) written
 on the host.
@@ -22,7 +22,10 @@ curl -fsSLk --pinnedpubkey 'sha256//…' https://epiak.example.com:8443/install.
   | EPIAK_URL=https://epiak.example.com:8443 EPIAK_TOKEN=… EPIAK_PIN='sha256//…' sh
 ```
 
-Run it as root on the host. It needs only `sh`, `curl` and systemd. It does not use the system's
+Run it as root on the host. It needs only `sh`, `curl` and an init system it knows: systemd, or OpenRC
+(Alpine Linux: `apk add curl` first, since the line starts with it; BusyBox `ash` is enough and `bash`
+is not needed). Without `curl` the line prints `sh: curl: not found` and changes nothing. Any other init
+(runit, s6, SysV) is refused with `systemd or OpenRC is required`. It does not use the system's
 package manager and needs no SELinux policy: on a Red Hat family host with SELinux enforcing the
 service runs unconfined (`unconfined_service_t`) and nothing is denied. In order, it:
 
@@ -32,7 +35,9 @@ service runs unconfined (`unconfined_service_t`) and nothing is denied. In order
 3. enrolls: the agent makes its own key on the host, which never leaves it, and Epiak signs a
    certificate for it. If Epiak refuses (a used or expired command), the script stops here and
    nothing on the host has changed;
-4. installs the files and starts the `epiak-agent` service.
+4. installs the files and starts the `epiak-agent` service: a systemd unit, or on OpenRC an init script
+   (`/etc/init.d/epiak-agent`, run by `supervise-daemon`, which starts the agent again five seconds after
+   it exits) added to the `default` runlevel, so it starts at boot.
 
 A refused enrollment is in the audit log as `agent.enroll_refused`, at most once a minute for each
 address, however many attempts it makes.
@@ -113,7 +118,8 @@ If any of the first wave fails, or does not come back within 5 minutes, the seco
 start. With the `agent_auto_update` setting on, Epiak does this by itself after it is upgraded.
 Both routes need an administrator signed in (the **Agents** screen); an API token is refused.
 
-An update never leaves a host without an agent. The running agent downloads the new binary, checks
+The restart after an update is the service manager's: systemd's `Restart=always`, or `supervise-daemon`
+on OpenRC. An update never leaves a host without an agent. The running agent downloads the new binary, checks
 its checksum, and starts it as a trial. Only if the trial connects to Epiak within 60 s does it
 replace itself and restart. Otherwise the new file is deleted, the old agent keeps running, and the
 update shows as failed, with the reason, in `GET /api/v1/agent-updates`. The previous binary stays
@@ -138,6 +144,12 @@ refused when it connects; install it again with a new command.
 
 ```sh
 systemctl disable --now epiak-agent; rm -rf /usr/local/bin/epiak-agent /usr/local/bin/epiak-agent.prev /etc/epiak/agent.yaml /var/lib/epiak-agent /etc/systemd/system/epiak-agent.service; systemctl daemon-reload
+```
+
+On OpenRC (Alpine):
+
+```sh
+rc-service epiak-agent stop; rc-update del epiak-agent default; rm -rf /usr/local/bin/epiak-agent /usr/local/bin/epiak-agent.prev /etc/epiak/agent.yaml /var/lib/epiak-agent /etc/init.d/epiak-agent
 ```
 
 ## Letting the server run checks from this host
@@ -228,9 +240,22 @@ fast. Even inside the scope a compromised server can probe the listed ports at t
 | `/var/lib/epiak-agent/` | the key, the certificate and the buffer (root only) |
 | `/etc/epiak/actions.d/` | local checks and actions, written by root |
 | `/etc/epiak/vantage.yaml` | lets the server run its checks from this host (optional, written by root) |
-| `/etc/systemd/system/epiak-agent.service` | the service |
+| `/etc/systemd/system/epiak-agent.service` | the service (systemd) |
+| `/etc/init.d/epiak-agent` | the service (OpenRC) |
 
-The agent runs as root in this version. Its logs are in `journalctl -u epiak-agent`.
+The agent runs as root in this version. Its logs are in `journalctl -u epiak-agent`, or on OpenRC in the
+system log tagged `epiak-agent` (`grep epiak-agent /var/log/messages` on Alpine).
+
+### What differs on OpenRC
+
+The agent, its metrics, updates, reboot and clock items, listening ports, containers and the
+firewall's files work as on systemd (the firewall's service state comes from `/run/openrc`). The
+**failed services** item and its alert ("A service failed") are fed from `/run/openrc`: a service
+OpenRC marked failed, or one it holds as started whose daemon (the pidfile it recorded) is gone, is
+reported by its name, with nothing run. The **top processes** diagnostic runs BusyBox's `top` in one
+batch snapshot where `ps` is BusyBox's, which has no `--sort`. The **service status** diagnostic runs `rc-service <name> status`. Pending updates on
+Alpine are counted with `apk` from the package lists already on the host (`apk update` is yours to
+schedule, the agent never runs it), and do not say how many are security updates, since `apk` does not.
 
 ## Containers
 

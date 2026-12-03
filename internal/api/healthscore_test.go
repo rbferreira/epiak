@@ -5,6 +5,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -13,10 +14,12 @@ import (
 	"time"
 
 	"github.com/rbferreira/epiak/internal/checks"
+	"github.com/rbferreira/epiak/internal/healthscore"
 	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/inventory"
 	"github.com/rbferreira/epiak/internal/query"
 	"github.com/rbferreira/epiak/internal/sla"
+	"github.com/rbferreira/epiak/internal/thresholds"
 )
 
 // Spec 076: GET /health-score. The formula is tested in internal/healthscore (with real series in
@@ -211,79 +214,191 @@ func TestOnDemandOffIsWrittenAsMaintenance(t *testing.T) {
 	}
 }
 
-// Spec 096 (#313): the score counts availability, latency and temperature, not every incident open
-// on the host (spec 076). The answer lists, beside the score, the open incidents it does not count,
-// so a host at 100 with something open never reads as "nothing wrong".
-func TestHealthScoreSaysWhatIsOpenBeside(t *testing.T) {
+// Spec 100 (#328): an open incident on a host lowers its score, by its severity, and is listed among
+// its losses with its name; a host that is down stays at 0 with one line, and an incident on an object
+// in maintenance costs nothing. The network follows.
+func TestHealthScoreCountsOpenIncidents(t *testing.T) {
 	e, a, ids := bulkFixture(t)
 	eng := e.api.Engine.(reporter)
 	for _, h := range []string{"router", "web1", "db1"} {
 		eng.Report("host:"+h, false, "", e.clock.Now())
 	}
-	openSiteIncident(e, ids)
+	siteKey := openSiteIncident(e, ids)
 	r := a.do("GET", "/incidents?state=open", nil)
 	if len(r.list) != 1 {
 		t.Fatalf("open incidents: %v", r.list)
 	}
-	site := r.list[0].(map[string]any)["id"]
-
-	_, hosts := scoreView(t, e, a)
-	if hosts["web1"]["score"] != float64(100) || fmt.Sprint(hosts["web1"]["open"]) != fmt.Sprint([]any{site}) {
-		t.Errorf("web1 with its site down: %v", hosts["web1"])
+	site := r.list[0].(map[string]any)
+	points := healthscore.IncidentPoints(site["severity"].(string))
+	if points == 0 {
+		t.Fatalf("the site's incident is %v: it should cost points", site["severity"])
 	}
-	if fmt.Sprint(hosts["db1"]["open"]) != "[]" {
+
+	net, hosts := scoreView(t, e, a)
+	web := hosts["web1"]
+	losses := web["losses"].([]any)
+	if web["score"] != float64(100-points) || len(losses) != 1 || fmt.Sprint(web["open"]) != fmt.Sprint([]any{site["id"]}) {
+		t.Fatalf("web1 with its site down: %v", web)
+	}
+	l := losses[0].(map[string]any)
+	if l["kind"] != "incident" || l["points"] != float64(points) || l["incident"] != site["id"] || l["severity"] != site["severity"] ||
+		l["title"] != site["title"] || l["title"] == "" || l["title"] == site["root_name"] { // the title sentence (spec 099), not the bare name
+		t.Errorf("the incident's loss: %v (incident %v)", l, site)
+	}
+	if hosts["db1"]["score"] != float64(100) || fmt.Sprint(hosts["db1"]["open"]) != "[]" {
 		t.Errorf("db1 has nothing open: %v", hosts["db1"])
 	}
+	worst := net["worst"].([]any)
+	if len(worst) != 1 || worst[0].(map[string]any)["host"] != "web1" || worst[0].(map[string]any)["top"].(map[string]any)["kind"] != "incident" {
+		t.Errorf("network: %v", net)
+	}
+	// Three hosts of the same weight: the mean of 100, 100 - points and 100, rounded down.
+	if want := (300 - points) / 3; net["score"] != float64(want) {
+		t.Errorf("network score %v, want %d", net["score"], want)
+	}
 
-	// Down (not confirmed yet, so nothing merged into an incident of its own), it scores 0 and the
-	// site's incident is still open beside it.
+	// Down (not confirmed yet), it scores 0 with the one line "down now": nothing is counted twice.
 	eng.Report("host:web1", true, "no answer", e.clock.Now())
 	_, hosts = scoreView(t, e, a)
-	if hosts["web1"]["score"] != float64(0) || fmt.Sprint(hosts["web1"]["open"]) != fmt.Sprint([]any{site}) {
+	if hosts["web1"]["score"] != float64(0) || len(hosts["web1"]["losses"].([]any)) != 1 || fmt.Sprint(hosts["web1"]["open"]) != "[]" {
 		t.Errorf("web1 down: %v", hosts["web1"])
+	}
+	eng.Report("host:web1", false, "", e.clock.Now())
+
+	// The site put in maintenance: planned work costs nothing.
+	e.expect(a.do("POST", "/maintenance", map[string]any{"object": siteKey, "kind": "switch", "active": true}), 201, "")
+	_, hosts = scoreView(t, e, a)
+	if hosts["web1"]["score"] != float64(100) || fmt.Sprint(hosts["web1"]["open"]) != "[]" {
+		t.Errorf("web1 with its site in maintenance: %v", hosts["web1"])
 	}
 }
 
-func TestOpenBeside(t *testing.T) {
-	id := func(n int64) *int64 { return &n }
-	for _, tc := range []struct {
-		name   string
-		states map[string]incident.ObjectState
-		want   string
-	}{
-		{"nothing open", map[string]incident.ObjectState{"host:web1": {State: "up", Host: "web1"}}, "map[]"},
-		{"a threshold, a container and a check", map[string]incident.ObjectState{
-			"host:docker1":                {State: "up", Host: "docker1"},
-			"threshold:23/f2":             {State: "down", Incident: id(16), Host: "docker1"},
-			"container:docker1/ddns":      {State: "down", Incident: id(18), Host: "docker1"},
-			"check:3":                     {State: "down", Incident: id(17), Host: "docker1"},
-			"threshold:21/a5":             {State: "up", Incident: id(17), Host: "docker1"},
-			"check:4":                     {State: "down", Incident: id(15), Host: "git1"},
-			"threshold:21/elsewhere-none": {State: "up", Host: "git1"},
-		}, "map[docker1:[16 17 18] git1:[15]]"},
-		{"down: its own incident is counted, and its checks impacted by it", map[string]incident.ObjectState{
-			"host:web1": {State: "down", Incident: id(3), Host: "web1"},
-			"check:1":   {State: "impacted", Incident: id(3), Host: "web1"},
-			"check:2":   {State: "down", Incident: id(2), Host: "web1"},
-		}, "map[web1:[2]]"},
-		{"impacted: the incident above it is counted", map[string]incident.ObjectState{
-			"host:web1": {State: "impacted", Incident: id(1), Host: "web1"},
-			"check:1":   {State: "impacted", Incident: id(1), Host: "web1"},
-		}, "map[]"},
-		{"down, not confirmed yet: the parent's incident its checks are impacted by explains it", map[string]incident.ObjectState{
-			"host:web1": {State: "down", Host: "web1"},
-			"check:1":   {State: "impacted", Incident: id(1), Host: "web1"},
-			"check:2":   {State: "down", Incident: id(2), Host: "web1"},
-		}, "map[web1:[2]]"},
-		{"its own incident while it answers is not counted", map[string]incident.ObjectState{
-			"host:sensor1": {State: "up", Incident: id(14), Host: "sensor1"},
-		}, "map[sensor1:[14]]"},
-		{"an object of no host", map[string]incident.ObjectState{"check:9": {State: "down", Incident: id(9)}}, "map[]"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := fmt.Sprint(openBeside(tc.states)); got != tc.want {
-				t.Errorf("got %s, want %s", got, tc.want)
+// Spec 100: something that happened (an occurrence of spec 099, such as a new port reachable) costs
+// nothing, even before the evaluator has seen its series again after a restart: the package says it.
+// A condition of the same host does cost.
+func TestHealthScoreLeavesOutWhatIsOnlyNoted(t *testing.T) {
+	e, admin, eng := liveEnv(t)
+	e.expect(admin.do("POST", "/hosts", map[string]any{"name": "web1", "address": "192.0.2.10"}), 201, "")
+	sqlExec(e, `INSERT INTO thresholds (id, package, name, expr, op, unit, value, for_s, severity, default_value, default_for_s, default_severity)
+		VALUES (41, 'linux', 'port_exposed', 'x', '>', '', 0, 0, 'medium', 0, 0, 'medium'),
+		       (42, 'linux', 'memory_available', 'x', '<', '', 5, 0, 'medium', 5, 0, 'medium')`)
+	port, memory := "threshold:41/aa", "threshold:42/bb"
+	for _, k := range []string{port, memory} {
+		eng.Ensure(inventory.Node{Key: k, Name: k, Parents: []string{"host:web1"}, Host: "web1", Severity: inventory.Medium, Quiet: true})
+	}
+	now := e.clock.Now()
+	eng.Report("host:web1", false, "", now)
+	for range 2 {
+		eng.Report(port, true, "1", e.clock.Now())
+		eng.Report(memory, true, "1", e.clock.Now())
+		e.clock.Advance(10 * time.Minute)
+	}
+	eng.Report("host:web1", false, "", e.clock.Now())
+	if n := len(admin.do("GET", "/incidents?state=open", nil).list); n != 2 {
+		t.Fatalf("open incidents: %d, want 2", n)
+	}
+	_, hosts := scoreView(t, e, admin)
+	web := hosts["web1"]
+	losses := web["losses"].([]any)
+	if web["score"] != float64(90) || len(losses) != 1 || len(web["open"].([]any)) != 1 {
+		t.Fatalf("web1 with a new port and low memory: %v", web)
+	}
+}
+
+// thresholdIncidents makes web1, db1 and cache1, the thresholds 41 (a new port, an occurrence) and
+// 42 (low memory), and opens one incident per key given, on the host it maps to, all hosts up.
+func thresholdIncidents(t *testing.T, e *env, admin *client, eng *incident.Engine, keys map[string]string) {
+	t.Helper()
+	for i, h := range []string{"web1", "db1", "cache1"} {
+		e.expect(admin.do("POST", "/hosts", map[string]any{"name": h, "address": fmt.Sprintf("192.0.2.%d", 10+i)}), 201, "")
+		eng.Report("host:"+h, false, "", e.clock.Now())
+	}
+	sqlExec(e, `INSERT INTO thresholds (id, package, name, expr, op, unit, value, for_s, severity, default_value, default_for_s, default_severity)
+		VALUES (41, 'linux', 'port_exposed', 'x', '>', '', 0, 0, 'medium', 0, 0, 'medium'),
+		       (42, 'linux', 'memory_available', 'x', '<', '', 5, 0, 'medium', 5, 0, 'medium')`)
+	for k, host := range keys {
+		eng.Ensure(inventory.Node{Key: k, Name: k, Parents: []string{"host:" + host}, Host: host, Severity: inventory.Medium, Quiet: true})
+	}
+	for range 2 {
+		for k := range keys {
+			eng.Report(k, true, "1", e.clock.Now())
+		}
+		e.clock.Advance(10 * time.Minute)
+	}
+	if n := len(admin.do("GET", "/incidents?state=open", nil).list); n != len(keys) {
+		t.Fatalf("open incidents: %d, want %d", n, len(keys))
+	}
+}
+
+// Spec 100, review: an incident whose threshold cannot be read (a failing read, a row gone with a
+// package change) is not charged, and partial says some incidents were not counted.
+func TestHealthScoreDoesNotChargeWhatItCannotRead(t *testing.T) {
+	e, admin, eng := liveEnv(t)
+	thresholdIncidents(t, e, admin, eng, map[string]string{"threshold:42/aa": "web1"})
+	view := func() (map[string]any, []any) {
+		r := admin.do("GET", "/health-score", nil)
+		e.expect(r, 200, "")
+		for _, h := range r.body["hosts"].([]any) {
+			if m := h.(map[string]any); m["host"] == "web1" {
+				return m, r.body["partial"].([]any)
 			}
-		})
+		}
+		t.Fatal("no web1")
+		return nil, nil
+	}
+	if web, partial := view(); web["score"] != float64(90) || len(partial) != 0 {
+		t.Fatalf("readable: %v %v", web, partial)
+	}
+
+	e.api.scores.threshold = func(context.Context, int64) (thresholds.Threshold, error) {
+		return thresholds.Threshold{}, errors.New("database is locked")
+	}
+	if web, partial := view(); web["score"] != float64(100) || fmt.Sprint(web["open"]) != "[]" || fmt.Sprint(partial) != "[incidents]" {
+		t.Errorf("a failing read: %v %v", web, partial)
+	}
+
+	e.api.scores.threshold = nil
+	sqlExec(e, `DELETE FROM thresholds WHERE id = 42`)
+	if web, partial := view(); web["score"] != float64(100) || fmt.Sprint(web["open"]) != "[]" || fmt.Sprint(partial) != "[incidents]" {
+		t.Errorf("a row gone: %v %v", web, partial)
+	}
+}
+
+// Spec 100, review: only a host that answers is charged for its incidents, so a host down or in
+// maintenance costs no threshold read and has an empty open; a threshold is read once per request,
+// however many of its series are open.
+func TestHealthScoreReadsThresholdsOnlyForHostsThatAnswer(t *testing.T) {
+	e, admin, eng := liveEnv(t)
+	thresholdIncidents(t, e, admin, eng, map[string]string{
+		"threshold:41/db": "db1", "threshold:42/db": "db1", "threshold:42/cache": "cache1"})
+	var reads atomic.Int64
+	e.api.scores.threshold = func(ctx context.Context, id int64) (thresholds.Threshold, error) {
+		reads.Add(1)
+		return e.api.Thresholds.Get(ctx, id)
+	}
+	eng.Report("host:db1", true, "no answer", e.clock.Now())
+	e.expect(admin.do("POST", "/maintenance", map[string]any{"object": "host:cache1", "kind": "switch", "active": true}), 201, "")
+	if len(eng.OpenOfHost("db1")) != 2 {
+		t.Fatalf("db1's incidents: %v", eng.OpenOfHost("db1"))
+	}
+	_, hosts := scoreView(t, e, admin)
+	if n := reads.Load(); n != 0 {
+		t.Errorf("%d threshold reads for hosts that are not charged", n)
+	}
+	if hosts["db1"]["score"] != float64(0) || fmt.Sprint(hosts["db1"]["open"]) != "[]" {
+		t.Errorf("db1 down: %v", hosts["db1"])
+	}
+	if hosts["cache1"]["score"] != nil || fmt.Sprint(hosts["cache1"]["open"]) != "[]" {
+		t.Errorf("cache1 in maintenance: %v", hosts["cache1"])
+	}
+
+	// Back up: two series of threshold 42 on web1 read it once.
+	eng.Report("host:db1", false, "", e.clock.Now())
+	_, hosts = scoreView(t, e, admin)
+	if n := reads.Load(); n != 2 {
+		t.Errorf("threshold reads: %d, want 2 (41 and 42, once each)", n)
+	}
+	if hosts["db1"]["score"] != float64(90) || len(hosts["db1"]["open"].([]any)) != 1 {
+		t.Errorf("db1 back, a new port and low memory: %v", hosts["db1"])
 	}
 }

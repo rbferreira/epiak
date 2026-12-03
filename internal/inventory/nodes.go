@@ -47,6 +47,10 @@ type Node struct {
 	// OnDemand is set on the object of a host that is on demand (spec 020): it is off when it does
 	// not answer, unless a reader has just seen it running.
 	OnDemand bool
+	// Occurrence marks an object that stands for something that happened rather than a state, a
+	// package threshold kept open for a window (spec 099): its incident ends as "noted", never as
+	// "recovered".
+	Occurrence bool
 }
 
 // NoticeKey is the key of a TLS check's expiry-notice object.

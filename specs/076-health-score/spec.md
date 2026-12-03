@@ -59,7 +59,7 @@ score is 100 minus their sum, so what the screen lists always adds up to what th
   purpose: they are on the page and in the alerts, they can be many, and the thresholds are the
   administrator's own, so a part for them would be a second set of weights on top of the
   administrator's. A host whose problem is bad enough to be an outage is already scored by "down now"
-  and availability.
+  and availability. *Replaced by spec 100 (#328): open incidents cost points by severity.*
 
 **The network** is the mean of the hosts' scores that exist, weighted by the severity of each
 host's host check: critical 4, high 3, medium 2, info 1, **rounded down**: a network with any host

@@ -58,6 +58,9 @@ open incidents to it would be the second set of weights spec 076 refused. What c
 score never reads as "nothing wrong" while something is open: the answer carries what it leaves out,
 and the screen says it.
 
+*Replaced by spec 100 (#328): a host with open problems does not read 100; open incidents cost points,
+and the sentences of FR-002 are gone.*
+
 ## Success criteria
 
 - **SC-001** In the demo, docker1's health no longer says "Nothing lost." while it has open incidents,

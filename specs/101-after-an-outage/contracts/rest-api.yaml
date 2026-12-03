@@ -1,0 +1,32 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, changes of spec 101
+  version: 0.101.0
+  description: >
+    After an outage Epiak says it once. A new read for the screens that say, while Epiak settles, until
+    when it waits and how many things are still out. Errors and authentication are as in specs 001
+    and 004. The webhook body gains two fields, described in contracts/webhook.md of this spec.
+paths:
+  /settling:
+    get:
+      summary: Whether Epiak is settling after an outage
+      description: >
+        After a start whose previous stop was not clean, or that followed 2 minutes or more away,
+        Epiak waits up to 10 minutes for things to come up before opening incidents (spec 101). While
+        it does, `settling` is true, `since` is when it came back, `until` the latest the wait ends
+        (it ends at 5 minutes when nothing is held then), and `out` how many failures are held now, a
+        failure under a held ancestor counted with it. Otherwise only `settling` (false) and `out` (0).
+        Readable by panels, as the overview is.
+      responses:
+        "200":
+          description: The settling state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [settling, out]
+                properties:
+                  settling: { type: boolean }
+                  since: { type: string, format: date-time }
+                  until: { type: string, format: date-time }
+                  out: { type: integer, minimum: 0 }

@@ -49,7 +49,7 @@ below is produced by the product itself from the generated data, not drawn for t
   incidents that resolved.
 - **Charts** of a host show marks for incidents, maintenance windows and configuration changes.
   **Overview** shows a **forecast** ("`docker1` reaches 90 % in about 6 days") and the **health
-  score** with its arithmetic.
+  score** with its arithmetic: `docker1` answers, and loses points for the problems open on it.
 - **Maintenance**: a window running now, one planned and several ended.
 - **Agents**: `nas1` has an old agent that stopped talking weeks ago; the others report, so their
   hosts keep showing data.

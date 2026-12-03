@@ -40,6 +40,8 @@ type Measures struct {
 const (
 	PartialLatency     = "latency"
 	PartialTemperature = "temperature"
+	// PartialIncidents: an open incident whose threshold could not be read was not charged (spec 100).
+	PartialIncidents = "incidents"
 )
 
 // How long figures are reused. The week of latency is the expensive read, so it has its own, longer

@@ -94,20 +94,114 @@ func parseRecord(raw string) (record, bool) {
 
 var killed = regexp.MustCompile(`Kill(?:ed)? process (\d+) \(([^)]*)\)`)
 
+// The kernel prints a second line for every kill, before the one that names the victim:
+//
+//	oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=ns,mems_allowed=0,oom_memcg=/lxc/117,task_memcg=/lxc/117/ns/system.slice/x.service,task=x,pid=3270333,uid=100000
+//
+// It says what ran out: the whole machine (CONSTRAINT_NONE, CPUSET, MEMORY_POLICY) or one memory
+// cgroup that reached its own limit (CONSTRAINT_MEMCG, and then oom_memcg is that cgroup).
+var (
+	oomLine = regexp.MustCompile(`^oom-kill:constraint=([A-Z_]{1,32}),`)
+	// The kernel's own tail is ",pid=N,uid=N" after the task's name, which a process chooses: the
+	// match is anchored to the end, so a name that says ",pid=1" cannot take the real one's place.
+	oomPID = regexp.MustCompile(`,pid=(\d{1,10}),uid=\d{1,10}\s*$`)
+	// The cgroup is whatever lies between oom_memcg= and the next field the kernel prints.
+	oomMemcg     = regexp.MustCompile(`,oom_memcg=(.{0,256}?),task_memcg=`)
+	lxcCgroup    = regexp.MustCompile(`^/?(?:lxc/|lxc\.payload\.)(\d{1,9})(?:/ns)?/?$`)
+	engineCgroup = regexp.MustCompile(`(?:^|[/-])(?:docker|libpod|crio|cri-containerd)[-/]([0-9a-f]{12,64})(?:\.scope)?$`)
+)
+
+// maxOOMMessage bounds what is parsed of a log line.
+const maxOOMMessage = 2048
+
+// hintSpan is how many log records after an "oom-kill:" line its victim's line can come; a hint
+// that outlives it belongs to a kill that was not read.
+const hintSpan = 16
+
+// oomHint is what an "oom-kill:" line said, kept until the line naming its victim arrives.
+type oomHint struct {
+	pid    string
+	seq    uint64 // the record it came in
+	memcg  bool   // the limit that was hit was a cgroup's
+	cgroup string // that cgroup, as the kernel wrote it
+}
+
+// parseOOMLine reads an "oom-kill:" line. Like every line, it is text any process can write: it is
+// cut, matched with fixed patterns and never trusted beyond the few fields taken from it.
+func parseOOMLine(msg string) (oomHint, bool) {
+	if len(msg) > maxOOMMessage {
+		msg = msg[:maxOOMMessage]
+	}
+	msg = strings.ReplaceAll(msg, "\n", " ")
+	m := oomLine.FindStringSubmatch(msg)
+	if m == nil {
+		return oomHint{}, false
+	}
+	h := oomHint{memcg: m[1] == "CONSTRAINT_MEMCG"}
+	p := oomPID.FindStringSubmatch(msg)
+	if p == nil {
+		return oomHint{}, false // cut short, or not the kernel's: with no pid it cannot be paired with a kill
+	}
+	h.pid = p[1]
+	if c := oomMemcg.FindStringSubmatch(msg); c != nil {
+		h.cgroup = c[1]
+	}
+	return h, true
+}
+
+// placeOf says what a memory cgroup is, in a few plain words an event can carry: a Proxmox
+// container ("lxc", its numeric id), a Docker, Podman or CRI container ("container", the first twelve
+// characters of its id), a systemd service ("service", its unit) or, failing those, the last part of
+// the path ("other"). The server finds the name a person knows it by.
+func placeOf(cgroup string) (kind, ref string) {
+	if len(cgroup) > 256 {
+		cgroup = cgroup[:256]
+	}
+	switch {
+	case lxcCgroup.MatchString(cgroup):
+		return "lxc", lxcCgroup.FindStringSubmatch(cgroup)[1]
+	case engineCgroup.MatchString(cgroup):
+		return "container", engineCgroup.FindStringSubmatch(cgroup)[1][:12]
+	}
+	segs := strings.FieldsFunc(cgroup, func(r rune) bool { return r == '/' })
+	if len(segs) == 0 {
+		return "", ""
+	}
+	last := segs[len(segs)-1]
+	if strings.HasSuffix(last, ".service") {
+		return "service", clean(last, 40)
+	}
+	return "other", clean(last, 40)
+}
+
 // oomEvent turns a log message into an event, or reports that it is not an OOM kill. The message is
-// text any process can write, so only two things leave it: the command name, cut and cleaned, and
-// whether the kernel said the limit was a cgroup's.
-func oomEvent(boot string, r record) (agentproto.HostEvent, bool) {
-	m := killed.FindStringSubmatch(r.msg)
-	if m == nil || !strings.Contains(r.msg, "out of memory") && !strings.Contains(r.msg, "Out of memory") {
+// text any process can write, so only a few things leave it: the command name, cut and cleaned,
+// whether the kernel said the limit was a cgroup's and, when it did, which cgroup. hint is the
+// "oom-kill:" line that came just before, or nil.
+func oomEvent(boot string, r record) (agentproto.HostEvent, bool) { return oomEventWith(boot, r, nil) }
+
+func oomEventWith(boot string, r record, hint *oomHint) (agentproto.HostEvent, bool) {
+	msg := r.msg
+	if len(msg) > maxOOMMessage {
+		msg = msg[:maxOOMMessage]
+	}
+	m := killed.FindStringSubmatch(msg)
+	if m == nil || !strings.Contains(msg, "out of memory") && !strings.Contains(msg, "Out of memory") {
 		return agentproto.HostEvent{}, false
 	}
 	scope := "host"
-	if strings.HasPrefix(r.msg, "Memory cgroup out of memory") {
-		scope = "cgroup"
+	if strings.HasPrefix(msg, "Memory cgroup out of memory") {
+		scope = "cgroup" // the line's own word is never overridden
 	}
-	return agentproto.HostEvent{Key: fmt.Sprintf("oom:%s:%d", boot, r.seq), Kind: agentproto.EventOOM,
-		Detail: map[string]string{"process": clean(m[2], 32), "scope": scope}}, true
+	detail := map[string]string{"process": clean(m[2], 32)}
+	if hint != nil && hint.pid == m[1] && hint.memcg {
+		scope = "cgroup"
+		if kind, ref := placeOf(hint.cgroup); kind != "" {
+			detail["place_kind"], detail["place"] = kind, ref
+		}
+	}
+	detail["scope"] = scope
+	return agentproto.HostEvent{Key: fmt.Sprintf("oom:%s:%d", boot, r.seq), Kind: agentproto.EventOOM, Detail: detail}, true
 }
 
 // clean keeps the characters of a command name that are safe to show and send, and cuts it.
@@ -142,7 +236,16 @@ func (s *Signals) readOOM() {
 	}
 	if s.kmsg != nil {
 		for _, r := range s.kmsg.read(200) {
-			if e, ok := oomEvent(short(s.boot), r); ok {
+			if s.oomHint != nil && r.seq-s.oomHint.seq > hintSpan {
+				s.oomHint = nil // its kill was never read
+			}
+			if h, ok := parseOOMLine(r.msg); ok {
+				h.seq = r.seq
+				s.oomHint = &h // the kill it describes is named by a line that follows
+				continue
+			}
+			if e, ok := oomEventWith(short(s.boot), r, s.oomHint); ok {
+				s.oomHint = nil
 				e.At = s.recordTime(r, now)
 				s.raise(e)
 			}

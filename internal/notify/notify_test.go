@@ -41,6 +41,12 @@ func catalog(t *testing.T) *i18n.Catalog {
 
 func renderer(t *testing.T, base string) *Renderer {
 	return &Renderer{Catalog: catalog(t), Version: "0.1.0", Location: func() *time.Location { return time.UTC },
+		ContainerTitle: func(host, name string) string {
+			if host == "docker1" && name == "jc8wo4cwg4ks" {
+				return "blog"
+			}
+			return ""
+		},
 		BaseURL: func() string { return base }}
 }
 
@@ -65,24 +71,27 @@ func TestFirstLine(t *testing.T) {
 		for _, ev := range []string{incident.EventOpened, incident.EventReminder, incident.EventUnstable, incident.EventStillDown} {
 			text := Render(r.Template(Channel{Language: lang}, ev), r.Vars(lang, snapshot(name, 10), opened.Add(time.Hour)))
 			first, _, _ := strings.Cut(text, "\n")
-			head := string([]rune(first)[:min(60, utf8.RuneCountInString(first))])
-			if !strings.HasPrefix(first, "🔴") || !strings.Contains(head, name) || utf8.RuneCountInString(first) > maxFirstLine {
-				t.Errorf("%s %s first line %q", lang, ev, first)
+			// The title is a whole sentence: the first line keeps it entire, past the preview's
+			// length if the name is that long, and drops what follows it first (MESSAGES.md).
+			// An unstable incident's line starts with who it is about and says how it behaves.
+			title := r.Vars(lang, snapshot(name, 10), opened)["title"]
+			if ev == incident.EventUnstable || ev == incident.EventStillDown {
+				title = r.Vars(lang, snapshot(name, 10), opened)["subject"]
 			}
-			if ev == incident.EventOpened && !strings.Contains(head, r.Catalog.Message(lang, "notify_event_down", nil)) {
-				t.Errorf("%s: event cut from %q", lang, first)
+			if !strings.HasPrefix(first, "🔴 "+title) || utf8.RuneCountInString(first) > max(maxFirstLine, utf8.RuneCountInString(title)+3) {
+				t.Errorf("%s %s first line %q", lang, ev, first)
 			}
 		}
 	}
 	// Short names keep the impact count; the details follow.
 	text := Render(r.Template(Channel{Language: "en"}, incident.EventOpened), r.Vars("en", snapshot("pve1", 7), opened))
-	want := "🔴 pve1 is down · +7 impacted\nno reply to ping\nSince 2026-10-14 03:11 UTC\nImpacted: guest-a, guest-b, guest-c, guest-d, guest-e, +2\nhttps://epiak.example.com/incidents/42"
+	want := "🔴 The host pve1 is down · +7 affected\nno reply to ping\nSince 2026-10-14 03:11 UTC\nAlso affected: guest-a, guest-b, guest-c, guest-d, guest-e, +2\nhttps://epiak.example.com/incidents/42"
 	if text != want {
 		t.Errorf("opened:\n%s\nwant\n%s", text, want)
 	}
 	// Nothing impacted, no public address: no dangling separator, no empty lines.
 	text = Render(r.Template(Channel{Language: "pt-BR"}, incident.EventOpened), r.Vars("pt-BR", snapshot("pve1", 0), opened))
-	if text != "🔴 pve1 está fora do ar\nno reply to ping\nDesde 2026-10-14 03:11 UTC" && !strings.HasPrefix(text, "🔴 pve1 está fora do ar\n") {
+	if text != "🔴 O host pve1 está fora do ar\nno reply to ping\nDesde 2026-10-14 03:11 UTC" && !strings.HasPrefix(text, "🔴 O host pve1 está fora do ar\n") {
 		t.Errorf("pt-BR without impact: %q", text)
 	}
 	if strings.Contains(text, "·") {
@@ -98,10 +107,10 @@ func TestReaderIncidentSaysItCannotBeRead(t *testing.T) {
 		Reason: "@proxmox_tls_unknown", OpenedAt: opened}
 	text := Render(r.Template(Channel{Language: "pt-BR"}, incident.EventOpened), r.Vars("pt-BR", s, opened))
 	first, rest, _ := strings.Cut(text, "\n")
-	if first != "🟠 homelab (cluster Proxmox VE) não pôde ser lido" || !strings.HasPrefix(rest, "o certificado do cluster mudou") {
+	if first != "🟠 O Epiak não consegue ler o cluster Proxmox VE homelab" || !strings.HasPrefix(rest, "o certificado do cluster mudou") {
 		t.Errorf("proxmox reader: %q", text)
 	}
-	for key, want := range map[string]string{"coolify:main": "(Coolify) cannot be read", "plugin:unifi": "(plugin) cannot be read"} {
+	for key, want := range map[string]string{"coolify:main": "Epiak cannot read the Coolify instance homelab", "plugin:unifi": "Epiak cannot read the plugin homelab"} {
 		s.Root = key
 		if text := Render(r.Template(Channel{Language: "en"}, incident.EventOpened), r.Vars("en", s, opened)); !strings.Contains(text, want) {
 			t.Errorf("%s: %q", key, text)
@@ -115,11 +124,11 @@ func TestRenderCutsAfterTheTarget(t *testing.T) {
 	if !strings.HasPrefix(got, "🔴 web1 x") || !strings.HasSuffix(got, "…") || utf8.RuneCountInString(got) > maxFirstLine || strings.Contains(got, "impacted") {
 		t.Errorf("cut: %q", got)
 	}
-	if Duration(72*time.Minute) != "1h 12m" || Duration(45*time.Second) != "45s" || Duration(51*time.Hour) != "2d 3h" {
+	if Duration(72*time.Minute) != "1 h 12 min" || Duration(45*time.Second) != "45 s" || Duration(51*time.Hour) != "2 d 3 h" || Duration(2*time.Hour) != "2 h" {
 		t.Error("duration format")
 	}
 	r := renderer(t, "")
-	if got := r.Reason("pt-BR", "@blips|15|1800"); got != "15 falhas curtas em 30m" {
+	if got := r.Reason("pt-BR", "@blips|15|1800"); got != "15 falhas curtas em 30 min" {
 		t.Errorf("translated reason: %q", got)
 	}
 	// A reason inside a reason (a channel failing because of what its webhook answered) is worded
@@ -135,7 +144,7 @@ func TestRenderCutsAfterTheTarget(t *testing.T) {
 	removed := incident.Removed
 	snap.State, snap.Resolution = "resolved", &removed
 	text := Render(r.Template(Channel{Language: "en"}, incident.EventResolved), r.Vars("en", snap, opened.Add(time.Minute)))
-	if !strings.Contains(text, "because it was removed") {
+	if !strings.Contains(text, "Epiak no longer watches the host pve1") {
 		t.Errorf("removed: %q", text)
 	}
 }
@@ -273,7 +282,7 @@ func TestWebhookSignedAndRetried(t *testing.T) {
 	if err := json.Unmarshal(last, &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.Event != "opened" || body.Summary != "🔴 pve1 is down · +2 impacted" || body.Incident.ID != 42 ||
+	if body.Event != "opened" || body.Summary != "🔴 The host pve1 is down · +2 affected" || body.Incident.ID != 42 ||
 		body.Incident.URL != "https://epiak.example.com/incidents/42" || len(body.Incident.Impacted) != 2 {
 		t.Errorf("body: %s", last)
 	}
@@ -450,8 +459,8 @@ func TestTelegramThread(t *testing.T) {
 	if bot.replies[1] != 101 || bot.replies[4] != 101 {
 		t.Errorf("reminder and resolution must reply to the original: %v", bot.replies)
 	}
-	if !strings.Contains(bot.texts[2], "🙋 alexander is on it") || !strings.HasPrefix(bot.texts[3], "✅ Resolved after 1h 12m") ||
-		!strings.HasPrefix(bot.texts[4], "✅ pve1 resolved after 1h 12m") {
+	if !strings.Contains(bot.texts[2], "🙋 alexander is on it") || !strings.HasPrefix(bot.texts[3], "✅ The host pve1 answers again") ||
+		!strings.HasPrefix(bot.texts[4], "✅ The host pve1 answers again") {
 		t.Errorf("texts: %q", bot.texts)
 	}
 }
@@ -543,8 +552,8 @@ func TestStartSaysHowLongEpiakWasAway(t *testing.T) {
 		downS       int64
 		want        string
 	}{
-		{"pt-BR", "started", 9, "🟢 Epiak 0.1.0 iniciado\nFicou 9s parado."},
-		{"pt-BR", "restarted", 150, "🟠 Epiak 0.1.0 reiniciou inesperadamente\nFicou fora cerca de 2m."},
+		{"pt-BR", "started", 9, "🟢 Epiak 0.1.0 iniciado\nFicou 9 s parado."},
+		{"pt-BR", "restarted", 150, "🟠 Epiak 0.1.0 reiniciou inesperadamente\nFicou fora cerca de 2 min."},
 		{"en", "started", 0, "🟢 Epiak 0.1.0 started"},
 	} {
 		vars := r.Vars(tc.lang, incident.Snapshot{}, time.Now())
@@ -559,19 +568,93 @@ func TestStartSaysHowLongEpiakWasAway(t *testing.T) {
 func TestPackageThresholdNames(t *testing.T) {
 	r := renderer(t, "")
 	for _, tc := range []struct{ lang, name, want string }{
-		{"pt-BR", "@linux_filesystem_used|web1|/var", "web1 · sistema de arquivos /var"},
-		{"en", "@linux_memory_available|web1", "web1 · memory"},
+		{"pt-BR", "@linux_filesystem_used|web1|/var", "O disco /var do host web1 está quase cheio"},
+		{"en", "@linux_memory_available|web1", "The host web1 is low on memory"},
 		{"pt-BR", "web1", "web1"},
+		// Spec 099, #323: a Coolify container by its resource's name, never its uuid.
+		{"pt-BR", "@linux_container_image_changed|docker1|jc8wo4cwg4ks", "O contêiner blog no host docker1 foi atualizado para uma imagem nova"},
+		{"en", "@linux_container_exited|docker1|traefik", "The container traefik on the host docker1 stopped by itself"},
+		{"en", "@linux_firewall_reduced|web1|service_stopped", "The firewall of the host web1 lost protection (its service stopped)"},
 	} {
 		if got := r.Name(tc.lang, tc.name); got != tc.want {
-			t.Errorf("%s %s: %q", tc.lang, tc.name, got)
+			t.Errorf("%s %s: %q, want %q", tc.lang, tc.name, got, tc.want)
+		}
+		if strings.Contains(r.Name(tc.lang, tc.name), " · ") {
+			t.Errorf("%s %s: a title glued with a dot", tc.lang, tc.name)
 		}
 	}
-	if got := r.Reason("pt-BR", "@threshold|1|||0|linux_unit_failed"); got != "a unidade do systemd falhou" {
+	if got := r.Reason("pt-BR", "@threshold|1|||0|linux_unit_failed"); got != "o serviço parou com erro e não voltou sozinho" {
 		t.Errorf("own reason: %q", got)
 	}
-	if got := r.Reason("pt-BR", "@threshold|91|percent|>|90|linux_filesystem_used"); !strings.Contains(got, "91%") || !strings.Contains(got, "90%") {
-		t.Errorf("generic reason: %q", got)
+	for _, tc := range []struct{ lang, want string }{
+		{"pt-BR", "agora 91,5% · limite 90%"},
+		{"en", "now 91.5% · limit 90%"},
+	} {
+		if got := r.Reason(tc.lang, "@threshold|91.5|percent|>|90|linux_filesystem_used"); got != tc.want {
+			t.Errorf("%s generic reason: %q, want %q", tc.lang, got, tc.want)
+		}
+	}
+}
+
+// Spec 099: a package threshold's title says what is wrong, so the first line adds nothing to it;
+// a closing that is not a recovery says why in the resolved message.
+func TestFirstLineAndClosingWords(t *testing.T) {
+	r := renderer(t, "")
+	open := incident.Snapshot{ID: 7, Root: "threshold:3/abc", RootName: "@linux_memory_available|web1", Severity: inventory.High,
+		Reason: "@threshold|4.2|percent|<|5|linux_memory_available", OpenedAt: time.Date(2026, 12, 1, 19, 20, 0, 0, time.UTC)}
+	vars := r.Vars("en", open, open.OpenedAt.Add(time.Minute))
+	if got := Render(r.Catalog.Message("en", "notify_tpl_opened", nil), vars); !strings.HasPrefix(got, "🟠 The host web1 is low on memory\nnow 4.2% · limit 5%") {
+		t.Errorf("opened: %q", got)
+	}
+	// MESSAGES.md, rules 4 and 5: every closing says what ended or what was done, with who, and
+	// then that the incident closed; a recovery says what came back, with the value.
+	for _, tc := range []struct {
+		res, by, back string
+		recoveryS     int64
+		lang          string
+		what, closed  string
+	}{
+		{incident.Recovered, "", "@threshold|12.5|percent|<|5|linux_memory_available", 0, "pt-BR",
+			"A memória livre do host web1 voltou a 12,5% (limite 5%)", "O incidente foi encerrado."},
+		{incident.Recovered, "", "@threshold|12.5|percent|<|5|linux_memory_available", 300, "en",
+			"Free memory on the host web1 is back to 12.5% (limit 5%)", "It stayed stable for 5 min and the incident was closed."},
+		{incident.Recovered, "", "", 0, "pt-BR", "O host web1 tem memória suficiente de novo", "O incidente foi encerrado."},
+		{incident.OnDemand, "alex", "", 0, "pt-BR", "alex marcou o host web1 como Sob demanda", "O incidente foi encerrado."},
+		{incident.OnDemand, "", "", 0, "en", "The host web1 is On demand and was switched off", "The incident was closed."},
+		{incident.Disabled, "alex", "", 0, "pt-BR", "alex desativou o host web1", "O incidente foi encerrado."},
+		{incident.Disabled, "", "", 0, "en", "The host web1 was disabled", "The incident was closed."},
+		{incident.InMaintenance, "", "", 0, "pt-BR", "O host web1 entrou em manutenção", "O incidente foi encerrado; se a falha continuar depois da manutenção, um novo abre."},
+		{incident.Removed, "", "", 0, "pt-BR", "Este limite não é mais acompanhado no host web1", "O incidente foi encerrado."},
+		{incident.NoData, "", "", 0, "pt-BR", "Os dados deste limite não chegam mais do host web1, que continua respond" + "endo", "O incidente foi encerrado."},
+		{incident.Noted, "", "", 0, "pt-BR", "Apenas um registro inform" + "ativo: não há nada a resolver.", ""},
+	} {
+		s := open
+		at := open.OpenedAt.Add(time.Hour)
+		res := tc.res
+		s.ResolvedAt, s.Resolution, s.EndBy, s.EndBack, s.EndRecoveryS = &at, &res, tc.by, tc.back, tc.recoveryS
+		what, closed := r.Closing(tc.lang, s)
+		if what != tc.what || closed != tc.closed {
+			t.Errorf("%s %s:\n got  %q %q\n want %q %q", tc.res, tc.lang, what, closed, tc.what, tc.closed)
+		}
+		if strings.Contains(what, " · ") {
+			t.Errorf("%s %s: a closing glued with a dot: %q", tc.res, tc.lang, what)
+		}
+	}
+	// Other kinds of objects: the subject by kind, what came back by kind.
+	for _, tc := range []struct{ root, name, lang, want string }{
+		{"host:web1", "web1", "pt-BR", "O host web1 voltou a responder"},
+		{"check:7", "git1/http", "pt-BR", "A checagem http de git1 voltou a passar"},
+		{"check:7", "git1/http", "en", "The http check of git1 passes again"},
+		{"agent:web1", "web1", "pt-BR", "O agente de web1 voltou a enviar dados"},
+		{"container:docker1/blog", "@container|docker1|blog", "pt-BR", "O contêiner blog no host docker1 voltou a rodar"},
+		{"proxmox:lab", "lab", "pt-BR", "O Epiak voltou a ler o cluster Proxmox VE lab"},
+	} {
+		at := open.OpenedAt.Add(time.Hour)
+		res := incident.Recovered
+		s := incident.Snapshot{Root: tc.root, RootName: tc.name, ResolvedAt: &at, Resolution: &res}
+		if what, _ := r.Closing(tc.lang, s); what != tc.want {
+			t.Errorf("%s %s: %q, want %q", tc.root, tc.lang, what, tc.want)
+		}
 	}
 }
 
@@ -690,7 +773,7 @@ func TestCauseEditsTheOpening(t *testing.T) {
 	done := opened.Add(time.Hour)
 	res := acked
 	res.ResolvedAt = &done
-	if err := s.EnqueueCause(ctx, res, true); err != nil {
+	if err := s.EnqueueCause(ctx, res, true); err != nil { // closed already: not explained after the fact (spec 101)
 		t.Fatal(err)
 	}
 	drain()
@@ -700,7 +783,7 @@ func TestCauseEditsTheOpening(t *testing.T) {
 	drain()
 	bot.mu.Lock()
 	defer bot.mu.Unlock()
-	if want := "sendMessage,editMessageText,editMessageText,editMessageText"; strings.Join(bot.calls, ",") != want {
+	if want := "sendMessage,editMessageText,editMessageText"; strings.Join(bot.calls, ",") != want {
 		t.Fatalf("calls %v", bot.calls)
 	}
 	line := "Probable cause: PostgreSQL ran out of memory."
@@ -709,9 +792,6 @@ func TestCauseEditsTheOpening(t *testing.T) {
 	}
 	if !strings.Contains(bot.texts[2], line) || !strings.Contains(bot.texts[2], "🙋 alexander is on it") {
 		t.Errorf("acknowledged edit: %q", bot.texts[2])
-	}
-	if !strings.HasPrefix(bot.texts[3], "✅ Resolved after 1h") || !strings.Contains(bot.texts[3], line) {
-		t.Errorf("resolved edit: %q", bot.texts[3])
 	}
 }
 

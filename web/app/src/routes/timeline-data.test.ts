@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { byDay, duration, groupEvents, lastDay, periodEvents, withNewDevices, type IncidentSnapshot } from "./timeline-data";
+import { afterName, byDay, closedFor, lineName, titleOf, duration, groupEvents, lastDay, periodEvents, withNewDevices, type IncidentSnapshot } from "./timeline-data";
 
 const base: IncidentSnapshot = {
   id: 1,
@@ -188,12 +188,78 @@ describe("withNewDevices", () => {
   });
   it("puts the lines containers left among the rest, by time", () => {
     const groups = groupEvents(lastDay([{ ...base, id: 1, opened_at: "2026-10-17T03:17:00Z" }], since));
-    const line = { host: "web1", kind: "container_exited" as const, at: new Date("2026-10-17T05:00:00Z"), containers: ["web"], count: 1, first: { host: "web1", at: "2026-10-17T05:00:00Z", kind: "container_exited" as const, container: "web", detail: {} } };
+    const line = { host: "web1", kind: "container_exited" as const, at: new Date("2026-10-17T05:00:00Z"), containers: ["web"], titles: ["web"], count: 1, first: { host: "web1", at: "2026-10-17T05:00:00Z", kind: "container_exited" as const, container: "web", detail: {} } };
     const out = withNewDevices(groups, [], since, [line]);
     expect(out.map((e) => (e.containers ? "containers" : "incident"))).toEqual(["containers", "incident"]);
   });
   it("leaves out a device older than the window or without a time", () => {
     const out = withNewDevices([], [{ id: 1, address: "192.0.2.1", new_at: "2026-10-01T00:00:00Z" }, { id: 2, address: "192.0.2.2" }], since);
     expect(out).toEqual([]);
+  });
+});
+
+// MESSAGES.md: a line is the situation and its reason as a loose fact, or the closing's sentence,
+// or who took what; the server writes the sentences.
+describe("the words of a line", () => {
+  // t echoes the key and its values, so the test reads which words were chosen.
+  const t = (key: string, opts?: Record<string, unknown>) => (opts ? `${key}(${Object.values(opts).join(",")})` : key);
+  const at = new Date("2026-12-01T19:20:00Z");
+  const closed = { ...base, state: "resolved", resolved_at: "2026-12-01T19:20:00Z" };
+  const title = "O host a está fora do ar";
+
+  it("composes each kind of line", () => {
+    const cases: [IncidentSnapshot, "opened" | "resolved" | "acknowledged", string, string][] = [
+      [{ ...base, title }, "opened", title, " · no reply to ping"],
+      [{ ...base, title, reason: "" }, "opened", title, ""],
+      [{ ...closed, title, closing: "O host a voltou a responder", closing_tail: "O incidente foi encerrado." }, "resolved", "O host a voltou a responder", ""],
+      [{ ...closed, resolution: "on_demand" }, "resolved", "a", " · resolution.on_demand"], // an older server: no sentence
+      [{ ...base, title, acknowledged_by: "alex" }, "acknowledged", "alex", ` timeline24.took(${title})`],
+      [{ ...base }, "opened", "a", " · no reply to ping"],
+    ];
+    for (const [incident, kind, name, after] of cases) {
+      expect(lineName({ at, kind, incident })).toBe(name);
+      expect(afterName({ at, kind, incident }, t)).toBe(after);
+    }
+  });
+
+  it("leaves out the closing of something that happened, which is only an informative record", () => {
+    const image = { ...closed, id: 9, root: "threshold:9/x", opened_at: "2026-12-01T18:20:00Z", resolution: "noted" };
+    const kinds = lastDay([image], new Date("2026-12-01T00:00:00Z")).map((e) => e.kind);
+    expect(kinds).toEqual(["opened"]);
+  });
+
+  it("ends a closed incident in a list with how long it lasted; the sentence says why", () => {
+    const opened = "2026-12-01T18:20:00Z";
+    expect(closedFor({ ...closed, opened_at: opened, resolution: "recovered" }, t)).toBe("timeline24.lasted(1 h)");
+    expect(closedFor({ ...closed, opened_at: opened, resolution: "on_demand" }, t)).toBe("timeline24.lasted(1 h)");
+    expect(closedFor({ ...closed, opened_at: opened, resolution: "noted" }, t)).toBe("timeline24.noted");
+    expect(closedFor(base, t)).toBe("");
+  });
+
+  it("calls an incident by its sentence, or by its name from an older server", () => {
+    expect(titleOf({ root_name: "web1", title: "O host web1 está fora do ar" })).toBe("O host web1 está fora do ar");
+    expect(titleOf({ root_name: "web1" })).toBe("web1");
+  });
+});
+
+describe("lineName of someone taking an incident", () => {
+  it("falls back to a word when the name is missing", () => {
+    const t = (key: string) => key;
+    const incident: IncidentSnapshot = { ...base, acknowledged_by: null };
+    expect(lineName({ at: new Date(), kind: "acknowledged", incident }, t)).toBe("timeline24.someone");
+    expect(lineName({ at: new Date(), kind: "acknowledged", incident: { ...base, acknowledged_by: "alex" } }, t)).toBe("alex");
+  });
+});
+
+// No line of the timeline may wrap onto a phone's next line starting with punctuation: no sentence
+// piece of it starts with one (review of spec 099).
+describe("timeline sentence pieces", () => {
+  it("never start with punctuation", async () => {
+    for (const lang of ["en", "pt-BR"]) {
+      const cat = (await import(`../locales/${lang}.json`)).default as Record<string, string>;
+      for (const [k, v] of Object.entries(cat)) {
+        if (k.startsWith("timeline24.container_")) expect([k, /^[\s,.;:·]/.test(v)]).toEqual([k, false]);
+      }
+    }
   });
 });

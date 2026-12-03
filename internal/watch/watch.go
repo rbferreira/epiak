@@ -95,12 +95,20 @@ func (e *FieldError) Error() string { return "watch: " + e.Field + ": " + e.Reas
 type Condition struct {
 	Kind       string   `json:"kind"`
 	Target     string   `json:"target"`
-	TargetName string   `json:"target_name"`
+	TargetName string   `json:"target_name" i18n:"translated"`
 	Value      *float64 `json:"value"`
 	Unit       string   `json:"unit"`
 	Minutes    *int     `json:"minutes"`
 	Times      *int     `json:"times"`
 	IntervalS  *int     `json:"interval_s"`
+	// Measure is what it watches, a noun phrase in the reader's language ("a memória livre do host
+	// web1"); Clause is its good side ("a memória livre do host web1 ficar acima de 7%"); Event says
+	// the target counts events or flags a state, so its value is not quoted (MESSAGES.md).
+	Measure string `json:"measure" i18n:"translated"`
+	Clause  string `json:"clause" i18n:"translated"`
+	Event   bool   `json:"event"`
+
+	name string // the target's coded name ("@linux_memory_available|web1"), worded at read time
 }
 
 // Watch is one watch with its progress.
@@ -161,6 +169,9 @@ type Service struct {
 	Name      func(lang, name string) string // an object's coded name in words; nil: as it is
 	Language  func(ctx context.Context) string
 	Audit     *audit.Log // nil: not recorded
+	// Watched is what a target measures and, for events, the clause of its good side, in lang
+	// (notify.Renderer.Watched); nil: the target's name in words.
+	Watched func(lang, key, name string, n int) (measure, event string)
 	// Notify queues the watch message of an incident, one text per language; nil: none.
 	Notify func(ctx context.Context, incident int64, texts map[string]string)
 	// HeldFix is told when a watch held, so the incident's knowledge draft says so; nil: nobody.
@@ -242,11 +253,60 @@ func (s *Service) allowed(i inc) bool {
 	return i.resolvedAt == nil || s.Clock.Now().Sub(*i.resolvedAt) <= MaxLife
 }
 
-func (s *Service) word(lang, name string) string {
-	if s.Name != nil {
-		return s.Name(lang, name)
+// phrase words a condition in lang (MESSAGES.md): what its target measures, a noun phrase, and the
+// clause of its good side, a count as a whole number. It reads the condition's value, so a watch a
+// person changed is said with the person's value.
+func (s *Service) phrase(ctx context.Context, lang string, c *Condition) {
+	if s.Catalog == nil || c.name == "" {
+		return
 	}
-	return name
+	msg := func(code string, p map[string]any) string { return s.Catalog.Message(lang, code, p) }
+	measure, event := c.name, ""
+	switch {
+	case s.Watched != nil:
+		measure, event = s.Watched(lang, c.Target, c.name, s.most(ctx, *c))
+	case s.Name != nil:
+		measure = s.Name(lang, c.name)
+	}
+	c.Measure, c.Event = measure, event != ""
+	c.TargetName = upperFirst(measure)
+	switch {
+	case c.Kind == CheckPasses:
+		c.Clause = msg("watch_cond_check", map[string]any{"measure": measure, "times": deref(c.Times)})
+	case event != "":
+		c.Clause = event
+	case c.Kind == MetricAbove:
+		c.Clause = msg("watch_cond_above", map[string]any{"measure": measure, "value": FormatIn(lang, c.Value, c.Unit)})
+	default:
+		c.Clause = msg("watch_cond_below", map[string]any{"measure": measure, "value": FormatIn(lang, c.Value, c.Unit)})
+	}
+}
+
+// most is the largest whole count a watch below a limit lets through: what "the value stays below
+// 1.96" means for a count of restarts (1), or for a state flagged 1 or 0 (0). The good side is the
+// one metricPoints checks: below the value, or at it when the value is the rule's own (no margin).
+func (s *Service) most(ctx context.Context, c Condition) int {
+	if c.Kind != MetricBelow || c.Value == nil || s.Threshold == nil {
+		return 0
+	}
+	t, err := s.Threshold(ctx, ThresholdID(c.Target))
+	if err != nil {
+		return 0
+	}
+	v := *c.Value
+	n := math.Ceil(v) - 1
+	if v == t.Value {
+		n = math.Floor(v)
+	}
+	return int(max(n, 0))
+}
+
+func upperFirst(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	if n == 0 {
+		return s
+	}
+	return strings.ToUpper(string(r)) + s[n:]
 }
 
 func (s *Service) lang(ctx context.Context) string {
@@ -271,7 +331,8 @@ func ThresholdID(key string) int64 {
 	return id
 }
 
-// defaultFor is the condition an object's rule gives (FR-015), ok false when it gives none.
+// defaultFor is the condition an object's rule gives (FR-015), ok false when it gives none. name is
+// the object's coded name; the condition is worded later, in the reader's language (phrase).
 func (s *Service) defaultFor(ctx context.Context, key, name string, checks []inventory.Resolved) (Condition, bool) {
 	if id := ThresholdID(key); id != 0 && s.Threshold != nil {
 		t, err := s.Threshold(ctx, id)
@@ -279,7 +340,7 @@ func (s *Service) defaultFor(ctx context.Context, key, name string, checks []inv
 			return Condition{}, false
 		}
 		m := DefaultMinutes
-		c := Condition{Target: key, TargetName: name, Unit: t.Unit, Minutes: &m}
+		c := Condition{Target: key, TargetName: name, Unit: t.Unit, Minutes: &m, name: name}
 		v := t.Value - t.EffectiveMargin()
 		c.Kind = MetricBelow
 		if t.Op == "<" {
@@ -295,7 +356,7 @@ func (s *Service) defaultFor(ctx context.Context, key, name string, checks []inv
 		iv := int(max(r.IntervalS, 1))
 		times := max(MinTimes, ceilDiv(DefaultMinutes*60, iv), ceilDiv(int(r.RecoverS), iv))
 		times = min(times, MaxTimes)
-		return Condition{Kind: CheckPasses, Target: key, TargetName: name, Times: &times, IntervalS: &iv}, true
+		return Condition{Kind: CheckPasses, Target: key, TargetName: name, Times: &times, IntervalS: &iv, name: name}, true
 	}
 	return Condition{}, false
 }
@@ -303,13 +364,12 @@ func (s *Service) defaultFor(ctx context.Context, key, name string, checks []inv
 func ceilDiv(a, b int) int { return (a + b - 1) / b }
 
 // targets are what may be watched for an incident: its object, what it impacted and what its
-// object depends on, each with its rule's condition (FR-018).
-func (s *Service) targets(ctx context.Context, i inc) []Condition {
+// object depends on, each with its rule's condition (FR-018), worded in lang.
+func (s *Service) targets(ctx context.Context, i inc, lang string) []Condition {
 	var checks []inventory.Resolved
 	if s.Checks != nil {
 		checks, _ = s.Checks(ctx)
 	}
-	lang := s.lang(ctx)
 	seen := map[string]bool{}
 	var out []Condition
 	add := func(key, name string) {
@@ -317,7 +377,8 @@ func (s *Service) targets(ctx context.Context, i inc) []Condition {
 			return
 		}
 		seen[key] = true
-		if c, ok := s.defaultFor(ctx, key, s.word(lang, name), checks); ok {
+		if c, ok := s.defaultFor(ctx, key, name, checks); ok {
+			s.phrase(ctx, lang, &c)
 			out = append(out, c)
 		}
 	}
@@ -343,7 +404,7 @@ func (s *Service) Of(ctx context.Context, id int64, lang string) (View, error) {
 	if err != nil {
 		return View{}, err
 	}
-	v := View{Targets: s.targets(ctx, i), Allowed: s.allowed(i)}
+	v := View{Targets: s.targets(ctx, i, lang), Allowed: s.allowed(i)}
 	for _, c := range v.Targets {
 		if c.Target == i.root {
 			c := c
@@ -359,8 +420,7 @@ func (s *Service) Of(ctx context.Context, id int64, lang string) (View, error) {
 	}
 	for k := range ws {
 		w := ws[k]
-		s.complete(ctx, &w, i)
-		w.TargetName = s.nameIn(ctx, w, lang)
+		s.complete(ctx, &w, i, lang)
 		w.Text = s.Words(lang, w)
 		switch {
 		case w.State == Proposed && v.Proposal == nil:
@@ -438,16 +498,17 @@ func str(n sql.NullString) *string {
 }
 
 // complete fills what a stored watch does not keep: its target's name, unit and interval, from
-// the incident's context now.
-func (s *Service) complete(ctx context.Context, w *Watch, i inc) {
-	for _, c := range s.targets(ctx, i) {
+// the incident's context now, and its words in lang.
+func (s *Service) complete(ctx context.Context, w *Watch, i inc, lang string) {
+	for _, c := range s.targets(ctx, i, lang) {
 		if c.Target != w.Target {
 			continue
 		}
-		w.TargetName, w.Unit, w.IntervalS = c.TargetName, c.Unit, c.IntervalS
+		w.TargetName, w.Unit, w.IntervalS, w.name = c.TargetName, c.Unit, c.IntervalS, c.name
 		if w.Kind == CheckPasses && c.IntervalS != nil && w.Times != nil {
 			w.NeededS = *w.Times * *c.IntervalS
 		}
+		s.phrase(ctx, lang, &w.Condition) // with the watch's own value, minutes or times
 	}
 	if w.TargetName == "" {
 		w.TargetName = w.Target
@@ -470,7 +531,7 @@ func (s *Service) check(ctx context.Context, i inc, in Input) (Condition, string
 		return Condition{}, "", &FieldError{Field: "note", Reason: "too_long"}
 	}
 	var base *Condition
-	for _, c := range s.targets(ctx, i) {
+	for _, c := range s.targets(ctx, i, s.lang(ctx)) {
 		if c.Target == in.Target {
 			c := c
 			base = &c
@@ -621,7 +682,7 @@ func (s *Service) get(ctx context.Context, wid int64, i inc) (Watch, error) {
 		return Watch{}, ErrNone
 	}
 	w := ws[0]
-	s.complete(ctx, &w, i)
+	s.complete(ctx, &w, i, s.lang(ctx))
 	return w, nil
 }
 
@@ -751,7 +812,7 @@ func (s *Service) Taken(ctx context.Context, id int64) error {
 	}
 	var by string
 	_ = s.DB.Read().QueryRowContext(ctx, `SELECT IFNULL(acknowledged_by, '') FROM incidents WHERE id = ?`, id).Scan(&by)
-	for _, c := range s.targets(ctx, i) {
+	for _, c := range s.targets(ctx, i, s.lang(ctx)) {
 		if c.Target != i.root {
 			continue
 		}
@@ -791,4 +852,56 @@ func (s *Service) Run(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// Reword words the watch events of an incident's timeline in lang, at read time (spec 099): their
+// detail keeps the condition as data (kind, target, value, minutes, times), and the name stored
+// with it is in the language of the day it was written. An event whose target left the incident's
+// context keeps its stored name.
+func (s *Service) Reword(ctx context.Context, id int64, lang string, evs []incident.Event) {
+	var ts []Condition
+	for k := range evs {
+		e := &evs[k]
+		if e.Kind != "watch_started" && e.Kind != "fix_held" && e.Kind != "watch_broken" || e.Detail == nil {
+			continue
+		}
+		if ts == nil {
+			i, err := s.incident(ctx, s.DB.Read(), id)
+			if err != nil {
+				return
+			}
+			ts = s.targets(ctx, i, lang)
+		}
+		d := e.Detail
+		target, _ := d["target"].(string)
+		for _, t := range ts {
+			if t.Target != target {
+				continue
+			}
+			c := t
+			if kind, ok := d["kind"].(string); ok {
+				c.Kind = kind
+			}
+			c.Value, c.Minutes, c.Times = number(d["value"]), whole(d["minutes"]), whole(d["times"])
+			s.phrase(ctx, lang, &c)
+			d["measure"], d["clause"], d["event"] = c.Measure, c.Clause, c.Event
+		}
+	}
+}
+
+func number(v any) *float64 {
+	f, ok := v.(float64)
+	if !ok {
+		return nil
+	}
+	return &f
+}
+
+func whole(v any) *int {
+	f, ok := v.(float64)
+	if !ok {
+		return nil
+	}
+	n := int(f)
+	return &n
 }

@@ -76,7 +76,7 @@ func (s *Service) step(ctx context.Context, w Watch) error {
 	if err != nil {
 		return err
 	}
-	s.complete(ctx, &w, i)
+	s.complete(ctx, &w, i, s.lang(ctx))
 	if i.merged || now.Sub(w.StartedAt) > MaxLife {
 		return s.end(ctx, w, Expired, nil, now)
 	}
@@ -236,10 +236,14 @@ func (s *Service) metricPoints(ctx context.Context, w Watch, now time.Time) ([]p
 			continue
 		}
 		p := point{at: time.UnixMilli(at).UTC(), v: v}
+		// The good side is past the watch's value; at the rule's own value (no margin, a state
+		// flagged 1 or 0 against "> 0") it is the value itself, as the evaluator closes such an
+		// incident when the value is 0 again, not when it goes below 0, which it never does.
+		atRule := *w.Value == t.Value
 		if w.Kind == MetricBelow {
-			p.good, p.back = v < *w.Value, v > t.Value
+			p.good, p.back = v < *w.Value || atRule && v <= *w.Value, v > t.Value
 		} else {
-			p.good, p.back = v > *w.Value, v < t.Value
+			p.good, p.back = v > *w.Value || atRule && v >= *w.Value, v < t.Value
 		}
 		out = append(out, p)
 	}
@@ -394,9 +398,12 @@ func (s *Service) tell(ctx context.Context, w Watch, what string) {
 		return
 	}
 	texts := map[string]string{}
+	i, err := s.incident(ctx, s.DB.Read(), w.IncidentID)
 	for _, lang := range s.Catalog.Languages() {
 		ww := w
-		ww.TargetName = s.nameIn(ctx, w, lang)
+		if err == nil {
+			s.complete(ctx, &ww, i, lang)
+		}
 		switch what {
 		case "started":
 			texts[lang] = s.Words(lang, ww)
@@ -407,31 +414,28 @@ func (s *Service) tell(ctx context.Context, w Watch, what string) {
 	s.Notify(ctx, w.IncidentID, texts)
 }
 
-// nameIn is the target's name in lang.
-func (s *Service) nameIn(ctx context.Context, w Watch, lang string) string {
-	i, err := s.incident(ctx, s.DB.Read(), w.IncidentID)
-	if err != nil {
-		return w.TargetName
-	}
-	if w.Target == i.root {
-		return s.word(lang, i.name)
-	}
-	if n, ok := i.impacted[w.Target]; ok {
-		return s.word(lang, n)
-	}
-	return w.TargetName
-}
-
-// what says the condition in lang: "disk used on nas1 stays under 83%".
+// what says the condition in lang, as a clause: "o uso de disco de / no host nas1 ficar abaixo de
+// 83%" (phrase); a target no longer in the incident's context keeps the words of its kind.
 func (s *Service) what(lang string, w Watch) string {
+	if w.Clause != "" {
+		return w.Clause
+	}
 	msg := func(code string, p map[string]any) string { return s.Catalog.Message(lang, code, p) }
 	switch w.Kind {
 	case CheckPasses:
-		return msg("watch_what_check", map[string]any{"name": w.TargetName, "times": deref(w.Times)})
+		return msg("watch_cond_check", map[string]any{"measure": w.TargetName, "times": deref(w.Times)})
 	case MetricAbove:
-		return msg("watch_what_above", map[string]any{"name": w.TargetName, "value": Format(w.Value, w.Unit)})
+		return msg("watch_cond_above", map[string]any{"measure": w.TargetName, "value": FormatIn(lang, w.Value, w.Unit)})
 	}
-	return msg("watch_what_below", map[string]any{"name": w.TargetName, "value": Format(w.Value, w.Unit)})
+	return msg("watch_cond_below", map[string]any{"measure": w.TargetName, "value": FormatIn(lang, w.Value, w.Unit)})
+}
+
+// measure is what a watch watches, a noun phrase in lang.
+func measure(w Watch) string {
+	if w.Measure != "" {
+		return w.Measure
+	}
+	return w.TargetName
 }
 
 func deref(n *int) int {
@@ -494,16 +498,28 @@ func (s *Service) ending(lang string, w Watch) string {
 		if w.LastDataAt != nil {
 			at = w.LastDataAt.UTC().Format("15:04 UTC")
 		}
-		if w.Kind == CheckPasses {
-			return msg("watch_broken_check", map[string]any{"name": w.TargetName, "at": at})
+		switch {
+		case w.Kind == CheckPasses:
+			return msg("watch_broken_check", map[string]any{"name": measure(w), "at": at})
+		case w.Event:
+			return msg("watch_broken_event", map[string]any{"at": at})
 		}
-		return msg("watch_broken_metric", map[string]any{"name": w.TargetName, "value": Format(w.LastValue, w.Unit), "at": at})
+		return msg("watch_broken_metric", map[string]any{"name": measure(w), "value": FormatIn(lang, w.LastValue, w.Unit), "at": at})
 	case Expired:
 		return msg("watch_expired", nil)
 	case Stopped:
 		return msg("watch_stopped", nil)
 	}
 	return ""
+}
+
+// FormatIn is Format as lang writes numbers: "1,5 GiB" in Portuguese.
+func FormatIn(lang string, v *float64, unit string) string {
+	out := Format(v, unit)
+	if strings.HasPrefix(lang, "pt") {
+		out = strings.ReplaceAll(out, ".", ",")
+	}
+	return out
 }
 
 // Format writes a value with its threshold's unit, briefly: "83%", "1.5 GiB", "250 ms".
@@ -546,9 +562,8 @@ func (s *Service) HeldLine(ctx context.Context, lang string, id int64) (line, no
 	}
 	w := ws[0]
 	if i, err := s.incident(ctx, s.DB.Read(), id); err == nil {
-		s.complete(ctx, &w, i)
+		s.complete(ctx, &w, i, lang)
 	}
-	w.TargetName = s.nameIn(ctx, w, lang)
 	held := strconv.Itoa(max(1, w.HeldS/60)) + " min"
 	line = s.Catalog.Message(lang, "knowledge_draft_held", map[string]any{"what": s.what(lang, w), "duration": held})
 	if w.Note != nil {

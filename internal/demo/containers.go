@@ -82,7 +82,7 @@ func demoContainers(now time.Time) []ctrSpec {
 		{host: "docker1", name: coolApps[2], image: "registry.example.test/status-board:77c0d3e", app: coolApps[2], labels: coolify(coolApps[2]),
 			cpu: 0.02, memMiB: 95, net: 0.3e6},
 		{host: "docker1", name: "image-resizer", image: "registry.example.test/image-resizer:1.8.2", cpu: 0.08, memMiB: 220, limitMiB: 512, net: 0.7e6,
-			exits: []time.Time{ago(6*day + 2*hour), ago(6*day + 2*hour - 9*time.Minute), ago(6*day + 2*hour - 19*time.Minute)}},
+			exits: []time.Time{ago(6*day + 2*hour), ago(6*day + 2*hour - 9*time.Minute), ago(6*day + 2*hour - 19*time.Minute), ago(6*day + 2*hour - 27*time.Minute)}},
 		{host: "docker1", name: "report-builder", image: "registry.example.test/report-builder:0.9.4", cpu: 0.06, memMiB: 330, limitMiB: 768, net: 0.2e6,
 			oom: ago(4*day + 3*hour)},
 		{host: "docker1", name: "ddns-updater", image: "qmcgaw/ddns-updater:2", cpu: 0.005, memMiB: 12, net: 0.01e6,

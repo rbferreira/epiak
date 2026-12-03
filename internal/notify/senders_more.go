@@ -62,9 +62,14 @@ func (s *Service) compose(ctx context.Context, ch Resolved, d *Delivery) *compos
 	vars := r.Vars(ch.Language, snap, now)
 	r.addKnowledge(ctx, ch.Language, snap, vars)
 	r.addCause(ctx, ch.Language, snap, vars, d.payload.Event == incident.EventOpened || d.payload.Event == incident.EventUnstable)
-	r.Away(vars, ch.Language, d.payload.Event, d.payload.DownS)
+	r.lifecycle(vars, ch.Language, d.payload)
 	if w := d.payload.watchFor(ch.Language); w != "" {
 		vars["watch"] = w
+	}
+	// A closing message never reads as a lone "✅": without a sentence of how it ended, it says
+	// that the incident closed (spec 099).
+	if d.payload.Event == incident.EventResolved && vars["closing"] == "" && d.payload.Incident != nil {
+		vars["closing"] = r.Catalog.Message(ch.Language, "notify_closing_fallback", map[string]any{"title": vars["title"]})
 	}
 	return &composer{s: s, ch: ch, d: d, snap: snap, vars: vars, now: now, ctx: ctx}
 }
@@ -231,9 +236,35 @@ func (s *Service) sendNtfy(ctx context.Context, ch Resolved, d *Delivery) error 
 
 // ---- Slack ----------------------------------------------------------------------------------
 
-// slackEscape escapes the three characters Slack reads as markup.
+// slackEscape escapes the three characters Slack reads as markup, and keeps a name's own emphasis
+// characters (a Coolify resource may be called "blog_*[prod]") from turning into bold or italic: a
+// word joiner after each one breaks Slack's pattern and shows nothing. Links are left as they are.
 func slackEscape(s string) string {
-	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
+	s = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
+	return outsideLinks(s, strings.NewReplacer("*", "*\u2060", "_", "_\u2060", "~", "~\u2060", "`", "`\u2060").Replace)
+}
+
+// discordEscape keeps names and reasons from being read as Discord markdown (bold, a masked link,
+// a spoiler, a heading): each markdown character outside a link gets a backslash, which Discord hides.
+func discordEscape(s string) string {
+	md := strings.NewReplacer("\\", "\\\\", "*", "\\*", "_", "\\_", "~", "\\~", "`", "\\`", "|", "\\|", "[", "\\[", "]", "\\]",
+		"(", "\\(", ")", "\\)", "#", "\\#", ">", "\\>")
+	return outsideLinks(s, md.Replace)
+}
+
+// outsideLinks applies fn to every word of s that is not a web address, keeping spaces and lines.
+func outsideLinks(s string, fn func(string) string) string {
+	words := strings.SplitAfter(s, " ")
+	for i, w := range words {
+		lines := strings.SplitAfter(w, "\n")
+		for j, l := range lines {
+			if !strings.HasPrefix(l, "http://") && !strings.HasPrefix(l, "https://") {
+				lines[j] = fn(l)
+			}
+		}
+		words[i] = strings.Join(lines, "")
+	}
+	return strings.Join(words, "")
 }
 
 func (s *Service) sendSlack(ctx context.Context, ch Resolved, d *Delivery) error {
@@ -264,9 +295,9 @@ const discordGray = 0x6B7280
 
 func discordPayload(text string, color int, link string) map[string]any {
 	head, body := splitFirst(text)
-	embed := map[string]any{"title": truncate(head, 256), "color": color}
+	embed := map[string]any{"title": truncate(discordEscape(head), 256), "color": color}
 	if body != "" {
-		embed["description"] = truncate(body, 4000)
+		embed["description"] = truncate(discordEscape(body), 4000)
 	}
 	if link != "" {
 		embed["url"] = link
@@ -461,7 +492,7 @@ func (s *Service) buildMail(c *composer, text string, root bool) ([]byte, error)
 	subject := oneLine("[Epiak] " + truncate(firstLine(text), 100))
 	var msgID, rootID string
 	if c.hasIncident() {
-		subject = oneLine(s.Renderer.Catalog.Message(ch.Language, "notify_email_subject", map[string]any{"id": c.snap.ID, "target": c.vars["target"]}))
+		subject = oneLine(s.Renderer.Catalog.Message(ch.Language, "notify_email_subject", map[string]any{"id": c.snap.ID, "target": c.vars["target"], "title": c.vars["title"]}))
 		rootID = incidentRootID(c.snap.ID, domain)
 		msgID = "<epiak-incident-" + strconv.FormatInt(c.snap.ID, 10) + "-" + randomHex(6) + "@" + domain + ">"
 		if root {

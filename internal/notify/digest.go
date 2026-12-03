@@ -203,7 +203,7 @@ func (s *Service) digestText(lang string, open, resolved []digestItem) string {
 		}
 	}
 	section(msg("notify_digest_open", map[string]any{"count": len(open)}), open, func(it digestItem) string {
-		parts := []string{markers[it.snap.Severity] + " " + r.Name(lang, it.snap.RootName), r.Reason(lang, it.snap.Reason),
+		parts := []string{markers[it.snap.Severity] + " " + r.Title(lang, it.snap), r.ReasonOf(lang, it.snap),
 			msg("notify_digest_since", map[string]any{"at": Stamp(it.snap.OpenedAt, loc)})}
 		if it.snap.AcknowledgedBy != nil {
 			parts = append(parts, msg("notify_digest_ack", map[string]any{"by": *it.snap.AcknowledgedBy}))
@@ -218,7 +218,7 @@ func (s *Service) digestText(lang string, open, resolved []digestItem) string {
 		if it.snap.ResolvedAt != nil {
 			end = *it.snap.ResolvedAt
 		}
-		return "✓ " + r.Name(lang, it.snap.RootName) + " · " + msg("notify_digest_for", map[string]any{"duration": Duration(end.Sub(it.snap.OpenedAt))})
+		return "✓ " + r.Title(lang, it.snap) + " · " + msg("notify_digest_for", map[string]any{"duration": Duration(end.Sub(it.snap.OpenedAt))})
 	})
 	if more := len(open) + len(resolved) - (maxDigestLines - budget); more > 0 {
 		fmt.Fprintf(&b, "\n\n%s", msg("notify_digest_more", map[string]any{"count": more}))

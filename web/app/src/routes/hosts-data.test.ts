@@ -241,11 +241,22 @@ describe("groupCounts", () => {
 // Spec 096 (#315): a host's own incident is on its row while the host answers and the incident is
 // still open; the row words it apart, not as a threshold's name.
 describe("alertName", () => {
-  it("names a threshold by its part and short value", () => {
-    expect(alertName({ root: "threshold:4/a", root_name: "app-node3 · swap", reason: "100.0%, above 90%" }, "app-node3")).toBe("swap 100.0%");
-    expect(alertName({ root: "threshold:21/b", root_name: "web-1 on docker1 · unhealthy", reason: "the container's own health check fails" }, "docker1")).toBe(
-      "web-1 on docker1 · unhealthy",
-    );
+  it("names a threshold by its title without the host, and its short value (spec 099)", () => {
+    const cases: [string, string, string, string][] = [
+      ["Heavy swap use on app-node3", "100.0% (limit 80%)", "app-node3", "Heavy swap use 100.0%"],
+      ["Pouca memória em web1", "4,2% (limite 5%)", "web1", "Pouca memória 4,2%"],
+      ["Disk /var almost full on web1", "91.5% (limit 90%)", "web1", "Disk /var almost full 91.5%"],
+      ["blog on docker1 fails its health check", "the check is the container's own, set in its image or compose file", "docker1", "blog fails its health check"],
+      ["web1 restarted without a clean shutdown", "less than an hour ago", "web1", "restarted without a clean shutdown"],
+      ["Errors on port 3 of sw1", "0.5 (limit 0.1)", "sw1", "Errors on port 3 0.5"],
+      // a rule's own name, as spec 002 writes it
+      ["cpu_hot · app-node3", "the rule's expression returns 1", "app-node3", "cpu_hot"],
+      // another host's name is not taken for this one's
+      ["Low memory on web10", "4.2% (limit 5%)", "web1", "Low memory on web10 4.2%"],
+    ];
+    for (const [root_name, reason, host, want] of cases) {
+      expect(alertName({ root: "threshold:4/a", root_name, reason }, host)).toBe(want);
+    }
   });
   it("never returns an empty label", () => {
     expect(alertName({ root: "threshold:4/a", root_name: "", reason: "no reply" }, "app-node3")).toBe("threshold:4/a");
@@ -254,5 +265,16 @@ describe("alertName", () => {
   });
   it("leaves the host's own incident to the row", () => {
     expect(alertName({ root: "host:sensor1", root_name: "sensor1", reason: "no reply to ping" }, "sensor1")).toBeNull();
+  });
+});
+
+// MESSAGES.md: a host's row calls a limit by its short name from the server, with its value.
+describe("alertName with the server's short name", () => {
+  it("shows the part and the current value", () => {
+    const i = { root: "threshold:4/a", root_name: "O host web1 está com pouca memória", reason: "agora 4,2% · limite 5%", part: "pouca memória" };
+    expect(alertName(i, "web1")).toBe("pouca memória · 4,2%");
+    expect(alertName({ ...i, reason: "now 12.5% · limit 5%", part: "low memory" }, "web1")).toBe("low memory · 12.5%");
+    expect(alertName({ ...i, reason: "o serviço parou com erro e não voltou sozinho", part: "serviço chronyd falhou" }, "web1")).toBe("serviço chronyd falhou");
+    expect(alertName({ ...i, reason: "há 9 dias", part: "reinício pendente" }, "web1")).toBe("reinício pendente · há 9 dias");
   });
 });

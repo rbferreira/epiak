@@ -102,6 +102,7 @@ type Signals struct {
 	kmsg    *kmsgReader
 	kmsgOff bool // the kernel log cannot be read: the vmstat fallback applies
 	oomSeen *uint64
+	oomHint *oomHint // the last "oom-kill:" line, until its victim's line arrives
 	dirty   bool
 	upd     *updates
 	ctx     context.Context // ended by Stop: the package manager commands go with the agent

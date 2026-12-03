@@ -86,6 +86,18 @@ describe("rows", () => {
     expect(w("reboot_required").fact).toBe("Required for 9 days");
   });
 
+  it("says where the latest out-of-memory kill happened (#329)", () => {
+    const one = (value: Record<string, unknown>) => words(base([{ id: "oom", state: "note", value: { kills_24h: 8, ...value } }]))("oom");
+    expect(one({ last_scope: "host", last_process: "java" }).note).toBe("The whole machine ran out of memory; java was stopped");
+    expect(one({ last_scope: "cgroup", last_process: "notes-server", last_place_kind: "lxc", last_place: "notes", last_place_named: true }).note).toBe(
+      "notes reached its own memory limit and notes-server was stopped; the host was not out of memory",
+    );
+    expect(one({ last_scope: "cgroup", last_process: "app", last_place_kind: "lxc", last_place: "117", last_place_named: false }).note).toContain("container 117 reached");
+    expect(one({ last_scope: "cgroup", last_process: "app", last_place_kind: "service", last_place: "foo.service" }).note).toContain("the foo service reached");
+    expect(one({ last_scope: "cgroup" }).note).toBe("A container or service reached its own memory limit and a program was stopped; the host was not out of memory");
+    expect(one({}).note).toBe("");
+  });
+
   it("says unknown plainly, with why", () => {
     const w = words(
       base(

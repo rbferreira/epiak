@@ -126,6 +126,9 @@ func TestBrokenPackagesAreRefused(t *testing.T) {
 		"proxmox with keep": strings.Replace(good, "source: host", "source: proxmox", 1),
 		"bad missing":       strings.Replace(good, "thresholds: []", "thresholds: [{name: t, expr: up, op: '>', value: 1, severity: high, missing: forever}]", 1),
 		"bad held_while":    strings.Replace(good, "thresholds: []", "thresholds: [{name: t, expr: up, op: '>', value: 1, severity: high, held_while: 'up =='}]", 1),
+		"bad ended_when":    strings.Replace(good, "thresholds: []", "thresholds: [{name: t, expr: up, op: '>', value: 1, severity: high, ended_when: 'up ==', ended_proof: up}]", 1),
+		"ended_when alone":  strings.Replace(good, "thresholds: []", "thresholds: [{name: t, expr: up, op: '>', value: 1, severity: high, ended_when: up}]", 1),
+		"ended occurrence":  strings.Replace(good, "thresholds: []", "thresholds: [{name: t, expr: up, op: '>', value: 1, severity: high, ended_when: up, ended_proof: up, occurrence: true}]", 1),
 	} {
 		fsys := fstest.MapFS{"defs/x.yaml": {Data: []byte(body)}}
 		if _, err := load(fsys, "defs", query.Parse); err == nil {
@@ -267,6 +270,17 @@ func TestLinuxContainerRules(t *testing.T) {
 		th, ok := got[name]
 		if !ok || len(th.Labels) != 1 || th.Labels[0] != "container" || th.HeldWhile != "epiak_docker_up == 0" {
 			t.Errorf("%s: %+v", name, th)
+		}
+	}
+	// A series that exists only while its condition holds says when it ended (issue 326); a value
+	// that is 0 when fine, or an occurrence, does not.
+	for name, th := range got {
+		want := slices.Contains([]string{"unit_failed", "kernel_fault", "reboot_required", "security_updates"}, name)
+		if (th.EndedWhen != "") != want || (th.EndedProof != "") != want {
+			t.Errorf("%s: ended_when %q, want one: %v", name, th.EndedWhen, want)
+		}
+		if th.EndedWhen != "" && th.Occurrence {
+			t.Errorf("%s: an occurrence ends by its window, not by ended_when", name)
 		}
 	}
 	for _, name := range []string{"kernel_fault", "reboot_required", "security_updates"} {

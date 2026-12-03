@@ -1,0 +1,43 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, changes of spec 099
+  version: 0.99.0
+  description: >
+    Two values of an incident's `resolution`, and the words rendered from coded titles and reasons.
+    No field changes shape. Errors and authentication are as in specs 001 and 004.
+paths:
+  /incidents:
+    get:
+      summary: The incidents, as in spec 002
+      description: >
+        `resolution` may also be `on_demand` (closed because its object belongs to a host that is On
+        demand and off; the timeline's `resolved` event carries `by` when the closing follows a person
+        marking the host) and `noted` (an occurrence, something that happened, whose window ended).
+        Rows stored before this version keep their value. `root_name` and `reason` are rendered in the
+        reader's language from their coded form as before; a Coolify container is named by its
+        resource.
+      responses:
+        "200": { description: The incidents }
+  /containers/events:
+    get:
+      summary: What containers did, as in spec 081
+      description: >
+        Each event may carry `title`: the name a person knows the container by (its Coolify resource,
+        and its component when the resource runs several containers on the host), when it differs
+        from `container`. Optional; absent otherwise.
+      responses:
+        "200": { description: The events }
+  /templates:
+    get:
+      summary: The template variables, as in spec 002
+      description: >
+        `variables` also lists `outcome`: "resolved" when the incident came back, "closed" when it
+        ended for another reason (On demand, disabled, maintenance, removed, no data, noted), in the
+        channel's language.
+      responses:
+        "200": { description: The variables }
+components:
+  schemas:
+    Resolution:
+      type: [string, "null"]
+      enum: [recovered, merged, removed, no_data, maintenance, disabled, on_demand, noted, null]

@@ -11,9 +11,11 @@ package diagnose
 import (
 	"context"
 	"log/slog"
+	"os"
 	"strings"
 	"time"
 
+	"github.com/rbferreira/epiak/internal/agent/collect"
 	"github.com/rbferreira/epiak/internal/agent/runner"
 	"github.com/rbferreira/epiak/internal/agentproto"
 )
@@ -23,6 +25,19 @@ const Timeout = 10 * time.Second
 
 // processLines is how many lines of the process list are kept, the header included.
 const processLines = 16
+
+// systemdBooted says whether the host runs systemd; without it the service diagnostic asks OpenRC.
+var systemdBooted = func() bool { _, err := os.Stat("/run/systemd/system"); return err == nil }
+
+// busyboxPS says whether the host's ps is BusyBox's (Alpine), which has neither --sort nor pcpu.
+var busyboxPS = func() bool {
+	for _, p := range []string{"/bin/ps", "/usr/bin/ps"} {
+		if t, err := os.Readlink(p); err == nil {
+			return strings.Contains(t, "busybox")
+		}
+	}
+	return false
+}
 
 // Sender takes the reports: the connection to the server.
 type Sender interface {
@@ -51,8 +66,21 @@ func Command(name, param string) (prog string, args []string, ok bool) {
 	case agentproto.DiagDisk:
 		return "df", []string{"-P", "-h"}, true
 	case agentproto.DiagService:
+		if !systemdBooted() {
+			// OpenRC names a service without the suffix a systemd unit has, and rc-service looks
+			// the name up in /etc/init.d: a name that is not a plain service name is refused.
+			name := strings.TrimSuffix(param, ".service")
+			if !collect.ValidServiceName(name) {
+				return "", nil, false
+			}
+			return "rc-service", []string{name, "status"}, true
+		}
 		return "systemctl", []string{"status", "--no-pager", "--lines=0", "--", param}, true
 	case agentproto.DiagProcesses:
+		if busyboxPS() {
+			// BusyBox's top, one batch snapshot, lists the processes by their share of the CPU.
+			return "top", []string{"-b", "-n", "1"}, true
+		}
 		return "ps", []string{"-eo", "pid,user,pcpu,pmem,comm", "--sort=-pcpu"}, true
 	}
 	return "", nil, false
