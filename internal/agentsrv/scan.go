@@ -38,6 +38,15 @@ func (s *Service) CanScan(host string) bool {
 	return st != nil && st.scan
 }
 
+// CanExclude reports whether the host's agent is connected and reads the list of addresses that are
+// never scanned (spec 106).
+func (s *Service) CanExclude(host string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := s.streams[host]
+	return st != nil && st.scan && st.scanExclude
+}
+
 // setCanScan remembers whether the host's agent announced it can scan, so that an agent that is
 // offline is still known to be able to (or not). Written when the agent connects.
 func (s *Service) setCanScan(ctx context.Context, host string, can bool) {
@@ -48,6 +57,15 @@ func (s *Service) setCanScan(ctx context.Context, host string, can bool) {
 	if err != nil {
 		s.cfg.Log.WarnContext(ctx, "remembering that the agent can scan failed", "host", host, "err", err)
 	}
+}
+
+// CancelScan asks the host's agent to stop the scan with this id. It is false when the agent is not
+// connected or does not know the request (it announced no FeatureScanExclude).
+func (s *Service) CancelScan(host string, id int64) bool {
+	if !s.CanExclude(host) {
+		return false
+	}
+	return s.Send(host, agentproto.Request{Type: agentproto.TypeScanCancel, Scan: &agentproto.ScanJob{ID: id}}) == nil
 }
 
 // RunScan asks the host's agent to scan the job's range and waits for its final report, passing

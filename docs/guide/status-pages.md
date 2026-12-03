@@ -2,7 +2,8 @@
 
 A status page shows a few services you choose to people who have no Epiak login: a family, a team,
 a customer. **Nothing is public by default.** A page exists only after an administrator publishes it
-in **Settings > Status pages**; publishing, changing, renewing the link and revoking are all in the
+in **Charts → Status pages** (the third tab of Charts, beside *My charts* and *Panels*; the old
+`/settings/status-pages` address goes there); publishing, changing, renewing the link and revoking are all in the
 audit log.
 
 ## What a page shows

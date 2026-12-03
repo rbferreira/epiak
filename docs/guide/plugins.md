@@ -12,7 +12,13 @@ Proxmox VE and Coolify are still built in; they move behind this contract later.
 
 ## Installing
 
-Only an administrator installs, configures and activates a plugin, in **Settings › Plugins**:
+Only an administrator installs, configures and activates a plugin. **Plugins** is a group of its own
+in the Settings index, and its screen lists every installed plugin as a row: its name, a mark (*On*,
+*Off* or *Failing*), its version, who made it, how many objects it reads and when it last read. The
+row's one button is **Turn on** (for a plugin that is off and ready) or **Open**; behind the toggle
+at its right are **Turn off**, which keeps everything and only stops reading, and **Remove**, which
+first says what goes with it (its settings, the hosts it created and, for those, their history stays;
+the hosts it adopted stay, no longer read by it). Installing is in **Settings › Plugins**:
 
 - **Upload a plugin**: choose the `.wasm` module and, if it came with one, its `.sig` signature file.
   It is installed under the name it describes, or under another you give (install the same module

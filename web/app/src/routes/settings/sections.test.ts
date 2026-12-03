@@ -7,7 +7,7 @@ import { grouped, sections } from "./sections";
 describe("grouped", () => {
   it("puts My settings first, then the groups in order, every section once", () => {
     const g = grouped(sections);
-    expect(g.map((x) => x.group)).toEqual([null, "alerts", "access", "system", "advanced"]);
+    expect(g.map((x) => x.group)).toEqual([null, "alerts", "access", "system", "plugins", "advanced"]);
     expect(g[0]?.items.map((x) => x.key)).toEqual(["me"]);
     expect(g.flatMap((x) => x.items)).toHaveLength(sections.length);
   });
@@ -23,5 +23,13 @@ describe("grouped", () => {
   it("lists Coolify and Epiak itself under System", () => {
     const system = grouped(sections).find((x) => x.group === "system");
     expect(system?.items.map((x) => x.key)).toEqual(expect.arrayContaining(["clusters", "coolify", "ai", "inside"]));
+  });
+  it("lists Plugins as a group of its own, apart from the system screens (spec 107)", () => {
+    const g = grouped(sections);
+    expect(g.find((x) => x.group === "plugins")?.items.map((x) => x.to)).toEqual(["/settings/plugins"]);
+    expect(g.find((x) => x.group === "system")?.items.map((x) => x.to)).not.toContain("/settings/plugins");
+  });
+  it("no longer holds the status pages: they are in Charts (spec 107)", () => {
+    expect(sections.map((x) => x.to)).not.toContain("/settings/status-pages");
   });
 });

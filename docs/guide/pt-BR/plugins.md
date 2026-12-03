@@ -13,7 +13,13 @@ tarde.
 
 ## Instalando
 
-Só um administrador instala, configura e ativa um plugin, em **Configurações › Plugins**:
+Só um administrador instala, configura e ativa um plugin. **Plugins** é um grupo à parte no índice de
+Configurações, e a tela dele lista cada plugin instalado como uma linha: o nome, uma marca (*Ligado*,
+*Desligado* ou *Falhando*), a versão, quem o fez, quantos objetos ele lê e quando leu por último. O
+único botão da linha é **Ligar** (para um plugin desligado e pronto) ou **Abrir**; atrás do botão de
+três pontos, à direita, ficam **Desligar**, que mantém tudo e só para de ler, e **Remover**, que antes
+diz o que vai junto (as configurações dele, os hosts que ele criou, cujo histórico fica, e os que ele
+adotou, que ficam sem mais serem lidos por ele). A instalação é em **Configurações › Plugins**:
 
 - **Enviar um plugin**: escolha o módulo `.wasm` e, se veio com um, o arquivo de assinatura `.sig`.
   Ele é instalado com o nome que descreve, ou com outro que você der (instale o mesmo módulo duas

@@ -12,11 +12,13 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/rbferreira/epiak/internal/clock"
 	"github.com/rbferreira/epiak/internal/db"
+	"github.com/rbferreira/epiak/internal/netscan"
 )
 
 // Settings are the server-wide choices of discovery.
@@ -49,6 +51,9 @@ type Range struct {
 	LastScanFound   *int       `json:"last_scan_found"`
 	LastScanS       *int64     `json:"last_scan_s"`
 	LastScanError   string     `json:"last_scan_error,omitempty" i18n:"external"`
+	// Spec 106: how many of its addresses are never scanned now, and how many the last scan left out.
+	Excluded        int `json:"excluded"`
+	LastScanSkipped int `json:"last_scan_skipped"`
 	// Spec 070: who scans the range. ScanFrom is "server" or "agent"; Agent is the host whose agent scans
 	// it (empty when its host was removed). A scan skipped because the agent was away is shown with
 	// its time and a code ("agent_offline", "agent_too_old", "agent_removed").
@@ -130,6 +135,10 @@ type Store struct {
 	Clock clock.Clock
 
 	oui atomic.Pointer[OUI]
+
+	exclMu      sync.Mutex
+	excl        *netscan.Exclusions // the list as it is now (see currentExclusions)
+	exclChanged chan struct{}
 }
 
 // SetOUI loads the vendor registry the devices are read with; nil unloads it (the setting is off).
@@ -228,7 +237,7 @@ func (s *Store) PutSettingsTx(ctx context.Context, tx *sql.Tx, in Settings, vers
 }
 
 const rangeColumns = `id, name, cidr, schedule_enabled, interval_s, version, updated_at, last_scan_at, last_scan_found, last_scan_s, last_scan_error,
-	scan_from, COALESCE((SELECT name FROM hosts WHERE id = agent_host_id), ''), last_skip_at, last_skip_reason`
+	scan_from, COALESCE((SELECT name FROM hosts WHERE id = agent_host_id), ''), last_skip_at, last_skip_reason, last_scan_skipped`
 
 func scanRange(row interface{ Scan(...any) error }) (Range, error) {
 	var r Range
@@ -237,7 +246,7 @@ func scanRange(row interface{ Scan(...any) error }) (Range, error) {
 	var found, secs sql.NullInt64
 	var skipAt string
 	if err := row.Scan(&r.ID, &r.Name, &r.CIDR, &r.ScheduleEnabled, &r.IntervalS, &r.Version, &updated, &last, &found, &secs, &lastErr,
-		&r.ScanFrom, &r.Agent, &skipAt, &r.LastSkipReason); err != nil {
+		&r.ScanFrom, &r.Agent, &skipAt, &r.LastSkipReason, &r.LastScanSkipped); err != nil {
 		return Range{}, err
 	}
 	r.UpdatedAt, _ = db.ParseTime(updated)
@@ -278,7 +287,26 @@ func (s *Store) ListRanges(ctx context.Context) ([]Range, error) {
 		}
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	_ = rows.Close()
+	ex, err := s.Exclusions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Excluded = excludedIn(out[i], ex)
+	}
+	return out, nil
+}
+
+// excludedIn is how many of the range's addresses are excluded.
+func excludedIn(r Range, ex netscan.Exclusions) int {
+	if p, err := ParseCIDR(r.CIDR); err == nil {
+		return ex.CountIn(p)
+	}
+	return 0
 }
 
 // GetRange returns one range.
@@ -290,6 +318,11 @@ func (s *Store) GetRange(ctx context.Context, id int64) (Range, error) {
 	if err != nil {
 		return Range{}, fmt.Errorf("discovery: range: %w", err)
 	}
+	ex, err := s.Exclusions(ctx)
+	if err != nil {
+		return Range{}, err
+	}
+	r.Excluded = excludedIn(r, ex)
 	return r, nil
 }
 
@@ -439,7 +472,18 @@ func (s *Store) upsert(ctx context.Context, rangeID int64, found []Found, hostID
 	created := 0
 	now := db.FormatTime(s.Clock.Now())
 	err := s.DB.Write(ctx, func(tx *sql.Tx) error {
+		// An excluded address is never recorded, whatever sent it: a scan that was running when the entry
+		// was added, an agent that does not know the list. The list is read in this transaction, so that
+		// the check and the insert are serial with the creation of an entry and its purge of the devices.
+		ex, err := exclusionsTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		created = 0 // a transaction that is tried again starts over
 		for _, f := range found {
+			if ex.Contains(f.Address) {
+				continue
+			}
 			names, _ := json.Marshal(nonNil(f.Names))
 			ports, _ := json.Marshal(append([]int{}, f.Ports...))
 			addr := f.Address.String()

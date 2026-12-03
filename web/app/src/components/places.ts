@@ -20,7 +20,6 @@ export const places: Place[] = [
   { to: "/incidents", go: "i", icon: "incidents", label: "rail.incidents", title: "nav.incidents", phone: true },
   { to: "/knowledge", go: "k", icon: "knowledge", label: "rail.knowledge", title: "nav.knowledge" },
   { to: "/hosts", go: "h", icon: "hosts", label: "rail.hosts", title: "nav.hosts", phone: true },
-  { to: "/containers", go: "d", icon: "containers", label: "rail.containers", title: "nav.containers" },
   { to: "/network-map", go: "m", icon: "map", label: "rail.map", title: "nav.map" },
   { to: "/insights", go: "n", icon: "insights", label: "rail.insights", title: "nav.insights" },
   { to: "/availability", go: "a", icon: "availability", label: "rail.availability", title: "nav.availability" },

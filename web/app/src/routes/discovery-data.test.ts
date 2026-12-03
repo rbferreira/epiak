@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { absent, adoptSummary, asView, canAdd, displayName, grouped, isBusy, isNew, labelsText, matching, parseLabels, parsePorts, percent, portsShort, portsText, runningOn, scanErrorCode, scanFromBody, scanFromChoice, sharedZone, shortVendor, shownState, viewCounts, type Device } from "./discovery-data";
+import { absent, adoptSummary, asView, canAdd, describeEntry, displayName, grouped, isBusy, isNew, labelsText, matching, parseLabels, parsePorts, percent, portsShort, portsText, runningOn, scanErrorCode, scanFromBody, scanFromChoice, sharedZone, shortVendor, shownState, viewCounts, type Device } from "./discovery-data";
 
 const dev = (over: Partial<Device>): Device => ({
   id: 1,
@@ -176,5 +176,20 @@ describe("spec 077: views, groups and short forms", () => {
     const now = new Date("2026-11-27T12:00:00Z").getTime();
     expect(absent(dev({ last_seen: "2026-11-26T11:00:00Z" }), now)).toBe(true);
     expect(absent(dev({ last_seen: "2026-11-27T11:00:00Z" }), now)).toBe(false);
+  });
+});
+
+describe("describeEntry", () => {
+  it("reads the three forms and counts their addresses", () => {
+    expect(describeEntry("192.0.2.7")).toEqual({ kind: "address", addresses: 1 });
+    expect(describeEntry(" 192.0.2.10 - 192.0.2.20 ")).toEqual({ kind: "range", addresses: 11 });
+    expect(describeEntry("192.0.2.0/28")).toEqual({ kind: "network", addresses: 16 });
+    expect(describeEntry("192.0.2.7/32")).toEqual({ kind: "network", addresses: 1 });
+    expect(describeEntry("10.0.0.0/8")).toEqual({ kind: "network", addresses: 16777216 });
+  });
+  it("says nothing for what is not one of them, and leaves the sentence to the server", () => {
+    for (const bad of ["", "web1", "192.0.2", "192.0.2.256", "192.0.2.20-192.0.2.10", "192.0.2.1-", "192.0.2.0/33", "192.0.2.0/", "2001:db8::1", "192.0.2.1-192.0.2.2-192.0.2.3"]) {
+      expect(describeEntry(bad), bad).toBeNull();
+    }
   });
 });

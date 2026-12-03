@@ -64,6 +64,53 @@ export interface DiscoveryRange {
   agent?: string;
   last_skip_at?: string | null;
   last_skip_reason?: string;
+  // Spec 106: how many of its addresses are never scanned now, and how many the last scan left out.
+  excluded?: number;
+  last_scan_skipped?: number;
+}
+
+// An address, a range of addresses or a network that discovery never scans (spec 106).
+export type ExclusionKind = "address" | "range" | "network";
+
+export interface DiscoveryExclusion {
+  id: number;
+  entry: string;
+  kind: ExclusionKind;
+  note: string;
+  addresses: number;
+  covers: string[]; // the registered ranges it covers whole: they will find nothing
+  created_by: string;
+  created_at: string;
+  version: number;
+}
+
+const ipv4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+
+const number = (a: string): number | null => {
+  if (!ipv4.test(a)) return null;
+  return a.split(".").reduce((n, o) => n * 256 + Number(o), 0);
+};
+
+// describeEntry says what the text typed in the list of addresses never scanned reads as, so the form
+// can show it before saving: an address, a range of addresses or a network, and how many addresses it
+// covers. It is null when the text is not one of the three (the server says what to write, and is the
+// one that decides). It does not try to be the parser: that is the server's.
+export function describeEntry(text: string): { kind: ExclusionKind; addresses: number } | null {
+  const s = text.trim();
+  if (s.includes("/")) {
+    const [a, bits, extra] = s.split("/").map((x) => x.trim());
+    const n = number(a ?? "");
+    if (extra !== undefined || n === null || !/^\d{1,2}$/.test(bits ?? "") || Number(bits) > 32) return null;
+    return { kind: "network", addresses: 2 ** (32 - Number(bits)) };
+  }
+  if (s.includes("-")) {
+    const [from, to, extra] = s.split("-").map((x) => x.trim());
+    const a = number(from ?? "");
+    const b = number(to ?? "");
+    if (extra !== undefined || a === null || b === null || b < a) return null;
+    return { kind: "range", addresses: b - a + 1 };
+  }
+  return number(s) === null ? null : { kind: "address", addresses: 1 };
 }
 
 export interface DiscoverySettings {

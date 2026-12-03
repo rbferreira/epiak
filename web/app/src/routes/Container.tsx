@@ -52,11 +52,13 @@ export default function Container() {
   const label = labelOf(k);
   return (
     <article className={m.page}>
-      <BackLink to={`/hosts/${hostPath}`} label={name} />
+      <BackLink to="/hosts?view=containers" remembered="/containers" label={t("hosts.view_containers")} />
       <div>
         <h1 className={m.title}>{label.title}</h1>
         {label.raw && <p className={m.rawName}>{label.raw}</p>}
         <p className={m.lead}>
+          <Link to={`/hosts/${hostPath}`}>{name}</Link>
+          {" · "}
           {stateText(k, now, t)}
           {why.length > 0 && ` · ${why.map((r) => t("containers.why_" + r)).join(", ")}`}
           {k.incident && (

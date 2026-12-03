@@ -16,7 +16,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => srv?.stop());
 
-const screens = ["/", "/incidents", "/hosts", "/hosts/web1", "/charts", "/availability", "/explore", "/charts/panels", "/settings/me", "/hosts/new", "/channels/new", "/network-map", "/containers"];
+const screens = ["/", "/incidents", "/hosts", "/hosts/web1", "/charts", "/availability", "/explore", "/charts/panels", "/settings/me", "/hosts/new", "/channels/new", "/network-map", "/hosts?view=containers", "/charts/status-pages", "/settings/plugins"];
 
 async function login(page: Page, next = "/") {
   await page.goto(`${srv.url}/login?next=${encodeURIComponent(next)}`);

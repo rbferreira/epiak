@@ -1,0 +1,65 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, changes of spec 106
+  version: 0.106.0
+  description: >
+    The addresses discovery never scans. Administrators only. Errors and authentication are as in
+    specs 001 and 004. A range gains `excluded` and `last_scan_skipped`; a scan job sent to an agent
+    gains `exclude` (see the plan).
+paths:
+  /discovery/exclusions:
+    get:
+      summary: The list of addresses never scanned, by address
+      responses:
+        "200":
+          description: The entries, and how many the list holds at most
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  exclusions: { type: array, items: { $ref: "#/components/schemas/DiscoveryExclusion" } }
+                  max: { type: integer }
+    post:
+      summary: |
+        Add an entry: an address (192.0.2.7), a range of addresses (192.0.2.10-192.0.2.20) or a
+        network (192.0.2.0/28), with an optional note. 400 discovery_exclusion_invalid,
+        discovery_exclusion_order, discovery_exclusion_ipv6, discovery_exclusion_taken or
+        discovery_exclusion_limit. The devices already found inside it leave the Found list; hosts
+        are not touched.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/DiscoveryExclusionInput" } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/DiscoveryExclusion" } } } }
+  /discovery/exclusions/{id}:
+    patch:
+      summary: Change an entry or its note; fields left out keep their value. Needs If-Match
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/DiscoveryExclusionInput" } } }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/DiscoveryExclusion" } } } }
+    delete:
+      summary: Remove an entry. What it covered is found again, as new, by the next scan. Needs If-Match
+      responses:
+        "204": { description: Removed }
+components:
+  schemas:
+    DiscoveryExclusionInput:
+      type: object
+      properties:
+        entry: { type: string, description: An address, first-last, or a network in CIDR form }
+        note: { type: string, maxLength: 200 }
+    DiscoveryExclusion:
+      type: object
+      properties:
+        id: { type: integer }
+        entry: { type: string, description: As kept, with no spaces and a network masked }
+        kind: { type: string, enum: [address, range, network] }
+        note: { type: string }
+        addresses: { type: integer }
+        covers: { type: array, items: { type: string }, description: The registered ranges it covers whole, which will find nothing }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+        version: { type: integer }

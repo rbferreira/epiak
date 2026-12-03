@@ -2,7 +2,8 @@
 
 Uma página de status mostra alguns serviços que você escolhe a quem não tem login no Epiak: família,
 equipe, cliente. **Nada é público por padrão.** Uma página só existe depois que um administrador a
-publica em **Configurações > Páginas de status**; publicar, alterar, renovar o link e revogar ficam
+publica em **Gráficos → Páginas de status** (a terceira aba de Gráficos, ao lado de *Meus gráficos* e
+*Painéis*; o endereço antigo `/settings/status-pages` leva para lá); publicar, alterar, renovar o link e revogar ficam
 todos no log de auditoria.
 
 ## O que a página mostra

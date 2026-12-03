@@ -3,7 +3,8 @@
 
 import { describe, expect, it } from "vitest";
 import { href, type Overview } from "../routes/overview-data";
-import { goToItems, matches, aliasOf, settingPath } from "./goto-data";
+import { sections } from "../routes/settings/sections";
+import { goToItems, matches, aliasOf, screensInPlaces, settingPath } from "./goto-data";
 
 const overview: Overview = {
   counts: { up: 3, down: 1 },
@@ -106,5 +107,27 @@ describe("the names of a place", () => {
   it("writes where a Settings screen sits", () => {
     expect(settingPath("Settings", "Access")).toBe("Settings › Access");
     expect(settingPath("Settings")).toBe("Settings");
+  });
+});
+
+describe("the screens that live inside a place (spec 107)", () => {
+  const named = (admin: boolean) =>
+    screensInPlaces(admin).map((x) => ({ name: x.key === "containers" ? "Containers" : "Status pages", to: x.to, detail: x.key === "containers" ? "Hosts" : "Charts", words: "docker", quiet: true }));
+
+  it("lists Containers under Hosts for everyone and Status pages under Charts for an administrator", () => {
+    expect(screensInPlaces(false).map((x) => x.to)).toEqual(["/hosts?view=containers"]);
+    expect(screensInPlaces(true).map((x) => x.to)).toEqual(["/hosts?view=containers", "/charts/status-pages"]);
+  });
+
+  it("finds them by name, saying where they are, and keeps them out of an empty field's list", () => {
+    const items = goToItems(overview, [...screens, ...named(true)], href);
+    const status = matches(items, "status pages")[0];
+    expect([status?.kind, status?.to, status?.detail]).toEqual(["screen", "/charts/status-pages", "Charts"]);
+    expect(matches(items, "contain")[0]?.to).toBe("/hosts?view=containers");
+    expect(matches(items, " ").map((i) => i.to)).not.toContain("/charts/status-pages");
+  });
+
+  it("no longer lists Status pages as a screen of Settings", () => {
+    expect(sections.map((x) => x.to)).not.toContain("/settings/status-pages");
   });
 });

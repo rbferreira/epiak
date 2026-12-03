@@ -7,6 +7,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sync/atomic"
+	"time"
 
 	"github.com/rbferreira/epiak/internal/agentproto"
 )
@@ -20,6 +22,44 @@ type AgentLink interface {
 	// that cannot finish (the agent went away, or stopped reporting) comes back as a report in the
 	// failed state with a coded Error; the error is only for ctx.
 	RunScan(ctx context.Context, host string, job agentproto.ScanJob, progress func(done, total int)) (agentproto.ScanReport, error)
+}
+
+// CancellingAgents is what an AgentLink may also offer: to stop a scan it gave an agent, so that it
+// can be given again with a changed list (spec 106). It says whether the agent was asked to stop: an
+// agent that does not know how is left to finish, and the devices it reports at an address added
+// meanwhile are dropped when they come back.
+type CancellingAgents interface {
+	CancelScan(host string, id int64) bool
+}
+
+// ExcludingAgents is what an AgentLink may also offer: whether the host's connected agent knows the
+// list of addresses never scanned (spec 106). A link without it is taken not to know.
+type ExcludingAgents interface {
+	CanExclude(host string) bool
+}
+
+// exclusionBlock says why a scan of an agent's range cannot be given to its agent: some address of
+// the range is excluded and the agent does not know the list. An older agent only reads a CIDR, so
+// it could not be given the addresses either; it would probe what must be left alone. The scan is
+// skipped, shown on the range, until the agent is updated. A range with nothing excluded in it is
+// never blocked.
+func (m *Manager) exclusionBlock(ctx context.Context, r Range) string {
+	prefix, err := ParseCIDR(r.CIDR)
+	if err != nil {
+		return ""
+	}
+	skip, err := m.Store.Exclusions(ctx)
+	if err != nil {
+		m.Log.Warn("discovery: exclusions", "error", err)
+		return SkipAgentNoExclusions // not knowing the list is not a reason to scan
+	}
+	if skip.CountIn(prefix) == 0 {
+		return ""
+	}
+	if ea, ok := m.Agents.(ExcludingAgents); ok && ea.CanExclude(r.Agent) {
+		return ""
+	}
+	return SkipAgentNoExclusions
 }
 
 // agentCanScan says whether the host's agent ever announced it can scan.
@@ -84,28 +124,77 @@ func (m *Manager) RunNextAgent(ctx context.Context, hostID int64) bool {
 		m.Log.Warn("discovery: settings", "error", err)
 		return true
 	}
+	if reason := m.exclusionBlock(ctx, r); reason != "" {
+		m.skip(ctx, r, reason)
+		return true
+	}
 	pace, _ := PaceByName(set.Pace)
 	ports := PortList(set.PortList, set.ExtraPorts)
 	prefix, err := ParseCIDR(r.CIDR)
 	if err != nil {
 		return true
 	}
-	started := m.Clock.Now()
-	run := &Running{RangeID: id, Name: r.Name, Total: Count(prefix), StartedAt: started, Agent: r.Agent}
-	m.mu.Lock()
-	m.agentRun[hostID] = run
-	m.mu.Unlock()
-	m.Log.Info("discovery: agent scan started", "range", r.Name, "agent", r.Agent, "addresses", run.Total, "pace", pace.Name, "ports", len(ports))
-
-	job := agentproto.ScanJob{ID: started.UnixNano(), CIDR: prefix.String(), Ports: ports, Rate: pace.Rate, WaitMS: int(pace.Wait.Milliseconds())}
-	rep, runErr := m.Agents.RunScan(ctx, r.Agent, job, func(done, total int) {
-		m.mu.Lock()
-		run.Done = done
-		if total > 0 {
-			run.Total = total
+	// The list is read once per dispatch: the count and the entries sent agree. When it changes while
+	// the agent scans, the job is cancelled and given again with the new list, so that what the agent
+	// has not yet probed is left alone too.
+	var (
+		skipped int
+		started time.Time
+		run     *Running
+		rep     agentproto.ScanReport
+		runErr  error
+	)
+	first := m.Clock.Now()
+	for {
+		changed := m.Store.ExclusionsChanged() // taken before the list is read: a change in between is not lost
+		skip, entries, err := m.Store.ExclusionList(ctx)
+		if err != nil {
+			m.Log.Warn("discovery: exclusions", "error", err)
+			m.mu.Lock()
+			delete(m.agentRun, hostID)
+			m.mu.Unlock()
+			return true
 		}
+		skipped = skip.CountIn(prefix)
+		started = m.Clock.Now()
+		run = &Running{RangeID: id, Name: r.Name, Total: Count(prefix) - skipped, StartedAt: first, Agent: r.Agent}
+		m.mu.Lock()
+		m.agentRun[hostID] = run
 		m.mu.Unlock()
-	})
+		m.Log.Info("discovery: agent scan started", "range", r.Name, "agent", r.Agent, "addresses", run.Total, "never_scanned", skipped, "pace", pace.Name, "ports", len(ports))
+
+		job := agentproto.ScanJob{ID: started.UnixNano(), CIDR: prefix.String(), Ports: ports, Rate: pace.Rate, WaitMS: int(pace.Wait.Milliseconds()), Exclude: entries}
+		jctx, cancel := context.WithCancel(ctx)
+		var restart atomic.Bool
+		watched := make(chan struct{})
+		go func() {
+			defer close(watched)
+			select {
+			case <-changed:
+				if c, ok := m.Agents.(CancellingAgents); ok && c.CancelScan(r.Agent, job.ID) {
+					restart.Store(true)
+					cancel()
+				}
+			case <-jctx.Done():
+			}
+		}()
+		rep, runErr = m.Agents.RunScan(jctx, r.Agent, job, func(done, total int) {
+			m.mu.Lock()
+			run.Done = done
+			if total > 0 {
+				run.Total = total
+			}
+			m.mu.Unlock()
+		})
+		cancel()
+		<-watched
+		if restart.Load() && ctx.Err() == nil {
+			m.Log.Info("discovery: the list of addresses never scanned changed during an agent scan; scanning again with it", "range", r.Name, "agent", r.Agent)
+			continue
+		}
+		break
+	}
+	started = first
 	if runErr != nil && ctx.Err() != nil { // the server is stopping: the scan is not an outcome to record
 		m.mu.Lock()
 		delete(m.agentRun, hostID)
@@ -131,6 +220,9 @@ func (m *Manager) RunNextAgent(ctx context.Context, hostID int64) bool {
 		}
 	}
 	if err := m.Store.RecordScan(wctx, id, m.Clock.Now(), found, m.Clock.Now().Sub(started), errText); err != nil {
+		m.Log.Warn("discovery: record", "error", err)
+	}
+	if err := m.Store.RecordScanSkipped(wctx, id, skipped); err != nil {
 		m.Log.Warn("discovery: record", "error", err)
 	}
 	if rep.State == agentproto.ScanDone {

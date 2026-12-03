@@ -52,6 +52,7 @@ import {
   type SortKey,
 } from "./hosts-data";
 import { cpuSeverity, fetchSparks, SPARK_H, SPARK_W, sparkHosts, sparkShape } from "./hostSparkModel";
+import { ContainersView } from "./Containers";
 import { ObjectTree } from "./ObjectTree";
 import { filtered, href, labelChoices, rank, type Overview as Data, type OverviewRow } from "./overview-data";
 import { readObjectsView, writeObjectsView, type ObjectsView } from "./overview-tree";
@@ -79,9 +80,34 @@ function writeGrouped(on: boolean) {
   }
 }
 
+type Shape = ObjectsView | "containers";
+
+// HostShape is the switch of how Hosts is shown: the list, the tree, the containers of every host
+// (spec 107, the fourth choice) and, a screen of its own, the map. The containers view is the host
+// views' sibling, so it sits in the same strip.
+function HostShape({ current, onPick }: { current: Shape; onPick: (s: Shape) => void }) {
+  const { t } = useTranslation();
+  const glide = useGlide<HTMLDivElement>({ items: "button, a", current: '[aria-pressed="true"]' });
+  const choices: Shape[] = ["list", "tree", "containers"];
+  return (
+    <div role="group" aria-label={t("hosts.shape")} className={c.segs} ref={glide.box}>
+      <span ref={glide.mark} className={`${g.mark} ${c.segMark}`} aria-hidden="true" />
+      {choices.map((x) => (
+        <button key={x} type="button" className={c.seg} aria-pressed={current === x} onClick={() => onPick(x)}>
+          {t("hosts.view_" + x)}
+        </button>
+      ))}
+      <Link to="/network-map" className={c.seg}>
+        {t("hosts.view_map")}
+      </Link>
+    </div>
+  );
+}
+
 // Hosts is every host and standalone check (spec 004 FR-007, redesigned by spec 078 after the
 // devices found list, DESIGN.md §4): counters that are the list's views, opening on what needs
-// attention; rows of two lines, grouped by where the host comes from when Group is on.
+// attention; rows of two lines, grouped by where the host comes from when Group is on. Its fourth
+// view, ?view=containers, is every container of every host (spec 107).
 export default function Hosts() {
   const { t } = useTranslation();
   const live = useLive();
@@ -102,6 +128,8 @@ export default function Hosts() {
     retry: 0,
   });
   const me = useMe().data;
+  const [params, setParams] = useSearchParams();
+  const inContainers = params.get("view") === "containers";
   const data = q.data;
   if (q.isPending) return <p role="status" data-motion="wait">{t("common.loading")}</p>;
   if (q.isError || !data) {
@@ -116,7 +144,7 @@ export default function Hosts() {
       <div className={c.head}>
         <div>
           <h1 className={s.title}>{t("nav.hosts")}</h1>
-          <p className={c.lead}>{t("hosts.lead")}</p>
+          <p className={c.lead}>{inContainers ? t("containers.lead") : t("hosts.lead")}</p>
         </div>
         {can(me, "admin") && (
           <div className={c.headActions}>
@@ -135,15 +163,32 @@ export default function Hosts() {
           </div>
         )}
       </div>
-      {can(me, "admin") && <HostMatches />}
-      <Objects
-        data={data}
-        metrics={metrics.data}
-        metricsSettled={!metrics.isPending}
-        metricsFailed={metrics.isError}
-        seen={seen.data}
-        hosts={list.data}
-      />
+      {inContainers ? (
+        <ContainersView
+          switcher={
+            <HostShape
+              current="containers"
+              onPick={(x) => {
+                if (x === "containers") return;
+                writeObjectsView(x);
+                setParams({});
+              }}
+            />
+          }
+        />
+      ) : (
+        <>
+          {can(me, "admin") && <HostMatches />}
+          <Objects
+            data={data}
+            metrics={metrics.data}
+            metricsSettled={!metrics.isPending}
+            metricsFailed={metrics.isError}
+            seen={seen.data}
+            hosts={list.data}
+          />
+        </>
+      )}
     </div>
   );
 }
@@ -187,7 +232,6 @@ function Objects({
   // finds the list as it was.
   const [params, setParams] = useSearchParams();
   const viewsGlide = useGlide<HTMLDivElement>({ items: "button", current: '[aria-pressed="true"]' });
-  const shapeGlide = useGlide<HTMLDivElement>({ items: "button, a", current: '[aria-pressed="true"]' });
   useEffect(() => rememberList("/hosts", params.toString()), [params]);
   const state = useMemo(() => readHostsState(params), [params]);
   const { search, label, sort } = state;
@@ -369,24 +413,17 @@ function Objects({
             }}>
             {t("hosts.group")}
           </button>
-          <div role="group" aria-label={t("hosts.shape")} className={c.segs} ref={shapeGlide.box}>
-            <span ref={shapeGlide.mark} className={`${g.mark} ${c.segMark}`} aria-hidden="true" />
-            <button type="button" className={c.seg} aria-pressed={shape === "list"} onClick={() => {
-                setShape("list");
-                writeObjectsView("list");
-              }}>
-              {t("hosts.view_list")}
-            </button>
-            <button type="button" className={c.seg} aria-pressed={shape === "tree"} onClick={() => {
-                setShape("tree");
-                writeObjectsView("tree");
-              }}>
-              {t("hosts.view_tree")}
-            </button>
-            <Link to="/network-map" className={c.seg}>
-              {t("hosts.view_map")}
-            </Link>
-          </div>
+          <HostShape
+            current={shape}
+            onPick={(x) => {
+              if (x === "containers") {
+                setParams({ view: "containers" });
+                return;
+              }
+              setShape(x);
+              writeObjectsView(x);
+            }}
+          />
         </div>
       </div>
 

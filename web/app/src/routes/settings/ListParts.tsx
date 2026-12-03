@@ -53,17 +53,19 @@ export function ViewCounters<V extends string>({ label, views, view, onChoose }:
 
 // useView is the view in the address (?view=), or the one to open on while none is chosen: the
 // view that needs someone when it counts something, all otherwise (null while that is not known).
+// Another screen that already uses ?view= (Hosts, whose fourth view holds the containers) names its
+// own parameter.
 // The view opened on stays while the page is open: ending the last running window must not move
 // the list to another view under the person's eyes.
-export function useView<V extends string>(views: readonly V[], fallback: V | null): [V | null, (v: V) => void] {
+export function useView<V extends string>(views: readonly V[], fallback: V | null, param = "view"): [V | null, (v: V) => void] {
   const [params, setParams] = useSearchParams();
   const [opened, setOpened] = useState<V | null>(fallback);
   if (opened === null && fallback !== null) setOpened(fallback);
-  const asked = params.get("view");
+  const asked = params.get(param);
   const chosen = views.find((v) => v === asked) ?? null;
   const choose = (v: V) => {
     const next = new URLSearchParams(params);
-    next.set("view", v);
+    next.set(param, v);
     setParams(next, { replace: true });
   };
   return [chosen ?? opened ?? fallback, choose];

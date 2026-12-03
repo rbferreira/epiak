@@ -47,6 +47,7 @@ type fakeNet struct {
 	mu       sync.Mutex
 	times    []time.Time  // when each probe was sent
 	addrs    []netip.Addr // and to which address
+	lookups  []netip.Addr // the reverse lookups and neighbor table reads, which are not counted as probes
 	probes   atomic.Int64
 	connects atomic.Int64
 	pings    atomic.Int64
@@ -100,8 +101,41 @@ func (f *fakeNet) Connect(_ context.Context, ip netip.Addr, port int, _ time.Dur
 	return NoReply
 }
 
-func (f *fakeNet) Names(_ context.Context, ip netip.Addr) []string { return f.hosts[ip].names }
-func (f *fakeNet) MAC(ip netip.Addr) string                        { return f.hosts[ip].mac }
+func (f *fakeNet) Names(_ context.Context, ip netip.Addr) []string {
+	f.touched(ip)
+	return f.hosts[ip].names
+}
+
+func (f *fakeNet) MAC(ip netip.Addr) string {
+	f.touched(ip)
+	return f.hosts[ip].mac
+}
+
+// touched records a call that is not a counted probe (a reverse lookup, the neighbor table) but still
+// asks something of the address.
+func (f *fakeNet) touched(ip netip.Addr) {
+	f.mu.Lock()
+	f.lookups = append(f.lookups, ip)
+	f.mu.Unlock()
+}
+
+// asked is how many times anything at all was asked of the address.
+func (f *fakeNet) asked(ip netip.Addr) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, a := range f.addrs {
+		if a == ip {
+			n++
+		}
+	}
+	for _, a := range f.lookups {
+		if a == ip {
+			n++
+		}
+	}
+	return n
+}
 
 // MDNS, NetBIOS and IPv6Neighbors make fakeNet an Identifier. The two lookups are probes: they
 // are recorded as such, so the rate test sees them.

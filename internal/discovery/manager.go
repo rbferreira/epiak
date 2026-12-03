@@ -220,6 +220,8 @@ func (m *Manager) queueAgent(ctx context.Context, r Range) (queued bool, skipped
 		reason = SkipAgentTooOld
 	case m.Agents == nil || !m.Agents.CanScan(r.Agent):
 		reason = SkipAgentOffline
+	default:
+		reason = m.exclusionBlock(ctx, r)
 	}
 	m.mu.Lock()
 	m.init()
@@ -347,14 +349,19 @@ func (m *Manager) RunNext(ctx context.Context) bool {
 	if err != nil {
 		return true
 	}
+	skip, err := m.Store.Exclusions(ctx)
+	if err != nil {
+		m.Log.Warn("discovery: exclusions", "error", err) // never scan without knowing what is left alone
+		return true
+	}
 	addrs := Addresses(prefix)
 	started := m.Clock.Now()
 	m.mu.Lock()
-	m.running = &Running{RangeID: id, Name: r.Name, Total: len(addrs), StartedAt: started}
+	m.running = &Running{RangeID: id, Name: r.Name, Total: len(addrs) - skip.CountIn(prefix), StartedAt: started}
 	m.mu.Unlock()
-	m.Log.Info("discovery: scan started", "range", r.Name, "addresses", len(addrs), "pace", pace.Name, "ports", len(ports))
+	m.Log.Info("discovery: scan started", "range", r.Name, "addresses", len(addrs), "never_scanned", skip.CountIn(prefix), "pace", pace.Name, "ports", len(ports))
 
-	found, scanErr := m.Scanner.Scan(ctx, addrs, ports, pace, func(done int) {
+	found, skipped, scanErr := m.Scanner.ScanExcluding(ctx, addrs, skip, ports, pace, func(done int) {
 		m.mu.Lock()
 		if m.running != nil {
 			m.running.Done = done
@@ -375,12 +382,15 @@ func (m *Manager) RunNext(ctx context.Context) bool {
 	if err := m.Store.RecordScan(wctx, id, m.Clock.Now(), len(found), m.Clock.Now().Sub(started), errText); err != nil {
 		m.Log.Warn("discovery: record", "error", err)
 	}
+	if err := m.Store.RecordScanSkipped(wctx, id, skipped); err != nil {
+		m.Log.Warn("discovery: record", "error", err)
+	}
 	m.afterProbes(wctx)
 	m.mu.Lock()
 	m.running = nil
 	m.skipped[id] = false
 	m.mu.Unlock()
-	m.Log.Info("discovery: scan finished", "range", r.Name, "found", len(found), "new", created, "error", errText)
+	m.Log.Info("discovery: scan finished", "range", r.Name, "found", len(found), "new", created, "never_scanned", skipped, "error", errText)
 	return true
 }
 

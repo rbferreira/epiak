@@ -137,6 +137,10 @@ func (m *Manager) HandleNeighbor(ctx context.Context, nb Neighbor) bool {
 	if owner == 0 {
 		return false // outside every registered range: not ours to look at
 	}
+	skip, err := m.Store.Exclusions(ctx)
+	if err != nil || skip.Contains(nb.IP) {
+		return false // never probed, never recorded (spec 106)
+	}
 	now := m.Clock.Now()
 	// Every address a scan touches makes the kernel announce a neighbor: one a probe saw lately
 	// needs no probe of its own.
@@ -207,7 +211,11 @@ func (m *Manager) RunPassive(ctx context.Context) bool {
 	}
 	pace, _ := PaceByName(set.Pace)
 	ports := PortList(set.PortList, set.ExtraPorts)
-	found, _ := m.Scanner.Scan(ctx, []netip.Addr{q.ip}, ports, pace, nil)
+	skip, err := m.Store.Exclusions(ctx)
+	if err != nil || skip.Contains(q.ip) { // added to the list while it waited
+		return true
+	}
+	found, _, _ := m.Scanner.ScanExcluding(ctx, []netip.Addr{q.ip}, skip, ports, pace, nil)
 	f := Found{Address: q.ip, Ports: []int{}}
 	if len(found) > 0 {
 		f = found[0]

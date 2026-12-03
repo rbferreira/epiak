@@ -34,6 +34,7 @@ import {
   type DiscoverySettings,
   type DiscoveryStatus,
 } from "../discovery-data";
+import { DiscoveryExclusions } from "./DiscoveryExclusions";
 import { DiscoveryRules } from "./DiscoveryRules";
 import { RowMenu } from "./ListParts";
 import c from "./Lists.module.css";
@@ -127,6 +128,7 @@ export default function Discovery() {
           </div>
         </section>
         <DiscoveryRules />
+        <DiscoveryExclusions />
       </div>
     </SettingsFrame>
   );
@@ -374,7 +376,8 @@ function RangeRow({
       : t("discovery.never_scanned")
     : null;
   const schedule = r.schedule_enabled ? t("discovery.every", { interval: formatDuration(r.interval_s) }) : t("discovery.schedule_off");
-  const facts = [r.cidr, t("discovery.addresses", { count: r.addresses }), scannedBy, summary, schedule].filter(Boolean).join(" · ");
+  const addresses = [t("discovery.addresses", { count: r.addresses }), r.excluded ? t("discovery.never_scanned_count", { count: r.excluded }) : ""].filter(Boolean).join(", ");
+  const facts = [r.cidr, addresses, scannedBy, summary, schedule].filter(Boolean).join(" · ");
   const items = open ? [] : [{ label: t("checkform.edit"), onClick: () => setOpen(true) }];
 
   return (

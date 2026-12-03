@@ -27,6 +27,9 @@ const (
 	SkipAgentOffline = "agent_offline" // no open connection when the scan was due or asked for
 	SkipAgentTooOld  = "agent_too_old" // the agent never announced it can scan
 	SkipAgentRemoved = "agent_removed" // the host of the range's agent was removed
+	// SkipAgentNoExclusions: an address of the range is excluded and the agent, too old to know the
+	// list, would probe it (spec 106).
+	SkipAgentNoExclusions = "agent_exclusions_unknown"
 )
 
 // AgentOption is an agent that could scan a range: its host has an address inside it. Eligible is

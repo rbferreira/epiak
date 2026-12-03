@@ -35,6 +35,7 @@ type Net struct {
 
 	mu     sync.Mutex
 	times  []time.Time
+	asked  map[netip.Addr]int // everything asked of an address, names and the neighbor table included
 	probes atomic.Int64
 }
 
@@ -71,7 +72,25 @@ func (n *Net) MaxPerSecond() int {
 	return most
 }
 
-func (n *Net) sent() {
+// Asked is how many times anything at all was asked of the address: an echo, a port, a name, the
+// neighbor table. A test that says an address was left alone checks it is zero.
+func (n *Net) Asked(ip netip.Addr) int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.asked[ip]
+}
+
+func (n *Net) touch(ip netip.Addr) {
+	n.mu.Lock()
+	if n.asked == nil {
+		n.asked = map[netip.Addr]int{}
+	}
+	n.asked[ip]++
+	n.mu.Unlock()
+}
+
+func (n *Net) sent(ip netip.Addr) {
+	n.touch(ip)
 	n.mu.Lock()
 	n.times = append(n.times, n.Clk.Now())
 	n.mu.Unlock()
@@ -80,13 +99,13 @@ func (n *Net) sent() {
 
 // Ping answers an echo.
 func (n *Net) Ping(_ context.Context, ip netip.Addr, _ time.Duration) bool {
-	n.sent()
+	n.sent(ip)
 	return n.Hosts[ip].Ping
 }
 
 // Connect answers a connection.
 func (n *Net) Connect(_ context.Context, ip netip.Addr, port int, _ time.Duration) netscan.Reply {
-	n.sent()
+	n.sent(ip)
 	if slices.Contains(n.Hosts[ip].Open, port) {
 		return netscan.Open
 	}
@@ -94,20 +113,26 @@ func (n *Net) Connect(_ context.Context, ip netip.Addr, port int, _ time.Duratio
 }
 
 // Names answers a reverse-DNS lookup.
-func (n *Net) Names(_ context.Context, ip netip.Addr) []string { return n.Hosts[ip].Names }
+func (n *Net) Names(_ context.Context, ip netip.Addr) []string {
+	n.touch(ip)
+	return n.Hosts[ip].Names
+}
 
 // MAC reads the fake neighbor table.
-func (n *Net) MAC(ip netip.Addr) string { return n.Hosts[ip].MAC }
+func (n *Net) MAC(ip netip.Addr) string {
+	n.touch(ip)
+	return n.Hosts[ip].MAC
+}
 
 // MDNS answers an mDNS query; it is a probe.
 func (n *Net) MDNS(_ context.Context, ip netip.Addr, _ time.Duration) []string {
-	n.sent()
+	n.sent(ip)
 	return n.Hosts[ip].MDNS
 }
 
 // NetBIOS answers a node status query; it is a probe.
 func (n *Net) NetBIOS(_ context.Context, ip netip.Addr, _ time.Duration) []string {
-	n.sent()
+	n.sent(ip)
 	return n.Hosts[ip].NetBIOS
 }
 
