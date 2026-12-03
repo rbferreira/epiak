@@ -3,8 +3,10 @@
 
 /* The card of a host's page (DESIGN.md §4 Pages): identity and actions above, facts in cells below,
    divided by 1 px lines as the overview's counters are. */
-.card { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); min-width: 0; }
-.card[data-state="down"] { box-shadow: inset 4px 0 0 var(--crit), var(--lift), var(--glow-crit-edge); }
+.card { background: var(--surface-ground); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); min-width: 0; border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
+.card[data-state="down"] { position: relative; isolation: isolate; box-shadow: var(--surface-shadow), var(--glow-crit-edge); }
+/* The rule of a host that is down, placed by the look (ProblemRule.module.css says how). */
+.card[data-state="down"]::after { content: ""; position: absolute; z-index: -1; left: var(--rule-off); top: var(--rule-end); bottom: var(--rule-end); width: 4px; border-radius: var(--r-pill); background: var(--crit); pointer-events: none; }
 .top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px 24px; padding: 18px 20px; border-bottom: 1px solid var(--line); }
 .identity { display: grid; gap: 8px; min-width: 0; flex: 1 1 320px; }
 .titleRow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
@@ -21,9 +23,9 @@
   display: flex;
   flex-wrap: wrap;
   gap: 1px;
-  background: var(--line);
+  background: var(--surface-seam);
 }
-.fact { flex: 1 1 200px; background: var(--panel); padding: 12px 20px 14px; display: grid; align-content: start; gap: 6px; min-width: 0; }
+.fact { flex: 1 1 200px; background: var(--surface-cell); box-shadow: var(--surface-cell-ring); padding: 12px 20px 14px; display: grid; align-content: start; gap: 6px; min-width: 0; }
 .fact dt { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
 .fact dd { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font: 500 14px/1.4 var(--mono); color: var(--strong); min-width: 0; overflow-wrap: anywhere; }
 .fact dd :global(select), .fact dd :global(button), .fact dd :global(label), .fact dd :global(p) { font-family: var(--font); }

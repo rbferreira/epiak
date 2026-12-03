@@ -5,7 +5,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   border: 1px solid var(--line-2);
-  border-radius: 0;
+  border-radius: var(--r-small);
   background: var(--raised);
 }
 .text {

@@ -18,8 +18,8 @@
 .state[data-state="up"] .mark { background: var(--state-up); }
 .state[data-state="down"] .mark { background: var(--state-down); }
 .state[data-state="impacted"] .mark { background: var(--state-impacted); }
-.state[data-state="maintenance"] .mark { background: var(--state-maintenance); border-radius: 1px; }
-.state[data-state="disabled"] .mark { background: transparent; border: 1.5px solid var(--muted); border-radius: 1px; }
+.state[data-state="maintenance"] .mark { background: var(--state-maintenance); border-radius: var(--r-tick); }
+.state[data-state="disabled"] .mark { background: transparent; border: 1.5px solid var(--muted); border-radius: var(--r-tick); }
 .state[data-state="disabled"] { color: var(--muted); }
 .state[data-state="reporting"] .mark { background: var(--muted); border-radius: 50%; }
 .state[data-state="unknown"] .mark { background: transparent; border: 1.5px solid var(--state-unknown); }
@@ -29,7 +29,7 @@
 .live[data-live="live"] .mark { background: var(--state-up); }
 .live[data-live="connecting"] .mark { background: transparent; border: 1.5px solid var(--muted); }
 .live[data-live="offline"] { color: var(--fg); font-weight: 600; }
-.live[data-live="offline"] .mark { background: var(--state-impacted); border-radius: 1px; }
+.live[data-live="offline"] .mark { background: var(--state-impacted); border-radius: var(--r-tick); }
 
 /* Live: the dot glows softly in the dark theme (the --glow tokens are empty in the light one). */
 .live[data-live="live"] .mark { box-shadow: 0 0 var(--glow-r) color-mix(in srgb, var(--state-up) var(--glow-a), transparent); }

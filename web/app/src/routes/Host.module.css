@@ -25,7 +25,7 @@
   color: var(--muted);
 }
 
-.periods { display: flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.periods { display: flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: var(--r-small); overflow: hidden; }
 .periods button {
   border: 0;
   border-right: 1px solid var(--line);
@@ -41,7 +41,7 @@
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(400px, 100%), 1fr)); gap: 10px; grid-auto-rows: 1fr; }
 
-.list { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); }
+.list { list-style: none; margin: 0; padding: 0; background: var(--surface-ground); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .list li {
   display: grid;
   grid-template-columns: 9.5em minmax(0, 1fr) auto auto;
@@ -60,7 +60,7 @@
   margin: 6px 0 0;
   padding: 10px;
   background: var(--surface-2);
-  border-radius: var(--radius);
+  border-radius: var(--r-small);
   font-family: var(--mono);
   font-size: 13px;
   white-space: pre-wrap;
@@ -78,7 +78,7 @@
   width: min(440px, calc(100vw - 32px));
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--r-panel);
   padding: 20px;
   display: grid;
   gap: 14px;
@@ -136,14 +136,14 @@
 .switch label { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
 
 /* A suggestion of what to do next (spec 005): neutral, nothing is wrong. */
-.suggestion { margin: 0; padding: 12px 16px; border: 1px solid var(--line); border-left: 3px solid var(--line-2); background: var(--panel); box-shadow: var(--lift); font-size: 14px; color: var(--text); }
+.suggestion { margin: 0; padding: 12px 16px; border: 1px solid var(--surface-edge); border-left: 3px solid var(--line-2); background: var(--surface-ground); box-shadow: var(--surface-shadow); font-size: 14px; color: var(--text); border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .suggestion a { color: var(--strong); font-weight: 600; }
 .trafficText { margin: 0; }
 .trafficActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 
 /* Changing a host's package (spec 005): the choice, its cost, and the button that applies it. */
 .packageChoice { display: grid; gap: 6px; margin-top: 6px; justify-items: start; }
-.packageChoice select { min-height: var(--control-h); padding: 4px 8px; font-size: 14px; border: 1px solid var(--line-2); border-radius: 0; background: var(--raised); color: var(--strong); }
+.packageChoice select { min-height: var(--control-h); padding: 4px 8px; font-size: 14px; border: 1px solid var(--line-2); border-radius: var(--r-small); background: var(--raised); color: var(--strong); }
 .costs, .grows { margin: 0; font: 400 12.5px/1.5 var(--mono); color: var(--muted); }
 .grows { color: var(--text); border-left: 3px solid var(--line-2); padding-left: 8px; }
 .applyBtn { composes: secondary from "../components/Button.module.css"; }

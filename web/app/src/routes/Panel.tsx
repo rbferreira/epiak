@@ -10,6 +10,7 @@ import type { Me } from "../api/session";
 import { Brand } from "../components/Brand";
 import { bySeverity, SeverityBadge, StateBadge } from "../components/Status";
 import { formatTime, Since } from "../components/Time";
+import { holdLook } from "../theme/theme";
 import { useNow } from "../components/useNow";
 import { allWell, ordered, type Overview } from "./overview-data";
 import { ChartGrid, ChartsWall, type BoardAnswer, type BoardChart } from "./PanelBoard";
@@ -24,6 +25,9 @@ export default function Panel() {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [phase, setPhase] = useState<Phase>("claiming");
+
+  // A wall is always Instrument, solid and plain, whatever look this device chose (DESIGN.md §8).
+  useEffect(() => holdLook("instrument"), []);
 
   useEffect(() => {
     const code = window.location.hash.slice(1);

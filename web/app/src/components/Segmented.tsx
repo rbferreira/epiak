@@ -27,12 +27,14 @@ export function Segmented<T extends string>({
   onChange,
   label,
   dense = false,
+  disabled = false,
 }: {
   options: readonly SegmentedOption<T>[];
   value: T;
   onChange: (v: T) => void;
   label: string;
   dense?: boolean; // 28 px, mono small: for a period beside a chart (DESIGN.md §4)
+  disabled?: boolean; // shown, but not applying here (the screen says why)
 }) {
   const refs = useRef<Partial<Record<T, HTMLButtonElement | null>>>({});
   const index = Math.max(0, options.findIndex((o) => o.value === value));
@@ -48,7 +50,7 @@ export function Segmented<T extends string>({
     refs.current[next]?.focus();
   };
   return (
-    <div role="radiogroup" aria-label={label} className={dense ? `${s.seg} ${s.dense}` : s.seg} onKeyDown={onKeyDown} style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
+    <div role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} className={dense ? `${s.seg} ${s.dense}` : s.seg} onKeyDown={onKeyDown} style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
       <span
         className={s.knob}
         aria-hidden="true"
@@ -66,6 +68,7 @@ export function Segmented<T extends string>({
             role="radio"
             aria-checked={on}
             tabIndex={on ? 0 : -1}
+            disabled={disabled}
             className={s.option}
             onClick={() => onChange(o.value)}
           >

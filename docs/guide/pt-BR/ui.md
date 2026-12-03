@@ -218,8 +218,9 @@ Toda tela de Ajustes tem o mesmo desenho: um link de volta para **Ajustes** (e p
 - **Horários**: no fuso horário do navegador ou em UTC, em todos os dispositivos. A página do host e a do incidente terminam com uma linha que diz o fuso (*Horários em UTC · alterar*); *alterar* abre Minhas configurações.
 - **Aparência**, apenas neste dispositivo:
   - **Tema**: claro, escuro ou igual ao do sistema.
+  - **Aparência**: **Instrumento** (a padrão: painéis sólidos, cantos retos, o corte da moldura), **Vidro A** (as mesmas formas retas e o corte; painéis e barras de vidro com um leve desfoque sobre um fundo suave de cor) ou **Vidro B** (painéis arredondados que flutuam, barras redondas, selos em pílula). Cada uma tem uma pequena amostra ao vivo. Em todas, a cor continua dizendo só o que está aberto. O vidro fica sólido quando o sistema pede menos transparência ou o navegador não desfoca, e um painel numa televisão é sempre Instrumento.
   - **Barra**: vidro, que permite ver o conteúdo através dela enquanto ele rola por baixo, ou sólida, mais leve para televisões e máquinas lentas. A barra fica sólida de qualquer forma quando o sistema solicita menos transparência.
-  - **Fundo**: liso ou com uma grade sutil.
+  - **Fundo**: liso ou com uma grade sutil. Barra e Fundo valem para o Instrumento: nas aparências de vidro a barra é sempre de vidro e o fundo é o da própria aparência.
 - Sua **senha**. Alterá-la encerra suas outras sessões.
 
 ## Configuração

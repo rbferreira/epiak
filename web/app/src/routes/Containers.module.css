@@ -36,8 +36,8 @@
 .back { margin: 0; }
 /* The Hosts view switch, at the right end of the tools row (spec 107). */
 .switch { margin-left: auto; display: flex; }
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); box-shadow: var(--lift); }
-.fact { display: grid; gap: 4px; padding: 10px 14px 11px; background: var(--panel); min-width: 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: linear-gradient(var(--surface-seam), var(--surface-seam)), var(--surface-ground); overflow: var(--surface-clip); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
+.fact { display: grid; gap: 4px; padding: 10px 14px 11px; background: var(--surface-cell); box-shadow: var(--surface-cell-ring); min-width: 0; }
 .fact dt { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
 .fact dd { margin: 0; font: 500 14px/1.3 var(--mono); color: var(--strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fact dd[data-zero] { color: var(--muted); }

@@ -1,0 +1,34 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The frame's 45-degree cut, the one place it is drawn (DESIGN.md §4, spec 108 FR-002): the end
+   of the top bar and its two stripes, the foot of the side bar and its stripes, the alert button,
+   and the band of the frame on the screens before a session and in panel mode. A class that
+   composes one of these says how far the cut reaches with --cut. A look that does not draw the
+   cut (--frame-cut: 0) leaves a rectangle, widened by the bars' float so a floating bar's light
+   and a focus ring around it are not clipped. */
+.end {
+  clip-path: polygon(
+    calc(-1 * var(--frame-float)) calc(-1 * var(--frame-float)),
+    calc(100% + var(--frame-float)) calc(-1 * var(--frame-float)),
+    calc(100% + var(--frame-float) - var(--cut) * var(--frame-cut)) calc(100% + var(--frame-float)),
+    calc(-1 * var(--frame-float)) calc(100% + var(--frame-float))
+  );
+}
+.foot {
+  clip-path: polygon(
+    calc(-1 * var(--frame-float)) calc(-1 * var(--frame-float)),
+    calc(100% + var(--frame-float)) calc(-1 * var(--frame-float)),
+    calc(100% + var(--frame-float)) calc(100% + var(--frame-float) - var(--cut) * var(--frame-cut)),
+    calc(-1 * var(--frame-float)) calc(100% + var(--frame-float))
+  );
+}
+/* A stripe after the top bar's end, and one under the side bar's foot; not drawn without the cut. */
+.stripe {
+  clip-path: polygon(var(--cut) 0, 100% 0, var(--stripe-w) 100%, 0 100%);
+  scale: var(--frame-cut);
+}
+.sideStripe {
+  clip-path: polygon(0 var(--cut), 100% 0, 100% var(--stripe-w), 0 100%);
+  scale: var(--frame-cut);
+}

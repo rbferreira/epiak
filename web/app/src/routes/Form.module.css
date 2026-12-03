@@ -19,7 +19,7 @@
   padding: 4px 10px;
   font-size: 14px;
   border: 1px solid var(--line-2);
-  border-radius: 0;
+  border-radius: var(--r-small);
   background: var(--raised);
   color: var(--strong);
   max-width: 320px;
@@ -35,19 +35,24 @@
   border: 1px solid var(--line);
   background: var(--panel);
   cursor: pointer;
+  border-radius: var(--r-small);
 }
 .choice:has(input:checked) { border-color: var(--strong); box-shadow: inset 3px 0 0 var(--strong); }
 .choice input { margin-top: 3px; }
 .choice span:last-child { grid-column: 2; color: var(--muted); font-size: 13.5px; max-width: 72ch; }
-.rows { display: grid; box-shadow: var(--lift); background: var(--panel); border: 1px solid var(--line); }
+.rows { display: grid; box-shadow: var(--surface-shadow); background: var(--surface-ground); border: 1px solid var(--surface-edge); border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 14px 16px; }
 .row + .row { border-top: 1px solid var(--line); }
 .row strong { display: block; color: var(--strong); }
 .row span { display: block; max-width: 72ch; font-size: 13.5px; color: var(--muted); }
+/* A row whose control is wide (the look's three samples): the words above, the control under them. */
+.rowWide { grid-template-columns: minmax(0, 1fr); }
+/* One sentence under rows, saying why some of them do not apply now. */
+.rowNote { margin: 0; padding: 12px 16px 14px; border-top: 1px solid var(--line); max-width: 72ch; font-size: 13.5px; color: var(--muted); }
 .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
 .error { color: var(--crit); margin: 0; }
-.ok { margin: 0; padding: 10px 12px; border-left: 3px solid var(--up); background: var(--panel); }
-.bad { margin: 0; padding: 10px 12px; border-left: 3px solid var(--crit); background: var(--panel); }
+.ok { margin: 0; padding: 10px 12px; border-left: 3px solid var(--up); background: var(--surface-ground); border-radius: var(--r-small); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
+.bad { margin: 0; padding: 10px 12px; border-left: 3px solid var(--crit); background: var(--surface-ground); border-radius: var(--r-small); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 /* A line that quotes what a server answered: a long unbroken value wraps instead of widening the page. */
 .quoted { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
 /* A live region stays in the page, empty when idle, so a screen reader announces what it comes to hold;
@@ -63,8 +68,8 @@
 .about { display: grid; gap: 6px; align-content: start; }
 .about h2 { margin: 0; font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
 .about p { margin: 0; max-width: 72ch; font-size: 13.5px; color: var(--muted); }
-.box { display: grid; gap: 14px; padding: 16px 18px; box-shadow: var(--lift); background: var(--panel); border: 1px solid var(--line); align-content: start; }
-.row select { min-height: var(--control-h); padding: 4px 8px; font-size: 14px; border: 1px solid var(--line-2); border-radius: 0; background: var(--raised); color: var(--strong); min-width: 200px; }
+.box { display: grid; gap: 14px; padding: 16px 18px; box-shadow: var(--surface-shadow); background: var(--surface-ground); border: 1px solid var(--surface-edge); align-content: start; border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
+.row select { min-height: var(--control-h); padding: 4px 8px; font-size: 14px; border: 1px solid var(--line-2); border-radius: var(--r-small); background: var(--raised); color: var(--strong); min-width: 200px; }
 
 /* A box of fields uses its width (spec 028): two columns of fields when there is room for two,
    one when there is not; whatever is a block of its own takes the whole row. */

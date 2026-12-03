@@ -9,7 +9,7 @@
   font-size: 15px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--r-small);
   background: var(--surface);
   resize: vertical;
 }
@@ -27,11 +27,11 @@
   overflow: auto;
   background: var(--surface);
   border: 1px solid var(--fg);
-  border-radius: var(--radius);
+  border-radius: var(--r-panel);
 }
 .suggestions li { font-family: var(--mono); font-size: 14px; padding: 6px 8px; cursor: pointer; }
 .suggestions li[aria-selected="true"] { background: var(--surface-2); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 .inline { display: inline-flex; align-items: center; gap: 8px; }
-.inline select { min-height: var(--control-h); padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.inline select { min-height: var(--control-h); padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r-small); background: var(--surface); }
 .page label.label, .inline .label { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }

@@ -2,7 +2,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /* The health score (spec 076, DESIGN.md §2): numbers in the strong gray, never a severity color. */
-.panel { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); min-width: 0; }
+.panel { background: var(--surface-ground); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); min-width: 0; border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .head {
   display: flex;
   align-items: center;
@@ -10,8 +10,8 @@
   flex-wrap: wrap;
   gap: 6px 16px;
   padding: 9px 14px;
-  background: var(--raised);
-  border-bottom: 1px solid var(--line);
+  background: var(--surface-head);
+  border-bottom: 1px solid var(--surface-edge);
 }
 .head h2 { font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
 .hint { font: 400 12.5px/1.35 var(--font); color: var(--muted); max-width: 72ch; }

@@ -5,7 +5,7 @@
    square before the value, from the chart series tokens, and square on purpose: a state is a
    round dot. Green and gold are not offered, because up is green and medium and high are amber.
    Never a fill, never the text. */
-.chip { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; border: 1px solid var(--line-2); font: 500 11.5px/1.6 var(--font); color: var(--text); white-space: nowrap; max-width: 100%; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; border: 1px solid var(--line-2); font: 500 11.5px/1.6 var(--font); color: var(--text); white-space: nowrap; max-width: 100%; border-radius: var(--r-small); }
 .chip[data-color]::before { content: ""; flex: none; width: 7px; height: 7px; background: var(--label-color); }
 :is(.chip, .swatch)[data-color="blue"] { --label-color: var(--s1); }
 :is(.chip, .swatch)[data-color="magenta"] { --label-color: var(--s2); }

@@ -11,9 +11,13 @@
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 1px;
-  background: var(--line);
-  border: 1px solid var(--line);
-  box-shadow: var(--lift);
+  background: linear-gradient(var(--surface-seam), var(--surface-seam)), var(--surface-ground);
+  overflow: var(--surface-clip);
+  border: 1px solid var(--surface-edge);
+  box-shadow: var(--surface-shadow);
+  border-radius: var(--r-panel);
+  -webkit-backdrop-filter: var(--surface-filter);
+  backdrop-filter: var(--surface-filter);
 }
 /* Four views (the incidents'): one row of four on a desk, two by two on a phone. */
 .counters[data-n="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -24,7 +28,8 @@
   min-width: 0;
   padding: 10px 14px 11px;
   border: 0;
-  background: var(--panel);
+  background: var(--surface-cell);
+  box-shadow: var(--surface-cell-ring);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -34,10 +39,10 @@
 .counter:focus-visible { outline: 2px solid var(--strong); outline-offset: -2px; }
 .counter[aria-pressed="true"] { background: var(--raised); }
 /* The pressed counter's rule slides to the one chosen once the mark is ready (DESIGN.md §10). */
-.counters:not([data-glide]) .counter[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--strong); }
+.counters:not([data-glide]) .counter[aria-pressed="true"]::after { content: ""; position: absolute; left: var(--rule-end); right: var(--rule-end); bottom: var(--rule-off); height: 3px; border-radius: var(--r-pill); background: var(--strong); }
 .counterMark { z-index: 2; }
-.counterMark::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--strong); }
-.counter[data-alert]::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--alert, var(--med)); }
+.counterMark::after { content: ""; position: absolute; left: var(--rule-end); right: var(--rule-end); bottom: var(--rule-off); height: 3px; border-radius: var(--r-pill); background: var(--strong); }
+.counter[data-alert]::before { content: ""; position: absolute; left: var(--rule-end); right: var(--rule-end); top: var(--rule-off); height: 3px; border-radius: var(--r-pill); background: var(--alert, var(--med)); }
 /* A view of open incidents takes the colour of the worst severity open in it (DESIGN.md §4,
    Counters); a view that waits for a person stays --med. */
 .counter[data-alert="critical"] { --alert: var(--crit); }
@@ -54,8 +59,8 @@
 /* ---- Tools and the selection bar ---- */
 .tools { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; justify-content: space-between; }
 .tools .grow { flex: 0 1 360px; min-width: 220px; }
-.scanning { margin: 0; padding: 6px 10px; border-left: 3px solid var(--strong); font: 400 12.5px/1.4 var(--mono); color: var(--text); background: var(--panel); }
-.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--strong); box-shadow: var(--lift); }
+.scanning { margin: 0; padding: 6px 10px; border-left: 3px solid var(--strong); font: 400 12.5px/1.4 var(--mono); color: var(--text); background: var(--surface-ground); border-radius: var(--r-small); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 14px; background: var(--surface-ground); border: 1px solid var(--surface-edge); border-left: 3px solid var(--strong); box-shadow: var(--surface-shadow); border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .bar strong { color: var(--strong); }
 .textButton { border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; padding: 0 4px; min-height: 28px; }
 .textButton:hover { color: var(--strong); }
@@ -63,10 +68,10 @@
 .pickAll { display: none; }
 .result { display: grid; gap: 6px; }
 .result ul { margin: 0; padding-left: 18px; }
-.empty { margin: 0; padding: 22px 18px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); color: var(--muted); font-size: 14px; }
+.empty { margin: 0; padding: 22px 18px; background: var(--surface-ground); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); color: var(--muted); font-size: 14px; border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 
 /* ---- The list ---- */
-.wrap { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); }
+.wrap { background: var(--surface-ground); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .wrap:focus { outline: none; }
 .wrap:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
 .table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
@@ -93,8 +98,8 @@
 .group th {
   padding: 8px 12px 7px;
   text-align: left;
-  background: var(--raised);
-  border-bottom: 1px solid var(--line);
+  background: var(--surface-head);
+  border-bottom: 1px solid var(--surface-edge);
   font: 600 13.5px/1.2 var(--font);
   letter-spacing: 0;
   color: var(--strong);
@@ -142,8 +147,8 @@ tbody + tbody .group th { border-top: 1px solid var(--line); }
 
 /* ---- Details, under the row ---- */
 .detailsRow td { padding: 0; background: var(--raised); border-bottom: 1px solid var(--line); }
-.details { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 1px; background: var(--line); border-top: 1px solid var(--line); }
-.pane { display: grid; align-content: start; gap: 10px; padding: 14px 16px 16px; background: var(--panel); min-width: 0; }
+.details { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 1px; background: var(--surface-seam); border-top: 1px solid var(--line); }
+.pane { display: grid; align-content: start; gap: 10px; padding: 14px 16px 16px; background: var(--surface-cell); box-shadow: var(--surface-cell-ring); min-width: 0; }
 .pane h2 { margin: 0; font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
 .facts { display: grid; gap: 7px; margin: 0; }
 .fact { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 10px; align-items: baseline; font-size: 13px; }

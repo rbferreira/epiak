@@ -169,3 +169,13 @@ later; `docs/design/DESIGN.md` is the current statement of every rule and value.
   and hierarchy only, and with marks too, and chose the marks on all four, as the standard for
   every screen. A surface, a row or a card is still never tinted; see DESIGN.md §4, "Mark" and
   "Lines and blocks with room".
+- **2026-12-03, themes** (spec 108). The look of Epiak becomes a theme, a device choice beside
+  light and dark. "Square corners everywhere", "no shadows on content" and solid panels are the
+  theme called Instrument, the default, which keeps today's look pixel for pixel. Two more looks
+  are offered: Glass A (the same square shapes and the frame's cut, panels and bars of glass with a
+  light blur) and Glass B (round floating panels and bars, marks and the alert button as pills).
+  What does not change in any look: saturated colour only on what is open, marks, the faces, the
+  sentences and the contrast of text, measured over the canvas behind the glass. Panel mode stays
+  Instrument, and glass turns solid under reduced transparency. The maintainer saw the overview
+  drawn in the three looks and asked for both glass looks; whether one becomes the default is left
+  for later. See DESIGN.md §11.

@@ -21,7 +21,7 @@
   padding: 12px;
   background: var(--raised);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--r-panel);
   box-shadow: var(--float-shadow);
 }
 
@@ -86,7 +86,7 @@
   background: transparent;
   color: var(--strong);
   border: 1px solid var(--line-2);
-  border-radius: var(--radius);
+  border-radius: var(--r-small);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -133,7 +133,7 @@
   background: var(--raised);
   color: var(--strong);
   border: 1px solid var(--line-2);
-  border-radius: var(--radius);
+  border-radius: var(--r-small);
   font: inherit;
   font-size: 14px;
 }

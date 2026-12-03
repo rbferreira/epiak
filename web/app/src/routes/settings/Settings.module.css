@@ -8,7 +8,7 @@ section.indexPage { max-width: none; gap: 8px; }
 .indexHeading { margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--line-2); font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
 .index { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: var(--gap); margin: 0; padding: 0; list-style: none; }
 .index li { display: flex; min-width: 0; }
-.entry { flex: 1; display: grid; align-content: start; gap: 6px; padding: 16px 18px 18px; min-height: 96px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--line-2); box-shadow: var(--lift); color: var(--text); text-decoration: none; min-width: 0; }
+.entry { flex: 1; display: grid; align-content: start; gap: 6px; padding: 16px 18px 18px; min-height: 96px; background: var(--surface-ground); border: 1px solid var(--surface-edge); border-top: 3px solid var(--line-2); box-shadow: var(--surface-shadow); color: var(--text); text-decoration: none; min-width: 0; border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .entry strong { font: 600 15.5px/1.25 var(--font); color: var(--strong); }
 .entry > span { font-size: 13.5px; line-height: 1.45; color: var(--muted); }
 .entry:hover, .entry:focus-visible { background: var(--raised); border-color: var(--line-2); border-top-color: var(--strong); }
@@ -17,7 +17,7 @@ section.indexPage { max-width: none; gap: 8px; }
    one row per window, a square mark on each day it runs (maintenance's color, DESIGN.md §2). */
 .runs li { overflow-wrap: anywhere; }
 .runs { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; }
-.calendarWrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); }
+.calendarWrap { overflow-x: auto; background: var(--surface-ground); border: 1px solid var(--surface-edge); border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .calendar { border-collapse: collapse; font-size: 12px; }
 .calendar th, .calendar td { padding: 4px 3px; text-align: center; border-bottom: 1px solid var(--line); }
 .calendar thead th { font: 500 11px var(--mono); color: var(--muted); }
@@ -30,7 +30,7 @@ section.indexPage { max-width: none; gap: 8px; }
 /* Settings > Labels (spec 021, spec 030): one list per key; a row is the tag as it will look, how
    many hosts carry it, and the swatches to pick its colour from. */
 .labelsForm { display: grid; gap: 16px; }
-.labelRows { display: grid; margin: 0; padding: 0; list-style: none; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); align-content: start; }
+.labelRows { display: grid; margin: 0; padding: 0; list-style: none; background: var(--surface-ground); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); align-content: start; border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .labelRow { display: grid; grid-template-columns: minmax(140px, 220px) 90px minmax(0, 1fr); align-items: center; gap: 6px 20px; padding: 10px 16px; }
 .labelRow + .labelRow { border-top: 1px solid var(--line); }
 .labelTag { min-width: 0; overflow: hidden; }
@@ -46,8 +46,8 @@ section.indexPage { max-width: none; gap: 8px; }
 .customSwatch { background: conic-gradient(#e5484d, #f5a524, #3fb950, #1fb6c9, #4c7dff, #a35bd6, #e5484d); }
 .customSwatch[data-color] { background: var(--label-color); }
 .pickedCustom { border-color: var(--strong); box-shadow: inset 0 0 0 1px var(--panel), 0 0 0 1px var(--strong); }
-.hex { width: 11ch; min-height: 26px; padding: 2px 6px; border: 1px solid var(--line-2); background: var(--raised); color: var(--strong); font: 400 12.5px/1 var(--mono); }
-.noColor { background: linear-gradient(to top right, transparent calc(50% - 1px), var(--line-2) calc(50% - 1px), var(--line-2) calc(50% + 1px), transparent calc(50% + 1px)); border: 1px solid var(--line-2); }
+.hex { width: 11ch; min-height: 26px; padding: 2px 6px; border: 1px solid var(--line-2); background: var(--raised); color: var(--strong); font: 400 12.5px/1 var(--mono); border-radius: var(--r-small); }
+.noColor { background: linear-gradient(to top right, transparent calc(50% - 1px), var(--line-2) calc(50% - 1px), var(--line-2) calc(50% + 1px), transparent calc(50% + 1px)); border: 1px solid var(--line-2); border-radius: var(--r-small); }
 .colorName { margin-left: 8px; min-width: 7em; font-size: 13px; color: var(--muted); }
 .rowError { grid-column: 1 / -1; }
 @media (max-width: 760px) {
@@ -85,5 +85,5 @@ section.indexPage { max-width: none; gap: 8px; }
 .meter i { position: absolute; top: -3px; bottom: -3px; width: 1.5px; background: var(--text); opacity: 0.4; }
 
 /* The prompt to set up two-factor sign-in (spec 089): a plain note with a rule, not an alert. */
-.prompt { margin: 0; padding: 10px 14px; border-left: 3px solid var(--strong); background: var(--panel); box-shadow: var(--lift); font-size: 14px; color: var(--text); }
+.prompt { margin: 0; padding: 10px 14px; border-left: 3px solid var(--strong); background: var(--surface-ground); box-shadow: var(--surface-shadow); font-size: 14px; color: var(--text); border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .prompt a { color: var(--strong); font-weight: 600; }

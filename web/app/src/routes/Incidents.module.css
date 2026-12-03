@@ -24,8 +24,8 @@
   align-items: baseline;
   margin: 0;
   padding: 8px 14px 7px;
-  background: var(--raised);
-  border-bottom: 1px solid var(--line);
+  background: var(--surface-head);
+  border-bottom: 1px solid var(--surface-edge);
   font: 600 13.5px/1.2 var(--font);
   letter-spacing: 0;
   color: var(--strong);

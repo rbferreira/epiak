@@ -33,7 +33,7 @@
   min-height: var(--control-h);
   padding: 0 16px;
   border: 1px solid var(--edge);
-  border-radius: 0;
+  border-radius: var(--r-small);
   background: var(--face);
   color: var(--on);
   font: 500 13px/1 var(--font);

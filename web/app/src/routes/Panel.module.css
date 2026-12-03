@@ -21,6 +21,8 @@
   font-size: clamp(16px, 1.4vw, 28px);
 }
 .top {
+  composes: end from "../components/Cut.module.css";
+  --cut: 2.6em;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -30,7 +32,6 @@
   padding: 0.7em calc(clamp(16px, 2.5vw, 40px) + 3em) 0.7em clamp(16px, 2.5vw, 40px);
   background: var(--bar);
   color: var(--bar-fg);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 2.6em) 100%, 0 100%);
 }
 .verdict {
   margin: 0;

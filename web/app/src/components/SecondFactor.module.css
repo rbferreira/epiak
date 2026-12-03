@@ -9,7 +9,7 @@
   min-height: var(--control-h);
   padding: 8px 12px;
   border: 1px solid var(--line-2);
-  border-radius: 0;
+  border-radius: var(--r-small);
   background: var(--raised);
   color: var(--strong);
   font: 500 20px/1 var(--mono);

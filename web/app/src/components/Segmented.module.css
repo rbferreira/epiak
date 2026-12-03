@@ -1,9 +1,9 @@
 /* Copyright The Epiak Authors */
 /* SPDX-License-Identifier: Apache-2.0 */
 
-.seg { position: relative; display: inline-grid; border: 1px solid var(--line-2); background: var(--raised); }
+.seg { position: relative; display: inline-grid; border: 1px solid var(--line-2); border-radius: var(--r-small); background: var(--raised); }
 .seg:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
-.knob { position: absolute; top: 0; bottom: 0; left: 0; background: var(--strong); transition: transform var(--dur-slow) var(--ease-glide); pointer-events: none; }
+.knob { position: absolute; top: 0; bottom: 0; left: 0; border-radius: var(--r-small-in); background: var(--strong); transition: transform var(--dur-slow) var(--ease-glide); pointer-events: none; }
 .option {
   position: relative;
   z-index: 1;
@@ -37,3 +37,7 @@
   .dense { display: grid; width: 100%; }
   .dense .option { min-width: 0; padding: 0 2px; }
 }
+
+/* A choice shown but not applying here (the screen says why in a sentence beside it). */
+.seg[aria-disabled="true"] { opacity: 0.5; }
+.seg[aria-disabled="true"] .option { cursor: default; opacity: 1; }

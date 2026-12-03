@@ -18,12 +18,13 @@
   border: 1px solid var(--line-2);
   box-shadow: var(--float-shadow);
   font: 14px/1.3 var(--mono);
+  border-radius: var(--r-panel);
 }
 .list[hidden] { display: none; }
 .list li { padding: 8px 10px; color: var(--text); cursor: pointer; overflow-wrap: anywhere; }
-.list li:hover { background: var(--panel); }
+.list li:hover { background: var(--panel); border-radius: var(--r-small); }
 /* The highlighted option is a step of gray and a rule on its left, never a color. */
-.list li[data-active] { background: var(--panel); color: var(--strong); box-shadow: inset 3px 0 0 var(--strong); }
+.list li[data-active] { background: var(--panel); border-radius: var(--r-small); color: var(--strong); box-shadow: inset 3px 0 0 var(--strong); }
 @media (pointer: coarse) {
   .list li { min-height: 44px; display: flex; align-items: center; }
 }

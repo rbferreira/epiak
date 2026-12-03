@@ -6,10 +6,10 @@
 .page { display: grid; gap: 16px; max-width: 760px; margin: 0 auto; padding: 20px 16px 40px; align-content: start; }
 .head { display: flex; align-items: center; }
 .title { margin: 0; font: 600 24px/1.2 var(--font); color: var(--strong); overflow-wrap: anywhere; }
-.verdict { margin: 0; padding: 10px 14px; border: 1px solid var(--line); border-left: 3px solid var(--line-2); background: var(--panel); font-size: 14.5px; color: var(--strong); }
+.verdict { margin: 0; padding: 10px 14px; border: 1px solid var(--surface-edge); border-left: 3px solid var(--line-2); background: var(--surface-ground); font-size: 14.5px; color: var(--strong); border-radius: var(--r-small); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .verdict[data-ok="true"] { border-left-color: var(--up); }
 .rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.row { display: grid; gap: 8px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); min-width: 0; }
+.row { display: grid; gap: 8px; padding: 14px 16px; background: var(--surface-ground); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); min-width: 0; border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .rowHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
 .rowHead h2 { margin: 0; font: 600 16px/1.25 var(--font); color: var(--strong); overflow-wrap: anywhere; }
 .state { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--text); white-space: nowrap; }
@@ -18,7 +18,7 @@
 .state[data-state="degraded"] i { background: var(--high); }
 .state[data-state="down"] i { background: var(--state-down); }
 .state[data-state="down"] { color: var(--state-down); font-weight: 600; }
-.state[data-state="maintenance"] i { background: var(--state-maintenance); border-radius: 1px; }
+.state[data-state="maintenance"] i { background: var(--state-maintenance); border-radius: var(--r-tick); }
 .state[data-state="unknown"] i { background: transparent; border: 1.5px solid var(--state-unknown); }
 .strip { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; height: 28px; }
 .strip li { background: var(--line); min-width: 0; }

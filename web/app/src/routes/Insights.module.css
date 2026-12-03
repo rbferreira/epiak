@@ -6,12 +6,12 @@
 .page { display: grid; gap: var(--gap); min-width: 0; }
 .top h1 { margin: 0; font: 600 22px/1.2 var(--font); color: var(--strong); }
 .lead { margin: 4px 0 0; max-width: 72ch; font-size: 14px; color: var(--muted); }
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 14px; background: var(--surface-ground); border: 1px solid var(--surface-edge); border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .toolbar input[type="search"], .toolbar select, .select {
   height: 32px;
   padding: 0 10px;
   border: 1px solid var(--line-2);
-  border-radius: 0;
+  border-radius: var(--r-small);
   background: var(--raised);
   color: var(--strong);
   font: 500 12.5px/1 var(--mono);
@@ -20,15 +20,15 @@
 .toolbar input[type="search"] { width: min(220px, 100%); }
 .spacer { flex: 1; }
 .hint { font: 400 12.5px/1.35 var(--font); color: var(--muted); max-width: 72ch; }
-.note { margin: 0; padding: 10px 14px; border: 1px solid var(--line); background: var(--panel); font: 400 13px/1.45 var(--font); color: var(--muted); max-width: 72ch; }
+.note { margin: 0; padding: 10px 14px; border: 1px solid var(--surface-edge); background: var(--surface-ground); font: 400 13px/1.45 var(--font); color: var(--muted); max-width: 72ch; border-radius: var(--r-small); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 /* The four tabs are wider than a phone: they scroll inside their own strip, never the page. */
 .tabs { max-width: 640px; min-width: 0; overflow-x: auto; }
 .error { margin: 0; color: var(--crit); }
 
 /* Figures, as the overview's counters. */
-.counters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); box-shadow: var(--lift); }
+.counters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: linear-gradient(var(--surface-seam), var(--surface-seam)), var(--surface-ground); overflow: var(--surface-clip); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .counters[data-n="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.counter { background: var(--panel); padding: 14px 18px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.counter { background: var(--surface-cell); box-shadow: var(--surface-cell-ring); padding: 14px 18px; display: grid; gap: 6px; align-content: start; min-width: 0; }
 .label { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
 .big { font: 500 28px/1 var(--mono); color: var(--strong); font-variant-numeric: tabular-nums; }
 .zero { color: var(--muted); }
@@ -41,8 +41,8 @@
 .stats b { font-weight: 500; color: var(--muted); margin-right: 4px; }
 
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.panel { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); min-width: 0; }
-.head { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; min-height: 50px; padding: 8px 18px; background: var(--raised); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.panel { background: var(--surface-ground); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); min-width: 0; border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; min-height: 50px; padding: 8px 18px; background: var(--surface-head); border-bottom: 1px solid var(--surface-edge); flex-wrap: wrap; }
 .head h2 { margin: 0; font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
 .body { padding: 14px 18px; display: grid; gap: 10px; min-width: 0; }
 

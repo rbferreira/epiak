@@ -1,0 +1,80 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The choice of a look (spec 108): three cards side by side, one column on a phone. A card's
+   sample carries data-look, so the tokens inside it are that look's: a live drawing of the frame's
+   bar, a panel over the canvas, a mark and two lines of text. */
+.choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; min-width: 0; }
+.choice {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 8px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-small);
+  background: var(--raised);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.choice:hover { border-color: var(--strong); }
+.choice[aria-checked="true"] { border-color: var(--strong); box-shadow: inset 0 0 0 1px var(--strong); }
+.name { font: 600 13.5px/1.2 var(--font); color: var(--strong); }
+.about { font-size: 12.5px; line-height: 1.35; color: var(--muted); }
+
+.sample {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  height: 76px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-small-in);
+  background: var(--bg);
+}
+.sample::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--canvas-image); }
+.sampleBar {
+  composes: end from "./Cut.module.css";
+  --cut: 12px;
+  position: absolute;
+  top: calc(var(--frame-float) * 0.5);
+  left: calc(var(--frame-float) * 0.5);
+  right: calc(var(--frame-float) * 0.5 + 16px * var(--frame-cut));
+  height: 14px;
+  border-radius: calc(var(--r-bar) * 0.45);
+  background: var(--frame-ground);
+  box-shadow: var(--frame-light);
+}
+.samplePanel {
+  position: absolute;
+  top: calc(22px + var(--frame-float) * 0.5);
+  left: 10px;
+  right: 10px;
+  bottom: 8px;
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 6px 8px;
+  border: 1px solid var(--surface-edge);
+  border-radius: calc(var(--r-panel) * 0.5);
+  background: var(--surface-ground);
+  box-shadow: var(--surface-shadow);
+  -webkit-backdrop-filter: var(--surface-filter);
+  backdrop-filter: var(--surface-filter);
+}
+.sampleMark {
+  width: 30px;
+  height: 9px;
+  border: 1px solid color-mix(in srgb, var(--s1) 40%, transparent);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--s1) 13%, transparent);
+}
+.sampleLine { height: 3px; width: 80%; border-radius: var(--r-pill); background: var(--line-2); }
+.sampleLine + .sampleLine { width: 55%; }
+
+@media (max-width: 760px) {
+  .choices { grid-template-columns: minmax(0, 1fr); }
+  .choice { grid-template-columns: 112px minmax(0, 1fr); column-gap: 12px; }
+  .sample { grid-row: span 2; height: 64px; }
+}

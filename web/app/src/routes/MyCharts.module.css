@@ -16,7 +16,7 @@
 .tools { display: inline-flex; gap: 4px; }
 .tools button {
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--r-small);
   background: transparent;
   min-width: 32px;
   min-height: 28px;
