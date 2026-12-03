@@ -24,7 +24,7 @@ func TestNothingLeavesWithoutAProvider(t *testing.T) {
 	a := adminClient(e)
 	e.expect(a.do("GET", "/ai/provider", nil), 404, "ai_no_provider")
 	r := a.do("GET", "/ai/features", nil)
-	if len(r.list) != 5 {
+	if len(r.list) != 6 {
 		t.Fatalf("features: %v", r.list)
 	}
 	for _, f := range r.list {

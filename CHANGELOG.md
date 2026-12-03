@@ -7,6 +7,52 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
+### Added: Epibot, an agent to ask and to look into a host
+
+- **A conversation with an agent.** With the Epibot Agent plugin installed and on, a place named
+  Epibot appears in the bars, and "Ask Epibot" on the page of an incident and of a host. You ask in
+  your own words and the answer comes with its conclusion first, what to check first, and each fact
+  as a link to the incident, check, host or knowledge entry it came from. A fact with no source is
+  left out. It consults what the person asking can read, never more.
+- **Looking into a host.** In Settings › AI › Access to hosts an administrator gives an access host
+  by host: a user on the machine, a key Epiak makes and keeps sealed, and one of three modes (only
+  diagnose; repair, asking first; repair by itself). With it, an operator can ask Epibot to look
+  into the host, or press "Investigate with the AI" on an open incident. Every command is
+  classified by Epiak's own rules before it runs: what only reads runs, a repair is a plan a person
+  approves, and what destroys data or locks people out never runs, whoever approves.
+- **A repair proposed in a conversation always waits** for the yes of the person who owns it. After
+  it runs, Epiak checks the incident again, writes on its timeline what ran and who approved, and
+  leaves a draft in the knowledge base.
+- **Conversations are private** (nobody else reads them, an administrator included), kept for 30
+  days after their last message, and the audit log records that they happened and what they ran,
+  never what was said.
+- **Without the plugin none of this exists**: Epiak has the probable cause only, and no screen or
+  address for a conversation or for an access to hosts.
+- The guide: [docs/guide/epibot.md](docs/guide/epibot.md).
+
+### Added: a plugin can provide an agent
+
+- A plugin whose description says `"provides": "agent"` exports `agent_turn`: it receives a
+  conversation and answers with the one thing it wants (ask the model, consult a read tool, run a
+  command, propose a repair, say something), and Epiak does it or refuses. The plugin only thinks:
+  a turn has 2 seconds, no network, and an answer of at most 256 KiB. At most one agent plugin is
+  on at a time. The kit (`pluginkit`) has the types and a harness to test a turn; the contract is
+  in the [plugin guide](docs/plugins/guide.md).
+
+### Added: the project's plugins come with every release
+
+- A release now publishes the project's plugins as modules ready to install
+  (`epiak-plugin-epibot.wasm`, `epiak-plugin-unifi.wasm`, `epiak-plugin-proxmox.wasm`,
+  `epiak-plugin-coolify.wasm`), in the same signed checksums as the server and the agents.
+
+### Changed
+
+- A plugin's sleep now ends with its call instead of holding it past the time limit.
+- The database gains the tables of the conversations and of the access to hosts when the server
+  starts (three migrations). Nothing of it is used until the agent plugin is installed and on.
+
 ## [0.1.5] - 2026-12-03
 
 ### Added: three looks to choose from
@@ -441,7 +487,8 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
 - Apache License 2.0. Built from specifications and architecture decision records kept in the
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
-[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/rbferreira/epiak/releases/tag/v0.2.0
 [0.1.5]: https://github.com/rbferreira/epiak/releases/tag/v0.1.5
 [0.1.4]: https://github.com/rbferreira/epiak/releases/tag/v0.1.4
 [0.1.3]: https://github.com/rbferreira/epiak/releases/tag/v0.1.3

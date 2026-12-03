@@ -4,10 +4,11 @@
 // Spec 108, SC-002 and SC-004: the three looks. Choosing one sets it and it survives a reload; the
 // daily screens pass the accessibility check in each look, light and dark; at 390 px nothing
 // scrolls sideways; with reduced transparency the surfaces are solid. With EPIAK_THEME_SHOTS set,
-// the last test saves screenshots of four screens in every look and theme under
+// the last two tests save screenshots of four screens, and of the agent's conversation, in every look and theme under
 // test-results/themes/, for the maintainer.
 import AxeBuilder from "@axe-core/playwright";
 import { mkdirSync } from "node:fs";
+import { agentApi, answer, at, now, proposal } from "./agentMock";
 import { settle } from "./settle";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, PASSWORD, session, start, waitFor, type Server } from "./server";
@@ -172,6 +173,49 @@ test("screenshots of the looks", async ({ page }, info) => {
         await page.waitForTimeout(name === "incident" ? 1500 : 800);
         await settle(page);
         await page.screenshot({ path: `${dir}/${info.project.name}-${look}-${scheme}-${name}.png`, fullPage: true });
+      }
+    }
+  }
+});
+
+// The agent's conversation (spec 109) in the same looks: an answer, its folded steps opened, and a
+// proposal that waits, beside a list with a second conversation. The API is the mock of agent.spec.ts.
+test("screenshots of the agent's conversation in the looks", async ({ page }, info) => {
+  test.skip(!process.env.EPIAK_THEME_SHOTS, "set EPIAK_THEME_SHOTS to take them");
+  test.setTimeout(300_000);
+  const dir = "test-results/themes";
+  mkdirSync(dir, { recursive: true });
+  const m = await agentApi(page);
+  m.conversations.push(
+    { id: 8, title: "Clean the disk of web1", subject_host: "web1", agent: "Epibot", state: "idle", created_at: now(), updated_at: now() },
+    { id: 9, title: "What changed in the night?", agent: "Epibot", state: "idle", created_at: now(), updated_at: now() },
+  );
+  m.entries[8] = [
+    { seq: 1, at: at(0), role: "person", body: { text: "Clean the disk of web1" } },
+    ...answer.slice(0, 2),
+    ...answer.slice(2).map((e) => ({ ...e, seq: 4 })),
+    { ...proposal("waiting"), seq: 5, at: at(8) },
+  ];
+  m.entries[9] = [{ seq: 1, at: at(0), role: "person", body: { text: "What changed in the night?" } }, ...answer.slice(2)];
+  await login(page);
+  for (const look of LOOKS) {
+    await chooseLook(page, look);
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`${srv.url}/conversations/8`);
+      await expect(page.getByRole("heading", { name: "Proposed repair on web1" })).toBeVisible();
+      await page.getByText(/^Consulted 2 things/).click();
+      await expect(page.getByText("uptime")).toBeVisible();
+      await page.waitForTimeout(600);
+      await settle(page);
+      const base = `${dir}/${info.project.name}-${look}-${scheme}-conversation`;
+      await page.screenshot({ path: `${base}.png`, fullPage: true });
+      if (info.project.name === "phone") {
+        await page.goto(`${srv.url}/conversations`);
+        await expect(page.getByRole("link", { name: "Clean the disk of web1" })).toBeVisible();
+        await page.waitForTimeout(400);
+        await settle(page);
+        await page.screenshot({ path: `${base}-list.png`, fullPage: true });
       }
     }
   }

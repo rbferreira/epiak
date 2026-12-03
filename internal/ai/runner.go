@@ -6,6 +6,7 @@ package ai
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"sync"
@@ -33,6 +34,12 @@ type Call struct {
 	// Provider, when set, is used instead of the saved one (the Test of an unsaved form); a nil
 	// Key in it uses the saved key.
 	Provider *ProviderInput
+	// System and Schema, when set, replace the feature's instructions and structured-output schema:
+	// an agent plugin asks the model in its own words (spec 109). Epiak adds its sentence about
+	// fenced text to System; a plugin's schema never makes the provider's refusal of structured
+	// output stick for the other features.
+	System string
+	Schema json.RawMessage
 	// Check, when set, says why an answer cannot be read; the call then asks once more, with the
 	// answer and the reason (spec 090, FR-007). The answer given to Done is the last one.
 	Check func(text string) error
@@ -277,8 +284,15 @@ func (r *Runner) call(ctx context.Context, c Call, person bool) Result {
 	if r.Language != nil {
 		lang = r.Language(ctx)
 	}
-	structured := Schema(c.Feature) != nil && r.Structured(p.BaseURL, model)
-	body := BodyFor(c.Feature, model, lang, user, structured)
+	schema := Schema(c.Feature)
+	if len(c.Schema) > 0 {
+		var custom map[string]any
+		if json.Unmarshal(c.Schema, &custom) == nil {
+			schema = custom
+		}
+	}
+	structured := schema != nil && r.Structured(p.BaseURL, model)
+	body := BodyWith(c.Feature, model, lang, c.System, user, schema, structured)
 	// Another request of the same call stays within the monthly cap, as the first did: an
 	// automatic call that reached it sends no fallback and no second try (review of spec 090,
 	// finding 3). What a person asks for goes on, as it does past the cap.
@@ -290,11 +304,13 @@ func (r *Runner) call(ctx context.Context, c Call, person bool) Result {
 		// one is answered was response_format the cause, and it is left out from now on (FR-006);
 		// a 400 for anything else (too long, a filter) fails again and changes nothing (review of
 		// spec 090, finding 2).
-		plain := BodyFor(c.Feature, model, lang, user, false)
+		plain := BodyWith(c.Feature, model, lang, c.System, user, schema, false)
 		b, err2 := r.Client.Complete(ctx, p.BaseURL, key, plain)
 		r.record(ctx, c, model, b, err2)
 		if err2 == nil {
-			r.refusedStructured(p.BaseURL, model)
+			if len(c.Schema) == 0 {
+				r.refusedStructured(p.BaseURL, model)
+			}
 			body, a, err = plain, b, nil
 		}
 	}

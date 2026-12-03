@@ -52,6 +52,8 @@ jobs:
         run: make ui
       - name: Build and size (with the UI inside, as released)
         run: make size
+      - name: The agent plugin the browser tests turn on
+        run: make plugin-agent
       - name: Browser tests
         run: |
           cd web/app && npx playwright install --with-deps chromium && EPIAK_BIN=$GITHUB_WORKSPACE/bin/epiak-linux-amd64 npx playwright test

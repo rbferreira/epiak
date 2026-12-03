@@ -1,5 +1,6 @@
 token GET /api/v1/action-runs
 token GET /api/v1/action-runs/{id}
+session GET /api/v1/agent
 token GET /api/v1/agent-updates
 token GET /api/v1/agents
 session reauth POST /api/v1/agents/update
@@ -9,6 +10,15 @@ token PUT /api/v1/ai/cap
 token GET /api/v1/ai/features
 token PUT /api/v1/ai/features/{feature}
 token GET /api/v1/ai/features/{feature}/preview
+token GET /api/v1/ai/host-access
+session reauth PUT /api/v1/ai/host-access
+token GET /api/v1/ai/host-accesses
+session reauth-some POST /api/v1/ai/host-accesses
+session DELETE /api/v1/ai/host-accesses/{id}
+token GET /api/v1/ai/host-accesses/{id}
+session reauth-some PUT /api/v1/ai/host-accesses/{id}
+session POST /api/v1/ai/host-accesses/{id}/hosts/{host}/approve
+session POST /api/v1/ai/host-accesses/{id}/hosts/{host}/test
 token POST /api/v1/ai/promql
 token POST /api/v1/ai/promql/preview
 token POST /api/v1/ai/promql/rating
@@ -62,6 +72,13 @@ token GET /api/v1/containers/counts
 token GET /api/v1/containers/events
 token GET /api/v1/context/incidents/{id}
 token GET /api/v1/context/objects/{key...}
+session GET /api/v1/conversations
+session POST /api/v1/conversations
+session DELETE /api/v1/conversations/{id}
+session GET /api/v1/conversations/{id}
+session POST /api/v1/conversations/{id}/messages
+session POST /api/v1/conversations/{id}/proposals/{seq}/approve
+session POST /api/v1/conversations/{id}/proposals/{seq}/reject
 token GET /api/v1/coolify/instances
 token POST /api/v1/coolify/instances
 token DELETE /api/v1/coolify/instances/{name}
@@ -129,11 +146,17 @@ token GET /api/v1/incidents
 token GET /api/v1/incidents/{id}
 token POST /api/v1/incidents/{id}/ack
 token POST /api/v1/incidents/{id}/cause/rating
+token GET /api/v1/incidents/{id}/investigations
+token POST /api/v1/incidents/{id}/investigations
 token DELETE /api/v1/incidents/{id}/watch
 token PUT /api/v1/incidents/{id}/watch
 token POST /api/v1/incidents/{id}/watch/accept
 token GET /api/v1/insights
 token GET /api/v1/insights/tuning
+token GET /api/v1/investigations/{id}
+session POST /api/v1/investigations/{id}/approve
+token POST /api/v1/investigations/{id}/decline
+token POST /api/v1/investigations/{id}/rating
 token GET /api/v1/knowledge
 token POST /api/v1/knowledge
 token POST /api/v1/knowledge/discard

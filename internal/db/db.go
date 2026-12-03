@@ -132,12 +132,19 @@ var HistoryTables = []string{
 	"audit_log", "incidents", "incident_impacts", "incident_events",
 	"action_runs", "agent_gaps", "agent_updates",
 	"incident_causes", "cause_ratings", "ai_calls", // spec 010
-	"incident_watches", // spec 090
+	"incident_watches",                                          // spec 090
+	"investigations", "investigation_steps", "repair_proposals", // spec 104
 }
 
-// transientTables hold notification state that belongs to one installation's channels: a backup
-// without history leaves them out, and a restore never carries them over.
-var transientTables = []string{"deliveries", "incident_messages"}
+// transientTables hold what belongs to one installation as it is now: the notification state of
+// its channels, and the conversations with the agent, which are private to the people of this
+// installation (spec 109). A backup without history leaves them out, and a restore without history
+// never carries them over: the people of the restored configuration may not be the same.
+var transientTables = []string{"deliveries", "incident_messages", "conversation_entries", "conversations"}
+
+// historyKept narrows what CopyHistory carries of a history table: a repair proposed in a
+// conversation goes with its conversation, which is not carried.
+var historyKept = map[string]string{"repair_proposals": "conversation_id IS NULL"}
 
 // ClearHistory empties the history tables of the database file at path, for a backup taken
 // without history.
@@ -186,7 +193,11 @@ func CopyHistory(ctx context.Context, dst, src string) error {
 		if _, err := conn.ExecContext(ctx, `DELETE FROM main.`+t); err != nil {
 			return fmt.Errorf("db: history %s: %w", t, err)
 		}
-		if _, err := conn.ExecContext(ctx, `INSERT INTO main.`+t+` SELECT * FROM old.`+t); err != nil {
+		where := ""
+		if kept := historyKept[t]; kept != "" {
+			where = ` WHERE ` + kept
+		}
+		if _, err := conn.ExecContext(ctx, `INSERT INTO main.`+t+` SELECT * FROM old.`+t+where); err != nil {
 			return fmt.Errorf("db: history %s: %w", t, err)
 		}
 	}

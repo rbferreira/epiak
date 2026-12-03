@@ -20,6 +20,8 @@ import { When } from "../components/When";
 import { proposals } from "../api/knowledge";
 import { KnowledgeSection } from "../components/KnowledgeSection";
 import { DiagnosePanel } from "../components/DiagnosePanel";
+import { AskAgent } from "../components/AskAgent";
+import { InvestigatePanel } from "../components/InvestigatePanel";
 import { ProbableCause, type CauseRating, type CauseRatings, type ProbableCauseData } from "../components/ProbableCause";
 import { WatchPanel } from "../components/WatchPanel";
 import { timelineWhat, formatValue, type WatchView } from "../components/watchModel";
@@ -223,6 +225,7 @@ export default function Incident() {
               {t("incident.go_object", { name: inc.root_name })}
             </Link>
           )}
+          <AskAgent incident={inc.id} />
         </div>
         <dl className={s.facts}>
           <div>
@@ -290,6 +293,8 @@ export default function Incident() {
       {inc.watch && <WatchPanel incident={inc.id} view={inc.watch} canEdit={operator} />}
 
       {!resolved && operator && host && <DiagnosePanel host={host} incident={inc.id} />}
+
+      <InvestigatePanel incident={inc.id} operator={operator} resolved={resolved} />
 
       <div className={s.body} data-solo={!host && reached.length === 0 ? "" : undefined}>
         <section className={s.panel} aria-labelledby="timeline">
@@ -520,9 +525,32 @@ function describe(t: T, line: StoryLine, inc: IncidentDetail, when: (iso: string
     }
     case "watch_stopped":
       return t("timeline.watch_stopped", { who: ev.actor });
+    case "ai_investigated":
+      return typeof d.problem === "string" && d.problem
+        ? t("timeline.ai_investigated", { who: aiWho(t, ev.actor), problem: d.problem })
+        : t("timeline.ai_investigated_nothing", { who: aiWho(t, ev.actor), end: t("investigate.end." + String(d.end ?? "finding")) });
+    case "repair_ran": {
+      const commands = Array.isArray(d.commands) ? (d.commands as string[]).join("; ") : "";
+      const key = d.automatic === true ? "timeline.repair_ran_auto" : "timeline.repair_ran";
+      return (
+        <>
+          {t(key + (d.ok === true ? "" : "_failed"), { who: ev.actor, host: String(d.host ?? "") })}
+          {commands ? <> · <code>{commands}</code></> : null}
+        </>
+      );
+    }
+    case "repair_declined":
+      return typeof d.reason === "string" && d.reason
+        ? t("timeline.repair_declined_reason", { who: ev.actor, reason: d.reason })
+        : t("timeline.repair_declined", { who: ev.actor });
     default:
       return t("timeline." + ev.kind, { subject: inc.subject || inc.root_name });
   }
+}
+
+// aiWho is who started an AI session: a person, or Epiak by itself.
+function aiWho(t: T, actor: string): string {
+  return actor === "auto" || actor === "" ? t("investigate.epiak") : actor;
 }
 
 // lowerFirst puts a label inside a sentence: "Uso de disco" becomes "uso de disco".

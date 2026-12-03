@@ -1,0 +1,237 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// Package agentapi holds the contract between Epiak and an agent plugin (epiak.agent/v1, spec
+// 109): what Epiak gives one turn, the one answer a plugin may give back, and the limits of both.
+// It imports the standard library and internal/untrusted only, so the server and a plugin's
+// harness read the same types. What an answer means is judged elsewhere: this package reads a
+// command or a tool name, it never runs one.
+package agentapi
+
+import "encoding/json"
+
+// Version is the v of every In.
+const Version = 1
+
+// Places a turn happens in.
+const (
+	PlaceChat          = "chat"
+	PlaceInvestigation = "investigation"
+)
+
+// Roles of the person who asks; what they may do here follows from it.
+const (
+	RoleObserver = "observer"
+	RoleOperator = "operator"
+	RoleAdmin    = "admin"
+)
+
+// Modes of a host's access (spec 104).
+const (
+	ModeDiagnose   = "diagnose"
+	ModeRepairAsk  = "repair_ask"
+	ModeRepairAuto = "repair_auto"
+)
+
+// Roles of a history entry; each uses some of Turn's fields.
+const (
+	TurnPerson   = "person"
+	TurnAgent    = "agent"
+	TurnTool     = "tool"
+	TurnCommand  = "command"
+	TurnProposal = "proposal"
+)
+
+// States of a proposal in the history.
+const (
+	ProposalWaiting  = "waiting"
+	ProposalApproved = "approved"
+	ProposalRejected = "rejected"
+	ProposalRan      = "ran"
+	ProposalFailed   = "failed"
+)
+
+// Languages a person reads and a plugin's suggestions come in.
+const (
+	LangEN   = "en"
+	LangPTBR = "pt-BR"
+)
+
+// Limits of an answer and of an agent's block (spec 109).
+const (
+	MaxOutBytes           = 256 << 10
+	MaxSuggestions        = 4
+	MaxSuggestionLen      = 80
+	MaxAgentName          = 40
+	MaxFacts              = 12
+	MaxEvidence           = 32
+	MaxCommandsInProposal = 8
+)
+
+// Text limits, in bytes once the surrounding white space is trimmed.
+const (
+	MaxSayText     = 4000
+	MaxConclusion  = 600
+	MaxCheckFirst  = 240
+	MaxFactText    = 300
+	MaxReason      = 300
+	MaxCommandLen  = 2000
+	MaxConsultArgs = 8 << 10
+	MaxModelPrompt = 200 << 10
+)
+
+// In is one call of agent_turn: where the turn happens, who asks, what they may use here, what
+// Epiak already knows about the subject and the turns so far. Marshal writes it with the text
+// from outside fenced as data.
+type In struct {
+	V       int         `json:"v"`
+	Place   string      `json:"place"`
+	Lang    string      `json:"lang"`
+	Person  Person      `json:"person"`
+	Allowed Allowed     `json:"allowed"`
+	Subject Subject     `json:"subject"`
+	Context string      `json:"context,omitempty"`
+	History []Turn      `json:"history,omitempty"`
+	Model   *ModelReply `json:"model,omitempty"`
+}
+
+// Person is who asks: their name and their role, which decides what Epiak allows.
+type Person struct {
+	Name string `json:"name"`
+	Role string `json:"role"`
+}
+
+// Allowed is what this person may use here, now. Epiak computes it from the person and the
+// access, never from the conversation (FR-007).
+type Allowed struct {
+	Tools     []Tool `json:"tools"`
+	Hosts     []Host `json:"hosts"`
+	StepsLeft int    `json:"steps_left"`
+}
+
+// Tool is one read tool the person may consult, with what it does and the schema of its
+// arguments.
+type Tool struct {
+	Name string          `json:"name"`
+	What string          `json:"what"`
+	Args json.RawMessage `json:"args,omitempty"`
+}
+
+// Host is one host the person may reach and what its access allows (spec 104).
+type Host struct {
+	Name string `json:"name"`
+	Mode string `json:"mode"`
+}
+
+// Subject is what the conversation was opened about; both fields are optional.
+type Subject struct {
+	Incident int64  `json:"incident,omitempty"`
+	Host     string `json:"host,omitempty"`
+}
+
+// Turn is one history entry, oldest first. Role says which fields it uses: person and agent
+// carry Text; tool Name, Args and Result; command Host, Command, Ran, Exit, Output and Refused;
+// proposal ID and State. Result and Output are what a host reported, so Marshal fences them.
+type Turn struct {
+	Role   string          `json:"role,omitempty"`
+	Text   string          `json:"text,omitempty" i18n:"external"`
+	Name   string          `json:"name,omitempty"`
+	Args   json.RawMessage `json:"args,omitempty"`
+	Result string          `json:"result,omitempty"`
+	// Refs, on a tool's turn, are the references its result gave (incident:15, host:web1): the only
+	// ones a fact may cite. Epiak derives them from the result's shape, never from a sentence in it.
+	Refs    []string `json:"refs,omitempty"`
+	Host    string   `json:"host,omitempty"`
+	Command string   `json:"command,omitempty"`
+	Ran     bool     `json:"ran,omitempty"`
+	Exit    int      `json:"exit,omitempty"`
+	Output  string   `json:"output,omitempty" i18n:"external"`
+	Refused string   `json:"refused,omitempty"`
+	ID      int64    `json:"id,omitempty"`
+	State   string   `json:"state,omitempty"`
+}
+
+// ModelReply is what the administrator's model answered to the plugin's ask_model, or why it
+// could not (ADR-0016). It is absent on the first call of a step. Attempt is 1 for the answer to
+// the step's first ask_model and 2 for the answer to its second, which is the last: a plugin that
+// could not read the first asks again once, and after the second it must answer without the model.
+type ModelReply struct {
+	Text    string `json:"text" i18n:"external"`
+	Error   string `json:"error,omitempty" i18n:"external"`
+	Attempt int    `json:"attempt,omitempty"`
+}
+
+// Out is a plugin's answer: exactly one field set. ParseOut refuses a document with none, with
+// more than one, or with a field Epiak does not know.
+type Out struct {
+	AskModel *AskModel `json:"ask_model,omitempty"`
+	Say      *Say      `json:"say,omitempty"`
+	Consult  *Consult  `json:"consult,omitempty"`
+	Run      *Run      `json:"run,omitempty"`
+	Propose  *Propose  `json:"propose,omitempty"`
+	End      *End      `json:"end,omitempty"`
+}
+
+// AskModel asks Epiak to call the administrator's model once (recorded, counted, capped) and to
+// call the plugin again with model set. User is required; Schema, when given, is the JSON schema
+// the answer must follow.
+type AskModel struct {
+	System string          `json:"system,omitempty"`
+	User   string          `json:"user"`
+	Schema json.RawMessage `json:"schema,omitempty"`
+}
+
+// Say answers the person. Text alone is a plain reply; with Conclusion the answer is drawn as
+// the screen does: the conclusion first, then what to check first, then the facts.
+type Say struct {
+	Text       string `json:"text" i18n:"external"`
+	Conclusion string `json:"conclusion,omitempty"`
+	CheckFirst string `json:"check_first,omitempty"`
+	Facts      []Fact `json:"facts,omitempty"`
+	// Evidence, in an investigation, is the numbers of the steps a finding rests on (1 is the
+	// first command of the session). A conversation does not read it.
+	Evidence []int `json:"evidence,omitempty"`
+}
+
+// Fact is one sentence resting on something Epiak gave in a tool's result. Ref is that
+// reference; Epiak drops and counts a fact whose ref it never gave (spec 090).
+type Fact struct {
+	Ref  string `json:"ref"`
+	Text string `json:"text" i18n:"external"`
+}
+
+// Consult asks for one read tool, run as the person who is asking.
+type Consult struct {
+	Tool string          `json:"tool"`
+	Args json.RawMessage `json:"args,omitempty"`
+}
+
+// Run asks for one command on one host. Epiak classifies it and refuses what is not reading: a
+// change happens only through a proposal.
+type Run struct {
+	Host    string `json:"host"`
+	Command string `json:"command"`
+	Reason  string `json:"reason,omitempty" i18n:"external"`
+}
+
+// Propose is a repair: what is wrong, the steps that show it, the commands that would fix it,
+// what should be true after and the risk. From a conversation it always waits for the person.
+type Propose struct {
+	Host     string            `json:"host"`
+	Problem  string            `json:"problem,omitempty"`
+	Evidence []int             `json:"evidence,omitempty"`
+	Commands []ProposedCommand `json:"commands"`
+	Expect   string            `json:"expect,omitempty"`
+	Risk     string            `json:"risk,omitempty"`
+}
+
+// ProposedCommand is one command of a repair and what it does, in plain words.
+type ProposedCommand struct {
+	Command string `json:"command"`
+	What    string `json:"what,omitempty"`
+}
+
+// End stops the step. Reason says why, for the record; it may be empty.
+type End struct {
+	Reason string `json:"reason,omitempty" i18n:"external"`
+}

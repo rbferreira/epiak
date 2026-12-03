@@ -18,6 +18,7 @@ import { SecretField } from "../../forms/SecretField";
 import { placeError, useForm } from "../../forms/useForm";
 import { useUnsaved } from "../../forms/useUnsaved";
 import f from "../Form.module.css";
+import { HostAccessSection } from "./HostAccessSection";
 import c from "./Settings.module.css";
 import { capBody, capFill, capWarnAt, ollamaDefault, pretty, providerBody, switchState, totals, type CapStatus, type Feature, type FeatureUsage, type Kind, type Provider } from "./aiModel";
 
@@ -117,7 +118,7 @@ function AiForm({
   const tz = useTimeZone();
   const now = useNow();
   const qc = useQueryClient();
-  const ids = { provider: useId(), features: useId(), cap: useId(), mcp: useId() };
+  const ids = { provider: useId(), features: useId(), hosts: useId(), cap: useId(), mcp: useId() };
 
   // Provider draft
   const reloadProvider = async () =>
@@ -407,6 +408,8 @@ function AiForm({
           </div>
         </section>
 
+        <HostAccessSection id={ids.hosts} />
+
         {cap && (
           <section className={f.section} aria-labelledby={ids.cap}>
             <div className={f.about}>
@@ -557,7 +560,8 @@ function FeatureRow({
         }}
       />
       <TextField label={t("ai.feature_model", { feature: name })} value={draft.model} onChange={(v) => onChange({ model: v })} example={provider?.model || undefined} spellCheck={false} />
-      {feature.feature !== "promql_assist" && ( // spec 072: a question is not an incident, so no raw metrics
+      {/* a question or a conversation is not an incident: no raw metrics (specs 072, 109) */}
+      {feature.feature !== "promql_assist" && feature.feature !== "agent" && (
         <ChoiceRow label={t("ai.raw_metrics")} checked={draft.raw_metrics} onChange={(v) => onChange({ raw_metrics: v })} />
       )}
       {(error || previewError) && (

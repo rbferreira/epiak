@@ -19,6 +19,8 @@ import (
 	"github.com/tetratelabs/wazero/api"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
 	"github.com/tetratelabs/wazero/sys"
+
+	"github.com/rbferreira/epiak/internal/agentapi"
 )
 
 // Limits of one plugin, all changeable by the administrator within the bounds (ADR-0017).
@@ -67,7 +69,15 @@ var (
 	ErrTooLarge     = errors.New("plugin: an HTTP answer was over the cap")
 	ErrCrashed      = errors.New("plugin: the module stopped")
 	ErrNoSuchExport = errors.New("plugin: the module has no such export")
+	// ErrStopped is a call through a plugin that was turned off or removed meanwhile.
+	ErrStopped = errors.New("plugin: the plugin is no longer on")
+	// ErrAgentAnswerTooLarge is an agent's answer over agentapi.MaxOutBytes (spec 109).
+	ErrAgentAnswerTooLarge = errors.New("plugin: the agent's answer is over the size limit")
 )
+
+// agentTurnLimit is the time one agent_turn has, whatever the plugin's configured timeout: a turn
+// is pure computation, the model's call is Epiak's (spec 109).
+const agentTurnLimit = 2 * time.Second
 
 // Codes of a failed call, for the incident's reason and the Test button.
 const (
@@ -110,6 +120,7 @@ type Module struct {
 	lim      Limits
 	log      *slog.Logger
 	hasTest  bool
+	hasAgent bool
 }
 
 // Env is what one call is allowed: the hosts epiak.http may reach, and the certificate
@@ -196,6 +207,8 @@ func Load(ctx context.Context, name string, wasm []byte, lim Limits, log *slog.L
 	}
 	_, hasTest := compiled.ExportedFunctions()["test"]
 	m.hasTest = hasTest
+	_, hasAgent := compiled.ExportedFunctions()["agent_turn"]
+	m.hasAgent = hasAgent
 	if _, err := wasi_snapshot_preview1.Instantiate(ctx, rt); err != nil {
 		return fail(fmt.Errorf("plugin: wasi: %w", err))
 	}
@@ -245,6 +258,9 @@ func checkShape(c wazero.CompiledModule) error {
 	if _, ok := exports["test"]; ok {
 		want["test"] = sig{[]api.ValueType{i32, i32}, []api.ValueType{i64}}
 	}
+	if _, ok := exports["agent_turn"]; ok {
+		want["agent_turn"] = sig{[]api.ValueType{i32, i32}, []api.ValueType{i64}}
+	}
 	if _, ok := exports["_initialize"]; !ok {
 		return refuse(CodeBadDescribe, "it has no _initialize export: build it as a reactor (go build -buildmode=c-shared)")
 	}
@@ -287,7 +303,11 @@ func (m *Module) call(ctx context.Context, fn string, input []byte, env Env) ([]
 	if _, ok := m.compiled.ExportedFunctions()[fn]; !ok {
 		return nil, fmt.Errorf("%w: %s", ErrNoSuchExport, fn)
 	}
-	ctx, cancel := context.WithTimeout(ctx, time.Duration(m.lim.TimeoutS)*time.Second)
+	limit := time.Duration(m.lim.TimeoutS) * time.Second
+	if fn == "agent_turn" {
+		limit = agentTurnLimit // a turn is pure computation: its own limit, whatever the configured one
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	st := &callState{name: m.name, env: env, cap: int64(m.lim.HTTPCapMiB) << 20, out: &capBuffer{limit: outputCap}}
 	ctx = context.WithValue(ctx, stateKey{}, st)
@@ -318,7 +338,17 @@ func (m *Module) run(ctx context.Context, st *callState, fn string, input []byte
 		WithName("").
 		WithStartFunctions("_initialize").
 		WithStdout(st.out).WithStderr(st.out).
-		WithSysWalltime().WithSysNanotime().WithSysNanosleep().
+		WithSysWalltime().WithSysNanotime().
+		// A sleep ends with the call: the system's own would hold the call, and whoever waits for
+		// it, for as long as the plugin asked, past its time limit.
+		WithNanosleep(func(ns int64) {
+			t := time.NewTimer(time.Duration(ns))
+			defer t.Stop()
+			select {
+			case <-t.C:
+			case <-ctx.Done():
+			}
+		}).
 		WithRandSource(rand.Reader)
 	mod, err := m.rt.InstantiateModule(ctx, m.compiled, cfg)
 	if err != nil {
@@ -345,6 +375,10 @@ func (m *Module) run(ctx context.Context, st *callState, fn string, input []byte
 		return nil, fmt.Errorf("%w: %s returned no result", ErrCrashed, fn)
 	}
 	ptr, n := uint32(res[0]>>32), uint32(res[0])
+	if fn == "agent_turn" && n > agentapi.MaxOutBytes {
+		// Refused before it is read: a turn's answer is small, whatever the general cap.
+		return nil, fmt.Errorf("%w: %d bytes; at most %d", ErrAgentAnswerTooLarge, n, agentapi.MaxOutBytes)
+	}
 	if n > maxAnswer {
 		return nil, fmt.Errorf("%w: %s answered %d bytes; at most %d", ErrBadAnswer, fn, n, maxAnswer)
 	}
@@ -463,6 +497,17 @@ func failureAsError(err error) *CallError {
 	return &CallError{Code: code, Message: detail}
 }
 
+// AgentTurn calls `agent_turn` once with the marshalled turn and returns the answer. It has its own
+// time limit (agentTurnLimit), whatever the plugin's configured timeout, and refuses an answer over
+// agentapi.MaxOutBytes with ErrAgentAnswerTooLarge (spec 109).
+//
+// A turn has no network: it runs with no approved host, whatever the administrator approved for the
+// plugin's other calls. A turn carries a person's conversation, and the plugin only thinks
+// (ADR-0022): what it needs from outside it asks Epiak for, in its answer.
+func (m *Module) AgentTurn(ctx context.Context, in []byte) ([]byte, error) {
+	return m.call(ctx, "agent_turn", in, Env{})
+}
+
 // Inspect loads wasm with the default limits, checks it against the contract and returns what its
 // describe says. Nothing else runs: it is what an upload and the folder scan do. The error is a
 // *RefusedError for a module that must not be installed.
@@ -491,6 +536,11 @@ func Inspect(ctx context.Context, wasm []byte, log *slog.Logger) (*Describe, err
 			return nil, err
 		}
 		return nil, refuse(CodeBadDescribe, "describe failed: %v", err)
+	}
+	// A plugin that says it provides an agent must export agent_turn; the export without the word
+	// is harmless and left alone.
+	if d.Provides == ProvidesAgent && !m.hasAgent {
+		return nil, refuse(CodeBadAgent, "describe says provides %q but the module has no agent_turn export", ProvidesAgent)
 	}
 	return d, nil
 }

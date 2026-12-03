@@ -5,11 +5,12 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
+import { useAgent } from "../api/agent";
 import { href, type Overview } from "../routes/overview-data";
 import g from "./Glide.module.css";
 import { aliasOf, goToItems, matches, screensInPlaces, settingPath, type GoToItem } from "./goto-data";
 import { Icon } from "./Icon";
-import { places } from "./places";
+import { places, placeText, shownPlaces } from "./places";
 import { sections } from "../routes/settings/sections";
 import { CHORD_MS, chordStep, goKeys, isTyping, shortcutRows } from "./shortcuts";
 import { useGlide } from "./useGlide";
@@ -71,6 +72,8 @@ export function GoTo({
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const agent = useAgent().data;
+  const agentName = agent?.on ? agent.name || "Epibot" : undefined;
   const [text, setText] = useState("");
   const [at, setAt] = useState(0);
   const [keyboard, setKeyboard] = useState(false);
@@ -78,7 +81,7 @@ export function GoTo({
   const glide = useGlide<HTMLUListElement>({ items: '[role="option"]', current: '[aria-selected="true"]' });
 
   const all = useMemo(() => {
-    const screens: { name: string; to: string; detail?: string; words?: string; quiet?: boolean }[] = places.filter((p) => !p.admin || admin).map((p) => ({ name: t(p.title), to: p.to, detail: aliasOf(t(p.title), t(p.label)) }));
+    const screens: { name: string; to: string; detail?: string; words?: string; quiet?: boolean }[] = shownPlaces(admin, agentName).map((p) => ({ name: placeText(p, p.title, t), to: p.to, detail: aliasOf(placeText(p, p.title, t), placeText(p, p.label, t)) }));
     screens.push({ name: t("nav.explore"), to: "/explore" });
     // What lives inside a place: found by its own name, with the place it is in.
     for (const x of screensInPlaces(admin)) screens.push({ name: t(x.title), to: x.to, detail: t(x.place), words: t(`goto.words.${x.key}`), quiet: true });
@@ -92,7 +95,7 @@ export function GoTo({
         detail: settingPath(t("nav.settings"), x.group ? t(`settings.group.${x.group}`) : undefined),
       }));
     return goToItems(overview, screens, href, settings);
-  }, [overview, admin, operator, t]);
+  }, [overview, admin, operator, t, agentName]);
   const found = useMemo(() => matches(all, text).slice(0, MAX), [all, text]);
 
   useEffect(() => {

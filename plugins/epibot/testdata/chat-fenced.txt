@@ -1,0 +1,7 @@
+Here is the next step, as you asked.
+
+```json
+{"consult": {"tool": "list_incidents", "args": {"host": "web1", "state": "open"}}}
+```
+
+Tell me if you would like me to look further.

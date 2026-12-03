@@ -1,0 +1,72 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 109 (Epibot)
+  version: 0.109.0
+  description: >
+    The conversations with an agent plugin; the words of each answer are in contracts/rest.md. All
+    routes are for a signed-in person (a session, never an API token). A conversation is only ever its
+    owner's: another person's answers 404, an administrator's too. While no agent plugin is on, every
+    route but GET /agent answers 404, and so do the host AI's routes of spec 104. Errors and
+    authentication are as in specs 001 and 004. Times are RFC 3339 in UTC.
+paths:
+  /agent:
+    get:
+      summary: Whether an agent plugin is on, its name and suggestions, and what this person may do
+      responses:
+        "200": { description: "{on: false} or {on: true, name, suggestions, can_run, hosts}" }
+  /conversations:
+    get:
+      summary: The person's conversations, newest first
+      responses:
+        "200": { description: The conversations }
+        "404": { description: not_found, no agent is on }
+    post:
+      summary: Start a conversation with a first question; its step begins in the background
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { text: { type: string }, incident: { type: integer }, host: { type: string } } }
+      responses:
+        "201": { description: The conversation, already working }
+        "400": { description: "conversation_message_empty, conversation_message_too_long" }
+        "404": { description: "not_found, no agent is on or the incident or host does not exist" }
+        "409": { description: conversation_limit }
+  /conversations/{id}:
+    get:
+      summary: A conversation with its entries and what its running step is doing
+      responses:
+        "200": { description: "{conversation, entries, doing}" }
+        "404": { description: not_found }
+    delete:
+      summary: Delete a conversation and its entries
+      responses:
+        "204": { description: Deleted }
+        "404": { description: not_found }
+  /conversations/{id}/messages:
+    post:
+      summary: Add a message to a conversation; its step begins in the background
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { text: { type: string } } }
+      responses:
+        "202": { description: Accepted }
+        "400": { description: "conversation_message_empty, conversation_message_too_long" }
+        "404": { description: not_found }
+        "409": { description: "conversation_busy, conversation_full" }
+  /conversations/{id}/proposals/{seq}/approve:
+    post:
+      summary: Approve the proposal of entry seq (the conversation's owner, an operator or an administrator)
+      responses:
+        "202": { description: Accepted, the repair runs in the background }
+        "403": { description: forbidden }
+        "404": { description: not_found }
+        "409": { description: "proposal_not_waiting, proposal_expired, repair_mode_changed, conversation_busy" }
+  /conversations/{id}/proposals/{seq}/reject:
+    post:
+      summary: Reject the proposal of entry seq; the agent is told and goes on
+      responses:
+        "202": { description: Accepted }
+        "403": { description: forbidden }
+        "404": { description: not_found }
+        "409": { description: "proposal_not_waiting, conversation_busy" }

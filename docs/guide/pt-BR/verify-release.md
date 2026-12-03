@@ -18,7 +18,8 @@ Uma versão tem, em [GitHub Releases](https://github.com/rbferreira/epiak/releas
 |---|---|
 | `epiak-linux-amd64`, `epiak-linux-arm64` | o servidor, com a interface web dentro |
 | `epiak-agent-linux-amd64`, `epiak-agent-linux-arm64` | os agentes |
-| `SHA256SUMS` | o SHA-256 dos quatro arquivos acima |
+| `epiak-plugin-<nome>.wasm` | os plugins do projeto, um módulo cada (por exemplo `epiak-plugin-epibot.wasm`), para instalar em Ajustes › Plugins |
+| `SHA256SUMS` | o SHA-256 de todos os arquivos acima |
 | `SHA256SUMS.sig`, `SHA256SUMS.pem` | a assinatura de `SHA256SUMS` e o certificado que a fez |
 
 Baixe o que você precisa junto com os três últimos:

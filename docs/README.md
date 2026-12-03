@@ -35,6 +35,7 @@ Brazilian Portuguese twin in [`guide/pt-BR/`](guide/pt-BR/).
 | [Incidents and notifications](guide/incidents.md) | [Incidentes e notificações](guide/pt-BR/incidents.md) |
 | [Maintenance and availability](guide/maintenance-and-availability.md) | [Manutenção e disponibilidade](guide/pt-BR/maintenance-and-availability.md) |
 | [The probable cause, AI and MCP](guide/ai.md) | [Causa provável, IA e MCP](guide/pt-BR/ai.md) |
+| [Epibot: an agent to ask, and to look into a host](guide/epibot.md) | [Epibot: um agente para perguntar e olhar dentro de um host](guide/pt-BR/epibot.md) |
 | [The health report and the weekly check-up](guide/health-report.md) | [Relatório de saúde](guide/pt-BR/health-report.md) |
 | [Public status pages](guide/status-pages.md) | [Páginas de status](guide/pt-BR/status-pages.md) |
 

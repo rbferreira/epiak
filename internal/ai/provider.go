@@ -37,11 +37,12 @@ const (
 	DraftRewrite    = "draft_rewrite"
 	HealthSummary   = "health_summary" // spec 044: the summary on top of the health report
 	PromQLAssist    = "promql_assist"  // spec 072: a PromQL query written from a question
+	Agent           = "agent"          // spec 109: what an agent plugin asks of the model, in conversations
 	Test            = "test"           // the Test button; not a feature, but recorded like one
 )
 
 // Features lists the features in screen order.
-var Features = []string{ProbableCause, IncidentSummary, DraftRewrite, HealthSummary, PromQLAssist}
+var Features = []string{ProbableCause, IncidentSummary, DraftRewrite, HealthSummary, PromQLAssist, Agent}
 
 // Limits of data-model.md.
 const (

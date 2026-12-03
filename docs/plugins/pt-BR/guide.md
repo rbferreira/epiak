@@ -46,6 +46,7 @@ Um **reactor** WASI preview 1 (`-buildmode=c-shared`). Exports:
 | `describe` | `() → i64` | sim | o que o plugin é e o que pede |
 | `test` | `(ptr i32, len i32) → i64` | não | confere se as configurações funcionam |
 | `discover` | `(ptr i32, len i32) → i64` | sim | os objetos |
+| `agent_turn` | `(ptr i32, len i32) → i64` | não | um turno de um agente (seção 5) |
 
 Um resultado `i64` empacota o ponteiro e o tamanho de uma resposta JSON na memória do módulo
 (`ptr << 32 | len`). O Epiak escreve uma entrada com `epiak_alloc` e lê a resposta. Imports, do
@@ -340,7 +341,78 @@ Prometheus, todo nome com o prefixo do plugin e sem o rótulo `host`, que o Epia
 configuração `bool` que muda o que é lido (clientes só quando pedido) e um `test` que *avisa* quando a
 chave poderia mudar a rede em vez de recusá-la, porque a UniFi dá à chave o papel do seu administrador.
 
-## 5. Compilar, testar localmente, instalar
+## 5. Um plugin que é um agente
+
+Um plugin também pode ser um **agente**: o raciocínio por trás de uma conversa com uma pessoa e por
+trás da investigação de um incidente (spec 109,
+[ADR-0022](../../decisions/0022-give-an-agent-plugin-the-thinking-and-keep-the-acting-in-epiak.md)).
+A divisão é fixa: **o plugin pede, o Epiak faz.** O plugin decide o que olhar e o que dizer; o
+Epiak chama o modelo, roda as consultas como a pessoa que está perguntando, classifica e roda cada
+comando num host, guarda as aprovações e mantém o registro. O plugin não importa nada novo: nem
+SSH, nem HTTP para o modelo, nem chave.
+
+O `describe` dele diz isso:
+
+```json
+{ "abi": "epiak.plugin/v1", "name": "epibot", "version": "1.0.0", "title": "Epibot Agent",
+  "settings": [], "hosts": [],
+  "provides": "agent",
+  "agent": { "name": "Epibot",
+             "suggestions": { "en": ["Check the web1 alert"], "pt-BR": ["Veja o alerta de web1"] } } }
+```
+
+- `provides` é `"agent"` ou não existe; o bloco `agent` existe exatamente quando `provides` existe.
+  O nome é o que a pessoa vê (de 1 a 40 caracteres, começando por letra); as sugestões são as
+  perguntas oferecidas quando a conversa está vazia, em `en` e `pt-BR` (no máximo 4, cada uma com
+  no máximo 80 caracteres numa linha).
+- **No máximo um plugin de agente fica ligado por vez.** Ligar um segundo é recusado, com o nome do
+  que está ligado.
+- O módulo exporta mais uma função, `agent_turn`, com a mesma convenção de chamada de `discover`:
+  um documento JSON entra, um documento JSON sai. Um turno é só computação: tem **2 segundos**,
+  seja qual for o tempo configurado do plugin, e a resposta tem no máximo **256 KiB**. Um módulo
+  que diz `provides: "agent"` sem a função exportada é recusado no envio.
+- **Um turno não tem rede.** O `epiak.http` recusa todo pedido feito durante `agent_turn`, sejam
+  quais forem os hosts que o administrador aprovou para as outras chamadas do plugin: um turno
+  carrega a conversa de uma pessoa, e o que o agente precisar de fora ele pede ao Epiak, na
+  resposta.
+
+**O que entra** (um objeto): `v` (1), `place` (`chat` ou `investigation`), `lang`, `person` (nome e
+papel), `allowed` (as consultas, os hosts e os passos que essa pessoa pode usar aqui, agora:
+calculados pelo Epiak, nunca pela conversa), `subject` (o incidente ou o host sobre o qual a
+conversa foi aberta), `context` (o que o Epiak já sabe, cercado como dado), `history` (os turnos
+até aqui: pessoa, agente, consulta, comando, proposta; o turno de uma consulta traz `refs`, as
+referências que o resultado deu e as únicas que um fato pode citar) e, na segunda chamada de um passo, `model`
+(o que o modelo do administrador respondeu ao seu `ask_model`).
+
+**O que pode sair**: exatamente um destes
+
+| Resposta | Significado |
+|---|---|
+| `ask_model` | o Epiak chama o modelo do administrador uma vez (registrado, contado, com limite) e chama você de novo com `model` preenchido |
+| `say` | texto para a pessoa; com `conclusion`, `check_first` e `facts` ele é desenhado como a tela desenha; numa investigação, `evidence` diz em que passos o achado se apoia |
+| `consult` | uma consulta, rodada como a pessoa que está perguntando (os argumentos têm no máximo 8 KiB) |
+| `run` | um comando num host; o Epiak classifica e recusa o que não for leitura |
+| `propose` | um conserto: os comandos, o que deve valer depois, o risco; vindo de uma conversa, sempre espera o sim da pessoa |
+| `end` | o passo termina, com um motivo para o registro |
+
+Qualquer outra coisa (dois tipos de resposta de uma vez, um campo desconhecido, uma resposta acima
+do limite, um turno com mais de 2 segundos) encerra o passo com uma frase simples para a pessoa. O
+`ref` de um fato tem de ser uma referência que o Epiak deu no resultado de uma consulta; uma
+inventada é descartada e contada.
+
+**Com o kit**: registre `Agent` e `AgentInfo` ao lado de `Describe`; `Discover` pode ficar de fora
+(o módulo então responde uma lista vazia de objetos). Os tipos do turno são `pluginkit.AgentIn` e
+`pluginkit.AgentOut`. Teste um turno com `harness.Turn`:
+
+```go
+out := harness.Turn(t, wasm, pluginkit.AgentIn{V: 1, Place: pluginkit.PlaceChat, Lang: pluginkit.LangPTBR,
+	History: []pluginkit.AgentTurn{{Role: pluginkit.TurnPerson, Text: "Veja o alerta de web1"}}}, harness.Options{})
+```
+
+Sem um plugin de agente, o Epiak tem a causa provável e mais nada: nem conversa, nem acesso aos
+hosts, nem tela para eles.
+
+## 6. Compilar, testar localmente, instalar
 
 **Testes nativos** chamam suas funções diretamente (veja o `main_test.go` do exemplo e do modelo).
 
@@ -378,7 +450,7 @@ plugin. (A chave do projeto ainda não está embutida, então por ora todo plugi
 ferramenta do projeto `go run ./tools/signplugin -key private.key nome.wasm` gera o arquivo de
 assinatura.
 
-## 6. Para assistentes de IA
+## 7. Para assistentes de IA
 
 Dê ao assistente esta página e o `pluginkit/template/AGENTS.md`, a documentação da API de origem e
 um simulador das respostas dela. Peça que: copie o modelo; escreva `describe`, `test` e `discover`;
@@ -388,7 +460,7 @@ nomeia o campo e o que era esperado. As regras que mais quebra: chamar um host q
 `hosts`; ids que mudam de uma execução para outra; um `parent` que não está na resposta; tipos e
 estados fora das listas; segredos em logs.
 
-## 7. O que um plugin não pode fazer
+## 8. O que um plugin não pode fazer
 
 Agir (iniciar, parar, alterar); abrir sockets ou executar programas (sem socket do Docker, SNMP,
 SSH: isso espera plugins no agente); ler arquivos ou o ambiente; guardar estado entre chamadas; ser

@@ -17,7 +17,8 @@ A release has, in [GitHub Releases](https://github.com/rbferreira/epiak/releases
 |---|---|
 | `epiak-linux-amd64`, `epiak-linux-arm64` | the server, with the web interface inside |
 | `epiak-agent-linux-amd64`, `epiak-agent-linux-arm64` | the agents |
-| `SHA256SUMS` | the SHA-256 of the four files above |
+| `epiak-plugin-<name>.wasm` | the project's plugins, one module each (for example `epiak-plugin-epibot.wasm`), to install in Settings › Plugins |
+| `SHA256SUMS` | the SHA-256 of every file above |
 | `SHA256SUMS.sig`, `SHA256SUMS.pem` | the signature of `SHA256SUMS` and the certificate that made it |
 
 Download what you need together with the last three:

@@ -14,7 +14,7 @@ export interface Provider {
 }
 
 export interface Feature {
-  feature: "probable_cause" | "incident_summary" | "draft_rewrite" | "health_summary" | "promql_assist";
+  feature: "probable_cause" | "incident_summary" | "draft_rewrite" | "health_summary" | "promql_assist" | "agent";
   enabled: boolean;
   model: string;
   raw_metrics: boolean;

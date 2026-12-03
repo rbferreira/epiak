@@ -58,6 +58,9 @@ type reader struct {
 	done     chan struct{}
 	module   *Module
 
+	modMu   sync.Mutex // guards module and stopped: a discovery and a turn may ask for it at once
+	stopped bool       // the reader ended: its module is closed and is not loaded again
+
 	mu     sync.Mutex
 	status Status
 	prev   map[string][]string // the series the last read wrote, by key
@@ -106,8 +109,12 @@ func (r *reader) writeSeries(ctx context.Context, at time.Time, samples []Sample
 func (r *reader) run(ctx context.Context) {
 	defer close(r.done)
 	defer func() {
-		if r.module != nil {
-			r.module.Close()
+		r.modMu.Lock()
+		mod := r.module
+		r.module, r.stopped = nil, true
+		r.modMu.Unlock()
+		if mod != nil {
+			mod.Close()
 		}
 	}()
 	t := r.m.clock.NewTicker(r.interval)
@@ -123,6 +130,22 @@ func (r *reader) run(ctx context.Context) {
 }
 
 func (r *reader) discover(ctx context.Context) ([]Object, error) {
+	mod, err := r.loadModule(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return mod.Discover(ctx, r.cfg.AllSettings(), r.cfg.Env())
+}
+
+// loadModule returns the reader's module, compiling it once. A discovery and an agent turn may ask
+// for it at the same time.
+func (r *reader) loadModule(ctx context.Context) (*Module, error) {
+	r.modMu.Lock()
+	defer r.modMu.Unlock()
+	if r.stopped {
+		// A handle kept from before the plugin was turned off: nothing is compiled for it again.
+		return nil, ErrStopped
+	}
 	if r.module == nil {
 		mod, err := Load(ctx, r.cfg.Name, r.cfg.Module, r.cfg.Limits, r.m.log)
 		if err != nil {
@@ -130,7 +153,7 @@ func (r *reader) discover(ctx context.Context) ([]Object, error) {
 		}
 		r.module = mod
 	}
-	return r.module.Discover(ctx, r.cfg.AllSettings(), r.cfg.Env())
+	return r.module, nil
 }
 
 func (r *reader) read(ctx context.Context) {
@@ -287,6 +310,24 @@ func (m *Manager) Status(name string) Status {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.status
+}
+
+// Agent returns the active plugin that provides an agent, if any (spec 109). At most one is
+// active: activating a second is refused where activation is written (store.go).
+func (m *Manager) Agent(ctx context.Context) (*Agent, bool) {
+	m.mu.Lock()
+	var found *reader
+	for _, r := range m.readers {
+		// At most one is on; were there ever two, the same one answers every time.
+		if r.cfg.Describe.Provides == ProvidesAgent && r.cfg.Describe.Agent != nil && (found == nil || r.cfg.Name < found.cfg.Name) {
+			found = r
+		}
+	}
+	m.mu.Unlock()
+	if found == nil {
+		return nil, false
+	}
+	return &Agent{r: found}, true
 }
 
 // TestOnce runs the plugin's test once on a runtime of its own, with its stored settings and

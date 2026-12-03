@@ -83,6 +83,12 @@ func epiakDiscover(ptr, n uint32) uint64 {
 	return result(DiscoverJSON(take(ptr, n)))
 }
 
+//go:wasmexport agent_turn
+func epiakAgentTurn(ptr, n uint32) uint64 {
+	begin()
+	return result(AgentTurnJSON(take(ptr, n)))
+}
+
 func do(r Request) (Response, error) {
 	in, err := json.Marshal(r)
 	if err != nil {

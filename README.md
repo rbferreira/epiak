@@ -39,7 +39,10 @@ host), and one incident per outage that lists everything the outage took down.
 and the fix, and the next failure of that object shows "last time, this fixed it". A probable
 cause is proposed by rules, with no AI. Optionally, a model of your choice (a local one through
 Ollama works) writes summaries and a second probable cause whose claims each cite the facts they
-rest on, and an MCP server lets assistants read the same context.
+rest on, and an MCP server lets assistants read the same context. With the Epibot plugin you can
+also ask in your own words, and let an agent look into a host you gave it access to: it runs only
+what Epiak's own rules call reading, and a repair is a plan that waits for your yes
+([Epibot](docs/guide/epibot.md)).
 
 **Five years of history in little disk.** Detail fades in steps as data ages; minimums, maximums
 and availability counts stay exact. In the benchmark of [ADR-0011](docs/decisions/0011-set-the-resource-budget.md),
@@ -87,12 +90,12 @@ docker run -d --name epiak --restart unless-stopped -p 8443:8443 \
   -e EPIAK_BACKUP_PASSWORD='another-long-password' \
   -v epiak-data:/var/lib/epiak \
   --sysctl net.ipv4.ping_group_range="0 65534" --cap-drop ALL --cap-add NET_RAW \
-  ghcr.io/rbferreira/epiak:v0.1.5
+  ghcr.io/rbferreira/epiak:v0.2.0
 # then open https://<this machine>:8443 and sign in as admin
 ```
 
 ```sh
-# Binary: server and agents for the machine's architecture, from the release v0.1.5
+# Binary: server and agents for the machine's architecture, from the release v0.2.0
 sudo install -d /var/lib/epiak/agents
 sudo cp epiak-agent-linux-* /var/lib/epiak/agents/
 sudo env EPIAK_ADMIN_PASSWORD='…' EPIAK_BACKUP_PASSWORD='…' ./epiak-linux-amd64 --data-dir /var/lib/epiak

@@ -6,10 +6,10 @@
 import { request, type APIRequestContext } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHmac } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 export const ADMIN = "admin";
 export const PASSWORD = "e2e-admin-password";
@@ -95,6 +95,28 @@ export async function session(
     return r.status() === 204 ? undefined : r.json();
   };
   return { api, send };
+}
+
+// withAgent installs the project's agent plugin (the Epibot module `make plugins` builds, beside
+// EPIAK_BIN) and turns it on, as an administrator would, and waits until the server says an agent
+// is on. A body that is a Buffer is sent as it is (the module), with the content type given.
+export async function withAgent(url: string): Promise<void> {
+  const wasm = join(dirname(process.env.EPIAK_BIN ?? ""), "plugins", "epibot.wasm");
+  if (!existsSync(wasm)) throw new Error(`${wasm} is missing: run "make plugins" at the tree's root before the browser tests that need an agent`);
+  const { api, send } = await session(url);
+  const reauth = () => send("POST", "/auth/reauth", { password: PASSWORD });
+  const etagOf = async (path: string) => (await api.get("/api/v1" + path)).headers()["etag"] ?? "";
+  await reauth();
+  await send("POST", "/plugins", readFileSync(wasm), { "Content-Type": "application/wasm" });
+  await reauth();
+  await send("PATCH", "/plugins/epibot", { active: true, acknowledge_unofficial: true }, { "If-Match": await etagOf("/plugins/epibot") });
+  // The agent is an AI feature: it needs a provider to be turned on. Nothing here asks it anything.
+  await send("PUT", "/ai/provider", { kind: "openai", base_url: "http://127.0.0.1:9/v1", model: "none-1", key: "sk-e2e" });
+  const features = (await send("GET", "/ai/features")) as { feature: string; version: number }[];
+  const version = features.find((f) => f.feature === "agent")?.version;
+  await send("PUT", "/ai/features/agent", { enabled: true }, { "If-Match": String(version) });
+  await waitFor(async () => (((await send("GET", "/agent")) as { on?: boolean }).on ? true : undefined), 20_000);
+  await api.dispose();
 }
 
 // waitFor polls fn until it returns a value, for state the server reaches on its own.

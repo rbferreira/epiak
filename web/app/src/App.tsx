@@ -30,6 +30,7 @@ import Overview from "./routes/Overview";
 const Password = lazy(() => import("./routes/Password"));
 const TwoFactorRequired = lazy(() => import("./routes/TwoFactorRequired"));
 const NotFound = lazy(() => import("./routes/NotFound"));
+const Agent = lazy(() => import("./routes/Agent"));
 const Incident = lazy(() => import("./routes/Incident"));
 const Incidents = lazy(() => import("./routes/Incidents"));
 const Host = lazy(() => import("./routes/Host"));
@@ -58,6 +59,7 @@ const SettingsTokens = lazy(() => import("./routes/settings/Tokens"));
 const SettingsServer = lazy(() => import("./routes/settings/Server"));
 const SettingsTls = lazy(() => import("./routes/settings/Tls"));
 const SettingsAi = lazy(() => import("./routes/settings/Ai"));
+const SettingsHostAccess = lazy(() => import("./routes/settings/HostAccess"));
 const SettingsHealthReport = lazy(() => import("./routes/settings/HealthReport"));
 const Reports = lazy(() => import("./routes/Reports"));
 const Report = lazy(() => import("./routes/Report"));
@@ -205,6 +207,8 @@ const router = createBrowserRouter(
         <Route path="/" element={<Overview />} />
         <Route path="/incidents" element={<Incidents />} />
         <Route path="/incidents/:id" element={<Incident />} />
+        <Route path="/conversations" element={<Agent />} />
+        <Route path="/conversations/:id" element={<Agent />} />
         <Route path="/knowledge" element={<Knowledge />} />
         <Route path="/knowledge/:id" element={<KnowledgeEntry />} />
         <Route path="/hosts" element={<Hosts />} />
@@ -233,6 +237,7 @@ const router = createBrowserRouter(
         <Route path="/settings/server" element={<SettingsServer />} />
         <Route path="/settings/tls" element={<SettingsTls />} />
         <Route path="/settings/ai" element={<SettingsAi />} />
+        <Route path="/settings/ai/hosts" element={<SettingsHostAccess />} />
         <Route path="/settings/health-report" element={<SettingsHealthReport />} />
         <Route path="/reports" element={<Reports />} />
         <Route path="/reports/:id" element={<Report />} />

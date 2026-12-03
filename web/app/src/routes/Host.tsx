@@ -46,6 +46,8 @@ import { ForecastText, useForecasts } from "./Forecasts";
 import { HostThresholds } from "./HostThresholds";
 import { HostMatches } from "../components/HostMatches";
 import { HostTraffic } from "./HostTraffic";
+import { AskAgent } from "../components/AskAgent";
+import { useAgent } from "../api/agent";
 import { PackageChoice } from "./PackageChoice";
 import { noPackageKind } from "./host-package";
 import { fetchTemperature } from "./host-temperature";
@@ -127,6 +129,7 @@ export default function Host() {
   const { t, i18n } = useTranslation();
   const live = useLive();
   const me = useMe().data;
+  const agentOn = !!useAgent().data?.on;
   const now = useNow();
   const tz = useTimeZone();
   const [params, setParams] = useSearchParams();
@@ -221,9 +224,12 @@ export default function Host() {
           ) : undefined
         }
         actions={
-          can(me, "operator") || (can(me, "admin") && !editing) ? (
+          agentOn || can(me, "operator") || (can(me, "admin") && !editing) ? (
             <>
-              <MaintenanceControl object={"host:" + h.name} name={h.name} state={h.state} stoppedNormal={h.stopped_normal} />
+              <AskAgent host={h.name} />
+              {(can(me, "operator") || (can(me, "admin") && !editing)) && (
+                <MaintenanceControl object={"host:" + h.name} name={h.name} state={h.state} stoppedNormal={h.stopped_normal} />
+              )}
               {can(me, "admin") && !editing && (
                 <>
               <button type="button" className={f.secondary} onClick={() => setEditing(true)}>

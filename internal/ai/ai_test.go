@@ -128,7 +128,7 @@ func TestKeyStaysWithItsHost(t *testing.T) {
 func TestFeatures(t *testing.T) {
 	s := newStore(t)
 	fs, err := s.Features(ctx)
-	if err != nil || len(fs) != 5 || fs[0].Feature != ProbableCause || fs[0].Enabled {
+	if err != nil || len(fs) != 6 || fs[0].Feature != ProbableCause || fs[0].Enabled {
 		t.Fatalf("features: %+v %v", fs, err)
 	}
 	if _, err := s.SetFeature(ctx, ProbableCause, FeaturePatch{Enabled: ptr(true)}, fs[0].Version, "alex"); !errors.Is(err, ErrNoProvider) {

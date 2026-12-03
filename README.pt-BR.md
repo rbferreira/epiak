@@ -39,7 +39,10 @@ por queda, listando tudo o que ela derrubou.
 acrescenta a causa e a correção, e na próxima falha daquele objeto aparece "da última vez, isto
 resolveu". A causa provável é proposta por regras, sem IA. Opcionalmente, um modelo à sua escolha (um
 local, pelo Ollama, serve) escreve resumos e uma segunda causa provável, cujas afirmações citam os
-fatos em que se apoiam, e um servidor MCP deixa assistentes lerem o mesmo contexto.
+fatos em que se apoiam, e um servidor MCP deixa assistentes lerem o mesmo contexto. Com o plugin
+Epibot você também pergunta com as suas palavras e deixa um agente olhar dentro de um host a que
+você deu acesso: ele só roda o que as regras do próprio Epiak chamam de leitura, e um conserto é um
+plano que espera o seu sim ([Epibot](docs/guide/pt-BR/epibot.md)).
 
 **Cinco anos de histórico em pouco disco.** O detalhe some em degraus conforme os dados envelhecem;
 mínimos, máximos e contagens de disponibilidade continuam exatos. No benchmark da
@@ -86,12 +89,12 @@ docker run -d --name epiak --restart unless-stopped -p 8443:8443 \
   -e EPIAK_BACKUP_PASSWORD='outra-senha-longa' \
   -v epiak-data:/var/lib/epiak \
   --sysctl net.ipv4.ping_group_range="0 65534" --cap-drop ALL --cap-add NET_RAW \
-  ghcr.io/rbferreira/epiak:v0.1.5
+  ghcr.io/rbferreira/epiak:v0.2.0
 # depois abra https://<esta máquina>:8443 e entre como admin
 ```
 
 ```sh
-# Binário: servidor e agentes da arquitetura da máquina, da versão v0.1.5
+# Binário: servidor e agentes da arquitetura da máquina, da versão v0.2.0
 sudo install -d /var/lib/epiak/agents
 sudo cp epiak-agent-linux-* /var/lib/epiak/agents/
 sudo env EPIAK_ADMIN_PASSWORD='…' EPIAK_BACKUP_PASSWORD='…' ./epiak-linux-amd64 --data-dir /var/lib/epiak

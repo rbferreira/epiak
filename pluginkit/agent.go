@@ -1,0 +1,248 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package pluginkit
+
+import (
+	"encoding/json"
+	"fmt"
+)
+
+// The contract between Epiak and an agent plugin (epiak.agent/v1, spec 109). A plugin whose
+// Description says Provides "agent" also gives an AgentInfo and an Agent function: one turn takes
+// an AgentIn and answers with exactly one kind of AgentOut. The plugin asks and Epiak does
+// (ADR-0022): the model's call, the read tools, the commands on hosts and the approvals stay in
+// Epiak; the plugin imports nothing new.
+
+// ProvidesAgent is what Description.Provides says for a plugin that is an agent.
+const ProvidesAgent = "agent"
+
+// AgentVersion is the V of every AgentIn.
+const AgentVersion = 1
+
+// Places a turn happens in.
+const (
+	PlaceChat          = "chat"
+	PlaceInvestigation = "investigation"
+)
+
+// Roles of the person who asks; what they may do here follows from it.
+const (
+	RoleObserver = "observer"
+	RoleOperator = "operator"
+	RoleAdmin    = "admin"
+)
+
+// Modes of a host's access.
+const (
+	ModeDiagnose   = "diagnose"
+	ModeRepairAsk  = "repair_ask"
+	ModeRepairAuto = "repair_auto"
+)
+
+// Roles of a history entry; each uses some of AgentTurn's fields.
+const (
+	TurnPerson   = "person"
+	TurnAgent    = "agent"
+	TurnTool     = "tool"
+	TurnCommand  = "command"
+	TurnProposal = "proposal"
+)
+
+// States of a proposal in the history.
+const (
+	ProposalWaiting  = "waiting"
+	ProposalApproved = "approved"
+	ProposalRejected = "rejected"
+	ProposalRan      = "ran"
+	ProposalFailed   = "failed"
+)
+
+// Languages a person reads and the suggestions come in.
+const (
+	LangEN   = "en"
+	LangPTBR = "pt-BR"
+)
+
+// AgentInfo is the agent block of the Description: the name the person sees (1 to 40 characters,
+// starting with a letter) and, in each language, the questions offered when a conversation is
+// empty (at most 4, each at most 80 characters on one line).
+type AgentInfo struct {
+	Name        string              `json:"name"`
+	Suggestions map[string][]string `json:"suggestions"`
+}
+
+// AgentIn is one call of agent_turn: where the turn happens, who asks, what they may use here,
+// what Epiak already knows about the subject and the turns so far. The text from outside (Context,
+// a history entry's Result and Output) arrives fenced as data.
+type AgentIn struct {
+	V       int              `json:"v"`
+	Place   string           `json:"place"`
+	Lang    string           `json:"lang"`
+	Person  AgentPerson      `json:"person"`
+	Allowed AgentAllowed     `json:"allowed"`
+	Subject AgentSubject     `json:"subject"`
+	Context string           `json:"context,omitempty"`
+	History []AgentTurn      `json:"history,omitempty"`
+	Model   *AgentModelReply `json:"model,omitempty"`
+}
+
+// AgentPerson is who asks: their name and their role, which decides what Epiak allows.
+type AgentPerson struct {
+	Name string `json:"name"`
+	Role string `json:"role"`
+}
+
+// AgentAllowed is what this person may use here, now. Epiak computes it from the person and the
+// access, never from the conversation: asking for anything else is refused.
+type AgentAllowed struct {
+	Tools     []AgentTool `json:"tools"`
+	Hosts     []AgentHost `json:"hosts"`
+	StepsLeft int         `json:"steps_left"`
+}
+
+// AgentTool is one read tool the person may consult, with what it does and the schema of its
+// arguments.
+type AgentTool struct {
+	Name string          `json:"name"`
+	What string          `json:"what"`
+	Args json.RawMessage `json:"args,omitempty"`
+}
+
+// AgentHost is one host the person may reach and what its access allows.
+type AgentHost struct {
+	Name string `json:"name"`
+	Mode string `json:"mode"`
+}
+
+// AgentSubject is what the conversation was opened about; both fields are optional.
+type AgentSubject struct {
+	Incident int64  `json:"incident,omitempty"`
+	Host     string `json:"host,omitempty"`
+}
+
+// AgentTurn is one history entry, oldest first. Role says which fields it uses: person and agent
+// carry Text; tool Name, Args and Result; command Host, Command, Ran, Exit, Output and Refused;
+// proposal ID and State.
+type AgentTurn struct {
+	Role   string          `json:"role,omitempty"`
+	Text   string          `json:"text,omitempty"`
+	Name   string          `json:"name,omitempty"`
+	Args   json.RawMessage `json:"args,omitempty"`
+	Result string          `json:"result,omitempty"`
+	// Refs, on a tool's turn, are the references its result gave (incident:15, host:web1): the only
+	// ones a fact may cite.
+	Refs    []string `json:"refs,omitempty"`
+	Host    string   `json:"host,omitempty"`
+	Command string   `json:"command,omitempty"`
+	Ran     bool     `json:"ran,omitempty"`
+	Exit    int      `json:"exit,omitempty"`
+	Output  string   `json:"output,omitempty"`
+	Refused string   `json:"refused,omitempty"`
+	ID      int64    `json:"id,omitempty"`
+	State   string   `json:"state,omitempty"`
+}
+
+// AgentModelReply is what the administrator's model answered to the plugin's ask_model, or why it
+// could not. It is absent on the first call of a step.
+type AgentModelReply struct {
+	Text  string `json:"text"`
+	Error string `json:"error,omitempty"`
+	// Attempt is 1 for the answer to the step's first ask_model and 2 for the answer to its second,
+	// which is the last: ask again only after the first.
+	Attempt int `json:"attempt,omitempty"`
+}
+
+// AgentOut is a plugin's answer: exactly one field set. Epiak refuses a document with none, with
+// more than one, or with a field it does not know.
+type AgentOut struct {
+	AskModel *AgentAskModel `json:"ask_model,omitempty"`
+	Say      *AgentSay      `json:"say,omitempty"`
+	Consult  *AgentConsult  `json:"consult,omitempty"`
+	Run      *AgentRun      `json:"run,omitempty"`
+	Propose  *AgentPropose  `json:"propose,omitempty"`
+	End      *AgentEnd      `json:"end,omitempty"`
+}
+
+// AgentAskModel asks Epiak to call the administrator's model once (recorded, counted, capped) and
+// to call the plugin again with Model set. User is required; Schema, when given, is the JSON
+// schema the answer must follow.
+type AgentAskModel struct {
+	System string          `json:"system,omitempty"`
+	User   string          `json:"user"`
+	Schema json.RawMessage `json:"schema,omitempty"`
+}
+
+// AgentSay answers the person. Text alone is a plain reply; with Conclusion the answer is drawn as
+// the screen does: the conclusion first, then what to check first, then the facts.
+type AgentSay struct {
+	Text       string      `json:"text"`
+	Conclusion string      `json:"conclusion,omitempty"`
+	CheckFirst string      `json:"check_first,omitempty"`
+	Facts      []AgentFact `json:"facts,omitempty"`
+	// Evidence, in an investigation, is the numbers of the steps a finding rests on (1 is the
+	// first command of the session), at most 32. A conversation does not read it.
+	Evidence []int `json:"evidence,omitempty"`
+}
+
+// AgentFact is one sentence resting on something Epiak gave in a tool's result. Ref is that
+// reference; Epiak drops and counts a fact whose ref it never gave.
+type AgentFact struct {
+	Ref  string `json:"ref"`
+	Text string `json:"text"`
+}
+
+// AgentConsult asks for one read tool, run as the person who is asking.
+type AgentConsult struct {
+	Tool string          `json:"tool"`
+	Args json.RawMessage `json:"args,omitempty"`
+}
+
+// AgentRun asks for one command on one host. Epiak classifies it and refuses what is not reading:
+// a change happens only through a proposal.
+type AgentRun struct {
+	Host    string `json:"host"`
+	Command string `json:"command"`
+	Reason  string `json:"reason,omitempty"`
+}
+
+// AgentPropose is a repair: what is wrong, the steps that show it, the commands that would fix it,
+// what should be true after and the risk. From a conversation it always waits for the person.
+type AgentPropose struct {
+	Host     string                 `json:"host"`
+	Problem  string                 `json:"problem,omitempty"`
+	Evidence []int                  `json:"evidence,omitempty"`
+	Commands []AgentProposedCommand `json:"commands"`
+	Expect   string                 `json:"expect,omitempty"`
+	Risk     string                 `json:"risk,omitempty"`
+}
+
+// AgentProposedCommand is one command of a repair and what it does, in plain words.
+type AgentProposedCommand struct {
+	Command string `json:"command"`
+	What    string `json:"what,omitempty"`
+}
+
+// AgentEnd stops the step. Reason says why, for the record; it may be empty.
+type AgentEnd struct {
+	Reason string `json:"reason,omitempty"`
+}
+
+// AgentTurnJSON is the answer of the module's `agent_turn` export: it decodes the turn, calls Agent
+// and encodes its one answer. A document it cannot read, a panic, or a plugin with no Agent ends
+// the step with a reason: the one answer Epiak can always read.
+func AgentTurnJSON(in []byte) (out []byte) {
+	defer func() {
+		if r := recover(); r != nil {
+			out = mustJSON(AgentOut{End: &AgentEnd{Reason: fmt.Sprint(r)}})
+		}
+	}()
+	if registered.Agent == nil {
+		return mustJSON(AgentOut{End: &AgentEnd{Reason: "this plugin has no agent"}})
+	}
+	var t AgentIn
+	if err := json.Unmarshal(in, &t); err != nil {
+		return mustJSON(AgentOut{End: &AgentEnd{Reason: err.Error()}})
+	}
+	return mustJSON(registered.Agent(t))
+}

@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import { useAgent } from "../api/agent";
 import { get } from "../api/client";
 import { refetchEvery, useLive } from "../api/live";
 import { can, useLogout, useMe } from "../api/session";
@@ -13,7 +14,7 @@ import type { Overview } from "../routes/overview-data";
 import g from "./Glide.module.css";
 import { GoTo, useGoKeys, useGoToShortcut } from "./GoTo";
 import { Icon } from "./Icon";
-import { places, type Place } from "./places";
+import { placeText, shownPlaces, type Place } from "./places";
 import { useGlide } from "./useGlide";
 import s from "./Layout.module.css";
 
@@ -42,7 +43,8 @@ export function Layout({ children, status }: { children: ReactNode; status?: Rea
   // `epiak demo` (spec 041): the data is generated, and every screen says so.
   const demo = useQuery({ queryKey: ["status"], queryFn: () => get<{ demo?: boolean }>("/status"), staleTime: Infinity }).data?.demo;
   const open = overview?.incidents ?? [];
-  const shown = places.filter((p) => !p.admin || admin);
+  const agent = useAgent().data;
+  const shown = shownPlaces(admin, agent?.on ? agent.name || "Epibot" : undefined);
   const link = ({ isActive }: { isActive: boolean }) => (isActive ? `${s.place} ${s.here}` : s.place);
   // The current place's mark slides along the rail, and a fainter one follows the mouse (DESIGN.md
   // §10); on a phone the bottom bar's mark slides the same way.
@@ -76,10 +78,10 @@ export function Layout({ children, status }: { children: ReactNode; status?: Rea
           <span ref={rail.hover} className={`${g.follow} ${s.placeHover}`} aria-hidden="true" />
           <span ref={rail.mark} className={`${g.mark} ${s.placeMark}`} aria-hidden="true" />
           {shown.map((p) => (
-            <NavLink key={p.to} to={p.to} end={p.end} className={link} title={`${t(p.title)} (${t("goto.chord", { key: p.go.toUpperCase() })})`}>
+            <NavLink key={p.to} to={p.to} end={p.end} className={link} title={p.go ? `${placeText(p, p.title, t)} (${t("goto.chord", { key: p.go.toUpperCase() })})` : placeText(p, p.title, t)}>
               {p.to === "/incidents" && open.length > 0 && <span className={s.count}>{open.length}</span>}
               <Icon name={p.icon} />
-              <span>{t(p.label)}</span>
+              <span>{placeText(p, p.label, t)}</span>
             </NavLink>
           ))}
         </div>
@@ -96,7 +98,7 @@ export function Layout({ children, status }: { children: ReactNode; status?: Rea
             <NavLink key={p.to} to={p.to} end={p.end} className={link}>
               {p.to === "/incidents" && open.length > 0 && <span className={s.count}>{open.length}</span>}
               <Icon name={p.icon} />
-              <span>{t(p.label)}</span>
+              <span>{placeText(p, p.label, t)}</span>
             </NavLink>
           ))}
         <MoreMenu places={shown.filter((p) => !p.phone)} />
@@ -225,7 +227,7 @@ function MoreMenu({ places: rest }: { places: Place[] }) {
           {rest.map((p) => (
             <Menu.Item key={p.to} className={s.item} onSelect={() => navigate(p.to)}>
               <Icon name={p.icon} size={16} />
-              {t(p.title)}
+              {placeText(p, p.title, t)}
             </Menu.Item>
           ))}
           {rest.length > 0 && <Menu.Separator className={s.sep} />}
