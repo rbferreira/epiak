@@ -98,6 +98,7 @@ export interface Body {
   unstable?: number;
   availability: { host: string; percent: number; down_s: number }[];
   availability_hosts: number;
+  away_s?: number; // spec 111: Epiak itself was away, not measured
 }
 
 export interface Page extends Omit<PageItem, "has_summary" | "opened" | "attention"> {

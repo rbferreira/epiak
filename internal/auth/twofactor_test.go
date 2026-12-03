@@ -345,6 +345,9 @@ func TestSessionsEnded(t *testing.T) {
 // the command line clears it and ends every session.
 func TestDisableAndReset(t *testing.T) {
 	e, _ := newEnrolled(t) // a new database: required of administrators
+	if st, err := e.s.TwoFactor(ctx, e.id); err != nil || !st.Required || st.Policy != PolicyAdmins {
+		t.Fatalf("state under the default policy: %+v %v", st, err)
+	}
 	if _, err := e.s.DisableTwoFactor(ctx, e.id, NewSession{}); !errors.Is(err, ErrTwoFactorRequired) {
 		t.Fatalf("off while required: %v", err)
 	}

@@ -236,6 +236,39 @@ describe("Settings › Server SaveBar", () => {
     expect(patchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("tells an administrator who saves Nobody that they may now turn their own off, and nothing else", async () => {
+    getMock.mockImplementation((path: string) => {
+      if (path === "/settings") return Promise.resolve(baseSettings);
+      if (path === "/settings/two-factor") return Promise.resolve({ policy: "admins" });
+      if (path === "/me") return Promise.resolve({ username: "admin", role: "admin", kind: "user", two_factor: true });
+      if (path === "/status") return Promise.resolve({ storage: {}, trusted_proxies: [] });
+      if (path === "/remote-write") return Promise.resolve({ enabled: false, series_cap: 10_000, sources: [] });
+      return Promise.resolve({});
+    });
+    putMock.mockResolvedValue({ policy: "off" });
+    const user = userEvent.setup();
+    mount();
+    await waitFor(() => expect(screen.getByRole("radio", { name: /policy\.off/ })).toBeInTheDocument());
+    expect(screen.queryByText(/policy\.off_yours/)).toBeNull();
+    await user.click(screen.getByRole("radio", { name: /policy\.off/ }));
+    await user.click(screen.getByRole("button", { name: "form.save" }));
+    await waitFor(() => expect(putMock).toHaveBeenCalledWith("/settings/two-factor", { policy: "off" }));
+    expect(await screen.findByText(/policy\.off_yours/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "policy.turn_off_mine" })).toHaveAttribute("href", "/settings/me#security");
+    // Only the policy was written: nobody's two-factor was touched by the change.
+    expect(putMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("says nothing of turning off when the saved choice still covers administrators", async () => {
+    const user = userEvent.setup();
+    mount();
+    await waitFor(() => expect(screen.getByRole("radio", { name: /policy\.admins/ })).toBeInTheDocument());
+    await user.click(screen.getByRole("radio", { name: /policy\.admins/ }));
+    await user.click(screen.getByRole("button", { name: "form.save" }));
+    await waitFor(() => expect(screen.getByText("form.saved")).toBeInTheDocument());
+    expect(screen.queryByText(/policy\.off_yours/)).toBeNull();
+  });
+
   it("triggers the unsaved-changes guard on a policy-only change", async () => {
     const user = userEvent.setup();
     const { router } = mount();

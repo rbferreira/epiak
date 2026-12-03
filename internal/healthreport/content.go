@@ -34,7 +34,13 @@ type Body struct {
 	Availability []Availability `json:"availability"`       // the hosts with the lowest, at most 10
 	// AvailabilityHosts is how many hosts had an availability to report.
 	AvailabilityHosts int `json:"availability_hosts"`
+	// AwayS is how long Epiak itself was away in the period (spec 111): not measured, for every
+	// host, so the availability is never said over it alone.
+	AwayS float64 `json:"away_s,omitempty"`
 }
+
+// awayShown is the time away a report says (spec 111, as the availability screen).
+const awayShown = 300
 
 // SeverityRow is incidents opened with one severity.
 type SeverityRow struct {

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rbferreira/epiak/internal/absence"
 	"github.com/rbferreira/epiak/internal/db"
 	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/insights"
@@ -257,6 +258,23 @@ func (b *Builder) Report(ctx context.Context, s ReportSettings, from, to, now ti
 	return body, f.active(), nil
 }
 
+// awayIn is how long Epiak itself was away in (from, to) (spec 111).
+func awayIn(ctx context.Context, d *db.DB, from, to time.Time) (float64, error) {
+	as, err := absence.List(ctx, d, from, to, 100_000)
+	var s float64
+	for _, a := range as {
+		start, end := a.Start, a.End
+		if start.Before(from) {
+			start = from
+		}
+		if end.After(to) {
+			end = to
+		}
+		s += max(end.Sub(start).Seconds(), 0)
+	}
+	return s, err
+}
+
 // availability fills the hosts' availability: each host's own host check, maintenance left out.
 func (b *Builder) availability(ctx context.Context, body *Body, f filter, from, to time.Time) {
 	if b.Query == nil {
@@ -289,6 +307,9 @@ func (b *Builder) availability(ctx context.Context, body *Body, f filter, from, 
 		}
 	}
 	body.AvailabilityHosts = len(all)
+	if body.AwayS, err = awayIn(ctx, b.DB, from, to); err != nil {
+		b.logf("availability", err)
+	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].Percent < all[j].Percent })
 	for _, a := range all {
 		if a.Percent < 100 && len(body.Availability) < topAvailability {

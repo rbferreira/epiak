@@ -100,6 +100,8 @@ type hostView struct {
 	// GET /hosts/{name} only (spec 013): the machines the host runs on, nearest first, so its page
 	// can show the temperature of the physical machine under it.
 	HostedOn []string `json:"hosted_on,omitempty"`
+	// GET /hosts/{name} only (spec 111): Epiak runs on this host's machine.
+	EpiakRunsHere bool `json:"epiak_runs_here,omitempty"`
 }
 
 // suggest fills a host page's services and suggestion from its agent, when it has one.
@@ -172,6 +174,11 @@ func (a *API) getHost(w http.ResponseWriter, r *http.Request, _ auth.Principal) 
 	if v.HostedOn, err = a.Inventory.HostedOn(r.Context(), h.Name); err != nil {
 		return err
 	}
+	own, err := a.ownHost(r.Context())
+	if err != nil {
+		return err
+	}
+	v.EpiakRunsHere = own == h.Name
 	a.suggest(r.Context(), &v)
 	server.WriteJSON(w, http.StatusOK, v)
 	return nil

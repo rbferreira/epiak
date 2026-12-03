@@ -72,6 +72,7 @@ interface HostView {
   plugin?: { plugin: string; id: string; created: boolean } | null;
   suggestion?: "add_proxmox_cluster" | "update_agent";
   hosted_on?: string[]; // what it runs on, nearest first
+  epiak_runs_here?: boolean; // spec 111: Epiak's own host
 }
 
 interface CheckView {
@@ -283,7 +284,7 @@ export default function Host() {
             <span className={s.muted}>{t(h.proxmox.created ? "host.proxmox_created" : "host.proxmox_adopted", { cluster: h.proxmox.cluster })}</span>
           </Fact>
         )}
-        {(h.proxmox || h.coolify || h.plugin) && can(me, "admin") && !editing ? (
+        {can(me, "admin") && !editing ? (
           <Fact label={t("hostswitch.stopped_normal")}>
             <StoppedNormal host={h} />
           </Fact>
@@ -291,6 +292,11 @@ export default function Host() {
           h.stopped_normal && (
             <Fact label={t("hostswitch.stopped_normal")}>{t("hostswitch.stopped_normal_on")}</Fact>
           )
+        )}
+        {h.epiak_runs_here && (
+          <Fact label={t("host.epiak")} title={t("host.epiak_here_tip")}>
+            {t("host.epiak_here")}
+          </Fact>
         )}
         <HostScoreFact host={h.name} />
         {temperature.data && (

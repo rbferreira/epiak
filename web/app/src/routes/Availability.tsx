@@ -15,11 +15,17 @@ import { Mark } from "../components/Mark";
 import { bounds, RangePicker, type Range, type RangePreset } from "../components/RangePicker";
 import sw from "../components/Switch.module.css";
 import { formatTime, useTimeZone } from "../components/Time";
+import { When } from "../components/When";
 import {
+  AWAY_SHOWN_S,
+  awayInPeriod,
   choiceBase,
   chosenIn,
   csv,
+  downAbsences,
   duration,
+  outageCount,
+  type Absence,
   foldAvailabilityRuns,
   groupRows,
   isDownNow,
@@ -195,7 +201,9 @@ export default function Availability() {
   const avg = done.length ? done.reduce((a, r) => a + (r.report?.availability_percent ?? 0), 0) / done.length : null;
   const worst = done[0];
   const downS = done.reduce((a, r) => a + (r.report?.down_s ?? 0), 0);
-  const outages = done.reduce((a, r) => a + (r.report?.incidents.length ?? 0), 0);
+  const outages = done.reduce((a, r) => a + outageCount(r.report), 0);
+  // Spec 111: the time Epiak itself was away in the period, said once for the whole page.
+  const away = rows && span ? awayInPeriod(rows.map((r) => r.report), span[0], span[1]) : null;
 
   const renderRow = (r: AvailabilityRow, rangeSpan: [Date, Date]) => {
     const p = r.report?.availability_percent;
@@ -205,6 +213,7 @@ export default function Availability() {
           <Link className={s.name} to={r.kind === "host" ? `/hosts/${encodeURIComponent(r.name)}` : `/checks/${r.key.slice(6)}`}>
             {r.name}
           </Link>
+          {(r.report?.away_s ?? 0) >= AWAY_SHOWN_S && r.report && <NotMeasured report={r.report} from={rangeSpan[0]} to={rangeSpan[1]} />}
           {beats.data && (
             <span className={s.beats}>
               <Heartbeat beats={forObject(beats.data, r.key)} name={r.name} />
@@ -217,16 +226,16 @@ export default function Availability() {
               <span className={s.pct}>{p == null ? t("availability.no_data") : pct(p, i18n.language)}</span>
             </td>
             <td>
-              <Strip from={rangeSpan[0]} to={rangeSpan[1]} incidents={r.report.incidents} lang={i18n.language} tz={tz} />
+              <Strip from={rangeSpan[0]} to={rangeSpan[1]} incidents={r.report.incidents} wentOff={downAbsences(r.report)} lang={i18n.language} tz={tz} />
             </td>
             <td className={s.r}>
               <span className={s.num}>
                 <Dur seconds={r.report.down_s} />
               </span>
               <span className={s.sub}>
-                {r.report.incidents.length === 0 && r.report.down_s >= 30
+                {outageCount(r.report) === 0 && r.report.down_s >= 30
                   ? t("availability.under_confirmation")
-                  : t("availability.outages_n", { count: r.report.incidents.length })}
+                  : t("availability.outages_n", { count: outageCount(r.report) })}
               </span>
             </td>
             <td className={s.r}>
@@ -335,6 +344,17 @@ export default function Availability() {
                 ))}
               </ul>
             </section>
+            {away && away.stretches.length > 0 && (
+              <details className={s.away} data-testid="away-line">
+                <summary>
+                  <span className={s.awayText}>
+                    {t("availability.away_head", { count: away.stretches.length, duration: duration(away.seconds) })}
+                  </span>{" "}
+                  <span className={s.hint}>{t("availability.away_see")}</span>
+                </summary>
+                <AbsenceList absences={away.stretches} from={span[0]} to={span[1]} />
+              </details>
+            )}
             <section className={s.counters} aria-label={t("availability.summary")}>
               <div className={s.counter}>
                 <span className={s.label}>{t("availability.avg")}</span>
@@ -398,7 +418,9 @@ export default function Availability() {
                           const runTitle =
                             item.fold === "no_host_check"
                               ? t("availability.run_no_host_check", { count: item.rows.length })
-                              : t(g.kind === "host" ? "availability.run_no_outage_host" : "availability.run_no_outage_check", { count: item.rows.length });
+                              : item.fold === "no_outage_unmeasured"
+                                ? t(g.kind === "host" ? "availability.run_unmeasured_host" : "availability.run_unmeasured_check", { count: item.rows.length })
+                                : t(g.kind === "host" ? "availability.run_no_outage_host" : "availability.run_no_outage_check", { count: item.rows.length });
                           return (
                             <tr key={item.key} className={fold.row}>
                               <td colSpan={5}>
@@ -438,7 +460,8 @@ export default function Availability() {
                         {r.name} <span className={s.kind}>{t("availability.kind." + r.kind)}</span>
                         <span className={s.printPct}>{rep.availability_percent == null ? t("availability.no_data") : pct(rep.availability_percent, i18n.language)}</span>
                       </h3>
-                      {rep.incidents.length === 0 ? (
+                      {(rep.away_s ?? 0) >= AWAY_SHOWN_S && <p className={s.printNone}>{t("availability.away_mark", { duration: duration(rep.away_s ?? 0) })}</p>}
+                      {outageCount(rep) === 0 ? (
                         <p className={s.printNone}>{t("availability.print_none")}</p>
                       ) : (
                         <table className={s.printTable}>
@@ -465,6 +488,14 @@ export default function Availability() {
                                 </tr>
                               );
                             })}
+                            {downAbsences(rep).map((a) => (
+                              <tr key={"away:" + a.start}>
+                                <td>{formatTime(a.start, i18n.language, tz)}</td>
+                                <td>{formatTime(a.end, i18n.language, tz)}</td>
+                                <td>{duration(clipped(a, span[0], span[1]))}</td>
+                                <td>{t("availability.away_down")}</td>
+                              </tr>
+                            ))}
                           </tbody>
                         </table>
                       )}
@@ -623,12 +654,73 @@ function LabelFilter({ group, labels, onLabels }: { group: LabelKey; labels: str
   );
 }
 
+// clipped is how many seconds of an absence fall in the period.
+function clipped(a: Absence, from: Date, to: Date): number {
+  return Math.max(0, Math.min(to.getTime(), Date.parse(a.end)) - Math.max(from.getTime(), Date.parse(a.start))) / 1000;
+}
+
+// absenceWords says what an absence was, in the words of the start messages (spec 101).
+function absenceWords(a: Absence): string {
+  if (a.down) return "availability.away_down";
+  return a.how === "clean" ? "availability.away_clean" : a.how === "unclean" ? "availability.away_unclean" : "availability.away_found";
+}
+
+// AbsenceList lists the times Epiak was away in the period, newest first: what it was, then how
+// long and since when at the right.
+function AbsenceList({ absences, from, to }: { absences: Absence[]; from: Date; to: Date }) {
+  const { t } = useTranslation();
+  return (
+    <ul className={s.awayList} aria-label={t("availability.away_list")}>
+      {absences.map((a) => (
+        <li key={a.start}>
+          <span>{t(absenceWords(a))}</span>
+          <When at={a.start} primary={duration(clipped(a, from, to))} since inline />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// NotMeasured is a row's quiet mark for the time Epiak was away (spec 111): its length, the
+// absences behind it on hover and when it opens.
+function NotMeasured({ report, from, to }: { report: Report; from: Date; to: Date }) {
+  const { t, i18n } = useTranslation();
+  const tz = useTimeZone();
+  const list = report.absences ?? [];
+  const title = list.map((a) => `${formatTime(a.start, i18n.language, tz)} · ${duration(clipped(a, from, to))} · ${t(absenceWords(a))}`).join("\n");
+  return (
+    <details className={s.notMeasured}>
+      <summary title={title}>
+        <Mark>{t("availability.away_mark", { duration: duration(report.away_s ?? 0) })}</Mark>
+      </summary>
+      <AbsenceList absences={list} from={from} to={to} />
+    </details>
+  );
+}
+
 // Strip is the period as a bar with each outage placed on it in red, each a link to its incident.
-function Strip({ from, to, incidents, lang, tz }: { from: Date; to: Date; incidents: Report["incidents"]; lang: string; tz?: string }) {
+// On Epiak's own host, the times its machine went off are outages too, with no incident to open.
+function Strip({ from, to, incidents, wentOff, lang, tz }: { from: Date; to: Date; incidents: Report["incidents"]; wentOff: Absence[]; lang: string; tz?: string }) {
+  const { t } = useTranslation();
   const a = from.getTime();
   const span = Math.max(1, to.getTime() - a);
   return (
     <span className={s.strip}>
+      {wentOff.map((w) => {
+        const start = Math.max(a, Date.parse(w.start));
+        const end = Math.min(to.getTime(), Date.parse(w.end));
+        const what = `${formatTime(w.start, lang, tz)} · ${t("availability.away_down")}`;
+        return (
+          <span
+            key={"away:" + w.start}
+            className={s.outage}
+            style={{ left: `${((start - a) / span) * 100}%`, width: `${Math.max(0, ((end - start) / span) * 100)}%` }}
+            title={what}
+            aria-label={what}
+            role="img"
+          />
+        );
+      })}
       {incidents.map((i) => {
         const start = Math.max(a, Date.parse(i.opened_at));
         const end = Math.min(to.getTime(), i.resolved_at ? Date.parse(i.resolved_at) : to.getTime());

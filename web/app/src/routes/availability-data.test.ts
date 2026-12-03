@@ -3,8 +3,12 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  AWAY_SHOWN_S,
+  awayInPeriod,
   choiceBase,
   csv,
+  outageCount,
+  type Absence,
   chosenIn,
   duration,
   foldAvailabilityRuns,
@@ -38,9 +42,34 @@ const report: Report = {
 describe("csv", () => {
   it("writes the API's numbers, one line per object, quoting what needs it", () => {
     expect(csv([{ name: 'web "1", main', kind: "host", report }])).toBe(
-      "object,kind,from,to,availability_percent,up_s,down_s,maintenance_s,no_data_s,incidents\n" +
-        '"web ""1"", main",host,2026-09-01T00:00:00Z,2026-10-01T00:00:00Z,99.95,2590000,1296,7200,0,1\n',
+      "object,kind,from,to,availability_percent,up_s,down_s,maintenance_s,no_data_s,away_s,incidents\n" +
+        '"web ""1"", main",host,2026-09-01T00:00:00Z,2026-10-01T00:00:00Z,99.95,2590000,1296,7200,0,0,1\n',
     );
+    expect(csv([{ name: "web1", kind: "host", report: { ...report, away_s: 11_520 } }]).split("\n")[1]).toBe(
+      "web1,host,2026-09-01T00:00:00Z,2026-10-01T00:00:00Z,99.95,2590000,1296,7200,0,11520,1",
+    );
+  });
+});
+
+describe("the time Epiak was away (spec 111)", () => {
+  const a = (start: string, end: string, how: Absence["how"] = "unclean", down = false): Absence => ({ start, end, how, down });
+  it("says it once for the period, from every report, each stretch once and cut to the period", () => {
+    const from = new Date("2026-09-01T00:00:00Z");
+    const to = new Date("2026-10-01T00:00:00Z");
+    const one = a("2026-09-10T00:00:00Z", "2026-09-10T02:00:00Z");
+    const early = a("2026-08-31T23:00:00Z", "2026-09-01T00:30:00Z", "found");
+    const r1 = { ...report, absences: [one, early] };
+    const r2 = { ...report, absences: [one, a("2026-09-20T00:00:00Z", "2026-09-20T00:10:00Z", "clean")] };
+    const got = awayInPeriod([r1, r2, undefined, report], from, to);
+    expect(got.seconds).toBe(2 * 3600 + 1800 + 600);
+    expect(got.stretches.map((s) => s.start)).toEqual(["2026-09-20T00:00:00Z", "2026-09-10T00:00:00Z", "2026-08-31T23:00:00Z"]);
+    expect(awayInPeriod([report], from, to)).toEqual({ seconds: 0, stretches: [] });
+  });
+
+  it("counts the times Epiak's own machine went off as outages", () => {
+    const own = { ...report, incidents: [], absences: [a("2026-09-10T00:00:00Z", "2026-09-10T02:00:00Z", "unclean", true), a("2026-09-11T00:00:00Z", "2026-09-11T00:05:00Z", "clean")] };
+    expect(outageCount(own)).toBe(1);
+    expect(outageCount(report)).toBe(1);
   });
 });
 
@@ -264,6 +293,26 @@ describe("groupRows and foldAvailabilityRuns", () => {
       ["row", "ok4"],
       ["row", "ok5"],
       ["run", "no_host_check", ["nc1", "nc2", "nc3"]],
+    ]);
+  });
+
+  it("never says no outage over time not measured: those rows fold apart (spec 111)", () => {
+    const away = (s: number): Report => ({ ...cleanReport, away_s: s });
+    const rows = [
+      makeRow("a"),
+      makeRow("away1", { report: away(3 * 3600) }),
+      makeRow("b"),
+      makeRow("brief", { report: away(4 * 60) }), // under 5 minutes: still no outage
+      makeRow("away2", { report: away(600) }),
+      makeRow("away3", { report: away(AWAY_SHOWN_S) }),
+      makeRow("own", { report: { ...cleanReport, availability_percent: 99, absences: [{ start: "x", end: "y", how: "unclean", down: true }] } }),
+    ];
+    const hosts = groupRows(rows)[0]?.rows ?? [];
+    expect(hosts.map((r) => r.name)).toEqual(["own", "away1", "away2", "away3", "a", "b", "brief"]);
+    expect(foldAvailabilityRuns(hosts).map((i) => (i.kind === "run" ? `${i.fold}:${i.rows.map((r) => r.name).join(",")}` : i.row.name))).toEqual([
+      "own",
+      "no_outage_unmeasured:away1,away2,away3",
+      "no_outage:a,b,brief",
     ]);
   });
 });

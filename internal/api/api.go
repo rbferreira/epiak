@@ -132,6 +132,9 @@ type API struct {
 	CoolifyReaders CoolifyReaders
 	Query          sla.Querier
 	Changed        func(ctx context.Context) // applies a configuration change to the running parts
+	// MachineID is the machine-id of the machine the server runs on, "" when it has none: the
+	// host whose agent reports it is Epiak's own (spec 111).
+	MachineID string
 
 	// Spec 003.
 	Agents    *agentsrv.Service

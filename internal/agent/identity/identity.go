@@ -15,24 +15,13 @@ import (
 	"github.com/rbferreira/epiak/internal/agentproto"
 )
 
-// machineIDFiles are where Linux keeps the machine-id, in the order tried.
-var machineIDFiles = []string{"/etc/machine-id", "/var/lib/dbus/machine-id"}
-
 // virtualPrefixes name interfaces that exist only inside the machine (containers, bridges, tunnels):
 // their addresses are made up per machine and say nothing about which machine it is.
 var virtualPrefixes = []string{"lo", "veth", "docker", "br-", "virbr", "cni", "flannel", "cali", "cilium", "lxc", "tap", "tun", "wg", "vnet", "podman", "kube"}
 
 // Collect reads the identity of this machine. A part that cannot be read is left out.
 func Collect() *agentproto.Identity {
-	id := &agentproto.Identity{}
-	for _, f := range machineIDFiles {
-		if raw, err := os.ReadFile(f); err == nil {
-			if v := strings.TrimSpace(string(raw)); v != "" {
-				id.MachineID = v
-				break
-			}
-		}
-	}
+	id := &agentproto.Identity{MachineID: agentproto.MachineID()}
 	id.Hostname, _ = os.Hostname()
 	if ifs, err := net.Interfaces(); err == nil {
 		id.MACs = MACs(ifs)

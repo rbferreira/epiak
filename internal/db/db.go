@@ -134,6 +134,7 @@ var HistoryTables = []string{
 	"incident_causes", "cause_ratings", "ai_calls", // spec 010
 	"incident_watches",                                          // spec 090
 	"investigations", "investigation_steps", "repair_proposals", // spec 104
+	"absences", // spec 111
 }
 
 // transientTables hold what belongs to one installation as it is now: the notification state of

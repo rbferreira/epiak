@@ -201,6 +201,34 @@ func AgentIdents(id AgentIdentity) []Ident {
 	return out
 }
 
+// OwnHost is Epiak's own host (spec 111): the host whose agent reports the machine-id of the
+// machine Epiak runs on. It is "" when no host's agent reports it, or when more than one does (a
+// cloned machine): nothing is guessed. One read.
+func (s *Store) OwnHost(ctx context.Context, machineID string) (string, error) {
+	v := norm(machineID)
+	if v == "" {
+		return "", nil
+	}
+	rows, err := s.db.Read().QueryContext(ctx, `SELECT DISTINCT h.name FROM host_identifiers i JOIN hosts h ON h.id = i.host_id
+		WHERE i.source = ? AND i.kind = ? AND i.value = ? LIMIT 2`, IdentAgent, KindMachineID, v)
+	if err != nil {
+		return "", fmt.Errorf("inventory: own host: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var names []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return "", fmt.Errorf("inventory: own host: %w", err)
+		}
+		names = append(names, n)
+	}
+	if err := rows.Err(); err != nil || len(names) != 1 {
+		return "", err
+	}
+	return names[0], nil
+}
+
 // SetAgentIdentity stores what a host's agent reports and then looks for hosts that are the same
 // machine. It reports what it linked by itself.
 func (s *Store) SetAgentIdentity(ctx context.Context, host string, id AgentIdentity) ([]Joined, error) {

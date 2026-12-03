@@ -10,9 +10,11 @@ package sla
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/rbferreira/epiak/internal/absence"
 	"github.com/rbferreira/epiak/internal/checks"
 	"github.com/rbferreira/epiak/internal/db"
 	"github.com/rbferreira/epiak/internal/incident"
@@ -29,6 +31,19 @@ type Subject struct {
 	Host  string // "" for a standalone check
 	Check string
 	Key   string // the object incidents name: host:<name> for a host check, check:<id> otherwise
+	// Own says the subject is Epiak's own host (spec 111): an absence of Epiak's that was not a
+	// clean stop is time down for it.
+	Own bool
+}
+
+// MaxAbsences is how many of the absences in a period a report lists.
+const MaxAbsences = 100
+
+// Absence is a time Epiak was away in the period (spec 111). Down is set on Epiak's own host for an
+// absence that was not a clean stop: its machine went off.
+type Absence struct {
+	absence.Absence
+	Down bool `json:"down"`
 }
 
 // Report is an availability report (contract Availability).
@@ -42,6 +57,12 @@ type Report struct {
 	MaintenanceS       float64             `json:"maintenance_s"`
 	NoDataS            float64             `json:"no_data_s"`
 	Incidents          []incident.Snapshot `json:"incidents"`
+	// Spec 111: the part of the period Epiak was away, counted from when the check existed, and
+	// not measured (Epiak's own host counts its unclean absences in DownS instead); the absences
+	// that overlap the period, newest first, at most MaxAbsences; and whether this is Epiak's own host.
+	AwayS     float64   `json:"away_s"`
+	Absences  []Absence `json:"absences"`
+	EpiakHost bool      `json:"epiak_host"`
 }
 
 // quote makes a label value safe inside a PromQL string.
@@ -53,7 +74,7 @@ func quote(s string) string {
 // counts like any other; by default it is left out of the percentage and reported apart
 // (clarification of 2026-10-14).
 func Compute(ctx context.Context, q Querier, d *db.DB, s Subject, from, to time.Time, includeMaintenance bool) (Report, error) {
-	r := Report{From: from, To: to, IncludeMaintenance: includeMaintenance, Incidents: []incident.Snapshot{}}
+	r := Report{From: from, To: to, IncludeMaintenance: includeMaintenance, Incidents: []incident.Snapshot{}, Absences: []Absence{}, EpiakHost: s.Own}
 	if !to.After(from) {
 		return r, fmt.Errorf("sla: the period ends before it starts")
 	}
@@ -84,10 +105,80 @@ func Compute(ctx context.Context, q Querier, d *db.DB, s Subject, from, to time.
 	if includeMaintenance {
 		r.UpS, r.DownS = upOut+upIn, downOut+downIn
 	}
+	if err := away(ctx, d, s, from, to, &r); err != nil {
+		return r, err
+	}
 	if total := r.UpS + r.DownS; total > 0 {
 		p := r.UpS / total * 100
 		r.Percent = &p
 	}
 	r.Incidents, err = incident.List(ctx, d, incident.Filter{State: "all", Object: s.Key, Since: from, Until: to, Limit: 1000})
 	return r, err
+}
+
+// away fills what the report says of the times Epiak was away: from when the check existed, each
+// absence's part of the period is not measured, or, on Epiak's own host when the stop was not
+// clean, down. Nothing else is inferred.
+func away(ctx context.Context, d *db.DB, s Subject, from, to time.Time, r *Report) error {
+	since := from
+	if created, ok := checkCreated(ctx, d, s); ok && created.After(since) {
+		since = created
+	}
+	if !to.After(since) {
+		return nil
+	}
+	all, err := absence.List(ctx, d, since, to, 100_000)
+	if err != nil {
+		return err
+	}
+	slices.SortFunc(all, func(a, b absence.Absence) int { return a.Start.Compare(b.Start) })
+	covered := since // what is counted already, should two absences overlap
+	for _, a := range all {
+		down := ownDown(s, a)
+		start, end := a.Start, a.End
+		if start.Before(covered) {
+			start = covered
+		}
+		if end.After(to) {
+			end = to
+		}
+		if end.After(start) {
+			if down {
+				// Time down is no longer time with no data: the parts add up to the period.
+				r.DownS += end.Sub(start).Seconds()
+				r.NoDataS = max(r.NoDataS-end.Sub(start).Seconds(), 0)
+			} else {
+				r.AwayS += end.Sub(start).Seconds()
+			}
+			covered = end
+		}
+	}
+	for i := len(all) - 1; i >= 0 && len(r.Absences) < MaxAbsences; i-- {
+		a := all[i]
+		r.Absences = append(r.Absences, Absence{Absence: a, Down: ownDown(s, a)})
+	}
+	return nil
+}
+
+// OwnDownMin is how long Epiak must have been away for its own host to count as down whatever the
+// way it stopped: a restart for an upgrade takes seconds and is only time not measured.
+const OwnDownMin = 2 * time.Minute
+
+// ownDown says whether an absence is time down for the subject: only for Epiak's own host, when
+// Epiak did not stop cleanly or was away for OwnDownMin or more. While Epiak was off, so was the
+// service that host is there for, however it stopped.
+func ownDown(s Subject, a absence.Absence) bool {
+	return s.Own && (a.How == absence.Unclean || a.End.Sub(a.Start) >= OwnDownMin)
+}
+
+// checkCreated is when the subject's check was created; false when it is not known (a check
+// removed since), and then the whole period counts.
+func checkCreated(ctx context.Context, d *db.DB, s Subject) (time.Time, bool) {
+	var v string
+	if err := d.Read().QueryRowContext(ctx, `SELECT c.created_at FROM checks c LEFT JOIN hosts h ON h.id = c.host_id
+		WHERE c.name = ? AND IFNULL(h.name, '') = ?`, s.Check, s.Host).Scan(&v); err != nil {
+		return time.Time{}, false
+	}
+	t, err := db.ParseTime(v)
+	return t, err == nil
 }

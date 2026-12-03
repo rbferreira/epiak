@@ -144,6 +144,9 @@ func (w *Writer) reportLines(b *Body, c Content, lang string, m func(string, map
 	case b.AvailabilityHosts > 0:
 		out = append(out, "", m("hr_avail_all", map[string]any{"n": b.AvailabilityHosts}))
 	}
+	if b.AvailabilityHosts > 0 && b.AwayS >= awayShown { // spec 111: said once, never "100%" over it alone
+		out = append(out, m("hr_avail_away", map[string]any{"duration": dur(b.AwayS)}))
+	}
 	return out
 }
 
@@ -248,6 +251,9 @@ func Markdown(c Content, loc *time.Location) string {
 		}
 		if b.AvailabilityHosts > 0 {
 			fmt.Fprintf(&w, "- hosts with an availability: %d\n", b.AvailabilityHosts)
+			if b.AwayS >= awayShown {
+				fmt.Fprintf(&w, "- Epiak itself was not running for %s of the period: that time is not measured, for every host\n", dur(b.AwayS))
+			}
 		}
 		for _, a := range b.Availability {
 			fmt.Fprintf(&data, "availability: %s %.2f%%\n", a.Host, a.Percent)

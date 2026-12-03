@@ -13,7 +13,14 @@ vi.mock("../api/client", async (orig) => ({ ...(await orig<typeof import("../api
 import { DisableHost, StoppedNormal, type Switchable } from "./HostSwitches";
 
 // Without a catalog loaded, a text is its key: the test reads the keys.
-const host = (over: Partial<Switchable> = {}): Switchable => ({ name: "web1", version: 7, disabled: false, stopped_normal: false, ...over });
+const host = (over: Partial<Switchable> = {}): Switchable => ({
+  name: "web1",
+  version: 7,
+  disabled: false,
+  stopped_normal: false,
+  host_check: "ping",
+  ...over,
+});
 const wrap = (ui: ReactNode) => render(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
 
 afterEach(cleanup);
@@ -58,14 +65,35 @@ describe("DisableHost", () => {
 });
 
 describe("StoppedNormal", () => {
-  it("shows the switch with its one-line explanation and sends the choice", async () => {
+  it("shows the no-reader explanation on a host no reader reads and sends the choice", async () => {
     const user = userEvent.setup();
-    wrap(<StoppedNormal host={host()} />);
-    expect(screen.getByText("hostswitch.stopped_normal_hint")).toBeInTheDocument();
+    wrap(<StoppedNormal host={host({ name: "pi1" })} />);
+    expect(screen.getByText("hostswitch.stopped_normal_hint_no_reader")).toBeInTheDocument();
+    expect(screen.queryByText("hostswitch.stopped_normal_hint")).toBeNull();
     const box = screen.getByRole("checkbox", { name: "hostswitch.stopped_normal" });
+    expect(box).toBeEnabled();
     expect(box).not.toBeChecked();
     await user.click(box);
-    await waitFor(() => expect(patch).toHaveBeenCalledWith("/hosts/web1", { stopped_normal: true }, { ifMatch: 7 }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith("/hosts/pi1", { stopped_normal: true }, { ifMatch: 7 }));
+  });
+
+  it("shows the reader explanation on a host a reader reads, even without a host check", async () => {
+    const user = userEvent.setup();
+    for (const reader of [
+      { proxmox: { cluster: "pve1", id: "qemu/101", created: false } },
+      { coolify: { instance: "lab", id: "server/1", created: false } },
+      { plugin: { plugin: "unifi", id: "dev/1", created: false } },
+    ]) {
+      wrap(<StoppedNormal host={host({ host_check: null, ...reader })} />);
+      expect(screen.getByText("hostswitch.stopped_normal_hint")).toBeInTheDocument();
+      expect(screen.queryByText("hostswitch.stopped_normal_hint_no_reader")).toBeNull();
+      const box = screen.getByRole("checkbox", { name: "hostswitch.stopped_normal" });
+      expect(box).toBeEnabled();
+      await user.click(box);
+      await waitFor(() => expect(patch).toHaveBeenCalledWith("/hosts/web1", { stopped_normal: true }, { ifMatch: 7 }));
+      cleanup();
+      patch.mockClear();
+    }
   });
 
   it("is checked when the host says so, and turning it off sends false", async () => {
@@ -75,5 +103,17 @@ describe("StoppedNormal", () => {
     expect(box).toBeChecked();
     await user.click(box);
     await waitFor(() => expect(patch).toHaveBeenCalledWith("/hosts/web1", { stopped_normal: false }, { ifMatch: 7 }));
+  });
+
+  it("is disabled with its reason when there is no host check and no reader", async () => {
+    const user = userEvent.setup();
+    wrap(<StoppedNormal host={host({ name: "pi1", host_check: null })} />);
+    expect(screen.getByText("hostswitch.stopped_normal_no_check")).toBeInTheDocument();
+    expect(screen.queryByText("hostswitch.stopped_normal_hint")).toBeNull();
+    expect(screen.queryByText("hostswitch.stopped_normal_hint_no_reader")).toBeNull();
+    const box = screen.getByRole("checkbox", { name: "hostswitch.stopped_normal" });
+    expect(box).toBeDisabled();
+    await user.click(box);
+    expect(patch).not.toHaveBeenCalled();
   });
 });

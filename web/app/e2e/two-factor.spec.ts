@@ -135,3 +135,48 @@ test("re-authentication asks for the password and a code, then repeats the actio
   await expect(dialog).toBeHidden();
   await expect(page.getByText("Token created. This is its value:")).toBeVisible();
 });
+
+// Spec 110: no "Turn off" row is ever missing. Under "Administrators" it says who requires it and
+// links to the policy; choosing "Nobody" says what that means for the one choosing; after turning
+// two-factor off, the warning stays.
+test("the row that cannot turn it off says why, and a way out ends in a standing warning", async ({ page }) => {
+  test.skip(!secret, "needs the set-up of the test before");
+  const reauth = page.getByRole("dialog", { name: /confirm it is you/i });
+  // after clicks what asks for the password and a code, then waits for done.
+  const after = async (done: () => Promise<void>) => {
+    await page.waitForTimeout(600);
+    if (await reauth.isVisible()) {
+      await reauth.getByLabel(/^password/i).fill(PASSWORD);
+      await reauth.getByLabel(/code from your authenticator app/i).fill(await nextCode());
+      await reauth.getByRole("button", { name: /^confirm$/i }).click();
+    }
+    await done();
+  };
+  await signIn(page);
+  await page.goto(srv.url + "/settings/me");
+  const off = page.getByRole("button", { name: /^turn off$/i });
+  await expect(off).toBeDisabled();
+  await expect(page.getByText(/this installation requires two-factor of administrators/i)).toBeVisible();
+  await page.getByRole("link", { name: /change who must use it/i }).click();
+  await page.waitForURL((u) => u.pathname === "/settings/server");
+
+  await page.getByRole("radio", { name: /^nobody/i }).check();
+  await page.getByRole("button", { name: /^save$/i }).click();
+  await after(async () => {
+    await expect(page.getByText(/you may turn yours off in my settings/i)).toBeVisible();
+  });
+  await page.getByRole("link", { name: /turn yours off in my settings/i }).click();
+  await page.waitForURL((u) => u.pathname === "/settings/me");
+  await expect(off).toBeEnabled();
+  await off.click();
+  await page.getByRole("dialog", { name: /turn off two-factor sign-in/i }).getByRole("button", { name: /^turn off$/i }).click();
+  await after(async () => {
+    await expect(page.getByTestId("password-only-warning")).toBeVisible();
+  });
+  await expect(page.getByTestId("password-only-warning")).toContainText(/password alone opens everything/i);
+  // It stays on a reload, and on the Settings page; at a phone's width nothing scrolls sideways.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(srv.url + "/settings");
+  await expect(page.getByTestId("password-only-warning")).toBeVisible();
+  expect(await page.evaluate<number>("document.documentElement.scrollWidth - document.documentElement.clientWidth")).toBeLessThanOrEqual(0);
+});

@@ -251,10 +251,10 @@ maintenance. A guest that was already stopped when Epiak met it, has not run sin
 start at boot (a template of sorts, a test machine) is in maintenance, and so is whatever depends
 on it: no incident, and no time counted against its availability.
 
-A machine that starts on demand runs, so it will stop "by mistake" every time. Set **Stopped is
-normal** on its host page: while the guest is stopped nothing alerts and it shows in maintenance;
-while it runs it is monitored as usual. To stop watching a guest altogether, **Disable host**:
-the reader keeps it disabled, whereas a host you remove is created again at the next read.
+A machine that starts on demand runs, so it will stop "by mistake" every time. Set **On demand**
+on its host page: while the guest is stopped nothing alerts and it shows in maintenance; while it
+runs it is monitored as usual. To stop watching a guest altogether, **Disable host**: the reader
+keeps it disabled, whereas a host you remove is created again at the next read.
 
 ### A threshold's value for one host
 
