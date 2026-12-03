@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package healthscore turns what Epiak already knows about a host into one number from 0 to 100,
-// and the hosts' numbers into one for the network (spec 076).
+// and the hosts' numbers into one for the network (spec 076; open incidents count since spec 100).
 //
 // The formula is plain on purpose, and the answer carries its arithmetic: a score is 100 minus a
 // list of losses, each with where it came from, so a reader can check every point. Nothing in this
@@ -12,6 +12,7 @@ package healthscore
 
 import (
 	"math"
+	"slices"
 	"sort"
 )
 
@@ -40,7 +41,24 @@ const (
 	TempMaxLoss = 20.0
 	TempFreeC   = 85.0
 	TempFullC   = 95.0
+	// MinUpScore is the lowest score of a host that answers: 0 means down (spec 100).
+	MinUpScore = 1
 )
+
+// IncidentPoints is what one open incident on a host costs, by its severity (spec 100): a critical
+// problem open now is worse than half an hour of yesterday's downtime (−19 at 98.1%), and better
+// than down. Info costs nothing: nobody needs to act on it.
+func IncidentPoints(severity string) int {
+	switch severity {
+	case "critical":
+		return 30
+	case "high":
+		return 20
+	case "medium":
+		return 10
+	}
+	return 0
+}
 
 // The kinds of loss.
 const (
@@ -48,7 +66,23 @@ const (
 	KindAvailability = "availability"
 	KindLatency      = "latency"
 	KindTemperature  = "temperature"
+	KindIncident     = "incident"
 )
+
+// Incident is an incident open on an object of the host (its root belongs to the host).
+type Incident struct {
+	ID       int64
+	Severity string
+	Title    string // its name, as every screen shows it (spec 099)
+	// Own is the host's own incident (root host:<name>): its outage, already paid for by "down now"
+	// and by availability, so it costs nothing more.
+	Own bool
+	// Noted is something that happened, kept open for a window (spec 099's occurrences): nothing is
+	// failing, so it costs nothing.
+	Noted bool
+	// Planned is an incident whose object is in maintenance now: planned work costs nothing.
+	Planned bool
+}
 
 // Input is what is known of one host at the moment of the score. A nil figure is "not known", and
 // costs nothing: a score never invents a loss.
@@ -58,18 +92,22 @@ type Input struct {
 	LatencyNowS     *float64 // median of the last hour, successful runs only
 	LatencyUsualS   *float64 // median of the last 7 days, successful runs only
 	TempC           *float64 // hottest sensor of the host itself, 5 minute average
+	Incidents       []Incident
 }
 
 // Loss is points taken off, with the figure that caused it.
 // For latency, Usual is the figure the ratio was taken against: the median, or the minimum when the
-// median was smaller, and then Floor says so.
+// median was smaller, and then Floor says so. An incident's loss names the incident.
 type Loss struct {
-	Kind   string   `json:"kind"`
-	Points int      `json:"points"`
-	Value  *float64 `json:"value,omitempty"` // availability %, latency now (s), temperature °C
-	Usual  *float64 `json:"usual,omitempty"` // latency usual (s)
-	Ratio  *float64 `json:"ratio,omitempty"` // latency now ÷ usual
-	Floor  bool     `json:"floor,omitempty"` // latency: usual is the 5 ms minimum, not the median
+	Kind     string   `json:"kind"`
+	Points   int      `json:"points"`
+	Value    *float64 `json:"value,omitempty"`    // availability %, latency now (s), temperature °C
+	Usual    *float64 `json:"usual,omitempty"`    // latency usual (s)
+	Ratio    *float64 `json:"ratio,omitempty"`    // latency now ÷ usual
+	Floor    bool     `json:"floor,omitempty"`    // latency: usual is the 5 ms minimum, not the median
+	Incident *int64   `json:"incident,omitempty"` // incident: its id
+	Severity string   `json:"severity,omitempty"` // incident: its severity
+	Title    string   `json:"title,omitempty"`    // incident: its name, in the reader's language
 }
 
 // Score is one host's answer. Score is nil when the host is left out, and Excluded says why.
@@ -84,7 +122,9 @@ func clamp01(x float64) float64 { return math.Max(0, math.Min(1, x)) }
 func ptr(f float64) *float64 { return &f }
 
 // Of computes the score of one host. The points of its losses add up to exactly 100 minus the
-// score: each loss is rounded on its own, and the score is what is left.
+// score: each loss is rounded on its own, and the score is what is left. A host that answers never
+// goes below MinUpScore: the incidents are counted most severe first, oldest first, and the one that
+// reaches the floor costs what is left; one left with nothing is not listed.
 func Of(in Input) Score {
 	out := Score{Losses: []Loss{}}
 	switch in.State {
@@ -125,9 +165,38 @@ func Of(in Input) Score {
 		loss := TempMaxLoss * clamp01((*t-TempFreeC)/(TempFullC-TempFreeC))
 		add(Loss{Kind: KindTemperature, Points: int(math.Round(loss)), Value: ptr(*t)})
 	}
+	var counted []Incident
+	for _, inc := range in.Incidents {
+		if !inc.Own && !inc.Noted && !inc.Planned && IncidentPoints(inc.Severity) > 0 {
+			counted = append(counted, inc)
+		}
+	}
+	sort.SliceStable(counted, func(i, j int) bool {
+		if pi, pj := IncidentPoints(counted[i].Severity), IncidentPoints(counted[j].Severity); pi != pj {
+			return pi > pj
+		}
+		return counted[i].ID < counted[j].ID
+	})
+	for _, inc := range counted {
+		id := inc.ID
+		add(Loss{Kind: KindIncident, Points: min(IncidentPoints(inc.Severity), 100-MinUpScore-total), Incident: &id,
+			Severity: inc.Severity, Title: inc.Title})
+	}
 	s := 100 - total
 	out.Score = &s
 	return out
+}
+
+// Counted lists the ids of the incidents that cost the score points, oldest first.
+func (s Score) Counted() []int64 {
+	ids := []int64{}
+	for _, l := range s.Losses {
+		if l.Kind == KindIncident && l.Incident != nil {
+			ids = append(ids, *l.Incident)
+		}
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 // SeverityWeight is how much a host counts in the network's score, by the severity of its host
@@ -150,10 +219,8 @@ type HostScore struct {
 	Severity string `json:"severity,omitempty"`
 	Weight   int    `json:"weight"`
 	Score
-	// Open lists the incidents open on the host that the score does not count (spec 096): its
-	// threshold series, its containers, its other checks, its agent, and its own incident while it
-	// answers. The score reads availability, latency and temperature only (spec 076), so the answer
-	// says what is open beside it, and a screen never reads "nothing lost" as "nothing wrong".
+	// Open lists the open incidents that lower the host's score, one incident loss each, oldest first
+	// (spec 100; spec 096 used it for those the score did not count).
 	Open []int64 `json:"open"`
 }
 

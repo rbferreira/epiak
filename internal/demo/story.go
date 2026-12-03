@@ -8,12 +8,14 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"time"
 
 	"github.com/rbferreira/epiak/internal/clock"
 	"github.com/rbferreira/epiak/internal/db"
+	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/packages"
 	"github.com/rbferreira/epiak/internal/query"
 	"github.com/rbferreira/epiak/internal/thresholds"
@@ -77,6 +79,9 @@ type storyIncident struct {
 	// causeRoot is the object the probable cause is looked for on: a threshold's series is not an
 	// object of the dependency graph, the container or the host it measures is.
 	causeRoot string
+	// How it ended, as the engine records it (spec 099): "noted" for something that only happened,
+	// and the passing result a recovery closed on.
+	resolution, back string
 }
 
 // storyIncidents are the incidents the containers and the ports have: the three that are open now, which the engine would otherwise open a minute or two after the server starts,
@@ -107,9 +112,11 @@ func (d *Demo) storyIncidents(ids map[string]int64) []storyIncident {
 		ctr("container_unhealthy", "paperless-web-1", "1.00", "0", "high", unhealthy.unhealthy.Add(2*time.Minute), time.Time{}),
 		{root: "container:docker1/ddns-updater", name: "@container|docker1|ddns-updater", severity: "high", opened: gone.gone.Add(2 * time.Minute),
 			reason: "@container_vanished", causeRoot: "container:docker1/ddns-updater"},
-		ctr("container_restart_loop", "image-resizer", "3.00", "2", "high", lastExit.Add(time.Minute), lastExit.Add(31*time.Minute)),
+		ctr("container_restart_loop", "image-resizer", "4.00", "3", "high", lastExit.Add(time.Minute), lastExit.Add(31*time.Minute)),
 		ctr("container_oom_killed", "report-builder", "1.00", "0", "medium", oom.oom.Add(time.Minute), oom.oom.Add(16*time.Minute)),
 	}
+	out[3].back = "@threshold|0.00||>|3|linux_container_restart_loop"
+	out[4].resolution = incident.Noted // a kill for lack of memory only happened
 	return out
 }
 
@@ -148,10 +155,19 @@ func (d *Demo) seedStory(ctx context.Context, database *db.DB) error {
 			if in.resolved.IsZero() {
 				continue
 			}
-			if _, err := tx.ExecContext(ctx, `UPDATE incidents SET resolved_at = ?, resolution = 'recovered' WHERE id = ?`, db.FormatTime(in.resolved), id); err != nil {
+			resolution := in.resolution
+			if resolution == "" {
+				resolution = incident.Recovered
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE incidents SET resolved_at = ?, resolution = ? WHERE id = ?`, db.FormatTime(in.resolved), resolution, id); err != nil {
 				return err
 			}
-			if err := ev(in.resolved, "resolved", `{"resolution":"recovered"}`); err != nil {
+			detail := map[string]string{"resolution": resolution}
+			if in.back != "" {
+				detail["back"] = in.back
+			}
+			b, _ := json.Marshal(detail)
+			if err := ev(in.resolved, "resolved", string(b)); err != nil {
 				return err
 			}
 		}

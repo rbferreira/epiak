@@ -7,6 +7,101 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-03
+
+### Changed: after an outage, Epiak says it once
+
+- When Epiak comes back from a stop that was not clean (a power cut, a crash) or from 2 minutes or
+  more away, it waits for things to come up before opening alerts. For up to 10 minutes no incident
+  opens: a failure is held with its real start, and one that passes meanwhile is forgotten.
+  Incidents open from before behave as on any day, and informative records (a machine that
+  restarted without a clean shutdown) are still recorded, without a message of their own. A clean
+  restart for a release, of a few seconds, does not wait.
+- Three messages at most instead of one per thing: the start message says that Epiak waits; 5
+  minutes later a partial lists what is still out; at 10 minutes a summary says which machines
+  restarted without a clean shutdown ("which points to a power cut" when two or more did), what did
+  not come back, and which guests stay off because they do not start at boot. What is still held
+  then opens as ordinary incidents, with their real start, said by the summary. Nothing held at 5
+  minutes: the second message says everything came back, and the wait ends there. New notification
+  events `settling` and `settled`, with their variables and their facts as lists in the webhook
+  body; the Overview and the Incidents screen say in one line while Epiak waits
+  (`GET /settling`).
+- A Proxmox VE guest not set to start at boot, stopped because its node restarted, is off normally,
+  on any day: no "stopped after running" incident. One that starts at boot and stays stopped is still
+  a problem, and one stopped by hand while its node keeps running is still heard.
+- On any day: the closing of an informative record sends no message (it was said once, when it
+  happened); a probable-cause message is not sent for an incident that already closed; and a
+  container's exits in its host's first 10 minutes after a boot do not make a restart loop.
+- A container counts as restarting repeatedly from four exits nobody asked for in 30 minutes (it was
+  three), and the Portuguese sentence says "reiniciando repetidamente". A package's new value, duration
+  or severity now reaches a limit nobody adjusted when Epiak is updated; an adjusted one keeps its
+  value and learns the new default.
+
+### Changed: a host with open problems no longer scores 100
+
+- The health score of a host that answers now loses 30, 20 or 10 points for each critical, high or
+  medium incident open on it, listed by its title on the host's card ("−20 The host web1 is low on memory") and
+  in the network's panel. Info incidents, things that only happened (a new image, a new port), the
+  host's own outage (already in its availability) and what is in maintenance cost nothing, and a
+  host that answers never goes below 1: 0 still means down.
+- `GET /health-score`: a loss of kind `incident` carries `incident`, `severity` and `title`; `open`
+  now lists the incidents that lower the score instead of those it left out. The sentences saying
+  that open incidents were "not part of the score" are gone.
+
+### Changed: messages say who, what happened and why it closed
+
+- Every sentence about an incident follows one written pattern,
+  [docs/design/MESSAGES.md](docs/design/MESSAGES.md): a situation is a sentence that names its
+  subject ("The chronyd service failed on the host web1", "The container blog on the host docker1
+  was updated to a new image"), and "·" only joins short loose facts. Titles, timeline lines, the
+  incident page, the hosts list and notifications on every channel read the same way, in English
+  and Portuguese. No internal names: containers that Coolify runs are called by their resource's
+  name everywhere.
+- A closing says what ended and why, and who did it when Epiak knows: "alex disabled the host
+  web1", "alex removed the host docker1", "alex set the host web1 to On demand". Something that
+  recovered says what came back, with the value when there is one, and only that is called
+  "resolved"; anything else is "closed".
+- Things that happen are not states: a new image, a kill for lack of memory, a restart without a
+  clean shutdown, a firewall change and a newly reachable port end as "Only an informative record:
+  there is nothing to resolve." and never "return to normal" (resolution `noted` in the API).
+- Silence is not a recovery: when a limit's data stops because its host stopped answering or its
+  agent went quiet, the incident stays open and says so, with the time, instead of closing as "no
+  data". It closes when the data is back and the condition is gone.
+- An out-of-memory kill says whose limit was hit and which program was stopped: a container, a
+  Proxmox guest or a service that reached its own limit is named, and "the host ran out of memory"
+  is said only when the whole machine did. Counts read "8 times", not "8.00".
+- The incident page names what was affected, shows a host that keeps going down and up as one line
+  with the count and the period, and words "Watching the fix" from what the limit measures, in the
+  reader's language.
+- Incidents in the API carry the sentences the screens show (`title`, `part`, `closing`,
+  `closing_tail`, `merged_into_title`); notification templates gain `{title}`, `{closing}`,
+  `{closed_after}` and `{outcome}`. The earlier variables keep working, and templates saved from
+  the earlier defaults read as the new closing. Names with markup characters are sent as text to
+  Discord and Slack. The e-mail subject is "[Epiak] Incident #12 · title".
+
+### Fixed
+
+- On demand now silences every part of a host that is off: its agent, checks, limits, containers
+  and ports, not only its ping. Setting a host to On demand closes the incidents open on it, with
+  their own reason (resolution `on_demand`) and who did it, instead of "returned to normal". After a
+  server restart nothing opens or closes for such a host before its state is known. A host that is
+  on is monitored as before.
+- Watching a fix on a limit set at zero (a failed service, a container that stopped by itself) could
+  never hold, because it waited for a value below zero; it now holds once the value is back at zero.
+- A service that failed and was started again closes at once as recovered, not minutes later as
+  "no data"; the same for a kernel fault flag, a pending reboot and pending security updates.
+- A host that runs none of the services Epiak knows now has its diagnostics recorded.
+
+### Added: the agent on Alpine Linux and other OpenRC hosts
+
+- The install command sets the agent up under OpenRC (an init script run by `supervise-daemon`,
+  started at boot), chosen by the init system the host booted with; self-update and removal from
+  the host's page work there too.
+- On OpenRC, failed or crashed services, the firewall services' state, Alpine's nftables and saved
+  iptables files, and the service and top-processes diagnostics are read without systemd. Saving
+  the same iptables rules again is no longer seen as a change.
+- [docs/guide/agent.md](docs/guide/agent.md) says what differs without systemd.
+
 ## [0.1.1] - 2026-12-01
 
 Corrections found after 0.1.0 by using it: on the demo, and with the agent on three real machines
@@ -255,6 +350,7 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
 - Apache License 2.0. Built from specifications and architecture decision records kept in the
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
-[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/rbferreira/epiak/releases/tag/v0.1.2
 [0.1.1]: https://github.com/rbferreira/epiak/releases/tag/v0.1.1
 [0.1.0]: https://github.com/rbferreira/epiak/releases/tag/v0.1.0

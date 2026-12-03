@@ -248,7 +248,7 @@ func TestAgentSilentVersusHostDown(t *testing.T) {
 	if len(open) != 1 || open[0].Root != agent {
 		t.Fatalf("open incidents: %+v", open)
 	}
-	if got := s.bot.sent(); len(got) != 1 || !strings.Contains(got[0], "web1 agent is not reporting") {
+	if got := s.bot.sent(); len(got) != 1 || !strings.Contains(got[0], "The agent of web1 stopped sending data") {
 		t.Fatalf("messages: %q", got)
 	}
 	s.run(20*time.Second, false, agent)

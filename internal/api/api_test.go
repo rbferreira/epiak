@@ -231,7 +231,7 @@ func newEnv(t testing.TB, adminPassword string) *env {
 		Threshold: func(context.Context) (time.Duration, error) { return 5 * time.Minute, nil }}
 	// Spec 090: the watch of a fix, and the model's proposals kept for it.
 	a.Watch = &watch.Service{DB: d, Clock: clk, Log: log, Query: a.Query.(*query.Engine), Threshold: a.Thresholds.Get, Checks: inv.Enabled,
-		Graph: eng.Graph, Catalog: cat, Name: rend.Name, Audit: a.Audit,
+		Graph: eng.Graph, Catalog: cat, Name: rend.Name, Watched: rend.Watched, Audit: a.Audit,
 		Language: func(ctx context.Context) string { return knowledge.InstallationLanguage(ctx, d) }}
 	a.Assist.Proposed = func(ctx context.Context, id int64, w ai.WatchIdea, model string) {
 		_ = a.Watch.Propose(ctx, id, w.Condition, w.Fact, w.Value, w.Minutes, w.Times, model)

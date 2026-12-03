@@ -104,6 +104,67 @@ func TestInstallScript(t *testing.T) {
 	}
 }
 
+// The init system is the one that booted the host, as the agent decides at run time: a host with
+// OpenRC can have systemctl installed, and must not take the systemd branch for that.
+func TestInstallScriptChoosesTheInitThatBooted(t *testing.T) {
+	raw, err := os.ReadFile("install.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(raw)
+	i := strings.Index(body, "init=systemd")
+	if i < 0 {
+		t.Fatal("no systemd branch")
+	}
+	cond := body[strings.LastIndex(body[:i], "if "):i]
+	if !strings.Contains(cond, "/run/systemd/system") {
+		t.Errorf("the systemd branch is taken by %q, want a test of /run/systemd/system", cond)
+	}
+	if strings.Contains(body, "if command -v systemctl") {
+		t.Error("systemd is chosen by the presence of systemctl")
+	}
+	if !strings.Contains(body, "enrolled=1") || !strings.Contains(body, "already enrolled") {
+		t.Error("a failure after enrolment does not say the host is enrolled")
+	}
+}
+
+// TestInstallScriptHasAnOpenRCPath: a host without systemd (Alpine) gets an init script that
+// supervises the agent, so the exit that ends an update brings the new binary up, is enabled for
+// boot, and parses as a shell script of its own.
+func TestInstallScriptHasAnOpenRCPath(t *testing.T) {
+	raw, err := os.ReadFile("install.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(raw)
+	for _, want := range []string{
+		"init=openrc", "rc-update add epiak-agent default", "rc-service epiak-agent start",
+		"rc-service epiak-agent stop", "supervisor=supervise-daemon", "respawn_max=0",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("install.sh lacks %q", want)
+		}
+	}
+	start := strings.Index(body, "#!/sbin/openrc-run")
+	if start < 0 {
+		t.Fatal("install.sh has no OpenRC init script")
+	}
+	end := strings.Index(body[start:], "\nEOF\n")
+	if end < 0 {
+		t.Fatal("install.sh has no OpenRC init script")
+	}
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh")
+	}
+	f := filepath.Join(t.TempDir(), "epiak-agent")
+	if err := os.WriteFile(f, []byte(body[start:start+end+1]), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("sh", "-n", f).CombinedOutput(); err != nil {
+		t.Errorf("the init script does not parse: %v\n%s", err, out)
+	}
+}
+
 // TestFetchFromTheRelease: a release build fetches the agents of its version and keeps only those
 // that match the checksums it carries (research R6).
 func TestFetchFromTheRelease(t *testing.T) {

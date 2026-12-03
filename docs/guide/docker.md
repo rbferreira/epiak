@@ -65,7 +65,7 @@ containers and their charts and nothing to press.
 | Rule | Opens when | Closes when | Default |
 |---|---|---|---|
 | Exited | a container stops by itself with an error (an exit nobody asked for) and stays down for a minute | it runs again | high |
-| Restart loop | it exits without being asked more than twice in 30 minutes | it has been quiet for 30 minutes | high |
+| Restart loop | it exits without being asked at least four times in 30 minutes | it has been quiet for 30 minutes | high |
 | Out of memory | the kernel killed a process of it for memory (in the last 15 minutes) | 15 quiet minutes | medium |
 | Unhealthy | its healthcheck fails for two minutes | it is healthy, or it is gone (Exited takes over) | high |
 | Image changed | the image behind a name changed (within the hour) | an hour later | info |

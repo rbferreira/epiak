@@ -309,6 +309,10 @@ describe("containerLines", () => {
       ["container_exited", 1, ["a"]],
     ]);
   });
+  it("calls each container what a person calls it, its Coolify resource (spec 099)", () => {
+    const lines = containerLines([{ ...ev("jc8wo4cwg4ks", "2026-11-29T10:05:00Z", "container_image_changed"), title: "blog" }, ev("traefik", "2026-11-29T10:06:00Z", "container_image_changed")], since);
+    expect(lines.map((l) => [l.containers, l.titles])).toEqual([[["traefik", "jc8wo4cwg4ks"], ["traefik", "blog"]]]);
+  });
   it("leaves out what is older than the window, and caps the lines", () => {
     expect(containerLines([ev("a", "2026-11-01T00:00:00Z")], since)).toEqual([]);
     const flood = Array.from({ length: 40 }, (_, i) => ev("a", "2026-11-29T10:00:00Z", "container_exited", `h${i}`));

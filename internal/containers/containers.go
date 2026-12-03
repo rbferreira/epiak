@@ -173,6 +173,41 @@ func coolifyComponent(coolify, composeService, name string, resourceCount, sameS
 	}
 }
 
+// Title is the name a person knows a container by (spec 098, spec 099): its Coolify resource, with
+// its component when the resource runs several containers on the host; otherwise its own name.
+func (c Container) Title() string {
+	coolify := strings.TrimSpace(c.Coolify)
+	if coolify == "" {
+		return c.Name
+	}
+	if comp := strings.TrimSpace(c.CoolifyComponent); comp != "" {
+		return coolify + " (" + comp + ")" // in a sentence: "o contêiner n8n (db) em docker1"
+	}
+	return coolify
+}
+
+// Titles maps "host/name" to the title of every container whose title is not its own name: the
+// containers of a Coolify resource. Messages name a container by it (spec 099).
+func (s *Store) Titles(ctx context.Context) (map[string]string, error) {
+	rows, err := s.DB.Read().QueryContext(ctx, `SELECT `+columns+` FROM containers c JOIN hosts h ON h.id = c.host_id
+		WHERE c.coolify_uuid != ''`)
+	if err != nil {
+		return nil, fmt.Errorf("containers: titles: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]string{}
+	for rows.Next() {
+		c, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		if t := c.Title(); t != c.Name {
+			out[c.Host+"/"+c.Name] = t
+		}
+	}
+	return out, rows.Err()
+}
+
 // timeText scans a stored time.
 type timeText time.Time
 
@@ -417,6 +452,7 @@ type Event struct {
 	At        time.Time         `json:"at"`
 	Kind      string            `json:"kind"`
 	Container string            `json:"container"`
+	Title     string            `json:"title,omitempty"` // the name a person knows it by, when not its own (spec 099)
 	Detail    map[string]string `json:"detail" i18n:"data"`
 }
 
@@ -447,5 +483,15 @@ func (s *Store) Events(ctx context.Context, since time.Time) ([]Event, error) {
 		e.Container = e.Detail["container"]
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	titles, err := s.Titles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Title = titles[out[i].Host+"/"+out[i].Container]
+	}
+	return out, nil
 }

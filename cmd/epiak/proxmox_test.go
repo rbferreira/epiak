@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -116,5 +117,127 @@ func TestClusterMembersWaitTwoReadsAfterTheirNode(t *testing.T) {
 	releaseAfterReads(nodes, map[string]int64{proxmox.Key("lab"): 120})
 	if nodes[1].ReleaseS != 120 || nodes[0].ReleaseS != 0 || nodes[2].ReleaseS != 0 {
 		t.Errorf("release times: %+v", nodes)
+	}
+}
+
+// Spec 101, FR-013 and acceptance 7: a guest not set to start at boot, stopped after its node
+// restarted, is a guest that is off normally, on any day; one set to start at boot is a loss; one
+// stopped by hand while its node keeps running is heard as today.
+func TestGuestLeftOffByItsNodeRestart(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	database, err := db.Open(ctx, filepath.Join(dir, "epiak.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	sealer, err := secrets.LoadOrCreate(filepath.Join(dir, "secret.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	clk := clock.NewFake(at)
+	inv := inventory.New(database, clk, sealer)
+	if err := database.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO proxmox_clusters (name, url, token_id, secret, created_at, updated_at)
+			VALUES ('lab', 'https://192.0.2.10:8006', 'epiak@pve!monitor', x'00', '', '')`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	day := 24 * time.Hour
+	snap := &proxmox.Snapshot{At: at,
+		Cluster: proxmox.Cluster{NodeIPs: map[string]string{"pve1": "192.0.2.1"}},
+		Nodes:   []proxmox.Resource{{ID: "node/pve1", Type: "node", Node: "pve1", Status: "online", Uptime: (10 * day).Seconds()}},
+		Guests: []proxmox.Resource{
+			{ID: "lxc/101", Type: "lxc", Node: "pve1", Name: "lab1", Status: "running"},
+			{ID: "lxc/102", Type: "lxc", Node: "pve1", Name: "dns", Status: "running"},
+			{ID: "lxc/103", Type: "lxc", Node: "pve1", Name: "notes", Status: "running"},
+			{ID: "lxc/104", Type: "lxc", Node: "pve1", Name: "media1", Status: "running"},
+		},
+		Slow: &proxmox.Slow{At: at, OnBoot: map[string]bool{"lxc/101": false, "lxc/102": true, "lxc/103": false}}, // media1's was not read
+	}
+	reports := map[string]string{}
+	report := func(key string, failing bool, reason string, _ time.Time) {
+		reports[key] = "ok"
+		if failing {
+			reports[key] = reason
+		}
+	}
+	var left []string
+	stopped := &pveStopped{knownSince: at.Add(-time.Hour), leftOff: func(h string) { left = append(left, h) }}
+	sync := proxmoxSync(inv, &pveHosts{inv: inv}, stopped, audit.New(database, clk), report, func() {},
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	read := func(after time.Duration, uptime time.Duration, status map[string]string) {
+		t.Helper()
+		snap.At = at.Add(after)
+		snap.Nodes[0].Uptime = uptime.Seconds()
+		for i, g := range snap.Guests {
+			if st, ok := status[g.Name]; ok {
+				snap.Guests[i].Status = st
+			}
+		}
+		if err := sync(ctx, "lab", snap); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read(0, 10*day, nil) // all run: the reader has seen them
+
+	// notes is stopped by hand while pve1 keeps running: heard as today.
+	read(time.Hour, 10*day+time.Hour, map[string]string{"notes": "stopped"})
+	if reports["host:notes"] != "@proxmox_stopped_ran" || stopped.Active("host:notes", snap.At) || len(left) != 0 {
+		t.Errorf("stopped by hand: %q, maintenance %v, left off %v", reports["host:notes"], stopped.Active("host:notes", snap.At), left)
+	}
+
+	// pve1 restarts (by hand, Epiak running): lab1 does not start at boot and stays off normally;
+	// dns starts at boot and is a loss; media1's setting was not read, so today's rule applies.
+	read(2*time.Hour, time.Minute, map[string]string{"lab1": "stopped", "dns": "stopped", "media1": "stopped"})
+	if reports["host:lab1"] != "ok" || !stopped.Active("host:lab1", snap.At) || strings.Join(left, ",") != "lab1,notes" {
+		t.Errorf("left off by its node's restart: %q, maintenance %v, left off %v", reports["host:lab1"], stopped.Active("host:lab1", snap.At), left)
+	}
+	if reports["host:dns"] != "@proxmox_stopped" || reports["host:media1"] != "@proxmox_stopped_ran" {
+		t.Errorf("dns %q, media1 %q", reports["host:dns"], reports["host:media1"])
+	}
+	// notes was stopped before the node restarted, and does not start at boot: off normally now,
+	// and named with lab1.
+	if reports["host:notes"] != "ok" {
+		t.Errorf("notes after the restart: %q", reports["host:notes"])
+	}
+
+	// Later reads keep it off normally, and it is named once.
+	read(2*time.Hour+time.Minute, 2*time.Minute, nil)
+	if reports["host:lab1"] != "ok" || !stopped.Active("host:lab1", snap.At) || strings.Join(left, ",") != "lab1,notes" {
+		t.Errorf("the read after: %q, maintenance %v, left off %v", reports["host:lab1"], stopped.Active("host:lab1", snap.At), left)
+	}
+
+	// Epiak restarts for a release hours later, the node still up since its restart: lab1 is still
+	// off normally (what a new run knows is kept in the inventory, not in memory).
+	release := &pveStopped{knownSince: at.Add(5 * time.Hour)}
+	sync = proxmoxSync(inv, &pveHosts{inv: inv}, release, audit.New(database, clk), report, func() {},
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	read(5*time.Hour+time.Minute, 3*time.Hour, nil)
+	if reports["host:lab1"] != "ok" || !release.Active("host:lab1", snap.At) {
+		t.Errorf("after a restart of Epiak: %q, maintenance %v", reports["host:lab1"], release.Active("host:lab1", snap.At))
+	}
+
+	// lab1 is started again, then a power cut: Epiak and pve1 come back together. A new run knows
+	// only when the previous one was last alive; the node started after that.
+	read(6*time.Hour, 4*time.Hour, map[string]string{"lab1": "running"})
+	after := &pveStopped{knownSince: at.Add(7 * time.Hour)}
+	sync = proxmoxSync(inv, &pveHosts{inv: inv}, after, audit.New(database, clk), report, func() {},
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	read(7*time.Hour+7*time.Minute, 5*time.Minute, map[string]string{"lab1": "stopped"})
+	if reports["host:lab1"] != "ok" || !after.Active("host:lab1", snap.At) {
+		t.Errorf("after an outage: %q", reports["host:lab1"])
+	}
+
+	// lab1 runs again and is stopped while Epiak is away, the node up all along: heard as today.
+	read(8*time.Hour, time.Hour, map[string]string{"lab1": "running"})
+	again := &pveStopped{knownSince: at.Add(9 * time.Hour)}
+	sync = proxmoxSync(inv, &pveHosts{inv: inv}, again, audit.New(database, clk), report, func() {},
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	read(9*time.Hour+7*time.Minute, 2*time.Hour+7*time.Minute, map[string]string{"lab1": "stopped"})
+	if reports["host:lab1"] != "@proxmox_stopped_ran" {
+		t.Errorf("stopped while Epiak was away, the node kept running: %q", reports["host:lab1"])
 	}
 }

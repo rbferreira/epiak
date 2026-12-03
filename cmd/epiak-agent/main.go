@@ -198,7 +198,7 @@ func run(ctx context.Context, log *slog.Logger, configPath, stateDir string) err
 	}
 	shipper := ship.New(buf, client, log)
 	units := &collect.Systemd{}
-	col, err := collect.New(log, collect.Paths{}, units)
+	col, err := collect.New(log, collect.Paths{}, collect.InitUnits{Systemd: units})
 	if err != nil {
 		return err
 	}
@@ -215,7 +215,11 @@ func run(ctx context.Context, log *slog.Logger, configPath, stateDir string) err
 		UnitState: func(ctx context.Context, unit string) (string, string, error) {
 			load, active, err := units.UnitState(ctx, unit)
 			if errors.Is(err, collect.ErrNoSystemd) {
-				err = system.ErrNoUnits
+				// Alpine and the others with OpenRC: the same question, answered from its run state.
+				load, active, err = collect.OpenRC{}.UnitState(ctx, unit)
+				if errors.Is(err, collect.ErrNoSystemd) {
+					err = system.ErrNoUnits
+				}
 			}
 			return load, active, err
 		}})

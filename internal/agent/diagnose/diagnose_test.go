@@ -22,7 +22,29 @@ func (s *sink) Results(_ context.Context, r agentproto.Results) error {
 	return nil
 }
 
+func TestServiceOnAHostWithoutSystemd(t *testing.T) {
+	defer func(f func() bool) { systemdBooted = f }(systemdBooted)
+	systemdBooted = func() bool { return false }
+	prog, args, ok := Command(agentproto.DiagService, "sshd.service")
+	if !ok || prog != "rc-service" || strings.Join(args, " ") != "sshd status" {
+		t.Errorf("Command = %q %q %v, want rc-service sshd status", prog, args, ok)
+	}
+	// What reaches rc-service is looked up in /etc/init.d: only a plain service name goes.
+	for _, bad := range []string{"../x", "../../tmp/x", "a/b", "", "--help", ".", "..", ".hidden", "a b", "x\x00y", "x:y", "x@y"} {
+		if _, _, ok := Command(agentproto.DiagService, bad); ok {
+			t.Errorf("Command allowed the service %q", bad)
+		}
+	}
+	if _, _, ok := Command(agentproto.DiagService, "-f"); ok {
+		t.Errorf("a parameter that starts with a dash was allowed")
+	}
+}
+
 func TestCommandIsFixed(t *testing.T) {
+	defer func(f func() bool) { systemdBooted = f }(systemdBooted)
+	systemdBooted = func() bool { return true }
+	defer func(f func() bool) { busyboxPS = f }(busyboxPS)
+	busyboxPS = func() bool { return false }
 	for _, tc := range []struct {
 		name, param, prog, args string
 		ok                      bool
@@ -40,6 +62,16 @@ func TestCommandIsFixed(t *testing.T) {
 		if ok != tc.ok || prog != tc.prog || strings.Join(args, " ") != tc.args {
 			t.Errorf("Command(%q,%q) = %q %q %v", tc.name, tc.param, prog, args, ok)
 		}
+	}
+}
+
+// BusyBox's ps has no --sort and no pcpu: its top lists the processes instead.
+func TestProcessesOnBusybox(t *testing.T) {
+	defer func(f func() bool) { busyboxPS = f }(busyboxPS)
+	busyboxPS = func() bool { return true }
+	prog, args, ok := Command(agentproto.DiagProcesses, "")
+	if !ok || prog != "top" || strings.Join(args, " ") != "-b -n 1" {
+		t.Errorf("Command = %q %q %v, want top -b -n 1", prog, args, ok)
 	}
 }
 

@@ -88,6 +88,26 @@ func streamOwner(p auth.Principal) string {
 func (a *API) registerLive() {
 	a.handle("GET", "/events", access{perm: auth.PermRead, panel: true}, a.events)
 	a.handle("GET", "/overview", access{perm: auth.PermRead, panel: true}, a.overview)
+	a.handle("GET", "/settling", access{perm: auth.PermRead, panel: true}, a.settling) // spec 101
+}
+
+// settlingView says whether Epiak is settling after an outage, since and until when, and how many
+// things are still out (spec 101, FR-005).
+type settlingView struct {
+	Settling bool       `json:"settling"`
+	Since    *time.Time `json:"since,omitempty"`
+	Until    *time.Time `json:"until,omitempty"`
+	Out      int        `json:"out"`
+}
+
+func (a *API) settling(w http.ResponseWriter, _ *http.Request, _ auth.Principal) error {
+	var v settlingView
+	if st, ok := a.Engine.Settling(); ok {
+		since, until := st.Since.UTC(), st.Until.UTC()
+		v = settlingView{Settling: true, Since: &since, Until: &until, Out: st.Out}
+	}
+	server.WriteJSON(w, http.StatusOK, v)
+	return nil
 }
 
 // publish sends an event to the open streams, when there is a hub.

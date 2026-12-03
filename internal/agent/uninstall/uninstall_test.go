@@ -31,6 +31,7 @@ func (s *sink) Results(_ context.Context, r agentproto.Results) error {
 func TestSchedulesTheDocumentedRemovalAndAnswersDone(t *testing.T) {
 	out := &sink{}
 	r := New(out, slog.New(slog.DiscardHandler))
+	r.script = Script
 	var scripts []string
 	r.start = func(_ context.Context, script string) error {
 		scripts = append(scripts, script)
@@ -61,6 +62,26 @@ func TestRemovalIsTheDocumentedOneLineInOrder(t *testing.T) {
 	}
 	if strings.Contains(Script, "actions.d") {
 		t.Fatalf("the removal must keep /etc/epiak/actions.d/: %q", Script)
+	}
+}
+
+func TestOpenRCRemovalStopsTheServiceLast(t *testing.T) {
+	steps := []string{
+		"rc-update del epiak-agent default",
+		"rm -rf /usr/local/bin/epiak-agent /usr/local/bin/epiak-agent.prev /etc/epiak/agent.yaml /var/lib/epiak-agent",
+		"rc-service epiak-agent stop",
+		"rm -f /etc/init.d/epiak-agent",
+	}
+	at := 0
+	for _, step := range steps {
+		i := strings.Index(OpenRCScript[at:], step)
+		if i < 0 {
+			t.Fatalf("script %q lacks %q after position %d", OpenRCScript, step, at)
+		}
+		at += i + len(step)
+	}
+	if strings.Contains(OpenRCScript, "actions.d") || strings.Contains(OpenRCScript, "systemctl") {
+		t.Fatalf("the OpenRC removal keeps actions.d and does not use systemd: %q", OpenRCScript)
 	}
 }
 

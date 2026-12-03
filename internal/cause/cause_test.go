@@ -518,7 +518,7 @@ func TestContainerEventsAreCandidates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text := (Words{Catalog: cat}).Text("en", got[0]); text != "web on web-01 started from a new image 4 min earlier" {
+	if text := (Words{Catalog: cat}).Text("en", got[0]); text != "the container web on the host web-01 started from a new image 4 min earlier" {
 		t.Errorf("text: %q", text)
 	}
 	other := addIncident(t, d, "check:7", "wiki", "", opening, time.Time{})

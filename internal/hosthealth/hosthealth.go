@@ -10,6 +10,8 @@ package hosthealth
 import (
 	"slices"
 	"time"
+
+	"github.com/rbferreira/epiak/internal/oomwhere"
 )
 
 // States of an item.
@@ -76,6 +78,8 @@ type Input struct {
 	Series map[string][]Sample
 	// OOM24h is the OOM kills of the last 24 hours; nil when the series has none.
 	OOM24h *float64
+	// OOMLast is the latest of those kills, with where it happened; nil when none was read.
+	OOMLast *oomwhere.Kill
 	// Listeners is what the host's agent last reported it listens on, and Firewall what it said of
 	// its firewall (spec 087, part 2); nil until the agent has sent one.
 	Listeners *PortsFact
@@ -290,6 +294,17 @@ func (b *builder) oom() *Item {
 	it := &Item{ID: OOM, State: OK, Value: map[string]any{"kills_24h": kills}}
 	if kills > 0 {
 		it.State = Note
+	}
+	if k := b.in.OOMLast; k != nil && kills > 0 {
+		// What the kernel log said of the latest one: the machine ran out, or one cgroup reached its
+		// own limit. The screens word it.
+		it.Value["last_scope"], it.Value["last_process"] = k.Scope, k.Process
+		if k.Scope == oomwhere.ScopeCgroup {
+			it.Value["last_place_kind"], it.Value["last_place"], it.Value["last_place_named"] = k.Kind, k.Ref, false
+			if k.Name != "" {
+				it.Value["last_place"], it.Value["last_place_named"] = k.Name, true
+			}
+		}
 	}
 	b.withIncident(it, "oom_kill", "oom_kill_many")
 	return it

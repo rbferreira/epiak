@@ -51,6 +51,7 @@ type fakeEngine struct {
 	nodes   map[string]inventory.Node
 	reports []report
 	forgot  map[string]string
+	stopped []string
 }
 
 func (f *fakeEngine) Ensure(n inventory.Node) { f.nodes[n.Key] = n }
@@ -58,6 +59,9 @@ func (f *fakeEngine) Report(key string, failing bool, reason string, _ time.Time
 	f.reports = append(f.reports, report{key, failing, reason})
 }
 func (f *fakeEngine) Forget(_ context.Context, key, resolution string) { f.forgot[key] = resolution }
+func (f *fakeEngine) DataStopped(_ context.Context, key, why string, _ time.Time) {
+	f.stopped = append(f.stopped, key+" "+why)
+}
 
 // state is the last reported state of key: "", "failing" or "ok".
 func (f *fakeEngine) state(key string) string {
@@ -477,5 +481,84 @@ func TestHostOfCodedName(t *testing.T) {
 		if got := hostOfCodedName(name); got != want {
 			t.Errorf("%q: %q, want %q", name, got, want)
 		}
+	}
+}
+
+// Spec 099: silence is not a recovery. A series missing because its host stopped answering keeps
+// its incident open, and says so once; once the host answers and the series is still missing, it
+// closes as no data. A recovery carries the value that showed it back.
+func TestSilenceIsNotARecovery(t *testing.T) {
+	ev, q, eng, clk := newEnv(t)
+	down := true
+	ev.SourceQuiet = func(host string) string {
+		if host == "web1" && down {
+			return "host_down"
+		}
+		return ""
+	}
+	disk := map[string]string{"job": "node-web1", "mountpoint": "/"}
+	dk := Key(1, disk)
+	q.set("disk_used_percent", query.Sample{Labels: disk, Value: 99})
+	step(ev, clk, 6*time.Minute)
+	q.set("disk_used_percent")
+	step(ev, clk, 20*time.Minute)
+	if _, gone := eng.forgot[dk]; gone {
+		t.Fatalf("closed while its host was down: %v", eng.forgot)
+	}
+	if len(eng.stopped) == 0 || eng.stopped[0] != dk+" host_down" {
+		t.Errorf("said: %v", eng.stopped)
+	}
+	down = false
+	step(ev, clk, 30*time.Second)
+	if eng.forgot[dk] != incident.NoData {
+		t.Errorf("once the host answers: %v", eng.forgot)
+	}
+	q.set("disk_used_percent", query.Sample{Labels: disk, Value: 99})
+	step(ev, clk, 6*time.Minute)
+	q.set("disk_used_percent", query.Sample{Labels: disk, Value: 40})
+	step(ev, clk, 30*time.Second)
+	last := eng.reports[len(eng.reports)-1]
+	if last.key != dk || last.failing || !strings.HasPrefix(last.reason, "@threshold|40.0|percent|>|") {
+		t.Errorf("the recovery carries its value: %+v", last)
+	}
+}
+
+// A package's new value reaches a limit nobody adjusted; an adjusted one keeps the user's value and
+// only learns the new default.
+func TestAPackagesNewValueReachesWhatNobodyAdjusted(t *testing.T) {
+	ev, _, _, _ := newEnv(t)
+	st := ev.Store
+	find := func(name string) Threshold {
+		t.Helper()
+		all, err := st.List(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, th := range all {
+			if th.Name == name {
+				return th
+			}
+		}
+		t.Fatalf("no %s", name)
+		return Threshold{}
+	}
+	temp := find("Temperature")
+	temp.Value = 70
+	if _, err := st.Update(ctx, temp); err != nil {
+		t.Fatal(err)
+	}
+	for _, def := range []Definition{
+		{Package: "linux", Name: "Disk usage", Expr: "disk_used_percent", Op: ">", Unit: Percent, Value: 85, ForS: 600, Severity: inventory.Medium},
+		{Package: "linux", Name: "Temperature", Expr: "temp_celsius", Op: ">", Unit: "°C", Value: 75, ForS: 300, Severity: inventory.Medium},
+	} {
+		if err := st.Define(ctx, def); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d := find("Disk usage"); d.Value != 85 || d.ForS != 600 || d.Severity != inventory.Medium {
+		t.Errorf("a limit nobody adjusted follows its package: %+v", d)
+	}
+	if got := find("Temperature"); got.Value != 70 || got.Defaults.Value != 75 {
+		t.Errorf("an adjusted value stays, the default moves: %+v", got)
 	}
 }

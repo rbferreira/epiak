@@ -13,7 +13,8 @@ paths:
         Each entry of `hosts` also carries `open`: the ids of the incidents open on objects that belong
         to the host (its threshold series, containers, checks, agent) that its score does not count,
         oldest first; an empty list when there are none. The score itself is unchanged: the one
-        incident it counts is the one that makes the host "down now".
+        incident it counts is the one that makes the host "down now". Replaced by spec 100: the score
+        counts open incidents, and `open` lists those that lower it.
       responses:
         "200": { description: The health score }
   /overview:

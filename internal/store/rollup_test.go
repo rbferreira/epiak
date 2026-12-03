@@ -143,14 +143,17 @@ func TestRollupBuildsTheLadder(t *testing.T) {
 
 func TestRawDeletionWaitsForLevelZero(t *testing.T) {
 	f := newFixture(t)
-	old := f.s.raw.Blocks()[0]
-	if got := f.s.rawBlocksToDelete(f.s.raw.Blocks()); len(got) != 0 {
+	// The blocks are taken now: the library's own reload, about once a minute on the wall clock,
+	// may delete the old one while the rollups run on a slow machine, and the rule is what is judged.
+	blocks := f.s.raw.Blocks()
+	old := blocks[0]
+	if got := f.s.rawBlocksToDelete(blocks); len(got) != 0 {
 		t.Fatalf("raw blocks deletable before any rollup: %v", got)
 	}
 	if err := f.s.RollupOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
-	got := f.s.rawBlocksToDelete(f.s.raw.Blocks())
+	got := f.s.rawBlocksToDelete(blocks)
 	if _, ok := got[old.Meta().ULID]; !ok || len(got) != 1 {
 		t.Fatalf("after rollups, want only the old raw block deletable, got %v", got)
 	}
@@ -180,12 +183,28 @@ func TestArchiveDeletionWaitsForNextLevel(t *testing.T) {
 
 func TestInterruptedWritesAreDiscarded(t *testing.T) {
 	f := newFixture(t)
+	// The library reloads its blocks about once a minute on the wall clock, and applies the raw
+	// deletion rule then. On a slow machine that can happen between the run below and the Close,
+	// and the raw data of the windows just built is deleted, legitimately, since they are complete.
+	// A crash in the middle of a write happens before its window is labelled, so the raw data it
+	// is built from is still there: keep a copy of the raw directory as it was and put it back
+	// after the Close, so the test does not depend on how long it takes.
+	rawBefore := filepath.Join(t.TempDir(), "raw")
+	if err := os.CopyFS(rawBefore, os.DirFS(f.rawDir)); err != nil {
+		t.Fatal(err)
+	}
 	if err := f.s.RollupOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
 	n := len(f.s.arch.List(-1))
 	victim := f.s.arch.List(0)[0]
 	if err := f.s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(f.rawDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.CopyFS(f.rawDir, os.DirFS(rawBefore)); err != nil {
 		t.Fatal(err)
 	}
 	// A crash after the library wrote a block but before Epiak wrote its label, and a temporary

@@ -5,7 +5,7 @@ import { useMemo, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { ago } from "../components/Time";
-import { byDay, duration, groupEvents, type IncidentSnapshot, type TimelineEvent, type TimelineGroup } from "./timeline-data";
+import { afterName, lineName, titleOf, byDay, duration, groupEvents, noted, type IncidentSnapshot, type TimelineEvent, type TimelineGroup } from "./timeline-data";
 import s from "./IncidentTimeline.module.css";
 
 // Lines shown before "see more", and what each press adds: a long period must not build a
@@ -75,24 +75,24 @@ function Card({ group: g, side, index, hm, now }: { group: TimelineGroup; side: 
       <div className={s.card}>
         <time dateTime={g.at.toISOString()}>{hm(g.at)}</time>
         <p>
-          {many && sameName && <b className={s.count}>{g.events.length} × </b>}
           <Link to={`/incidents/${i.id}`} className={s.name}>
-            {e.kind === "acknowledged" ? i.acknowledged_by : i.root_name}
+            {lineName(e, t)}
           </Link>
-          {many && !sameName && <b className={s.count}> +{g.events.length - 1}</b>}{" "}
-          {e.kind === "opened" && i.reason}
-          {e.kind === "acknowledged" && t("timeline24.took", { name: i.root_name })}
-          {e.kind === "resolved" && t(many ? "timeline24.resolved_many" : "timeline24.resolved")}
+          {many && !sameName && <b className={s.count}> +{g.events.length - 1}</b>}
+          {afterName(e, t)}
+          {many && sameName && <b className={s.count}> · {t("timeline24.times", { count: g.events.length })}</b>}
         </p>
         <small>
           {t("severity." + i.severity)}
           {!many &&
             " · " +
-              (e.kind === "resolved" && i.resolved_at
+              (noted(i)
+                ? t("timeline24.noted")
+                : e.kind === "resolved" && i.resolved_at
                 ? t("timeline24.lasted", { time: duration(new Date(i.opened_at), new Date(i.resolved_at)) })
                 : open
                   ? t("timeline24.open_for", { ago: ago(i.opened_at, now, i18n.language) })
-                  : t("timeline24.resolved_at", { time: hm(new Date(i.resolved_at as string)) }))}
+                  : t("timeline24.lasted", { time: duration(new Date(i.opened_at), new Date(i.resolved_at as string)) }))}
           {many && (
             <button type="button" className={s.members} aria-expanded={listed} onClick={() => setListed(!listed)}>
               {listed ? t("timeline24.group_hide") : t("timeline24.group_show")}
@@ -103,7 +103,7 @@ function Card({ group: g, side, index, hm, now }: { group: TimelineGroup; side: 
           <span className={s.memberList}>
             {g.events.map((m) => (
               <Link key={m.incident.id} to={`/incidents/${m.incident.id}`}>
-                {sameName ? `#${m.incident.id}` : m.incident.root_name}
+                {sameName ? `#${m.incident.id}` : titleOf(m.incident)}
                 {m.incident.resolved_at && ` · ${duration(new Date(m.incident.opened_at), new Date(m.incident.resolved_at))}`}
               </Link>
             ))}

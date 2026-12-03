@@ -218,6 +218,7 @@ token PUT /api/v1/settings/health-report
 token POST /api/v1/settings/heartbeat/test
 session GET /api/v1/settings/two-factor
 session reauth PUT /api/v1/settings/two-factor
+token GET /api/v1/settling
 token GET /api/v1/status
 token GET /api/v1/status-pages
 token POST /api/v1/status-pages

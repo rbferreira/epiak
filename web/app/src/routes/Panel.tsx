@@ -145,7 +145,7 @@ function Wall({ onRevoked, board }: { onRevoked: () => void; board: BoardChart[]
           {incidents.map((i) => (
             <li key={i.id} data-severity={i.severity}>
               <SeverityBadge severity={i.severity} />
-              <strong>{i.root_name}</strong>
+              <strong>{i.title || i.root_name}</strong>
               <span>{i.reason}</span>
               <Since iso={i.opened_at} now={now} />
               {i.acknowledged_by && <span className={s.taken}>{t("overview.taken_by", { name: i.acknowledged_by })}</span>}

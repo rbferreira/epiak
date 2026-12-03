@@ -53,6 +53,18 @@ During maintenance:
   predates it. It keeps its conversation: its resolution is notified, and it gets no reminders
   while the window lasts.
 
+A host that is **On demand** and off is silent through everything that belongs to it: its ping, its
+agent, its checks, its limits, its containers, its ports and its firewall. Marking a host On demand
+while it is off closes what is open on it, and so does the machine switching off later: each
+incident's closing says "closed, the host was set to On demand", and its page names who marked it.
+When the machine is on again everything is watched as usual; an agent still silent a minute after the
+machine answers opens an incident.
+
+Some incidents stand for something that **happened** rather than a state: a container updated to a
+new image, a program killed for lack of memory, a restart without a clean shutdown, a firewall that
+changed or lost protection, a new port reachable from other machines. They stay open for a while so
+they are seen, then close as **noted**, never as "back to normal".
+
 ## Availability reports
 
 ```sh

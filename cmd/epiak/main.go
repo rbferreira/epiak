@@ -55,6 +55,7 @@ import (
 	"github.com/rbferreira/epiak/internal/lifecycle"
 	"github.com/rbferreira/epiak/internal/notify"
 	"github.com/rbferreira/epiak/internal/offsite"
+	"github.com/rbferreira/epiak/internal/oomwhere"
 	"github.com/rbferreira/epiak/internal/packages"
 	"github.com/rbferreira/epiak/internal/panels"
 	"github.com/rbferreira/epiak/internal/plugin"
@@ -344,9 +345,25 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	notifier := &notify.Service{Store: channels, DB: database, Clock: clk, Log: log, Renderer: renderer}
 	stopped := &pveStopped{} // guests stopped on purpose are in maintenance too
 	incidents := incident.New(database, clk, log, notifier, maintenances{windows, stopped})
-	incidents.SetMuter(stopped) // a guest stopped on purpose raises nothing (spec 020)
+	incidents.SetMuter(stopped)        // a guest stopped on purpose raises nothing (spec 020)
+	renderer.HostOf = incidents.HostOf // spec 099: a check's host, not its name's first part
 	if err := incidents.Load(ctx); err != nil {
 		return err
+	}
+	// Spec 101: back from a stop that was not clean, or from 2 minutes or more away, Epiak waits for
+	// things to come up before opening alerts.
+	var away time.Duration
+	if !previous.Since.IsZero() {
+		away = clk.Now().Sub(previous.Since)
+	}
+	var settleUntil time.Time
+	stopped.knownSince, stopped.leftOff = previous.Since, incidents.LeftOff // spec 101, FR-013
+	if previous.Since.IsZero() {
+		stopped.knownSince = clk.Now()
+	}
+	if incident.Settles(previous.Clean, away) {
+		incidents.Settle(stopped.knownSince, !previous.Clean) // when the stop is not known, now: the messages name a time
+		settleUntil = clk.Now().Add(incident.SettleMax)
 	}
 	// Spec 009: the knowledge base. Messages read it before the notifier starts.
 	kstore := &knowledge.Store{DB: database, Clock: clk, Location: location}
@@ -424,6 +441,15 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	var assign func(context.Context) error
 	// Spec 081, part 2: the containers of the hosts whose agents read a container engine.
 	ctrs := &containers.Store{DB: database, Clock: clk}
+	renderer.ContainerTitle = (&containerTitles{store: ctrs, clock: clk, log: log}).title // spec 099
+	// Issue #329: where the out-of-memory kills of a host happened.
+	renderer.OOMKills = func(host string, from, to time.Time) []oomwhere.Kill {
+		ks, err := (&oomwhere.Finder{DB: database}).Kills(context.Background(), host, from, to)
+		if err != nil {
+			log.Warn("reading out-of-memory kills failed", "host", host, "err", err)
+		}
+		return ks
+	}
 	verifier := &verify.Verifier{DB: database, Checks: scheduler, Clock: clk, Log: log}
 	traffic := &trafficdeps.Service{DB: database, Inventory: inv, Clock: clk} // spec 064
 	// Spec 087, part 2: listening ports and the firewall, what the server observes of them.
@@ -585,12 +611,24 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 			}
 			return nil
 		},
+		// Spec 099: a series missing because its host stopped answering, or its agent sending, is
+		// not a recovery; its incident stays open.
+		SourceQuiet: func(host string) string {
+			now := clk.Now()
+			switch {
+			case incidents.State("host:"+host, now) == "down":
+				return "host_down"
+			case incidents.State("agent:"+host, now) == "down":
+				return "agent_silent"
+			}
+			return ""
+		},
 		// Spec 081, FR-022: what a missing series means, as the package says.
 		Absent: func(pkg, name string) thresholds.Absence {
 			if p := pkgs.Get(pkg); p != nil {
 				for _, t := range p.Thresholds {
 					if t.Name == name {
-						return thresholds.Absence{Resolution: t.Missing, HeldWhile: t.HeldWhile}
+						return thresholds.Absence{Resolution: t.Missing, HeldWhile: t.HeldWhile, EndedWhen: t.EndedWhen, EndedProof: t.EndedProof, Occurrence: t.Occurrence}
 					}
 				}
 			}
@@ -728,11 +766,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	if !previous.Clean {
 		lifecycleEvent = "restarted"
 	}
-	var away time.Duration
-	if !previous.Since.IsZero() {
-		away = clk.Now().Sub(previous.Since)
-	}
-	if err := notifier.EnqueueLifecycle(ctx, lifecycleEvent, away); err != nil {
+	if err := notifier.EnqueueStart(ctx, lifecycleEvent, away, settleUntil); err != nil {
 		log.Error("queueing the start message failed", "err", err)
 	}
 	go func() { // after a crash, the next start knows how long Epiak was away, to the half minute
@@ -775,14 +809,19 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		Language: func(ctx context.Context) string { return knowledge.InstallationLanguage(ctx, database) }}
 	assist := &ai.Assist{Runner: aiRunner, Store: aiStore, Bundles: bundles, Knowledge: kstore, Causes: causeStore, DB: database,
 		Catalog: catalog, Clock: clk, Log: log, Audit: auditLog, Graph: incidents.Graph, Name: renderer.Name, Threshold: draftThreshold, Query: engine,
-		PromQL:       engine, // spec 072: names and a checking run for a query written from a question
-		CauseWritten: func(ctx context.Context, id int64) { causeEdit(ctx, database, notifier, id, log) },
-		Drafted:      func(id int64) { hub.Publish(events.Event{Type: events.Knowledge, Data: map[string]int64{"id": id}}) }}
+		PromQL: engine, // spec 072: names and a checking run for a query written from a question
+		CauseWritten: func(ctx context.Context, id int64) {
+			if incidents.FromSettling(id) {
+				return // the summary after an outage said it: no probable-cause message (spec 101, FR-018)
+			}
+			causeEdit(ctx, database, notifier, id, log)
+		},
+		Drafted: func(id int64) { hub.Publish(events.Event{Type: events.Knowledge, Data: map[string]int64{"id": id}}) }}
 	// Spec 090: the watch that tells whether a fix held, without any model; the model's proposals
 	// are kept for a person to accept.
 	var drafter *knowledge.Drafter
 	watches := &fixwatch.Service{DB: database, Clock: clk, Log: log, Query: engine, Threshold: thresholdStore.Get, Checks: inv.Enabled,
-		Graph: incidents.Graph, Catalog: catalog, Name: renderer.Name, Audit: auditLog, Canonical: aliases.Canonical,
+		Graph: incidents.Graph, Catalog: catalog, Name: renderer.Name, Watched: renderer.Watched, Audit: auditLog, Canonical: aliases.Canonical,
 		Language: func(ctx context.Context) string { return knowledge.InstallationLanguage(ctx, database) },
 		Notify: func(ctx context.Context, id int64, texts map[string]string) {
 			watchMessage(ctx, database, notifier, id, texts, log)

@@ -229,7 +229,7 @@ test("what containers did is in the overview's timeline, a line to a host, kind 
   );
   await login(page, "/");
   const timeline = page.getByRole("region", { name: /Last 24 hours/ });
-  await expect(timeline).toContainText("2 exits without being stopped");
+  await expect(timeline).toContainText("stopped 2 times without anyone asking");
   await expect(timeline.getByRole("link", { name: "web", exact: true })).toHaveAttribute("href", "/hosts/web1/containers/web");
-  await expect(timeline).toContainText("runs a new image");
+  await expect(timeline).toContainText("was updated to a new image");
 });

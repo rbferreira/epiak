@@ -139,7 +139,7 @@ func TestIncidentsAndAcknowledgment(t *testing.T) {
 		e.clock.Advance(10 * time.Second)
 		eng.Report("host:pve1", true, "@blips|15|1800", e.clock.Now())
 	}
-	if r := a.do("GET", "/incidents?state=open", nil); len(r.list) != 1 || r.list[0].(map[string]any)["reason"] != "15 short failures in 30m" {
+	if r := a.do("GET", "/incidents?state=open", nil); len(r.list) != 1 || r.list[0].(map[string]any)["reason"] != "15 short failures in 30 min" {
 		t.Errorf("reason: %v", r.list)
 	}
 }

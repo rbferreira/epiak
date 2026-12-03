@@ -38,6 +38,13 @@ describe("what and progress", () => {
       'watch.for_minutes {"what":"watch.what_above {\\"name\\":\\"free\\",\\"value\\":\\"10%\\"}","minutes":20}',
     );
   });
+  it("takes the server's clause, worded in the reader's language, over composing one", () => {
+    const clause = "a memória livre do host web1 ficar acima de 7%";
+    expect(what(t, { ...disk, clause })).toBe(clause);
+    expect(timelineWhat(t, { kind: "metric_above", name: "Free memory", value: 7, unit: "percent", minutes: 15, clause })).toBe(
+      `watch.for_minutes {"what":"${clause}","minutes":15}`,
+    );
+  });
 });
 
 describe("the form", () => {

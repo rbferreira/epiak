@@ -33,4 +33,5 @@
 .how p { margin: 6px 0 0; max-width: 90ch; }
 
 .hostScore { display: grid; gap: 6px; font-weight: 400; }
+.incident { overflow-wrap: anywhere; } /* an open incident's title, a link to it (spec 100) */
 .losses { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font: 400 13px/1.4 var(--mono); color: var(--text); }

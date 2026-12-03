@@ -48,17 +48,30 @@ type Detail struct {
 
 const listColumns = `id, root, root_name, severity, state, reason, maintenance, IFNULL(acknowledged_by, ''),
 	acknowledged_at, opened_at, resolved_at, resolution, merged_into, changes,
-	(SELECT COUNT(*) FROM incident_impacts i WHERE i.incident_id = incidents.id AND i.recovered_at IS NULL)`
+	(SELECT COUNT(*) FROM incident_impacts i WHERE i.incident_id = incidents.id AND i.recovered_at IS NULL),
+	IFNULL((SELECT e.detail FROM incident_events e WHERE e.incident_id = incidents.id AND e.kind = 'resolved'
+		ORDER BY e.id DESC LIMIT 1), '')`
 
 func scanSnapshot(row interface{ Scan(...any) error }) (Snapshot, error) {
 	var s Snapshot
 	var ackBy string
 	var ackAt, resolved, resolution sql.NullString
 	var merged sql.NullInt64
-	var opened string
+	var opened, end string
 	if err := row.Scan(&s.ID, &s.Root, &s.RootName, &s.Severity, &s.State, &s.Reason, &s.Maintenance, &ackBy, &ackAt,
-		&opened, &resolved, &resolution, &merged, &s.Changes, &s.ImpactedCount); err != nil {
+		&opened, &resolved, &resolution, &merged, &s.Changes, &s.ImpactedCount, &end); err != nil {
 		return s, err
+	}
+	if end != "" { // how it ended, for the closing sentence (spec 099)
+		var d struct {
+			By          string `json:"by"`
+			Back        string `json:"back"`
+			RecoveryS   int64  `json:"recovery_s"`
+			RemovedHost string `json:"removed_host"`
+		}
+		if json.Unmarshal([]byte(end), &d) == nil {
+			s.EndBy, s.EndBack, s.EndRecoveryS, s.EndRemovedHost = d.By, d.Back, d.RecoveryS, d.RemovedHost
+		}
 	}
 	s.OpenedAt, _ = db.ParseTime(opened)
 	if ackBy != "" {

@@ -180,3 +180,22 @@ func TestAfterAction(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 }
+
+// TestDiagnosticsOfAHostWithNoKnownService: a host that runs none of the services the agent knows
+// (no Docker, no web server) sends no services at all, and its diagnostics still count.
+func TestDiagnosticsOfAHostWithNoKnownService(t *testing.T) {
+	e := newEnv(t)
+	a, _, _ := e.enroll(e.token("web1"))
+	_, _, closeStream := openStream(t, e, a, "0.3.0")
+	defer closeStream()
+	waitFor(t, "connected", func() bool { return e.svc.Connected("web1") })
+	hb, _ := json.Marshal(agentproto.Heartbeat{Version: "0.3.0", Diagnostics: agentproto.DiagnosticNames()})
+	a.post(t, e.srv.URL, agentproto.PathHeartbeat, hb)
+	ag, err := e.svc.Get(ctx, "web1")
+	if err != nil || len(ag.Diagnostics) != len(agentproto.DiagnosticNames()) {
+		t.Fatalf("diagnostics = %v, %v", ag.Diagnostics, err)
+	}
+	if _, err := e.svc.RunDiagnostic(ctx, "web1", "disk", "", "ops", 0); errors.Is(err, ErrDiagnosticsUnsupported) {
+		t.Fatalf("a host with no services was refused its diagnostics: %v", err)
+	}
+}

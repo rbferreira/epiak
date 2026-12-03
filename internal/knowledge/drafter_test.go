@@ -158,7 +158,7 @@ func TestDraftContent(t *testing.T) {
 		t.Fatalf("%d drafts", len(ds))
 	}
 	e, _ := s.Get(ctx, ds[0].ID)
-	for _, want := range []string{"#1 opened 2026-10-24 03:00 UTC, down for 26m", "impacted: app-01", "taken by alex at 03:03",
+	for _, want := range []string{"#1 opened 2026-10-24 03:00 UTC, down for 26 min", "impacted: app-01", "taken by alex at 03:03",
 		"restart-nginx on web-01: done (03:22)", "recovered at 03:26"} {
 		if !strings.Contains(e.Body, want) {
 			t.Errorf("body lacks %q:\n%s", want, e.Body)
@@ -244,10 +244,10 @@ func TestDraftWordsCodedNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	e, _ := s.Get(ctx, drafts(t, s)[0].ID)
-	if want := "pve2 · filesystem /mnt/grid-node02-data: connection refused"; e.Title != want {
+	if want := "The disk /mnt/grid-node02-data of the host pve2 is almost full: connection refused"; e.Title != want {
 		t.Errorf("title %q, want %q", e.Title, want)
 	}
-	if strings.Contains(e.Title+e.Body, "@") || !strings.Contains(e.Body, "app-01 · swap") {
+	if strings.Contains(e.Title+e.Body, "@") || !strings.Contains(e.Body, "The host app-01 is using a lot of swap") {
 		t.Errorf("a code is left: %q / %q", e.Title, e.Body)
 	}
 }
@@ -280,12 +280,12 @@ func TestWordTitles(t *testing.T) {
 		t.Fatalf("reworded %d, %v", n, err)
 	}
 	for _, e := range drafts(t, s) {
-		if strings.Contains(e.Title, "@") || !strings.Contains(e.Title, "pve2 · filesystem /mnt/grid-node02-data") {
+		if strings.Contains(e.Title, "@") || !strings.Contains(e.Title, "The disk /mnt/grid-node02-data of the host pve2 is almost full") {
 			t.Errorf("title %q", e.Title)
 		}
 	}
 	got, _ := s.Get(ctx, ai.ID)
-	if got.Title != "Incident #1: pve2 · filesystem /mnt/grid-node02-data" || got.Version != ai.Version+1 {
+	if got.Title != "Incident #1: The disk /mnt/grid-node02-data of the host pve2 is almost full" || got.Version != ai.Version+1 {
 		t.Errorf("AI draft %q v%d", got.Title, got.Version)
 	}
 	if c, _ := s.Get(ctx, conf.ID); c.Title != "mine "+codedName {

@@ -15,6 +15,7 @@ import (
 	"github.com/rbferreira/epiak/internal/i18n"
 	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/inventory"
+	"github.com/rbferreira/epiak/internal/oomwhere"
 )
 
 // Template events (contracts/templates.md). The first group are incident events; the headers and
@@ -23,6 +24,7 @@ var Events = []string{
 	incident.EventOpened, incident.EventReminder, incident.EventUnstable, incident.EventStillDown,
 	incident.EventResolved, "resolved_header", "acknowledged_line", "merged_header", incident.EventWatch,
 	"started", "restarted", "stopping", "test",
+	incident.EventSettling, incident.EventSettled, // spec 101: the partial and the summary after an outage
 }
 
 // Variables a template may use (contracts/templates.md).
@@ -33,6 +35,15 @@ var Variables = []string{
 	"last_fix", "runbook", "knowledge_link", // spec 009
 	"probable_cause", // spec 010
 	"watch",          // spec 090
+	"outcome",        // spec 099: resolved, or closed when it did not come back
+	"title",          // spec 099: the situation as a sentence ("O host web1 está com pouca memória")
+	"closing",        // spec 099: what ended or was done ("O host web1 voltou a responder")
+	"closed_after",   // spec 099: "O incidente foi encerrado após 12 min."
+	"subject",        // spec 099: who the incident is about, by kind ("O host web1")
+	"changes_line",   // spec 099: how often an unstable incident went down and up, as a sentence
+	// Spec 101: a start that settles, and the settling's partial and summary.
+	"settle_wait", "stopped_at", "unclean_hosts", "unclean_count", "still_out", "still_out_count",
+	"not_back", "not_back_count", "left_off", "settling_head", "settled_head", "settled_tail",
 }
 
 func isEvent(e string) bool    { return slices.Contains(Events, e) }
@@ -59,6 +70,15 @@ type Renderer struct {
 	// candidate; wait lets it wait for the rules until shortly after the opening. nil or "" drops
 	// the {probable_cause} line.
 	Cause func(ctx context.Context, lang string, s incident.Snapshot, wait bool) string
+	// HostOf is the host an object belongs to, as the incident engine knows it, and whether it knows
+	// the object at all (spec 099): a check's name is not reliable for it. nil: the name is used.
+	HostOf func(key string) (host string, known bool)
+	// ContainerTitle is the name a person knows a container by (its Coolify resource, spec 098), or
+	// "" to keep its own name; nil keeps every container's own name (spec 099).
+	ContainerTitle func(host, name string) string
+	// OOMKills are the kills a host's agent reported in a window, with their places named (issue
+	// #329); nil, or none found, leaves the generic sentences. A zero to leaves the end open.
+	OOMKills func(host string, from, to time.Time) []oomwhere.Kill
 }
 
 // addCause fills {probable_cause} for an incident.
@@ -97,9 +117,34 @@ func (r *Renderer) KnowledgeSample(lang string, vars map[string]string) {
 // language.
 func (r *Renderer) Template(c Channel, event string) string {
 	if t, ok := c.Templates[event]; ok {
+		if event == incident.EventResolved {
+			return upgradeClosing(t)
+		}
 		return t
 	}
 	return r.Catalog.Message(c.Language, "notify_tpl_"+event, nil)
+}
+
+// oldClosings are the closing lines of templates written before spec 099 (the defaults of 0.1.1
+// and "{target}: {summary}"): glued to a closing sentence they read "web1: alex disabled the host
+// web1." or "web1 resolved after 12 min" for a host that was only switched off. Each becomes the
+// closing as the default now writes it.
+var oldClosings = []struct{ old, now string }{
+	{"{target} resolvido após {duration}\n{summary}", "{closing}\n{closed_after}\n{changes_line}"},
+	{"{target} resolved after {duration}\n{summary}", "{closing}\n{closed_after}\n{changes_line}"},
+	{"{target} resolvido após {duration}", "{closing}\n{closed_after}"},
+	{"{target} resolved after {duration}", "{closing}\n{closed_after}"},
+	{"{target}: {summary}", "{closing}\n{closed_after}"},
+}
+
+// upgradeClosing rewrites the old closing lines of a channel's own template (oldClosings).
+func upgradeClosing(t string) string {
+	for _, o := range oldClosings {
+		if strings.Contains(t, o.old) {
+			return strings.Replace(t, o.old, o.now, 1)
+		}
+	}
+	return t
 }
 
 // Link is the address of an incident in Epiak, or "" without a public address.
@@ -118,18 +163,27 @@ func (r *Renderer) Vars(lang string, s incident.Snapshot, now time.Time) map[str
 	if s.ResolvedAt != nil {
 		end = *s.ResolvedAt
 	}
+	f := r.oomLook(s) // the kernel log is read once for the title, the situation and the reason
+	title, reason := r.titleOf(lang, s, f), r.reasonOf(lang, s, f)
+	situation := title
+	if !f.ok {
+		situation = r.situation(lang, s)
+	}
 	v := map[string]string{
 		"severity_marker": markers[s.Severity],
 		"severity_name":   msg("notify_severity_"+s.Severity, nil),
-		"target":          r.Name(lang, s.RootName),
-		"event":           msg("notify_event_"+kindOf(s.Root), nil),
-		"reason":          r.Reason(lang, s.Reason),
+		"target":          title,
+		"event":           r.event(lang, s),
+		"reason":          reason,
 		"started_at":      Stamp(s.OpenedAt, r.Location()),
 		"duration":        Duration(end.Sub(s.OpenedAt)),
 		"incident_id":     strconv.FormatInt(s.ID, 10),
 		"link":            r.Link(s.ID),
 		"epiak_version":   r.Version,
 		"changes":         strconv.Itoa(s.Changes),
+		"outcome":         msg("notify_outcome_resolved", nil),
+		"title":           situation,
+		"subject":         sentence(r.subject(lang, s)),
 	}
 	if s.ImpactedCount > 0 {
 		v["impacted_count"] = msg("notify_impacted_count", map[string]any{"count": s.ImpactedCount})
@@ -139,7 +193,7 @@ func (r *Renderer) Vars(lang string, s incident.Snapshot, now time.Time) map[str
 				names = append(names, fmt.Sprintf("+%d", len(s.Impacted)-5))
 				break
 			}
-			names = append(names, imp.Name)
+			names = append(names, r.Name(lang, imp.Name))
 		}
 		v["impacted_list"] = msg("notify_impacted_list", map[string]any{"list": strings.Join(names, ", ")})
 	}
@@ -150,11 +204,31 @@ func (r *Renderer) Vars(lang string, s incident.Snapshot, now time.Time) map[str
 		v["merged_into"] = strconv.FormatInt(*s.MergedInto, 10)
 	}
 	if s.Changes > 0 {
-		v["summary"] = msg("notify_summary_changes", map[string]any{"changes": s.Changes, "duration": v["duration"]})
+		v["summary"] = msg("notify_summary_changes", map[string]any{"changes": s.Changes, "duration": v["duration"], "subject": v["subject"]})
+		v["changes_line"] = v["summary"]
 	}
-	// Closed without recovering: the resolved message must not read as if it had come back.
-	if s.Resolution != nil && (*s.Resolution == incident.Removed || *s.Resolution == incident.NoData) {
-		v["summary"] = msg("notify_summary_"+*s.Resolution, nil)
+	// How it ended (MESSAGES.md, rule 4): what ended or was done, then that the incident closed
+	// and after how long. Closed without coming back is "closed", not "resolved".
+	{ // only the closing's templates use these
+		what, closed := r.Closing(lang, s)
+		v["closing"] = what
+		// {summary} says why it closed when it did not come back, for templates that use it alone;
+		// the old closing lines are rewritten (upgradeClosing). A recovery keeps its own summary.
+		if s.Resolution != nil && *s.Resolution != incident.Recovered && what != "" {
+			v["summary"] = joinSentences(what, "")
+		}
+		switch {
+		case closed == "":
+		case s.EndRecoveryS > 0:
+			v["closed_after"] = msg("notify_closed_stable_after", map[string]any{"stable": Duration(time.Duration(s.EndRecoveryS) * time.Second), "duration": v["duration"]})
+		case closed == msg("notify_closed", nil):
+			v["closed_after"] = msg("notify_closed_after", map[string]any{"duration": v["duration"]})
+		default:
+			v["closed_after"] = closed
+		}
+		if s.Resolution != nil && *s.Resolution != incident.Recovered {
+			v["outcome"] = msg("notify_outcome_closed", nil) // it did not get resolved: it was closed
+		}
 	}
 	return v
 }
@@ -166,6 +240,16 @@ func (r *Renderer) Away(vars map[string]string, lang, event string, downS int64)
 		return
 	}
 	vars["downtime"] = r.Catalog.Message(lang, "notify_downtime_"+event, map[string]any{"duration": Duration(time.Duration(downS) * time.Second)})
+}
+
+// event is the words after the title in a first line: what happened to the object. A package
+// threshold's title already says it ("Low memory on web1"), so it has none (spec 099).
+func (r *Renderer) event(lang string, s incident.Snapshot) string {
+	kind := kindOf(s.Root)
+	if kind == "threshold" && strings.HasPrefix(s.RootName, "@") {
+		return ""
+	}
+	return r.Catalog.Message(lang, "notify_event_"+kind, nil)
 }
 
 // kindOf is the kind of object a key names, for the wording of {event}.
@@ -198,11 +282,35 @@ func (r *Renderer) Name(lang, name string) string {
 		return name
 	}
 	code, rest, _ := strings.Cut(name[1:], "|")
+	parts := strings.Split(rest, "|")
 	params := map[string]any{}
-	for i, p := range strings.Split(rest, "|") {
+	for i, p := range parts {
 		params[strconv.Itoa(i+1)] = p
 	}
-	return r.Catalog.Message(lang, "notify_name_"+code, params)
+	// A container is called what a person calls it, its Coolify resource, never its uuid (#323).
+	if (code == "container" || strings.HasPrefix(code, "linux_container_")) && len(parts) >= 2 && r.ContainerTitle != nil {
+		if t := r.ContainerTitle(parts[0], parts[1]); t != "" {
+			params["2"] = t
+		}
+	}
+	// A firewall's loss, a kernel's fault flag, a UniFi port are said in words, not by their code.
+	if len(parts) >= 2 {
+		word := map[string]string{"linux_firewall_reduced": "notify_firewall_", "linux_kernel_fault": "notify_kernel_fault_"}[code]
+		if word != "" && r.Catalog.Has(word+parts[1]) {
+			params["2"] = r.Catalog.Message(lang, word+parts[1], nil)
+		}
+		if strings.HasPrefix(code, "unifi_port_") {
+			params["2"] = r.portLabel(lang, parts[1])
+		}
+		if code == "linux_unit_failed" { // "chronyd", not "chronyd.service": what a person calls it
+			params["2"] = strings.TrimSuffix(parts[1], ".service")
+		}
+	}
+	out := r.Catalog.Message(lang, "notify_name_"+code, params)
+	if code == "container" || code == "docker" {
+		return out // a name, not a situation
+	}
+	return sentence(out) // a package's limit names a situation as a sentence (MESSAGES.md)
 }
 
 // Reason translates reasons Epiak writes itself ("@code|param|…"); others are shown as they are.
@@ -218,6 +326,48 @@ func (r *Renderer) Reason(lang, reason string) string {
 	for i, p := range strings.Split(rest, "|") {
 		params[strconv.Itoa(i+1)] = r.nested(lang, p)
 	}
+	// A count is a whole number said with its unit ("3 vezes", "9 dias"), never "3,00".
+	if v, ok := params["1"].(string); ok && code == "threshold" {
+		if n, ok := wholeNumber(v); ok {
+			params["times"], params["days"], params["hours"] = r.times(lang, n), r.unit(lang, "days", n), r.unit(lang, "hours", n)
+		}
+	}
+	// A count of things that happened is a whole number with its noun: "8 times", never "8.00".
+	if id, _ := params["5"].(string); code == "threshold" && countThresholds[id] {
+		if n, ok := wholeNumber(params["1"]); ok {
+			params["1"] = r.times(lang, n)
+		}
+	}
+	if code == "threshold" { // the value and the limit as the reader writes numbers: 4,2 in Portuguese
+		if v, ok := params["4"].(string); ok {
+			if n, ok := wholeNumber(v); ok {
+				params["limit_hours"] = r.unit(lang, "hours", n)
+			}
+		}
+		for _, k := range []string{"1", "4"} {
+			if v, ok := params[k].(string); ok {
+				params[k] = localNumber(lang, trimZeros(v))
+			}
+		}
+		// An exit code: what it usually means, then the code as a detail (137: killed).
+		if id, _ := params["5"].(string); id == "linux_container_exited" {
+			params["how"] = r.Catalog.Message(lang, "notify_exit_other", nil)
+			if v, ok := params["1"].(string); ok && r.Catalog.Has("notify_exit_"+v) {
+				params["how"] = r.Catalog.Message(lang, "notify_exit_"+v, nil)
+			}
+		}
+	}
+	if code == "coolify_status" { // Coolify's words for a state ("exited:unhealthy"), in the reader's language
+		if v, ok := params["1"].(string); ok {
+			words := strings.Split(v, ":")
+			for i, w := range words {
+				if r.Catalog.Has("notify_status_" + w) {
+					words[i] = r.Catalog.Message(lang, "notify_status_"+w, nil)
+				}
+			}
+			params["1"] = strings.Join(words, ", ")
+		}
+	}
 	// A threshold may have words of its own ("the unit failed"), by its package and name.
 	if id, ok := params["5"].(string); code == "threshold" && ok && id != "" {
 		if own := r.Catalog.Message(lang, "notify_reason_threshold_"+id, params); own != "notify_reason_threshold_"+id {
@@ -225,10 +375,11 @@ func (r *Renderer) Reason(lang, reason string) string {
 		}
 	}
 	if code == "threshold" { // value, unit, comparison, threshold
-		switch unit := fmt.Sprint(params["2"]); unit {
+		switch unit, _ := params["2"].(string); unit {
 		case "percent":
 			params["2"] = "%"
 		case "":
+			params["2"] = ""
 		default:
 			params["2"] = " " + unit
 		}
@@ -246,6 +397,17 @@ func (r *Renderer) Reason(lang, reason string) string {
 		}
 	}
 	return r.Catalog.Message(lang, "notify_reason_"+code, params)
+}
+
+// localNumber writes a number with the decimal comma where the language uses it, digits unchanged.
+func localNumber(lang, v string) string {
+	if _, err := strconv.ParseFloat(v, 64); err != nil {
+		return v
+	}
+	if p, _, _ := strings.Cut(lang, "-"); p == "pt" {
+		return strings.Replace(v, ".", ",", 1)
+	}
+	return v
 }
 
 // decimal writes a stored number ("424.5", "630.0", "900") with at most one decimal, dropping a
@@ -282,7 +444,13 @@ func (r *Renderer) nested(lang, p string) string {
 // or the target. Lines left empty by missing variables are removed.
 func Render(tmpl string, vars map[string]string) string {
 	fill := func(t string) string {
-		return variableRegex.ReplaceAllStringFunc(t, func(m string) string { return vars[m[1:len(m)-1]] })
+		return variableRegex.ReplaceAllStringFunc(t, func(m string) string {
+			v := vars[m[1:len(m)-1]]
+			if strings.HasSuffix(v, ":") { // a variable's own colon introduces what follows: not a dangling separator
+				v = v[:len(v)-1] + keptColon
+			}
+			return v
+		})
 	}
 	first, rest, _ := strings.Cut(tmpl, "\n")
 	line := tidy(fill(first))
@@ -310,16 +478,36 @@ func Render(tmpl string, vars map[string]string) string {
 		}
 		out = append(out, filled)
 	}
-	return strings.TrimRight(strings.Join(out, "\n"), "\n")
+	return strings.ReplaceAll(strings.TrimRight(strings.Join(out, "\n"), "\n"), keptColon, ":")
 }
+
+// keptColon stands for a colon that ends a variable's value while a line is tidied.
+const keptColon = "\uE000"
 
 // cutAfterTarget keeps a template line up to and including {target}.
 func cutAfterTarget(line string) string {
-	i := strings.Index(line, "{target}")
-	if i < 0 {
+	end := -1
+	for _, v := range []string{"{target}", "{title}", "{closing}", "{subject}"} {
+		if i := strings.Index(line, v); i >= 0 && (end < 0 || i+len(v) < end) {
+			end = i + len(v) // the earliest of them in the line
+		}
+	}
+	if end < 0 {
 		return line
 	}
-	return line[:i+len("{target}")]
+	return line[:end]
+}
+
+// joinSentences joins a closing's two sentences: a period after the first unless it ends one.
+func joinSentences(what, tail string) string {
+	what = strings.TrimSpace(what)
+	if what != "" && !strings.ContainsAny(what[len(what)-1:], ".!?") {
+		what += "."
+	}
+	if tail == "" {
+		return what
+	}
+	return what + " " + tail
 }
 
 // tidy removes separators left dangling by empty variables and doubled spaces.
@@ -330,7 +518,8 @@ func tidy(s string) string {
 	return strings.TrimRight(strings.TrimSpace(s), " ·:-")
 }
 
-// Duration formats d in its two largest units: "45s", "12m", "1h 12m", "2d 3h".
+// Duration formats d in its two largest units, as every screen writes it: "45 s", "12 min",
+// "1 h 12 min", "2 d 3 h" (MESSAGES.md).
 func Duration(d time.Duration) string {
 	if d < 0 {
 		d = 0
@@ -340,14 +529,18 @@ func Duration(d time.Duration) string {
 	hours, d := d/time.Hour, d%time.Hour
 	mins, secs := d/time.Minute, (d%time.Minute)/time.Second
 	switch {
+	case days > 0 && hours > 0:
+		return fmt.Sprintf("%d d %d h", days, hours)
 	case days > 0:
-		return fmt.Sprintf("%dd %dh", days, hours)
+		return fmt.Sprintf("%d d", days)
+	case hours > 0 && mins > 0:
+		return fmt.Sprintf("%d h %d min", hours, mins)
 	case hours > 0:
-		return fmt.Sprintf("%dh %dm", hours, mins)
+		return fmt.Sprintf("%d h", hours)
 	case mins > 0:
-		return fmt.Sprintf("%dm", mins)
+		return fmt.Sprintf("%d min", mins)
 	}
-	return fmt.Sprintf("%ds", secs)
+	return fmt.Sprintf("%d s", secs)
 }
 
 // Stamp is a time in Epiak's zone with the zone written after it, "2026-11-17 21:48 -03": a message
@@ -357,4 +550,188 @@ func Stamp(t time.Time, loc *time.Location) string {
 		loc = time.UTC
 	}
 	return t.In(loc).Format("2006-01-02 15:04 MST")
+}
+
+// countThresholds are the package thresholds whose value is a count of things that happened.
+var countThresholds = map[string]bool{
+	"linux_oom_kill": true, "linux_oom_kill_many": true, "linux_container_oom_killed": true, "linux_container_restart_loop": true,
+}
+
+// wholeNumber reads a stored count ("8", "8.00") as an integer.
+func wholeNumber(v any) (int, bool) {
+	f, err := strconv.ParseFloat(strings.TrimSpace(fmt.Sprint(v)), 64)
+	if err != nil || f < 0 || f > 1e9 {
+		return 0, false
+	}
+	return int(f + 0.5), true
+}
+
+// unit says a whole number with its unit, singular or plural: "1 day", "9 days" ("1 dia").
+func (r *Renderer) unit(lang, unit string, n int) string {
+	code := "notify_" + unit + "_other"
+	if n == 1 {
+		code = "notify_" + unit + "_one"
+	}
+	return r.Catalog.Message(lang, code, map[string]any{"n": n})
+}
+
+// trimZeros drops the zeros a stored number carries after its point ("3.00" is "3", "4.20" is
+// "4.2"); anything else is returned as it is.
+func trimZeros(v string) string {
+	if !strings.Contains(v, ".") {
+		return v
+	}
+	if _, err := strconv.ParseFloat(v, 64); err != nil {
+		return v
+	}
+	return strings.TrimSuffix(strings.TrimRight(v, "0"), ".")
+}
+
+// times says how many times: "1 time", "8 times" ("1 vez", "8 vezes").
+func (r *Renderer) times(lang string, n int) string {
+	code := "notify_times_other"
+	if n == 1 {
+		code = "notify_times_one"
+	}
+	return r.Catalog.Message(lang, code, map[string]any{"n": n})
+}
+
+// oomWindow is how far before an out-of-memory incident opened its kills can be: the count it
+// watches is over the last 30 minutes.
+const oomWindow = 35 * time.Minute
+
+// oomAfter is how long after it opened the kills still belong to an incident's sentence: the ones
+// that raised it, not whatever the host went on to suffer while it stayed open.
+const oomAfter = 5 * time.Minute
+
+// oomSummary finds what the incident of the oom_kill or oom_kill_many threshold of a host is
+// about: the kills its agent reported around the moment it opened, open or closed alike, so its
+// sentence keeps describing the event that raised it.
+func (r *Renderer) oomSummary(s incident.Snapshot) (host string, sum oomwhere.Summary, ok bool) {
+	if r.OOMKills == nil || !strings.HasPrefix(s.RootName, "@linux_oom_kill") {
+		return "", sum, false
+	}
+	code, rest, _ := strings.Cut(s.RootName[1:], "|")
+	host, _, _ = strings.Cut(rest, "|")
+	if (code != "linux_oom_kill" && code != "linux_oom_kill_many") || host == "" {
+		return "", sum, false
+	}
+	sum, ok = oomwhere.Summarize(r.OOMKills(host, s.OpenedAt.Add(-oomWindow), s.OpenedAt.Add(oomAfter)))
+	return host, sum, ok
+}
+
+// place is where a cgroup that hit its limit is, in words a person knows it by: the guest's or the
+// container's name, the service without its suffix, or the id when Epiak does not know the name.
+func (r *Renderer) place(lang, host string, sum oomwhere.Summary) string {
+	name := sum.Name
+	switch sum.Kind {
+	case oomwhere.KindLXC:
+		if name == "" {
+			return r.Catalog.Message(lang, "notify_oom_place_lxc", map[string]any{"id": sum.Ref})
+		}
+		return r.Catalog.Message(lang, "notify_oom_place_named", map[string]any{"name": name})
+	case oomwhere.KindContainer:
+		if name == "" {
+			return r.Catalog.Message(lang, "notify_oom_place_container", map[string]any{"id": sum.Ref})
+		}
+		if r.ContainerTitle != nil {
+			if t := r.ContainerTitle(host, name); t != "" {
+				name = t
+			}
+		}
+		return r.Catalog.Message(lang, "notify_oom_place_named", map[string]any{"name": name})
+	case oomwhere.KindService:
+		return strings.TrimSuffix(sum.Ref, ".service")
+	case oomwhere.KindOther:
+		return sum.Ref
+	}
+	return name
+}
+
+// Title is the name of an incident's object in lang. For an out-of-memory incident it says what
+// the agent read in the kernel log: that the machine ran out, or which guest, container or service
+// reached its own limit, which is not the machine's (issue #329); for the rest it is Name.
+func (r *Renderer) Title(lang string, s incident.Snapshot) string {
+	return r.titleOf(lang, s, r.oomLook(s))
+}
+
+// oomFound is what oomSummary found, so a caller that needs the title and the reason reads once.
+type oomFound struct {
+	host string
+	sum  oomwhere.Summary
+	ok   bool
+}
+
+func (r *Renderer) oomLook(s incident.Snapshot) oomFound {
+	host, sum, ok := r.oomSummary(s)
+	return oomFound{host, sum, ok}
+}
+
+// Words is the title and the reason of an incident in lang, reading the kernel log's kills once.
+func (r *Renderer) Words(lang string, s incident.Snapshot) (title, reason string) {
+	f := r.oomLook(s)
+	return r.titleOf(lang, s, f), r.reasonOf(lang, s, f)
+}
+
+func (r *Renderer) titleOf(lang string, s incident.Snapshot, f oomFound) string {
+	host, sum, ok := f.host, f.sum, f.ok
+	if !ok {
+		return r.Name(lang, s.RootName)
+	}
+	again := ""
+	if strings.HasPrefix(s.RootName, "@linux_oom_kill_many|") {
+		again = r.Catalog.Message(lang, "notify_oom_again", nil)
+	}
+	p := map[string]any{"1": host, "again": again}
+	code := "notify_oom_title_host"
+	if sum.Scope == oomwhere.ScopeCgroup {
+		switch place := r.place(lang, host, sum); {
+		case place == "":
+			code = "notify_oom_title_group"
+		case sum.Kind == oomwhere.KindService:
+			code, p["place"] = "notify_oom_title_service", place
+		default:
+			code, p["place"] = "notify_oom_title_place", place
+		}
+	}
+	return sentence(r.Catalog.Message(lang, code, p))
+}
+
+// ReasonOf is the reason of an incident in lang: Reason, and for an out-of-memory incident the
+// sentence that says which program the kernel stopped, how often, and whose limit it was.
+func (r *Renderer) ReasonOf(lang string, s incident.Snapshot) string {
+	return r.reasonOf(lang, s, r.oomLook(s))
+}
+
+func (r *Renderer) reasonOf(lang string, s incident.Snapshot, f oomFound) string {
+	host, sum, ok := f.host, f.sum, f.ok
+	if !ok {
+		return r.Reason(lang, s.Reason)
+	}
+	count := sum.Kills
+	if parts := strings.Split(strings.TrimPrefix(s.Reason, "@threshold|"), "|"); strings.HasPrefix(s.Reason, "@threshold|") && len(parts) > 0 {
+		if n, ok := wholeNumber(parts[0]); ok && n > 0 {
+			count = n
+		}
+	}
+	what := r.Catalog.Message(lang, "notify_oom_what_unknown", nil)
+	switch {
+	case sum.Process != "":
+		what = sum.Process
+	case sum.Programs > 1:
+		what = r.Catalog.Message(lang, "notify_oom_what_several", nil)
+	}
+	p := map[string]any{"what": what, "times": r.times(lang, count), "1": host}
+	if sum.Scope != oomwhere.ScopeCgroup {
+		return r.Catalog.Message(lang, "notify_oom_reason_host", p)
+	}
+	owner := "notify_oom_owner_group"
+	switch sum.Kind {
+	case oomwhere.KindLXC, oomwhere.KindContainer:
+		owner = "notify_oom_owner_container"
+	case oomwhere.KindService:
+		owner = "notify_oom_owner_service"
+	}
+	p["owner"] = r.Catalog.Message(lang, owner, nil)
+	return r.Catalog.Message(lang, "notify_oom_reason_limit", p)
 }

@@ -16,6 +16,60 @@ export interface IncidentSnapshot {
   opened_at: string;
   resolved_at: string | null;
   merged_into: number | null;
+  resolution?: string | null; // why it closed: recovered, on_demand, noted… (spec 099)
+  // MESSAGES.md, from the server in the reader's language: the situation as a sentence, and how it
+  // ended in two sentences. Absent from an older server: the name and the catalog's words stand in.
+  title?: string;
+  closing?: string;
+  closing_tail?: string;
+}
+
+// titleOf is what an incident is called: its situation as a sentence, or its name.
+export const titleOf = (i: { title?: string; root_name: string }) => i.title || i.root_name;
+
+type Translate = (key: string, opts?: Record<string, unknown>) => string;
+
+// Why an incident closed, in the words of resolution.*: an unknown or missing value reads as a
+// recovery, as rows written before a resolution was stored do.
+const closings = new Set(["recovered", "on_demand", "disabled", "maintenance", "removed", "no_data", "noted", "merged"]);
+export function closingKey(resolution: string | null | undefined): string {
+  return "resolution." + (resolution && closings.has(resolution) ? resolution : "recovered");
+}
+
+// lineName is the linked part of a timeline line (MESSAGES.md): the situation for an opening, the
+// closing's first sentence for a closing, the person for someone taking it.
+export function lineName(e: TimelineEvent, t?: Translate): string {
+  const i = e.incident;
+  if (e.kind === "acknowledged") return i.acknowledged_by || (t ? t("timeline24.someone") : "");
+  if (e.kind === "resolved" && i.closing) return i.closing;
+  return titleOf(i);
+}
+
+// afterName is what a timeline line says after its linked part: the opening's reason as a loose
+// fact after "·", who took what, and for a closing nothing more (its sentence is the line) unless
+// an older server gave no sentence.
+export function afterName(e: TimelineEvent, t: Translate): string {
+  const i = e.incident;
+  switch (e.kind) {
+    case "opened":
+      return i.reason ? " · " + i.reason : "";
+    case "acknowledged":
+      return " " + t("timeline24.took", { name: titleOf(i) });
+    default:
+      return i.closing ? "" : " · " + t(closingKey(i.resolution));
+  }
+}
+
+// noted says the incident stood for something that happened, closed as noted: it did not "last".
+export const noted = (i: Pick<IncidentSnapshot, "resolution">) => i.resolution === "noted";
+
+// closedFor is how a closed incident ends in a list: how long it lasted, and why it closed when it
+// did not come back ("lasted 1 d · closed: the host was set to On demand"); something that happened
+// was only noted.
+export function closedFor(i: Pick<IncidentSnapshot, "opened_at" | "resolved_at" | "resolution">, t: Translate): string {
+  if (!i.resolved_at) return "";
+  if (noted(i)) return t("timeline24.noted");
+  return t("timeline24.lasted", { time: duration(new Date(i.opened_at), new Date(i.resolved_at)) });
 }
 
 export type EventKind = "opened" | "acknowledged" | "resolved";
@@ -27,7 +81,8 @@ export interface TimelineEvent {
 }
 
 // lastDay lists the openings, acknowledgements and resolutions that happened since `since`,
-// newest first. An incident merged into another is left out: its events belong to the other.
+// newest first. An incident merged into another is left out: its events belong to the other. The
+// closing of something that happened (noted, spec 099) is left out too: its opening said it all.
 export function lastDay(incidents: IncidentSnapshot[], since: Date): TimelineEvent[] {
   const out: TimelineEvent[] = [];
   const add = (iso: string | null, kind: EventKind, incident: IncidentSnapshot) => {
@@ -39,7 +94,7 @@ export function lastDay(incidents: IncidentSnapshot[], since: Date): TimelineEve
     if (i.merged_into) continue;
     add(i.opened_at, "opened", i);
     if (i.acknowledged_by) add(i.acknowledged_at, "acknowledged", i);
-    add(i.resolved_at, "resolved", i);
+    if (!noted(i)) add(i.resolved_at, "resolved", i);
   }
   const weight: Record<EventKind, number> = { resolved: 0, acknowledged: 1, opened: 2 };
   return out.sort((a, b) => b.at.getTime() - a.at.getTime() || weight[a.kind] - weight[b.kind]);

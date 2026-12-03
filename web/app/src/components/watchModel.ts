@@ -13,6 +13,11 @@ export interface Condition {
   minutes: number | null;
   times: number | null;
   interval_s: number | null;
+  // In the reader's language, from the server (spec 099): what it measures, a noun phrase; the
+  // clause of its good side; whether it counts events, so its value is not quoted.
+  measure?: string;
+  clause?: string;
+  event?: boolean;
 }
 
 export interface Watch extends Condition {
@@ -81,8 +86,10 @@ export const isMetric = (c: Condition) => c.kind === "metric_below" || c.kind ==
 
 type T = (key: string, opts?: Record<string, unknown>) => string;
 
-// what says the condition: "disk used on nas1 stays under 83%", "web passes 30 times in a row".
+// what says the condition as a clause: "o uso de disco de / no host nas1 ficar abaixo de 83%", as
+// the server words it in the reader's language; composed here only for an old event without it.
 export function what(t: T, c: Condition): string {
+  if (c.clause) return c.clause;
   if (c.kind === "check_passes") return t("watch.what_check", { name: c.target_name, times: c.times ?? 0 });
   const key = c.kind === "metric_above" ? "watch.what_above" : "watch.what_below";
   return t(key, { name: c.target_name, value: formatValue(c.value, c.unit) });
@@ -164,6 +171,7 @@ export function timelineWhat(t: T, d: Record<string, unknown>): string {
     minutes: typeof d.minutes === "number" ? d.minutes : null,
     times: typeof d.times === "number" ? d.times : null,
     interval_s: null,
+    clause: typeof d.clause === "string" ? d.clause : undefined,
   };
   const base = what(t, c);
   return isMetric(c) && c.minutes ? t("watch.for_minutes", { what: base, minutes: c.minutes }) : base;

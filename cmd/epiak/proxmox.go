@@ -68,6 +68,48 @@ const runningFor = 5 * time.Minute
 type pveStopped struct {
 	mu sync.Mutex
 	m  map[string]stoppedRead
+
+	// Spec 101, FR-013: a guest that ran, is stopped, does not start at boot, and whose node started
+	// after it was last seen running stopped because its node did, and stays off by its own
+	// configuration. lastRun is when a read last saw each guest running ("cluster/id"); knownSince
+	// bounds it for a guest not seen running since this run started (it ran, at the latest, when the
+	// previous run was last alive). leftOff, when set, is told each such guest's host.
+	lastRun    map[string]time.Time
+	knownSince time.Time
+	leftOff    func(host string)
+}
+
+// sawRunning records that a read found the guest id of cluster running at.
+func (p *pveStopped) sawRunning(cluster, id string, at time.Time) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.lastRun == nil {
+		p.lastRun = map[string]time.Time{}
+	}
+	p.lastRun[cluster+"/"+id] = at
+}
+
+// leftOffByBoot says whether a stopped guest that ran is off because its node restarted and it is
+// not set to start at boot (FR-013). Not known (its start-at-boot setting was not read, or its
+// node's uptime): false, and today's rule applies.
+func (p *pveStopped) leftOffByBoot(cluster string, g proxmox.Resource, s *proxmox.Snapshot, nodeStart map[string]time.Time) bool {
+	if s.Slow == nil {
+		return false
+	}
+	if on, ok := s.Slow.OnBoot[g.ID]; !ok || on {
+		return false
+	}
+	started, ok := nodeStart[g.Node]
+	if !ok {
+		return false
+	}
+	p.mu.Lock()
+	last, seen := p.lastRun[cluster+"/"+g.ID]
+	p.mu.Unlock()
+	if !seen {
+		last = p.knownSince
+	}
+	return started.After(last)
 }
 
 type stoppedRead struct {
@@ -163,11 +205,33 @@ func proxmoxSync(inv *inventory.Store, hosts *pveHosts, stopped *pveStopped, aud
 		for _, n := range s.Nodes {
 			state[n.ID] = n
 		}
-		onPurpose, muted, running := map[string]bool{}, map[string]bool{}, map[string]bool{}
+		nodeStart := map[string]time.Time{} // when each node started, from its uptime
+		for _, n := range s.Nodes {
+			if n.Status == "online" && n.Uptime > 0 {
+				nodeStart[n.Node] = s.At.Add(-time.Duration(n.Uptime * float64(time.Second)))
+			}
+		}
+		onPurpose, muted, running, leftOff := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 		for _, g := range s.Guests {
 			state[g.ID] = g
+			if g.Status == "running" {
+				stopped.sawRunning(cluster, g.ID, s.At)
+			}
 			if g.Status == "running" && ch.Hosts[g.ID] != "" {
 				running["host:"+ch.Hosts[g.ID]] = true
+			}
+			// Stopped with its node and not set to start at boot: off by its own configuration, read
+			// as a guest that is off normally, at any time (spec 101, FR-013).
+			if g.Status != "running" && ch.Ran[g.ID] && !ch.StoppedOK[g.ID] && ch.Hosts[g.ID] != "" && stopped.leftOffByBoot(cluster, g, s, nodeStart) {
+				onPurpose["host:"+ch.Hosts[g.ID]], leftOff[g.ID] = true, true
+				// Kept: the next reads, and the next run of Epiak, see a guest that has not run
+				// since its node restarted, which the rule below already reads as off on purpose.
+				if err := inv.ProxmoxLeftOff(ctx, ch.Hosts[g.ID]); err != nil {
+					return err
+				}
+				if stopped.leftOff != nil {
+					stopped.leftOff(ch.Hosts[g.ID])
+				}
 			}
 			if g.Status != "running" && s.Slow != nil && !s.Slow.OnBoot[g.ID] && !ch.Ran[g.ID] && ch.Hosts[g.ID] != "" {
 				onPurpose["host:"+ch.Hosts[g.ID]] = true
@@ -186,8 +250,8 @@ func proxmoxSync(inv *inventory.Store, hosts *pveHosts, stopped *pveStopped, aud
 			switch {
 			case r.Type == "node" && r.Status != "online":
 				failing, reason = true, "@proxmox_offline"
-			case r.Type != "node" && r.Status != "running" && ch.StoppedOK[id]:
-				// stopped is normal: nothing to report
+			case r.Type != "node" && r.Status != "running" && (ch.StoppedOK[id] || leftOff[id]):
+				// stopped is normal, or left off by its own configuration after its node restarted
 			case r.Type != "node" && r.Status != "running" && s.Slow != nil && s.Slow.OnBoot[id]:
 				failing, reason = true, "@proxmox_stopped"
 			case r.Type != "node" && r.Status != "running" && ch.Ran[id]:

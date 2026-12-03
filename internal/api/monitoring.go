@@ -38,12 +38,20 @@ type Incidents interface {
 	// DisabledBy tells the engine who disabled a host, for the closing line of its incidents
 	// (spec 020). Call it before the change is applied.
 	DisabledBy(host, by string)
+	// RemovedBy tells the engine who removed objects, for the closing sentence of their incidents
+	// (spec 099). Call it after the removal is stored and before the reload.
+	RemovedBy(keys []string, by string)
+	// OnDemandBy tells the engine who marked a host On demand, for the closing line of the
+	// incidents that closes (spec 099). Call it before the change is applied.
+	OnDemandBy(host, by string)
 	// OpenOfHost lists the open incidents that disabling a host closes.
 	OpenOfHost(host string) []incident.Snapshot
 	// HostRenamed rekeys the engine's memory after a host's incident rows were moved (spec 036).
 	HostRenamed(ctx context.Context, from, to string)
 	// Graph lists the objects and what each depends on: a container's rules hang on its object.
 	Graph() []inventory.Node
+	// Settling says whether Epiak waits for things to come up after an outage (spec 101).
+	Settling() (incident.SettlingState, bool)
 }
 
 func (a *API) registerMonitoring() {
@@ -247,7 +255,7 @@ func (a *API) updateHost(w http.ResponseWriter, r *http.Request, p auth.Principa
 		return err
 	}
 	h.Version = version
-	wasDisabled := h.Disabled
+	wasDisabled, wasOnDemand := h.Disabled, h.StoppedNormal
 	fields := in.apply(&h)
 	updated := h
 	if h.Disabled && !wasDisabled {
@@ -270,6 +278,14 @@ func (a *API) updateHost(w http.ResponseWriter, r *http.Request, p auth.Principa
 		if a.PackageChanged != nil {
 			a.PackageChanged(context.WithoutCancel(r.Context()), name)
 		}
+	}
+	// Who marked it On demand, for the closings that follow (spec 099): recorded only once the change
+	// is stored, and before the reload that applies it; un-marking forgets it.
+	switch {
+	case updated.StoppedNormal && !wasOnDemand:
+		a.Engine.OnDemandBy(name, p.User.Username)
+	case !updated.StoppedNormal && wasOnDemand:
+		a.Engine.OnDemandBy(name, "")
 	}
 	detail := map[string]any{"fields": fields}
 	if updated.Disabled != wasDisabled {
@@ -297,8 +313,12 @@ func (a *API) deleteHost(w http.ResponseWriter, r *http.Request, p auth.Principa
 	if h.Proxmox != nil {
 		return server.Errorf(http.StatusConflict, "host_proxmox_owned", nil)
 	}
+	// Who removes it, recorded with the removal so whichever reload closes its incidents names them
+	// (spec 099); forgotten if the removal fails.
+	a.Engine.RemovedBy([]string{"host:" + name}, p.User.Username)
 	removed, err := a.Inventory.DeleteHost(r.Context(), name, version)
 	if err != nil {
+		a.Engine.RemovedBy([]string{"host:" + name}, "")
 		return err
 	}
 	a.record(r.Context(), r, p, "host.delete", "host:"+name, nil)
@@ -529,7 +549,9 @@ func (a *API) deleteCheck(w http.ResponseWriter, r *http.Request, p auth.Princip
 	if err != nil {
 		return err
 	}
+	a.Engine.RemovedBy([]string{fmt.Sprintf("check:%d", id)}, p.User.Username) // before: see deleteHost
 	if err := a.Inventory.DeleteCheck(r.Context(), id, version); err != nil {
+		a.Engine.RemovedBy([]string{fmt.Sprintf("check:%d", id)}, "")
 		return err
 	}
 	a.record(r.Context(), r, p, "check.delete", fmt.Sprintf("check:%d", id), nil)
@@ -591,10 +613,21 @@ func (a *API) listIncidents(w http.ResponseWriter, r *http.Request, _ auth.Princ
 // translateReason replaces an incident's coded reason ("@backup|…") with its text in the
 // reader's language.
 func (a *API) translateReason(r *http.Request, s *incident.Snapshot) {
-	s.Reason = a.reasonText(r, s.Reason)
-	if a.Renderer != nil && strings.HasPrefix(s.RootName, "@") {
-		lang := a.Renderer.Catalog.Negotiate(server.LanguageFrom(r.Context()), r.Header.Get("Accept-Language"))
-		s.RootName = a.Renderer.Name(lang, s.RootName)
+	if a.Renderer == nil {
+		return
+	}
+	lang := a.Renderer.Catalog.Negotiate(server.LanguageFrom(r.Context()), r.Header.Get("Accept-Language"))
+	title, reason := a.Renderer.Words(lang, *s)
+	// MESSAGES.md: the situation, a host row's short name, and how it ended (spec 099).
+	s.Title, s.Part, s.Subject = a.Renderer.Situation(lang, *s), a.Renderer.Part(lang, *s), a.Renderer.Subject(lang, *s)
+	if s.ResolvedAt != nil {
+		s.Closing, s.ClosingTail = a.Renderer.Closing(lang, *s)
+	}
+	if s.Reason != "" {
+		s.Reason = reason
+	}
+	if strings.HasPrefix(s.RootName, "@") {
+		s.RootName = title
 	}
 }
 
@@ -638,7 +671,19 @@ func (a *API) getIncident(w http.ResponseWriter, r *http.Request, p auth.Princip
 		return server.Errorf(http.StatusNotFound, "not_found", nil) // a panel sees the overview's incidents only
 	}
 	a.translateReason(r, &d.Snapshot)
+	if a.Renderer != nil { // what it affected, by the names a person knows (spec 099)
+		lang := a.Renderer.Catalog.Negotiate(server.LanguageFrom(r.Context()), r.Header.Get("Accept-Language"))
+		for i := range d.Impacted {
+			d.Impacted[i].Name = a.Renderer.Name(lang, d.Impacted[i].Name)
+		}
+	}
 	out := incidentView{Detail: d, Notifications: []notify.Delivery{}}
+	if d.MergedInto != nil { // the incident it became part of, by its title (spec 099)
+		if into, err := incident.Get(r.Context(), a.DB, *d.MergedInto); err == nil {
+			a.translateReason(r, &into.Snapshot)
+			out.MergedIntoTitle = into.Title
+		}
+	}
 	if out.ProbableCause, out.CauseRating, err = a.incidentCause(r.Context(), r, id); err != nil {
 		return err
 	}
@@ -651,6 +696,7 @@ func (a *API) getIncident(w http.ResponseWriter, r *http.Request, p auth.Princip
 			return err
 		}
 		out.Watch = &v
+		a.Watch.Reword(r.Context(), id, a.language(r), out.Timeline)
 	}
 	// Which channel each notice went to, for people; a panel has no use for the channel names.
 	if a.Notify != nil && p.Panel == 0 {
@@ -671,6 +717,8 @@ type incidentView struct {
 	CauseRating   *cause.Rating     `json:"cause_rating"`
 	CauseRatings  causeRatings      `json:"cause_ratings"` // spec 090: one per author
 	Watch         *watch.View       `json:"watch"`         // spec 090; null without the watcher
+	// MergedIntoTitle is the title of the incident this one became part of (spec 099).
+	MergedIntoTitle string `json:"merged_into_title,omitempty"`
 }
 
 func (a *API) ackIncident(w http.ResponseWriter, r *http.Request, p auth.Principal) error {

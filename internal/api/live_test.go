@@ -656,3 +656,30 @@ func TestOverviewUnstableHostOnItsRow(t *testing.T) {
 	}
 	t.Fatal("no row for sensor1")
 }
+
+// Spec 101, FR-005: while Epiak settles after an outage, the screens say until when and how many
+// things are still out; otherwise there is nothing to say.
+func TestSettling(t *testing.T) {
+	e, admin, eng := liveEnv(t)
+	r := admin.do("GET", "/settling", nil)
+	e.expect(r, 200, "")
+	if r.body["settling"] != false || r.body["until"] != nil {
+		t.Fatalf("not settling: %v", r.body)
+	}
+	e.expect(admin.do("POST", "/hosts", map[string]any{"name": "nas2", "address": "192.0.2.12"}), 201, "")
+	start := e.clock.Now()
+	eng.Settle(start.Add(-6*time.Minute), true)
+	for i := 0; i < 8; i++ {
+		eng.Report("host:nas2", true, "timeout", e.clock.Now())
+		e.clock.Advance(10 * time.Second)
+		eng.Tick(context.Background())
+	}
+	r = admin.do("GET", "/settling", nil)
+	e.expect(r, 200, "")
+	if r.body["settling"] != true || r.body["out"] != float64(1) || r.body["until"] != start.Add(incident.SettleMax).UTC().Format(time.RFC3339) {
+		t.Errorf("settling: %v", r.body)
+	}
+	if len(eng.Open()) != 0 {
+		t.Errorf("an incident opened while settling: %v", eng.Open())
+	}
+}

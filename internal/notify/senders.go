@@ -32,6 +32,10 @@ type webhookBody struct {
 	Incident *webhookIncident `json:"incident,omitempty"`
 	DownS    *int64           `json:"down_s,omitempty"`                 // started, restarted: seconds Epiak was away
 	Text     string           `json:"text,omitempty" i18n:"translated"` // report, checkup: the whole message (spec 044)
+	// Spec 101: a start that settles waits until this time before opening alerts; the settling's
+	// partial and summary say what they say as lists.
+	SettleUntil *time.Time     `json:"settle_until,omitempty"`
+	Settling    *webhookSettle `json:"settling,omitempty"`
 }
 
 type webhookObject struct {
@@ -70,8 +74,10 @@ func Sign(secret string, body []byte) string {
 }
 
 // summaryText is the first line of an event's default text in lang, for the webhook summary.
-func (s *Service) summaryText(lang, event string, snap incident.Snapshot, now time.Time) string {
-	text := Render(s.Renderer.Catalog.Message(lang, "notify_tpl_"+event, nil), s.Renderer.Vars(lang, snap, now))
+func (s *Service) summaryText(lang, event string, snap incident.Snapshot, now time.Time, p payload) string {
+	vars := s.Renderer.Vars(lang, snap, now)
+	s.Renderer.lifecycle(vars, lang, p)
+	text := Render(s.Renderer.Catalog.Message(lang, "notify_tpl_"+event, nil), vars)
 	first, _, _ := strings.Cut(text, "\n")
 	return first
 }
@@ -82,12 +88,16 @@ func (s *Service) sendWebhook(ctx context.Context, ch Resolved, d *Delivery) err
 	if d.payload.DownS > 0 {
 		body.DownS = &d.payload.DownS
 	}
+	body.SettleUntil = d.payload.SettleUntil
+	if ps := d.payload.Settle; ps != nil {
+		body.Settling = s.webhookSettle(ch.Language, d.payload.Event, *ps)
+	}
 	snap := d.payload.snapshot()
 	tplEvent := d.payload.Event
 	if tplEvent == incident.EventAcknowledged || tplEvent == incident.EventMerged || tplEvent == incident.EventCause {
 		tplEvent = incident.EventOpened // they have no message of their own
 	}
-	body.Summary = s.summaryText(ch.Language, tplEvent, snap, now)
+	body.Summary = s.summaryText(ch.Language, tplEvent, snap, now, d.payload)
 	if w := d.payload.watchFor(ch.Language); w != "" {
 		body.Summary = w
 	}
@@ -96,7 +106,7 @@ func (s *Service) sendWebhook(ctx context.Context, ch Resolved, d *Delivery) err
 		body.Summary = firstLine(text)
 	}
 	if d.payload.Incident != nil {
-		w := &webhookIncident{ID: snap.ID, Severity: snap.Severity, State: snap.State, Reason: s.Renderer.Reason(ch.Language, snap.Reason),
+		w := &webhookIncident{ID: snap.ID, Severity: snap.Severity, State: snap.State, Reason: s.Renderer.ReasonOf(ch.Language, snap),
 			Root: webhookObject{snap.Root, snap.RootName}, OpenedAt: snap.OpenedAt.UTC(), ResolvedAt: snap.ResolvedAt,
 			Resolution: snap.Resolution, MergedInto: snap.MergedInto, AcknowledgedBy: snap.AcknowledgedBy,
 			AcknowledgedAt: snap.AcknowledgedAt, Impacted: []webhookImpact{}}
@@ -292,7 +302,7 @@ func (s *Service) sendTelegram(ctx context.Context, ch Resolved, d *Delivery) er
 	vars := r.Vars(ch.Language, snap, now)
 	r.addKnowledge(ctx, ch.Language, snap, vars)
 	r.addCause(ctx, ch.Language, snap, vars, d.payload.Event == incident.EventOpened || d.payload.Event == incident.EventUnstable)
-	r.Away(vars, ch.Language, d.payload.Event, d.payload.DownS)
+	r.lifecycle(vars, ch.Language, d.payload)
 	if w := d.payload.watchFor(ch.Language); w != "" {
 		vars["watch"] = w
 	}

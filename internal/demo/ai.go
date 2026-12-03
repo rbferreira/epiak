@@ -73,7 +73,7 @@ func (d *Demo) newAIKit(ctx context.Context, database *db.DB, inv *inventory.Sto
 func (k *aiKit) watches(sc *Scenario, clk *clock.Fake) *watch.Service {
 	database := k.database
 	return &watch.Service{DB: database, Clock: clk, Log: k.log, Query: scenarioQuery{sc}, Threshold: thresholds.NewStore(database, clk).Get,
-		Checks: k.inv.Enabled, Graph: k.graph, Catalog: k.catalog, Name: k.renderer.Name, Audit: audit.New(database, clk),
+		Checks: k.inv.Enabled, Graph: k.graph, Catalog: k.catalog, Name: k.renderer.Name, Watched: k.renderer.Watched, Audit: audit.New(database, clk),
 		Language: func(ctx context.Context) string { return knowledge.InstallationLanguage(ctx, database) }}
 }
 

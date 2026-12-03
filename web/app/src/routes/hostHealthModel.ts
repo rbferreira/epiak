@@ -49,6 +49,22 @@ export function ageText(seconds: number, t: TFunction): string {
   return t("health.age_minutes", { count: Math.max(1, Math.floor(s / 60)) });
 }
 
+// oomNote says where the latest out-of-memory kill happened: the whole machine, or one container,
+// service or guest that reached its own limit while the host had memory (issue #329).
+function oomNote(v: Record<string, unknown>, t: TFunction): string {
+  const what = str(v.last_process) || t("health.oom_what_unknown");
+  const scope = str(v.last_scope);
+  if (scope === "host") return t("health.oom_last_host", { what });
+  if (scope !== "cgroup") return "";
+  const kind = str(v.last_place_kind);
+  const ref = str(v.last_place);
+  let place = ref;
+  if (v.last_place_named !== true && (kind === "lxc" || kind === "container")) place = t("health.oom_place_container", { id: ref });
+  else if (kind === "service") place = t("health.oom_place_service", { name: ref.replace(/\.service$/, "") });
+  if (!place) return t("health.oom_last_group", { what });
+  return t("health.oom_last_limit", { place, what });
+}
+
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
@@ -94,6 +110,7 @@ export function rows(h: Health, t: TFunction, lang: string, now: number): Row[] 
       case "oom": {
         const n = num(v.kills_24h) ?? 0;
         r.fact = n === 0 ? t("health.oom_none") : t("health.oom_some", { count: n });
+        if (n > 0) r.note = oomNote(v, t);
         break;
       }
       case "kernel": {

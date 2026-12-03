@@ -131,7 +131,7 @@ func TestWatchThroughTheAPI(t *testing.T) {
 	e.expect(a.do("PUT", path+"/watch", map[string]any{"target": "host:pve1", "note": strings.Repeat("x", 501)}), 400, "watch_note_too_long")
 	r := a.do("PUT", path+"/watch", map[string]any{"target": "host:pve1", "note": "replaced the cable"})
 	e.expect(r, 200, "")
-	if r.body["state"] != "watching" || r.body["source"] != "person" || !strings.HasPrefix(r.body["text"].(string), "Watching the fix") {
+	if r.body["state"] != "watching" || r.body["source"] != "person" || !strings.HasPrefix(r.body["text"].(string), "Epiak is watching the fix") {
 		t.Errorf("started %v", r.body)
 	}
 	cur := a.do("GET", path, nil).body["watch"].(map[string]any)["current"].(map[string]any)

@@ -11,7 +11,7 @@ import { can, useMe } from "../api/session";
 import { ago, useTimeZone } from "../components/Time";
 import { useNow } from "../components/useNow";
 import { containerLines, type ContainerEvent, type ContainerLine } from "./containersModel";
-import { duration, groupEvents, lastDay, withNewDevices, type IncidentSnapshot, type NewDeviceEntry, type TimelineGroup } from "./timeline-data";
+import { afterName, lineName, titleOf, duration, groupEvents, lastDay, noted, withNewDevices, type IncidentSnapshot, type NewDeviceEntry, type TimelineGroup } from "./timeline-data";
 import s from "./Overview.module.css";
 
 // Lines shown before "see more": a day with many incidents must not stretch the screen.
@@ -119,6 +119,7 @@ function NewDeviceLine({ device, at, hm, day, today }: { device: NewDeviceEntry;
       </time>
       <span className={s.diamond} aria-hidden="true" />
       <p>
+        {t("timeline24.new_device_lead")}{" "}
         <Link to="/discovery" className={s.evName}>
           {device.name || device.address}
         </Link>{" "}
@@ -134,7 +135,7 @@ function NewDeviceLine({ device, at, hm, day, today }: { device: NewDeviceEntry;
 function ContainerLineItem({ line, hm, day, today }: { line: ContainerLine; hm: (d: Date) => string; day: (d: Date) => string; today: string }) {
   const { t } = useTranslation();
   const many = line.containers.length > 1 || line.count > 1;
-  const shown = line.containers.slice(0, 3);
+  const shown = line.titles.slice(0, 3);
   return (
     <li data-kind="container">
       <time dateTime={line.at.toISOString()}>
@@ -145,21 +146,22 @@ function ContainerLineItem({ line, hm, day, today }: { line: ContainerLine; hm: 
       <p>
         {many ? (
           <>
+            {t(`timeline24.${line.kind}_many`, { count: line.count })}{" "}
             <Link to={`/hosts/${encodeURIComponent(line.host)}`} className={s.evName}>
               {line.host}
-            </Link>{" "}
-            {t(`timeline24.${line.kind}_many`, { count: line.count })}
+            </Link>
           </>
         ) : (
           <>
+            {t("timeline24.container_lead")}{" "}
             <Link to={`/hosts/${encodeURIComponent(line.host)}/containers/${encodeURIComponent(line.containers[0] ?? "")}`} className={s.evName}>
-              {line.containers[0]}
+              {line.titles[0]}
             </Link>{" "}
-            {t(`timeline24.${line.kind}`)}
+            {t("timeline24.container_on", { host: line.host })} {t(`timeline24.${line.kind}`)}
           </>
         )}
         <small>
-          {many ? shown.join(", ") + (line.containers.length > shown.length ? " " + t("timeline24.container_more", { count: line.containers.length - shown.length }) : "") : t("timeline24.container_on", { host: line.host })}
+          {many ? shown.join(", ") + (line.containers.length > shown.length ? " " + t("timeline24.container_more", { count: line.containers.length - shown.length }) : "") : null}
         </small>
       </p>
     </li>
@@ -197,14 +199,12 @@ function Line({
       </time>
       <span className={s.diamond} aria-hidden="true" />
       <p>
-        {many && sameName && <b className={s.count}>{g.events.length} × </b>}
         <Link to={`/incidents/${i.id}`} className={s.evName}>
-          {e.kind === "acknowledged" ? i.acknowledged_by : i.root_name}
+          {lineName(e, t)}
         </Link>
-        {many && !sameName && <b className={s.count}> +{g.events.length - 1}</b>}{" "}
-        {e.kind === "opened" && i.reason}
-        {e.kind === "acknowledged" && t("timeline24.took", { name: i.root_name })}
-        {e.kind === "resolved" && t(many ? "timeline24.resolved_many" : "timeline24.resolved")}
+        {many && !sameName && <b className={s.count}> +{g.events.length - 1}</b>}
+        {afterName(e, t)}
+        {many && sameName && <b className={s.count}> · {t("timeline24.times", { count: g.events.length })}</b>}
         <small>
           {t("severity." + i.severity)}
           {many
@@ -212,11 +212,13 @@ function Line({
             : " · "}
           {many
             ? ""
-            : e.kind === "resolved" && i.resolved_at
+            : noted(i)
+              ? t("timeline24.noted")
+              : e.kind === "resolved" && i.resolved_at
               ? t("timeline24.lasted", { time: duration(new Date(i.opened_at), new Date(i.resolved_at)) })
               : open
                 ? t("timeline24.open_for", { ago: ago(i.opened_at, now, i18n.language) })
-                : t("timeline24.resolved_at", { time: hm(new Date(i.resolved_at as string)) })}
+                : t("timeline24.lasted", { time: duration(new Date(i.opened_at), new Date(i.resolved_at as string)) })}
           {many && (
             <button type="button" className={s.members} aria-expanded={listed} onClick={() => setListed(!listed)}>
               {listed ? t("timeline24.group_hide") : t("timeline24.group_show")}
@@ -227,7 +229,7 @@ function Line({
           <span className={s.memberList}>
             {g.events.map((m) => (
               <Link key={m.incident.id} to={`/incidents/${m.incident.id}`}>
-                {sameName ? `#${m.incident.id}` : m.incident.root_name}
+                {sameName ? `#${m.incident.id}` : titleOf(m.incident)}
                 {m.incident.resolved_at && ` · ${duration(new Date(m.incident.opened_at), new Date(m.incident.resolved_at))}`}
               </Link>
             ))}

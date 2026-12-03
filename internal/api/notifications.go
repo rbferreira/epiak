@@ -288,6 +288,7 @@ func (a *API) previewChannel(w http.ResponseWriter, r *http.Request, _ auth.Prin
 	}
 	vars := a.Renderer.Vars(c.Language, a.sampleIncident(), a.Clock.Now())
 	a.Renderer.KnowledgeSample(c.Language, vars)
+	a.Renderer.SettleSample(c.Language, in.Event, vars) // spec 101: the start's wait, the partial, the summary
 	text := notify.Render(tmpl, vars)
 	server.WriteJSON(w, http.StatusOK, map[string]string{"text": text})
 	return nil

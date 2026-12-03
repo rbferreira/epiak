@@ -1,0 +1,52 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, changes of spec 100
+  version: 0.100.0
+  description: >
+    The health score counts the incidents open on a host (#328). Errors and authentication are as in
+    specs 001 and 004; the rest of the answer is as in spec 076.
+paths:
+  /health-score:
+    get:
+      summary: The health score, as in spec 076, with each open incident that lowers a host's score
+      description: >
+        A host that answers loses, besides availability, latency and temperature, the points of each
+        incident open on an object that belongs to it: critical 30, high 20, medium 10. Info incidents,
+        occurrences (something that happened, closed as noted, spec 099), the host's own incident (its
+        outage, paid for by availability) and an incident whose object is in maintenance cost nothing.
+        A host that answers never scores below 1; incidents are counted most severe first, oldest
+        first, and one left with no point is not listed. A host down or affected stays at 0 with the
+        one loss `down`. Each counted incident is one entry of `losses` with `kind` `incident`,
+        `points`, `incident` (its id), `severity` and `title` (its name in the reader's language, as
+        `GET /incidents` writes `root_name`). `open` (since spec 096) now lists the ids of the
+        incidents that lower the host's score, one `incident` loss each, oldest first; it no longer
+        lists incidents the score leaves out.
+      responses:
+        "200":
+          description: The health score
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  partial:
+                    type: array
+                    description: "as in spec 076, and incidents: an open incident whose threshold could not be read (a failing read, a row gone) was not charged"
+                    items: { type: string, enum: [latency, temperature, incidents] }
+                  hosts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        open: { type: array, items: { type: integer }, description: "ids of the incidents that lower the score" }
+                        losses:
+                          type: array
+                          items:
+                            type: object
+                            required: [kind, points]
+                            properties:
+                              kind: { type: string, enum: [down, availability, latency, temperature, incident] }
+                              points: { type: integer }
+                              incident: { type: integer, description: "incident: its id" }
+                              severity: { type: string, enum: [critical, high, medium], description: "incident: its severity" }
+                              title: { type: string, description: "incident: its name, in the reader's language" }

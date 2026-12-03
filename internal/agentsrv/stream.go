@@ -221,7 +221,9 @@ func (s *Service) heartbeat(w http.ResponseWriter, r *http.Request, host string)
 			l.buffer = hb.Buffer
 		}
 		l.bufferedBytes = hb.BufferedBytes
-		if hb.Services != nil {
+		// The report of services and diagnostics comes together; a host that runs none of the known
+		// services sends an empty list, which the encoding leaves out, so the diagnostics decide.
+		if hb.Services != nil || hb.Diagnostics != nil {
 			l.services = hb.Services
 			l.diagnostics = hb.Diagnostics // absent from an older agent: it cannot diagnose
 		}

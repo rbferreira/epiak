@@ -348,6 +348,12 @@ thresholds:
     for_s: 60
     severity: high
     labels: [unit]
+    # The series exists only while the unit is failed. Once the agent has listed the units again
+    # (epiak_systemd_up 1, in the same push) without it, the service came back: it recovers after
+    # two evaluations, not after the look-back. A silent agent has no newer push, so nothing ends
+    # (issue #326).
+    ended_when: 'timestamp(epiak_systemd_unit_failed) < on (host, instance, job) group_left () max by (host, instance, job) (timestamp(epiak_systemd_up))'
+    ended_proof: 'min by (host, instance, job) (epiak_systemd_up) == 1'
   - name: filesystem_error
     expr: 'max by (host, mountpoint) (node_filesystem_device_error or node_filesystem_readonly{mountpoint="/"})'
     op: ">"
@@ -385,6 +391,7 @@ thresholds:
     value: 0
     for_s: 0
     severity: medium
+    occurrence: true # something that happened: it closes as noted (spec 099)
   - name: oom_kill_many
     expr: 'round(increase(node_vmstat_oom_kill[30m]))'
     op: ">"
@@ -392,6 +399,7 @@ thresholds:
     value: 2
     for_s: 0
     severity: critical
+    occurrence: true # something that happened: it closes as noted (spec 099)
   # A reboot is a mark on the charts; only one the machine did not choose is an incident. For an hour.
   - name: reboot_unclean
     expr: '(time() - node_boot_time_seconds < bool 3600) * on (host) (1 - epiak_last_shutdown_clean)'
@@ -400,6 +408,7 @@ thresholds:
     value: 0
     for_s: 0
     severity: critical
+    occurrence: true # something that happened: it closes as noted (spec 099)
   # The kernel's fault flags, one series per flag set; they stay until the next boot.
   - name: kernel_fault
     expr: 'epiak_kernel_taint'
@@ -410,6 +419,8 @@ thresholds:
     severity: medium
     labels: [flag]
     missing: recovered # the flags go with the boot
+    ended_when: 'timestamp(epiak_kernel_taint) < on (host, instance, job) group_left () max by (host, instance, job) (timestamp(epiak_system_source{source="taint"}))'
+    ended_proof: 'epiak_system_source{source="taint",state="ok"} unless on (host, instance, job) epiak_system_source{source="taint",state!="ok"}'
   # A daemon takes minutes to synchronise after a boot, so the clock is given a quarter of an hour.
   - name: clock_unsynced
     expr: '1 - node_timex_sync_status'
@@ -427,6 +438,8 @@ thresholds:
     for_s: 0
     severity: info
     missing: recovered # the marker's age is sent only while a reboot is required
+    ended_when: 'timestamp(epiak_reboot_required_since_timestamp_seconds) < on (host, instance, job) group_left () max by (host, instance, job) (timestamp(epiak_reboot_required))'
+    ended_proof: 'epiak_reboot_required == 0'
   - name: security_updates
     expr: '(time() - epiak_updates_security_since_timestamp_seconds) / 86400'
     op: ">"
@@ -435,16 +448,25 @@ thresholds:
     for_s: 0
     severity: info
     missing: recovered # the age is sent only while security updates are pending
+    ended_when: 'timestamp(epiak_updates_security_since_timestamp_seconds) < on (host, instance, job) group_left () max by (host, instance, job) (timestamp(epiak_updates_pending{kind="security"}))'
+    ended_proof: 'epiak_updates_pending{kind="security"} == 0'
 
   # Containers (spec 081, FR-023), one series per container. While Docker is down the agent sends
   # only epiak_docker_up 0: the incidents are held, not closed for missing data; the engine's own
   # state is the docker:<host> object. A container's series is missing with Docker up when the
   # container went away: its incident closes as removed. Windows close by themselves.
+  # Exits in the host's first 10 minutes after a boot are not a loop (spec 101): a container often
+  # falls a few times while what it needs is still starting. Up to 40 minutes after a boot only the
+  # exits since minute 10 count; before minute 10, none. The boot is read at the evaluation's own time
+  # (@ end()), so the samples of before the outage, which the half hour still holds, are left out.
   - name: container_restart_loop
-    expr: 'round(increase(epiak_container_exits_total[30m]))'
+    expr: >-
+      round(increase(epiak_container_exits_total[30m])) unless on (host) (time() - node_boot_time_seconds < 2400)
+      or round(epiak_container_exits_total - min_over_time((epiak_container_exits_total and on (host) (time() - (node_boot_time_seconds @ end()) >= 600))[30m:1m]))
+      or epiak_container_exits_total * 0
     op: ">"
     unit: ""
-    value: 2
+    value: 3
     for_s: 0
     severity: high
     labels: [container]
@@ -472,6 +494,7 @@ thresholds:
     value: 0
     for_s: 0
     severity: medium
+    occurrence: true # something that happened: it closes as noted (spec 099)
     labels: [container]
     missing: removed
     held_while: 'epiak_docker_up == 0'
@@ -492,6 +515,7 @@ thresholds:
     value: 0
     for_s: 0
     severity: info
+    occurrence: true # something that happened: it closes as noted (spec 099)
     labels: [container]
     missing: removed
     held_while: 'epiak_docker_up == 0'
@@ -507,6 +531,7 @@ thresholds:
     value: 0
     for_s: 0
     severity: medium
+    occurrence: true # something that happened: it closes as noted (spec 099)
     labels: [proto, port]
   - name: firewall_reduced
     expr: 'epiak_firewall_reduced'
@@ -515,6 +540,7 @@ thresholds:
     value: 0
     for_s: 0
     severity: medium
+    occurrence: true # something that happened: it closes as noted (spec 099)
     labels: [reason]
   - name: firewall_changed
     expr: 'epiak_firewall_changed'
@@ -523,3 +549,4 @@ thresholds:
     value: 0
     for_s: 0
     severity: info
+    occurrence: true # something that happened: it closes as noted (spec 099)

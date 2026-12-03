@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { lossText, minus, noLossesKey, openBeside, type HostScore } from "./health-score";
+import { lossKey, lossText, minus } from "./health-score";
 
 // A stand-in for t(): the key and the values it was given, so the test sees what would be written.
 const t = (key: string, o?: Record<string, unknown>) => key + (o ? " " + JSON.stringify(o) : "");
@@ -28,16 +28,16 @@ describe("health score words", () => {
   });
 });
 
-// Spec 096 (#313): the score does not count every incident open on a host, so with something open
-// beside it, it never says "Nothing lost."
-describe("what is open beside the score", () => {
-  const host = (name: string, score: number | null, open?: number[]): HostScore => ({ host: name, weight: 2, score, losses: [], open });
-  it("says nothing lost only when nothing is open", () => {
-    expect(noLossesKey(0)).toBe("healthscore.no_losses");
-    expect(noLossesKey(3)).toBe("healthscore.no_losses_scope");
+// Spec 100 (#328): an open incident is one line of what was lost, in the incident's own words.
+describe("open incidents in the score", () => {
+  it("writes the incident's title, never a code", () => {
+    expect(lossText(t, { kind: "incident", points: 20, incident: 18, severity: "high", title: "ddns-updater em docker1" })).toBe("ddns-updater em docker1");
   });
-  it("lists each open incident once, of the scored hosts only", () => {
-    expect(openBeside([host("docker1", 100, [18, 16, 17]), host("git1", null, [15]), host("sensor1", 85, [14, 16])])).toEqual([14, 16, 17, 18]);
-    expect(openBeside([host("web1", 100), host("db1", 100, [])])).toEqual([]);
+  it("falls back to plain words without a title", () => {
+    expect(lossText(t, { kind: "incident", points: 10, incident: 3, severity: "medium" })).toBe("healthscore.loss_incident");
+  });
+  it("tells several incidents apart", () => {
+    expect(lossKey({ kind: "incident", points: 20, incident: 17 })).not.toBe(lossKey({ kind: "incident", points: 20, incident: 18 }));
+    expect(lossKey({ kind: "availability", points: 19 })).toBe("availability");
   });
 });

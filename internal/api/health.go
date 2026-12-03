@@ -11,11 +11,13 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rbferreira/epiak/internal/agentsrv"
 	"github.com/rbferreira/epiak/internal/auth"
 	"github.com/rbferreira/epiak/internal/hosthealth"
 	"github.com/rbferreira/epiak/internal/inventory"
+	"github.com/rbferreira/epiak/internal/oomwhere"
 	"github.com/rbferreira/epiak/internal/packages"
 	"github.com/rbferreira/epiak/internal/portwatch"
 	"github.com/rbferreira/epiak/internal/server"
@@ -67,6 +69,15 @@ func (a *API) hostHealth(w http.ResponseWriter, r *http.Request, _ auth.Principa
 			if oom, err := a.Query.Vector(ctx, `round(increase(node_vmstat_oom_kill{host=`+quoted+`}[24h]))`, now); err == nil && len(oom) > 0 {
 				in.OOM24h = &oom[0].Value
 			}
+		}
+	}
+	if in.OOM24h != nil && *in.OOM24h > 0 {
+		// Where the latest one happened is a courtesy: a read that fails leaves it out of the answer.
+		kills, err := (&oomwhere.Finder{DB: a.DB}).Kills(ctx, name, now.Add(-24*time.Hour), time.Time{})
+		if err != nil {
+			a.Log.WarnContext(ctx, "reading the host's out-of-memory kills failed", "host", name, "err", err)
+		} else if len(kills) > 0 {
+			in.OOMLast = &kills[len(kills)-1]
 		}
 	}
 	if a.Ports != nil {

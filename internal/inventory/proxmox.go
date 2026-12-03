@@ -125,6 +125,19 @@ func (s *Store) SyncProxmox(ctx context.Context, cluster string, members []Proxm
 	return ch, err
 }
 
+// ProxmoxLeftOff records that the guest behind the named host stopped with its node and stays off
+// because it does not start at boot (spec 101, FR-013): from now on it reads as a guest never seen
+// running, until it runs again. Kept in the inventory so that a restart of Epiak does not hear it
+// as "stopped after running".
+func (s *Store) ProxmoxLeftOff(ctx context.Context, host string) error {
+	return s.db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE hosts SET proxmox_ran = 0 WHERE name = ? AND proxmox_ran = 1`, host); err != nil {
+			return fmt.Errorf("inventory: %s left off: %w", host, err)
+		}
+		return nil
+	})
+}
+
 var errPreview = errors.New("inventory: preview, rolled back")
 
 // PreviewProxmox says what SyncProxmox would do with a read of the named cluster, stored or not,

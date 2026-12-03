@@ -172,13 +172,13 @@ func TestHostOutageIsOneConversation(t *testing.T) {
 	if len(open) != 1 || open[0].ImpactedCount != 10 {
 		t.Fatalf("open incidents: %+v", open)
 	}
-	if got := s.bot.sent(); len(got) != 1 || got[0] != "sendMessage 🔴 pve1 is down · +10 impacted" {
+	if got := s.bot.sent(); len(got) != 1 || got[0] != "sendMessage 🔴 The host pve1 is down · +10 affected" {
 		t.Fatalf("after the outage: %q", got)
 	}
 	s.run(time.Minute, false, keys...)
 	got := s.bot.sent()
-	if len(got) != 3 || !strings.HasPrefix(got[1], "editMessageText ✅ Resolved after") ||
-		!strings.HasPrefix(got[2], "sendMessage:reply ✅ pve1 resolved after") {
+	if len(got) != 3 || !strings.HasPrefix(got[1], "editMessageText ✅ The host pve1 answers again") ||
+		!strings.HasPrefix(got[2], "sendMessage:reply ✅ The host pve1 answers again") {
 		t.Fatalf("after the recovery: %q", got)
 	}
 	if open := s.engine.Open(); len(open) != 0 {
@@ -209,7 +209,7 @@ func TestMaintenanceIsSilent(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.run(30*time.Second, true, "host:pve1")
-	if got := s.bot.sent(); len(got) != 1 || !strings.HasPrefix(got[0], "sendMessage 🔴 pve1 is down") {
+	if got := s.bot.sent(); len(got) != 1 || !strings.HasPrefix(got[0], "sendMessage 🔴 The host pve1 is down") {
 		t.Fatalf("after the window: %q", got)
 	}
 }

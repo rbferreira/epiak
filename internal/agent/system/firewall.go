@@ -62,9 +62,10 @@ var firewallFiles = []struct {
 	Suffix string   // or every regular file with this suffix
 }{
 	{"/etc/ufw", []string{"ufw.conf"}, ".rules"},
-	{"/etc/default", []string{"ufw"}, ""},   // ufw's default policies
-	{"/etc", []string{"nftables.conf"}, ""}, // its include lines name the rest: see nftIncludes
-	{"/etc/iptables", []string{"rules.v4", "rules.v6"}, ""},
+	{"/etc/default", []string{"ufw"}, ""}, // ufw's default policies
+	// the include lines of these name the rest (see nftIncludes); nftables.nft is Alpine's main file
+	{"/etc", []string{"nftables.conf", "nftables.nft"}, ""},
+	{"/etc/iptables", []string{"rules.v4", "rules.v6", "rules-save", "rules6-save"}, ""},
 	{"/etc/sysconfig", []string{"iptables", "ip6tables", "nftables.conf"}, ""},
 	{"/etc/firewalld", []string{"firewalld.conf", "direct.xml"}, ""},
 	{"/etc/firewalld/zones", nil, ".xml"},
@@ -432,7 +433,7 @@ func (f *Firewall) readOpened(fd *os.File, path string, nft bool) (cachedFile, b
 	if trunc {
 		b = b[:maxFirewallFile]
 	}
-	sum := sha256.Sum256(b)
+	sum := sha256.Sum256(unsaved(path, b))
 	c := cachedFile{mod: fi.ModTime(), size: fi.Size(), ino: ino,
 		file: agentproto.FirewallFile{Path: path, Hash: hex.EncodeToString(sum[:8]), Rules: countFileRules(path, b, nft), Truncated: trunc}}
 	if filepath.Base(path) == "ufw.conf" {
@@ -445,7 +446,32 @@ func (f *Firewall) readOpened(fd *os.File, path string, nft bool) (cachedFile, b
 var (
 	nftVerdict = regexp.MustCompile(`\b(accept|drop|reject|jump|goto|masquerade|snat|dnat|redirect|return|queue)\b`)
 	nftClosed  = regexp.MustCompile(`\bpolicy\s+(drop|reject)\b`)
+	// ipCounters starts a rule that iptables-save wrote with -c, as Alpine's init script runs it.
+	ipCounters = regexp.MustCompile(`^\[\d+:\d+\]\s*`)
 )
+
+// iptablesCounter is the packet and byte counters iptables-save -c writes at the end of a chain's line.
+var iptablesCounter = regexp.MustCompile(`\s\[\d+:\d+\]$`)
+
+// unsaved is what a file's hash is taken of. A file iptables-save wrote carries the counters of
+// the moment (Alpine's init script saves with -c at every stop) and a comment with the date, so the
+// same rules, saved again, would be a changed firewall. Any other file is hashed as it is.
+func unsaved(path string, b []byte) []byte {
+	if !strings.HasPrefix(path, "/etc/iptables/") && !strings.HasPrefix(path, "/etc/sysconfig/ip") {
+		return b
+	}
+	var out []byte
+	for _, line := range bytes.Split(b, []byte("\n")) {
+		l := strings.TrimSpace(string(line))
+		if strings.HasPrefix(l, "#") {
+			continue
+		}
+		l = iptablesCounter.ReplaceAllString(ipCounters.ReplaceAllString(l, ""), "")
+		out = append(out, l...)
+		out = append(out, '\n')
+	}
+	return out
+}
 
 // countRules counts the lines of a file that look like rules, by the file's kind. It is a measure
 // of "fewer rules than before", not a parser: what it counts is only ever compared with itself. A
@@ -468,6 +494,7 @@ func countRules(path string, b []byte) int {
 		}
 		switch {
 		case strings.HasSuffix(path, ".rules"), strings.HasPrefix(path, "/etc/iptables/"), strings.HasPrefix(path, "/etc/sysconfig/ip"):
+			l = ipCounters.ReplaceAllString(l, "")
 			if strings.HasPrefix(l, "-A ") {
 				n++
 			} else if f := strings.Fields(l); len(f) >= 2 && strings.HasPrefix(f[0], ":") && f[1] == "DROP" {
