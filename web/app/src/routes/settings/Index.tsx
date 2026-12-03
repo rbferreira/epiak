@@ -32,8 +32,8 @@ export default function Index() {
       {me?.role === "admin" && me.kind === "user" && !me.two_factor && (
         // An administrator who signs in with a password only, as every upgraded installation starts
         // (spec 089): said where they look first, with the way to change it.
-        <p className={s.prompt} role="note">
-          {t("twofactor.prompt")} <Link to="/settings/me#security">{t("twofactor.prompt_link")}</Link>
+        <p className={s.prompt} role="note" data-testid="password-only-warning">
+          <Mark tone="medium">{t("twofactor.warning_mark")}</Mark> {t("twofactor.prompt")} {t("twofactor.risk")} <Link to="/settings/me#security">{t("twofactor.prompt_link")}</Link>
         </p>
       )}
       {grouped(shown).map((g) => (

@@ -26,6 +26,12 @@ reaproveitada sozinha não entra mais.
 
 Ativar encerra as suas outras sessões. Até um código confirmar, nada muda.
 
+**Desativar** fica no mesmo lugar. Quando a instalação exige das duas etapas de você, a linha
+**Desativar** continua lá, com o botão desabilitado e o motivo: quem exige e, para um
+administrador, um link para mudar isso (abaixo). Um administrador que entra só com a senha vê um
+aviso fixo, em Minhas configurações e na página de Configurações: só a senha abre tudo. Ele só some
+quando as duas etapas são ativadas.
+
 **No login**: a senha, depois o código (um campo; colar com espaços funciona). **Usar um código de
 recuperação** troca o campo. Depois de cinco códigos errados, ou de cinco minutos, o login recomeça
 pela senha. Um código vale uma vez: os mesmos seis dígitos são recusados na segunda.
@@ -52,6 +58,9 @@ recuperação, o Epiak diz quantos restam e oferece novos.
   sessão não alcança mais nada; *Sair* fica disponível.
 - Uma **instalação atualizada** fica em *Ninguém*: nada muda no login. A página de Configurações
   avisa o administrador que entra só com senha, com o link para configurar.
+- Para desativar as suas como administrador com a regra em *Administradores*, escolha *Ninguém*
+  aqui, salve, e então desative em *Minhas configurações*. Salvar a regra não desativa as de
+  ninguém.
 - Para exigir, a sua própria conta precisa ter antes. A mudança vale na hora: quem passa a ser
   obrigado e não configurou é levado à configuração na próxima requisição.
 - Painéis (televisões) e páginas de status públicas ficam fora do login. Tokens de API, e portanto

@@ -24,6 +24,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rbferreira/epiak/internal/absence"
 	"github.com/rbferreira/epiak/internal/agentca"
 	"github.com/rbferreira/epiak/internal/agentdist"
 	"github.com/rbferreira/epiak/internal/agentloop"
@@ -232,6 +233,12 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		return err
 	}
 	defer func() { _ = database.Close() }()
+	// Spec 111: the time since the run before ended is an absence of Epiak's, kept as history.
+	if a, ok := absence.FromStart(previous, clk.Now()); ok {
+		if err := absence.Record(ctx, database, a); err != nil {
+			log.Error("recording the time Epiak was away failed", "err", err)
+		}
+	}
 
 	authn := auth.New(database, clk, sealer)
 	if cfg.reauthWindow > 0 {
@@ -788,6 +795,14 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 			}
 		}
 	}()
+	if cfg.demo == nil { // spec 111: once, the absences of before this version, from the check series
+		go lookBack(ctx, &absence.LookBack{DB: database, Samples: engine, Oldest: func() (time.Time, bool) {
+			if o := series.Overview().RawOldest; o != nil {
+				return *o, true
+			}
+			return time.Time{}, false
+		}}, clk.Now(), log)
+	}
 
 	srv := server.New(log, catalog)
 	// GET /healthz, what `epiak healthcheck` asks: the server answers, the incident engine still
@@ -1011,7 +1026,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		DB: database, Inventory: inv, Windows: windows, Checks: scheduler, Engine: incidents, Channels: channels,
 		Notify: notifier, Renderer: renderer, Changed: mon.apply, Aliases: aliases, Thresholds: thresholdStore, Backtest: evaluator, Packages: pkgs, Query: engine, Forecasts: forecaster,
 		Proxmox: clusters, ProxmoxReaders: readers, Coolify: coolStore, CoolifyReaders: coolReaders, Plugins: plugStore, PluginReaders: plugReaders,
-		Containers: ctrs,
+		Containers: ctrs, MachineID: agentproto.MachineID(), // spec 111: the host whose agent runs here is Epiak's own
 		PackageChanged: func(ctx context.Context, host string) {
 			agents.SendPackage(ctx, host)
 			if err := collector.Reload(ctx); err != nil {
@@ -1102,6 +1117,18 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		return err
 	}
 	return errors.Join(result, shutdownErr)
+}
+
+// lookBack runs the look back of spec 111 once and says what it did; it never stops the start.
+func lookBack(ctx context.Context, lb *absence.LookBack, now time.Time, log *slog.Logger) {
+	out, err := lb.Run(ctx, now)
+	switch {
+	case err != nil && ctx.Err() == nil:
+		log.Warn("looking back for the times Epiak was away failed; nothing was recorded", "err", err)
+	case out.Ran:
+		log.Info("looked back for the times Epiak was away", "found", out.Found, "queries", out.Queries,
+			"took", out.Took.Round(time.Millisecond), "complete", out.Complete)
+	}
 }
 
 // historyRetention is how long the audit log and incidents are kept: the history setting, or the

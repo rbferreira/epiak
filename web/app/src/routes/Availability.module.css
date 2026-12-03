@@ -121,6 +121,18 @@ a.name:hover { text-decoration: underline; }
 .error { color: var(--crit); }
 .noCheck { color: var(--muted); font: 400 13px/1.35 var(--font); }
 
+/* Spec 111: the time Epiak itself was away. Said once at the head of the report, and on a row as a
+   quiet mark that opens to the stretches. */
+.away { padding: 10px 18px; background: var(--surface-ground); border: 1px solid var(--surface-edge); border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
+.away summary, .notMeasured summary { list-style: none; cursor: pointer; }
+.away summary::-webkit-details-marker, .notMeasured summary::-webkit-details-marker { display: none; }
+.awayText { font: 400 13.5px/1.45 var(--font); color: var(--text); max-width: 72ch; }
+.away summary .hint { text-decoration: underline; }
+.notMeasured { display: block; margin-top: 4px; }
+.notMeasured summary { display: inline-block; }
+.awayList { list-style: none; margin: 8px 0 2px; padding: 0; display: grid; gap: 4px; max-width: 72ch; }
+.awayList li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font: 400 12.5px/1.35 var(--font); color: var(--text); }
+
 /* The period as a bar; each outage on it in red, at least a hairline so a short one still shows. */
 .strip { position: relative; display: block; height: 14px; min-width: 220px; width: 100%; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
 .outage { position: absolute; top: 0; bottom: 0; min-width: 2px; background: var(--crit); }

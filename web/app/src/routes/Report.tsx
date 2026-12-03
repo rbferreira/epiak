@@ -10,7 +10,7 @@ import { ApiError, get } from "../api/client";
 import { formatTime, useTimeZone } from "../components/Time";
 import f from "./Form.module.css";
 import h from "./Host.module.css";
-import { duration } from "./availability-data";
+import { AWAY_SHOWN_S, duration } from "./availability-data";
 import { checkupCount, type Checkup, type Page } from "./settings/healthreportModel";
 
 // Report is one kept page (spec 044): the figures of a period, what is still open, and what is about
@@ -84,6 +84,7 @@ export default function Report() {
             ) : (
               <p>{t("reports.availability_none")}</p>
             )}
+            {r.availability_hosts > 0 && (r.away_s ?? 0) >= AWAY_SHOWN_S && <p>{t("reports.availability_away", { duration: duration(r.away_s ?? 0) })}</p>}
           </Block>
         </>
       )}

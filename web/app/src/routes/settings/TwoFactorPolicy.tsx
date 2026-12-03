@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { ApiError, get, put } from "../../api/client";
 import { meKey, useMe } from "../../api/session";
+import { twoFactorKey } from "../../components/TwoFactor";
 import f from "../Form.module.css";
 import type { Policy } from "./usersModel";
 
@@ -18,6 +19,7 @@ export interface TwoFactorPolicyState {
   dirty: boolean;
   saving: boolean;
   error: string | null;
+  saved: Policy | null; // the policy just saved on this screen, until the next choice
   set: (policy: Policy) => void;
   revert: () => void;
   save: () => Promise<boolean>;
@@ -34,16 +36,19 @@ export function useTwoFactorPolicy(): TwoFactorPolicyState {
   const [draft, setDraft] = useState<Policy | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<Policy | null>(null);
   const current = q.data?.policy;
   const value = draft ?? current;
   const dirty = draft !== null && draft !== current;
 
   const set = (p: Policy) => {
     setError(null);
+    setSaved(null);
     setDraft(p === current ? null : p);
   };
   const revert = () => {
     setError(null);
+    setSaved(null);
     setDraft(null);
   };
   const save = async () => {
@@ -55,8 +60,10 @@ export function useTwoFactorPolicy(): TwoFactorPolicyState {
       await put("/settings/two-factor", { policy: savedPolicy });
       qc.setQueryData<{ policy: Policy }>(["two-factor-policy"], { policy: savedPolicy });
       setDraft(null);
+      setSaved(savedPolicy);
       void qc.invalidateQueries({ queryKey: ["two-factor-policy"] });
       void qc.invalidateQueries({ queryKey: meKey });
+      void qc.invalidateQueries({ queryKey: twoFactorKey });
       return true;
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t("common.network_error"));
@@ -66,7 +73,7 @@ export function useTwoFactorPolicy(): TwoFactorPolicyState {
     }
   };
 
-  return { current, value, dirty, saving, error, set, revert, save };
+  return { current, value, dirty, saving, error, saved, set, revert, save };
 }
 
 // TwoFactorPolicy is the two-factor sign-in section inside Settings › Server's form.
@@ -95,6 +102,13 @@ export function TwoFactorPolicy({ state, onChange }: { state: TwoFactorPolicySta
         {state.value !== "off" && !me?.two_factor && (
           <p className={f.hint}>
             {t("policy.yours_first")} <Link to="/settings/me#security">{t("policy.set_up_mine")}</Link>
+          </p>
+        )}
+        {state.saved === "off" && me?.role === "admin" && me.two_factor && (
+          // What the choice does to the person choosing: they may now turn theirs off. Nothing was
+          // turned off by the change itself (spec 110).
+          <p className={f.hint} role="status">
+            {t("policy.off_yours")} <Link to="/settings/me#security">{t("policy.turn_off_mine")}</Link>
           </p>
         )}
         {state.error && (

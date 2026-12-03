@@ -286,3 +286,53 @@ func TestOnDemandRestartBeforeTheHostIsKnown(t *testing.T) {
 		}
 	}
 }
+
+// #359: On demand works on any host with a host check, with no reader: while marked On demand a
+// failing host check opens no incident, an already open incident closes as on_demand, and once the
+// host answers again and On demand is turned off a new failure opens an incident.
+func TestOnDemandHostWithoutReader(t *testing.T) {
+	pi := func(on bool) inventory.Node {
+		h := ownedBy(host("pi1"), "pi1")
+		h.OnDemand = on
+		return h
+	}
+	t.Run("failing while marked opens nothing", func(t *testing.T) {
+		e := newEnv(t, pi(true))
+		e.report(false, "host:pi1")
+		e.advance(5*time.Minute, 10*time.Second, true, "host:pi1")
+		if open := openRoots(e); len(open) != 0 {
+			t.Fatalf("opened while off: %v", open)
+		}
+		if got := e.eng.State("host:pi1", e.clk.Now()); got != "maintenance" {
+			t.Errorf("state while off: %q, want maintenance", got)
+		}
+	})
+	t.Run("open incident closes as on_demand; passes again, un-marked, fails: opens", func(t *testing.T) {
+		e := newEnv(t, pi(false))
+		e.report(false, "host:pi1")
+		e.advance(90*time.Second, 10*time.Second, true, "host:pi1")
+		if open := openRoots(e); len(open) != 1 || open[0] != "host:pi1" {
+			t.Fatalf("open before marking: %v", open)
+		}
+		e.reload(pi(true))
+		if open := openRoots(e); len(open) != 0 {
+			t.Fatalf("open after marking: %v", open)
+		}
+		if got := e.resolutions()["host:pi1"]; got != OnDemand {
+			t.Errorf("closed as %q, want %q", got, OnDemand)
+		}
+		e.advance(2*time.Minute, 10*time.Second, true, "host:pi1")
+		if open := openRoots(e); len(open) != 0 {
+			t.Fatalf("reopened while off: %v", open)
+		}
+		e.advance(30*time.Second, 10*time.Second, false, "host:pi1")
+		if got := e.eng.State("host:pi1", e.clk.Now()); got != "up" {
+			t.Errorf("state when answering: %q, want up", got)
+		}
+		e.reload(pi(false))
+		e.advance(90*time.Second, 10*time.Second, true, "host:pi1")
+		if open := openRoots(e); len(open) != 1 || open[0] != "host:pi1" {
+			t.Fatalf("open after un-marking and failing: %v, want [host:pi1]", open)
+		}
+	})
+}

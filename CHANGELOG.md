@@ -7,6 +7,39 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-03
+
+### Changed: two-factor says why it cannot be turned off, and warns when it is off
+
+- **The "Turn off" row is never missing.** When the installation requires two-factor of your
+  account, the row stays with its button disabled and one sentence: who requires it, and, for an
+  administrator, a link to change who must use it. Saving "Nobody" there tells you that you may now
+  turn yours off, and turns nobody's off by itself.
+- **A warning that stays.** An administrator who signs in with a password only sees a mark and one
+  sentence in My settings and on the Settings page: the password alone opens everything. It goes
+  away only when two-factor is turned on.
+
+### Changed: the time Epiak itself was away is said, never called "no outage"
+
+- **Epiak remembers when it was away.** Every start records the time since the run before ended,
+  and whether it stopped cleanly. The first start of this version looks once over its own check
+  data for the times it was away before, such as the power cuts of the last days.
+- **The Availability screen says what it did not measure.** A row with time not measured shows
+  "Not measured for 3 h 12 min", which opens to the stretches, and is never folded under "N hosts
+  with no outage": those rows have a fold of their own. The head of the report says once how long
+  Epiak was away in the period. The CSV gains `away_s`; the API report gains `away_s`, `absences`
+  and `epiak_host`.
+- **Epiak's own host** (the host whose agent runs on Epiak's machine, "Epiak runs here" on its
+  page) counts as down the time Epiak did not stop cleanly, or was off for two minutes or more,
+  with an outage in the list. Every other host keeps that time as not measured. No incident is opened and no message is sent.
+
+### Changed: On demand on any host
+
+- **On demand** is now available on any host's page, not only hosts read from Proxmox VE, Coolify
+  or a plugin. On a host with no reader, the explanation states that "off" means its host check
+  does not answer (so a real failure is not reported either), and the switch is disabled when the
+  host has no host check.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added: Epibot, an agent to ask and to look into a host
@@ -487,7 +520,8 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
 - Apache License 2.0. Built from specifications and architecture decision records kept in the
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
-[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/rbferreira/epiak/releases/tag/v0.2.1
 [0.2.0]: https://github.com/rbferreira/epiak/releases/tag/v0.2.0
 [0.1.5]: https://github.com/rbferreira/epiak/releases/tag/v0.1.5
 [0.1.4]: https://github.com/rbferreira/epiak/releases/tag/v0.1.4

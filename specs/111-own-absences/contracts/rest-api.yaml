@@ -1,0 +1,56 @@
+# Spec 111: fields on the availability report of spec 002 and on the host of specs 002 and 005.
+openapi: 3.1.0
+info: { title: "Epiak API, spec 111", version: "0.0.0" }
+paths:
+  /availability:
+    get:
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  away_s:
+                    type: number
+                    description: >
+                      Seconds of the period in which Epiak itself was not running, counted only from
+                      when the object's check was created. That time is not measured: it is in
+                      no_data_s and never in the percentage. On Epiak's own host, an absence that
+                      was not a clean stop is counted in down_s instead, and not here.
+                  absences:
+                    type: array
+                    description: The absences of Epiak that overlap the period, newest first, at most 100.
+                    items:
+                      type: object
+                      properties:
+                        start: { type: string, format: date-time, description: "when the run before stopped, or was last known alive" }
+                        end: { type: string, format: date-time, description: "when Epiak started again" }
+                        how:
+                          type: string
+                          enum: [clean, unclean, found]
+                          description: >
+                            clean: Epiak was stopped (an upgrade, a restart by a person). unclean: the
+                            run before did not stop cleanly (a crash, a kill, a power cut). found:
+                            found in the check series of before this version; nothing says it was clean.
+                        down:
+                          type: boolean
+                          description: "true on Epiak's own host for an absence that was not clean: counted as down, an outage"
+                  epiak_host:
+                    type: boolean
+                    description: "the object is Epiak's own host: its agent runs on the machine Epiak runs on"
+  /hosts/{name}:
+    get:
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  epiak_runs_here:
+                    type: boolean
+                    description: >
+                      Present and true when Epiak runs on this host's machine: the host's agent reports
+                      the machine-id of the server's machine, and no other host's agent does. Only on
+                      this route, not on the list.

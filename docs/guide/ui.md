@@ -188,10 +188,13 @@ check is saved and has data after the first run, within 5 minutes.
   undoes a rename. A host a Proxmox VE or Coolify reader reads takes its name from there: rename it at
   the source. A fleet-wide query with no host in it (`sum by (host)`) shows the old name as a host of
   its own until those samples age out.
-- On a host a Proxmox VE cluster or a Coolify instance reads, **On demand** is for a machine
-  that starts on demand: while it is stopped nothing alerts, not its ping, not its checks, not the
-  reader's "stopped" state, and it shows in maintenance; while it runs, everything is monitored as
-  usual, so a service that fails on a running machine is heard.
+- On any host, **On demand** is for a machine that starts on demand: while it is off nothing
+  alerts, not its ping, not its checks, not a reader's "stopped" state, and it shows in
+  maintenance; while it is on, everything is monitored as usual, so a service that fails on a
+  running machine is heard. On a host no reader reads (a physical machine or one added by hand),
+  "off" means only that its host check does not answer, so a real failure of the machine is not
+  reported either; a host with no host check and no reader cannot use On demand until a host check
+  is added.
 - Operators run the host's actions from here (see [local checks and
   actions](actions-and-local-checks.md)); administrators get the agent's install command.
 

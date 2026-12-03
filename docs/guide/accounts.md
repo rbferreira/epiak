@@ -42,7 +42,11 @@ not make you wait.
 ten new ones and the old set stops working. After a sign-in with a recovery code, Epiak says how
 many are left and offers new ones.
 
-**Turning it off** is in the same place, unless the installation requires it of you.
+**Turning it off** is in the same place. When the installation requires it of you, the **Turn off**
+row stays, its button disabled, with the reason: who requires it and, for an administrator, a link
+to change that (below). An administrator who signs in with a password only sees a standing
+warning, in My settings and on the Settings page: the password alone opens everything. It goes
+away only when two-factor is turned on.
 
 ## Who must have it: the policy
 
@@ -53,6 +57,8 @@ many are left and offers new ones.
   on, that session reaches nothing else; *Log out* is offered.
 - An **upgraded installation** keeps *Nobody*: nothing changes at sign-in. The Settings page tells
   an administrator who signs in with a password only, with a link to set it up.
+- To turn your own off as an administrator under *Administrators*, choose *Nobody* here first,
+  save, and then turn it off in *My settings*. Saving the policy turns nobody's off by itself.
 - To require it, your own account must have it first. A change applies at once: someone required
   who has not set it up is sent to the set-up at their next request.
 - Panels (televisions) and public status pages are outside sign-in. API tokens, and so the MCP

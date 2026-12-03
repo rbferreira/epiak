@@ -16,6 +16,10 @@ export interface Switchable {
   version: number;
   disabled: boolean;
   stopped_normal: boolean;
+  host_check?: string | null;
+  proxmox?: object | null;
+  coolify?: object | null;
+  plugin?: object | null;
 }
 
 // useSwitch sends one flag of the host with the version the page shows, and refreshes what shows it.
@@ -82,18 +86,34 @@ export function DisableHost({ host }: { host: Switchable }) {
   );
 }
 
-// StoppedNormal says a machine a reader reads is normally off (it starts on demand): while it is
-// stopped nothing alerts, while it runs everything is monitored as usual.
+// StoppedNormal says a machine is normally off (it starts on demand): while it is off nothing
+// alerts, while it is on everything is monitored as usual. Without a reader (Proxmox VE, Coolify
+// or a plugin), "off" means its host check does not answer, so a host with no host check cannot
+// use it.
 export function StoppedNormal({ host }: { host: Switchable }) {
   const { t } = useTranslation();
   const { busy, error, send } = useSwitch(host);
+  const hasReader = Boolean(host.proxmox || host.coolify || host.plugin);
+  const noCheck = !hasReader && !host.host_check;
   return (
     <div className={s.switch}>
       <label>
-        <input type="checkbox" className={sw.switch} checked={host.stopped_normal} disabled={busy} onChange={(e) => void send("stopped_normal", e.target.checked)} />
+        <input
+          type="checkbox"
+          className={sw.switch}
+          checked={host.stopped_normal}
+          disabled={busy || (noCheck && !host.stopped_normal)}
+          onChange={(e) => void send("stopped_normal", e.target.checked)}
+        />
         {t("hostswitch.stopped_normal")}
       </label>
-      <p className={s.muted}>{t("hostswitch.stopped_normal_hint")}</p>
+      <p className={s.muted}>
+        {hasReader
+          ? t("hostswitch.stopped_normal_hint")
+          : noCheck && !host.stopped_normal
+            ? t("hostswitch.stopped_normal_no_check")
+            : t("hostswitch.stopped_normal_hint_no_reader")}
+      </p>
       {error && (
         <p className={s.error} role="alert">
           {error}

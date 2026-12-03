@@ -4,6 +4,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"time"
@@ -15,6 +16,14 @@ import (
 
 func (a *API) registerAvailability() {
 	a.handle("GET", "/availability", access{perm: auth.PermRead}, a.availability)
+}
+
+// ownHost is Epiak's own host, "" when there is none (spec 111).
+func (a *API) ownHost(ctx context.Context) (string, error) {
+	if a.MachineID == "" {
+		return "", nil
+	}
+	return a.Inventory.OwnHost(ctx, a.MachineID)
 }
 
 // availability reports a check or a host over a period (FR-031). A host is reported by its host
@@ -54,6 +63,11 @@ func (a *API) availability(w http.ResponseWriter, r *http.Request, _ auth.Princi
 	default:
 		return server.Errorf(http.StatusBadRequest, "invalid_input", nil)
 	}
+	own, err := a.ownHost(r.Context())
+	if err != nil {
+		return err
+	}
+	subject.Own = own != "" && subject.Key == "host:"+own
 	rep, err := sla.Compute(r.Context(), a.Query, a.DB, subject, from, to, include)
 	if err != nil {
 		return err

@@ -17,6 +17,48 @@ export interface Report {
   maintenance_s: number;
   no_data_s: number;
   incidents: { id: number; opened_at: string; resolved_at: string | null; reason: string }[];
+  // Spec 111: the time Epiak itself was away, not measured; the absences behind it, newest first;
+  // and whether this is Epiak's own host, where an absence that was not clean is down.
+  away_s?: number;
+  absences?: Absence[];
+  epiak_host?: boolean;
+}
+
+// Absence is a time Epiak was not running. down: on Epiak's own host, its machine went off.
+export interface Absence {
+  start: string;
+  end: string;
+  how: "clean" | "unclean" | "found";
+  down: boolean;
+}
+
+// AWAY_SHOWN_S is the time not measured a row shows, and keeps it out of "no outage" (spec 111).
+export const AWAY_SHOWN_S = 300;
+
+// downAbsences are the absences counted as outages: Epiak's own host's machine went off.
+export function downAbsences(r: Report | undefined): Absence[] {
+  return (r?.absences ?? []).filter((a) => a.down);
+}
+
+// outageCount is how many outages a report has: its incidents and, on Epiak's own host, the times
+// its machine went off.
+export function outageCount(r: Report | undefined): number {
+  return (r?.incidents.length ?? 0) + downAbsences(r).length;
+}
+
+// awayInPeriod is what the page's head says once: how long Epiak was away in [from, to] and the
+// stretches, newest first, from every report (each lists the absences of its own object). A
+// stretch here is Epiak's, not a host's: none is down.
+export function awayInPeriod(reports: readonly (Report | undefined)[], from: Date, to: Date): { seconds: number; stretches: Absence[] } {
+  const seen = new Map<string, Absence>();
+  for (const r of reports) for (const a of r?.absences ?? []) if (!seen.has(a.start)) seen.set(a.start, { ...a, down: false });
+  const a0 = from.getTime();
+  const b0 = to.getTime();
+  const stretches = [...seen.values()]
+    .filter((a) => Date.parse(a.end) > a0 && Date.parse(a.start) < b0)
+    .sort((x, y) => Date.parse(y.start) - Date.parse(x.start));
+  const seconds = stretches.reduce((s, a) => s + Math.max(0, Math.min(b0, Date.parse(a.end)) - Math.max(a0, Date.parse(a.start))) / 1000, 0);
+  return { seconds, stretches };
 }
 
 // isDownNow says whether an object has an ongoing outage right now (not only past outages in the
@@ -92,9 +134,9 @@ const cell = (v: string | number | null) => {
 
 // csv writes one line per object, with the API's numbers unchanged: seconds and the percentage.
 export function csv(rows: { name: string; kind: string; report: Report }[]): string {
-  const head = ["object", "kind", "from", "to", "availability_percent", "up_s", "down_s", "maintenance_s", "no_data_s", "incidents"];
+  const head = ["object", "kind", "from", "to", "availability_percent", "up_s", "down_s", "maintenance_s", "no_data_s", "away_s", "incidents"];
   const lines = rows.map(({ name, kind, report: r }) =>
-    [name, kind, r.from, r.to, r.availability_percent, r.up_s, r.down_s, r.maintenance_s, r.no_data_s, r.incidents.length]
+    [name, kind, r.from, r.to, r.availability_percent, r.up_s, r.down_s, r.maintenance_s, r.no_data_s, r.away_s ?? 0, r.incidents.length]
       .map(cell)
       .join(","),
   );
@@ -215,15 +257,17 @@ export function groupRows(rows: readonly AvailabilityRow[]): AvailabilityGroup[]
   const kinds = [...order.filter((k) => by.has(k)), ...[...by.keys()].filter((k) => !order.includes(k))];
   const rank = (r: AvailabilityRow) => {
     const fold = foldKindOf(r);
-    return fold === "no_outage" ? 1 : fold === "no_host_check" ? 2 : 0;
+    return fold === "no_outage_unmeasured" ? 1 : fold === "no_outage" ? 2 : fold === "no_host_check" ? 3 : 0;
   };
   return kinds.map((kind) => {
     const list = by.get(kind) ?? [];
-    return { kind, rows: [0, 1, 2].flatMap((n) => list.filter((r) => rank(r) === n)) };
+    return { kind, rows: [0, 1, 2, 3].flatMap((n) => list.filter((r) => rank(r) === n)) };
   });
 }
 
-export type FoldKind = "no_outage" | "no_host_check";
+// no_outage_unmeasured: no outage was seen, but part of the period was not measured because Epiak
+// was away (spec 111), so it is never said "no outage".
+export type FoldKind = "no_outage" | "no_outage_unmeasured" | "no_host_check";
 
 export type AvailabilityItem =
   | { kind: "row"; row: AvailabilityRow }
@@ -236,15 +280,17 @@ function foldKindOf(r: AvailabilityRow): FoldKind | null {
     r.report.availability_percent === 100 &&
     r.report.incidents.length === 0 &&
     r.report.down_s < 30 &&
-    r.report.maintenance_s < 30
+    r.report.maintenance_s < 30 &&
+    downAbsences(r.report).length === 0
   ) {
-    return "no_outage";
+    return (r.report.away_s ?? 0) >= AWAY_SHOWN_S ? "no_outage_unmeasured" : "no_outage";
   }
   return null;
 }
 
 // foldAvailabilityRuns folds three or more consecutive rows that say the same thing ("no outage"
-// at 100% with no maintenance, or "no host check") into one <details> summary line (DESIGN.md §4).
+// at 100% with no maintenance, the same with time not measured, or "no host check") into one
+// <details> summary line (DESIGN.md §4).
 export function foldAvailabilityRuns(rows: readonly AvailabilityRow[], minRun = 3): AvailabilityItem[] {
   const out: AvailabilityItem[] = [];
   let i = 0;

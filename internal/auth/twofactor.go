@@ -61,6 +61,7 @@ type TwoFactorState struct {
 	Enabled           bool       `json:"enabled"`
 	EnabledAt         *time.Time `json:"enabled_at,omitempty"`
 	Required          bool       `json:"required"` // the policy requires it of this user
+	Policy            Policy     `json:"policy"`   // the installation's policy, so the screen can say who requires it
 	RecoveryCodesLeft int        `json:"recovery_codes_left"`
 }
 
@@ -84,7 +85,8 @@ func (s *Service) TwoFactor(ctx context.Context, userID int64) (TwoFactorState, 
 			st.EnabledAt = &t
 		}
 	}
-	st.Required = Policy(policy).Requires(Role(role))
+	st.Policy = Policy(policy)
+	st.Required = st.Policy.Requires(Role(role))
 	return st, nil
 }
 

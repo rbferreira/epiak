@@ -5,9 +5,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, get, post, setCsrf } from "../api/client";
-import { meKey } from "../api/session";
+import { Link } from "react-router";
+import { meKey, useMe } from "../api/session";
 import { Confirm } from "../forms/Confirm";
 import { CopyButton, CopyText } from "./CopyText";
+import { Mark } from "./Mark";
 import { QRCode } from "./QRCode";
 import { formatTime, useTimeZone } from "./Time";
 import fs from "../forms/Forms.module.css";
@@ -19,6 +21,7 @@ export interface TwoFactorState {
   enabled: boolean;
   enabled_at?: string;
   required: boolean;
+  policy?: "off" | "admins" | "everyone"; // who the installation requires it of (spec 110)
   recovery_codes_left: number;
 }
 
@@ -160,6 +163,7 @@ export function TwoFactorSection() {
   const qc = useQueryClient();
   const tz = useTimeZone();
   const st = useQuery({ queryKey: twoFactorKey, queryFn: () => get<TwoFactorState>("/me/two-factor") });
+  const isAdmin = useMe().data?.role === "admin";
   const [fresh, setFresh] = useState<string[] | null>(null);
   const [turningOff, setTurningOff] = useState(false);
   const [error, setError] = useState("");
@@ -199,9 +203,16 @@ export function TwoFactorSection() {
           <div className={f.row}>
             <div>
               <strong>{t("twofactor.state_off")}</strong>
-              <span>{d.required ? t("twofactor.required_explain") : t("twofactor.off_explain")}</span>
+              {(d.required || !isAdmin) && <span>{d.required ? t("twofactor.required_explain") : t("twofactor.off_explain")}</span>}
             </div>
           </div>
+          {!d.required && isAdmin && (
+            // A standing warning, not a banner: it stays until two-factor is on (spec 110). Outside
+            // the row, whose own rule for spans would repaint the mark.
+            <p className={f.rowNote} data-testid="password-only-warning">
+              <Mark tone="medium">{t("twofactor.warning_mark")}</Mark> {t("twofactor.risk")}
+            </p>
+          )}
         </div>
         <SetUp onDone={() => void refresh()} secondary />
       </div>
@@ -225,17 +236,28 @@ export function TwoFactorSection() {
             {t("twofactor.recovery_new")}
           </button>
         </div>
-        {!d.required && (
-          <div className={f.row}>
-            <div>
-              <strong>{t("twofactor.turn_off")}</strong>
+        <div className={f.row}>
+          <div>
+            <strong>{t("twofactor.turn_off")}</strong>
+            {d.required ? (
+              <span id="two-factor-required-reason" data-testid="required-reason">
+                {t(d.policy === "everyone" ? "twofactor.required_by_everyone" : "twofactor.required_by_admins")}{" "}
+                {isAdmin ? <Link to="/settings/server#g-two-factor">{t("twofactor.change_policy")}</Link> : t("twofactor.ask_admin")}
+              </span>
+            ) : (
               <span>{t("twofactor.turn_off_explain")}</span>
-            </div>
-            <button type="button" className={`${f.secondary} ${fs.danger}`} disabled={busy} onClick={() => setTurningOff(true)}>
-              {t("twofactor.turn_off")}
-            </button>
+            )}
           </div>
-        )}
+          <button
+            type="button"
+            className={`${f.secondary} ${fs.danger}`}
+            disabled={busy || d.required}
+            aria-describedby={d.required ? "two-factor-required-reason" : undefined}
+            onClick={() => setTurningOff(true)}
+          >
+            {t("twofactor.turn_off")}
+          </button>
+        </div>
       </div>
       {error && (
         <p className={f.error} role="alert">
