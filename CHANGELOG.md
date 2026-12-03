@@ -91,6 +91,8 @@ promises, before and after 1.0.
 - A service that failed and was started again closes at once as recovered, not minutes later as
   "no data"; the same for a kernel fault flag, a pending reboot and pending security updates.
 - A host that runs none of the services Epiak knows now has its diagnostics recorded.
+- The network map's count of open incidents is readable in the light theme: its red had too little
+  contrast on the page's ground.
 
 ### Added: the agent on Alpine Linux and other OpenRC hosts
 
