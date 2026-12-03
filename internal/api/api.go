@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/rbferreira/epiak/internal/agentdist"
+	"github.com/rbferreira/epiak/internal/agentloop"
 	"github.com/rbferreira/epiak/internal/agentsrv"
 	"github.com/rbferreira/epiak/internal/ai"
 	"github.com/rbferreira/epiak/internal/audit"
@@ -30,6 +31,7 @@ import (
 	"github.com/rbferreira/epiak/internal/backup"
 	"github.com/rbferreira/epiak/internal/cause"
 	"github.com/rbferreira/epiak/internal/charts"
+	"github.com/rbferreira/epiak/internal/chat"
 	"github.com/rbferreira/epiak/internal/clock"
 	"github.com/rbferreira/epiak/internal/configio"
 	"github.com/rbferreira/epiak/internal/containers"
@@ -40,9 +42,11 @@ import (
 	"github.com/rbferreira/epiak/internal/forecast"
 	"github.com/rbferreira/epiak/internal/healthreport"
 	"github.com/rbferreira/epiak/internal/heartbeat"
+	"github.com/rbferreira/epiak/internal/hostaccess"
 	"github.com/rbferreira/epiak/internal/hostalias"
 	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/inventory"
+	"github.com/rbferreira/epiak/internal/investigate"
 	"github.com/rbferreira/epiak/internal/knowledge"
 	"github.com/rbferreira/epiak/internal/notify"
 	"github.com/rbferreira/epiak/internal/offsite"
@@ -156,6 +160,15 @@ type API struct {
 	AIRunner   *ai.Runner
 	Assist     *ai.Assist
 
+	// Spec 104: accesses that let the AI into a host, and its sessions; nil: not served.
+	HostAccess     *hostaccess.Store
+	Investigations *investigate.Service
+
+	// Spec 109: the conversations with an agent plugin; nil Agent: no agent, so no conversation
+	// route answers and neither does the host AI's.
+	Agent         *agentloop.Service
+	Conversations *chat.Store
+
 	// Spec 036: the names renamed hosts had, read by the query layer; nil: none to refresh.
 	Aliases *hostalias.Map
 
@@ -256,6 +269,10 @@ func (a *API) Register() {
 	if a.AI != nil {
 		a.registerAI()
 	}
+	if a.AI != nil && a.HostAccess != nil && a.Investigations != nil {
+		a.registerHostAI()
+	}
+	a.registerAgent()
 	a.registerMCP()
 	if a.RemoteWrite != nil {
 		a.registerRemoteWrite()
@@ -337,6 +354,9 @@ func (a *API) handle(method, path string, acc access, fn handlerFunc) {
 // Authenticate finds the caller from a bearer token or the session cookie. The Prometheus API
 // uses it too.
 func (a *API) Authenticate(r *http.Request) (auth.Principal, error) {
+	if p, ok := principalFrom(r.Context()); ok { // an agent's read tool, run in process as a person (spec 109)
+		return p, nil
+	}
 	if h := r.Header.Get("Authorization"); h != "" {
 		value, ok := strings.CutPrefix(h, "Bearer ")
 		if !ok {
@@ -424,6 +444,12 @@ func (a *API) mapError(err error) error {
 	var cfe *coolify.FieldError
 	var owned *inventory.OwnedError
 	if e, ok := aiError(err); ok {
+		return e
+	}
+	if e, ok := agentError(err); ok {
+		return e
+	}
+	if e, ok := hostAIError(err); ok {
 		return e
 	}
 	if e, ok := offsiteError(err); ok {

@@ -577,6 +577,17 @@ func (s *Store) UpdateTx(ctx context.Context, tx *sql.Tx, c Config, newSecrets m
 	if err := c.Validate(newSecrets); err != nil {
 		return err
 	}
+	// At most one agent plugin is on at a time (spec 109): turning a second one on is refused here,
+	// where the active flag is written, so the two cannot race.
+	if c.Active && c.Describe.Provides == ProvidesAgent {
+		on, err := otherActiveAgent(ctx, tx, c.Name)
+		if err != nil {
+			return err
+		}
+		if on != "" {
+			return &FieldError{Field: "active", Code: "agent_already_on", Params: map[string]any{"name": on}}
+		}
+	}
 	var sealed []byte
 	if len(newSecrets) > 0 || len(plain) > 0 {
 		merged := map[string]string{}
@@ -607,6 +618,30 @@ func (s *Store) UpdateTx(ctx context.Context, tx *sql.Tx, c Config, newSecrets m
 		return ErrVersionConflict
 	}
 	return nil
+}
+
+// otherActiveAgent names an active agent plugin other than name, or "" when none is on: at most
+// one agent plugin may be active (spec 109).
+func otherActiveAgent(ctx context.Context, tx *sql.Tx, name string) (string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT name, describe FROM plugins WHERE active = 1 AND name != ? ORDER BY name`, name)
+	if err != nil {
+		return "", fmt.Errorf("plugin: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var n, desc string
+		if err := rows.Scan(&n, &desc); err != nil {
+			return "", fmt.Errorf("plugin: %w", err)
+		}
+		var d Describe
+		if err := json.Unmarshal([]byte(desc), &d); err != nil {
+			return "", fmt.Errorf("plugin %s: describe: %w", n, err)
+		}
+		if d.Provides == ProvidesAgent {
+			return n, nil
+		}
+	}
+	return "", rows.Err()
 }
 
 // Delete removes a plugin whose version is still version, and its module. The caller has already

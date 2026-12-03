@@ -553,6 +553,12 @@ func (a *Assist) Preview(ctx context.Context, feature string, raw *bool) (Previe
 			}
 		}
 		user = PromQLUser(a.Catalog.Message(lang, "ai_example_promql", nil), cat)
+	case Agent:
+		// What the plugin asks is its own, turn by turn: the screen shows the shape of a request and
+		// says that tool results and the output of reading commands go to the provider (FR-006).
+		out.Example, user = true, a.Catalog.Message(lang, "ai_example_agent", nil)
+		out.Request = BodyWith(feature, ModelFor(p, f), lang, a.Catalog.Message(lang, "ai_example_agent_system", nil), user, nil, false)
+		return out, nil
 	case HealthSummary:
 		if a.HealthUser != nil {
 			if user, err = a.HealthUser(ctx); err != nil {

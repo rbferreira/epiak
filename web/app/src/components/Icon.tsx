@@ -21,6 +21,7 @@ const paths = {
   knowledge: "M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z",
   check: "M5 12l4 4 10-10",
   thumbUp: "M3 11h4v9H3zM7 11l4-8h1a2 2 0 0 1 2 2v4h5a2 2 0 0 1 2 2l-1 7a2 2 0 0 1-2 2H7",
+  agent: "M4 5h16v11H10l-5 4v-4H4z",
   thumbDown: "M3 13h4V4H3zM7 13l4 8h1a2 2 0 0 0 2-2v-4h5a2 2 0 0 0 2-2l-1-7a2 2 0 0 0-2-2H7",
 } as const;
 

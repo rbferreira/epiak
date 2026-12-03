@@ -46,6 +46,7 @@ A WASI preview 1 **reactor** (`-buildmode=c-shared`). Exports:
 | `describe` | `() → i64` | yes | what the plugin is and asks for |
 | `test` | `(ptr i32, len i32) → i64` | no | checks the settings work |
 | `discover` | `(ptr i32, len i32) → i64` | yes | the objects |
+| `agent_turn` | `(ptr i32, len i32) → i64` | no | one turn of an agent (section 5) |
 
 An `i64` result packs the pointer and length of a JSON answer in the module's memory
 (`ptr << 32 | len`). Epiak writes an input with `epiak_alloc` and reads the answer back. Imports,
@@ -334,7 +335,76 @@ format, every name prefixed with the plugin's name and no `host` label, which Ep
 setting that changes what is read (clients only when asked), and a `test` that *says* when the key could
 change the network instead of refusing it, because UniFi gives a key its administrator's role.
 
-## 5. Build, test locally, install
+## 5. A plugin that is an agent
+
+A plugin may also be an **agent**: the thinking behind a conversation with a person and behind the
+investigation of an incident (spec 109,
+[ADR-0022](../decisions/0022-give-an-agent-plugin-the-thinking-and-keep-the-acting-in-epiak.md)).
+The division is fixed: **the plugin asks, Epiak does.** The plugin decides what to look at and what
+to say; Epiak calls the model, runs the read tools as the person who is asking, classifies and runs
+every command on a host, holds the approvals and keeps the record. The plugin imports nothing new:
+no SSH, no HTTP to the model, no key.
+
+Its `describe` says so:
+
+```json
+{ "abi": "epiak.plugin/v1", "name": "epibot", "version": "1.0.0", "title": "Epibot Agent",
+  "settings": [], "hosts": [],
+  "provides": "agent",
+  "agent": { "name": "Epibot",
+             "suggestions": { "en": ["Check the web1 alert"], "pt-BR": ["Veja o alerta de web1"] } } }
+```
+
+- `provides` is `"agent"` or absent; the `agent` block is present exactly when it is. The name is
+  what the person sees (1 to 40 characters, starting with a letter); the suggestions are the
+  questions offered when a conversation is empty, in `en` and `pt-BR` (at most 4, each at most 80
+  characters on one line).
+- **At most one agent plugin is on at a time.** Turning a second one on is refused with the name of
+  the one that is on.
+- The module exports one more function, `agent_turn`, with the same calling convention as
+  `discover`: one JSON document in, one JSON document out. A turn is pure computation: it has
+  **2 seconds**, whatever the plugin's configured timeout, and its answer is at most **256 KiB**.
+  A module that says `provides: "agent"` without the export is refused on upload.
+- **A turn has no network.** `epiak.http` refuses every request made during `agent_turn`, whatever
+  hosts the administrator approved for the plugin's other calls: a turn carries a person's
+  conversation, and anything the agent needs from outside it asks Epiak for, in its answer.
+
+**What comes in** (one object): `v` (1), `place` (`chat` or `investigation`), `lang`, `person` (name
+and role), `allowed` (the tools, hosts and steps this person may use here, now — computed by Epiak,
+never by the conversation), `subject` (the incident or host the conversation was opened about),
+`context` (what Epiak already knows, fenced as data), `history` (the turns so far: person, agent,
+tool, command, proposal; a tool's turn carries `refs`, the references its result gave and the only
+ones a fact may cite) and, on the second call of a step, `model` (what the administrator's model
+answered to your `ask_model`).
+
+**What may go out**: exactly one of
+
+| Answer | Meaning |
+|---|---|
+| `ask_model` | Epiak calls the administrator's model once (recorded, counted, capped) and calls you again with `model` set |
+| `say` | text for the person; with `conclusion`, `check_first` and `facts` it is drawn as the screen does; in an investigation, `evidence` names the steps a finding rests on |
+| `consult` | one read tool, run as the person who is asking (its arguments at most 8 KiB) |
+| `run` | one command on one host; Epiak classifies it and refuses what is not reading |
+| `propose` | a repair: the commands, what should be true after, the risk; from a conversation it always waits for the person's yes |
+| `end` | the step ends, with a reason for the record |
+
+Anything else — two kinds at once, an unknown field, an answer over the cap, a turn over 2 seconds —
+ends the step with a plain sentence to the person. A fact's `ref` must be a reference Epiak gave in
+a tool's result; an invented one is dropped and counted.
+
+**With the kit**: register `Agent` and `AgentInfo` beside `Describe`; `Discover` may be left out
+(the module then answers an empty list of objects). The types of the turn are `pluginkit.AgentIn`
+and `pluginkit.AgentOut`. Test a turn with `harness.Turn`:
+
+```go
+out := harness.Turn(t, wasm, pluginkit.AgentIn{V: 1, Place: pluginkit.PlaceChat, Lang: pluginkit.LangEN,
+	History: []pluginkit.AgentTurn{{Role: pluginkit.TurnPerson, Text: "Check the web1 alert"}}}, harness.Options{})
+```
+
+Without an agent plugin, Epiak has the probable cause and nothing else: no conversation, no access
+to hosts, no screen for them.
+
+## 6. Build, test locally, install
 
 **Native tests** call your functions directly (see `main_test.go` in the example and the template).
 
@@ -371,7 +441,7 @@ someone else's code that the project did not review, and no setting hides it. Th
 your own plugin. (The project key is not embedded yet, so every plugin is unofficial for now.) The
 project's tool `go run ./tools/signplugin -key private.key name.wasm` makes the signature file.
 
-## 6. For AI assistants
+## 7. For AI assistants
 
 Give the assistant this page and `pluginkit/template/AGENTS.md`, the source API's documentation, and
 a fake of its answers. Ask it to: copy the template; write `describe`, `test` and `discover`; write
@@ -381,7 +451,7 @@ field and what was expected. The rules it most often breaks: calling a host not 
 `hosts`; ids that change from run to run; a `parent` that is not in the answer; kinds and states
 outside the lists; secrets in logs.
 
-## 7. What a plugin cannot do
+## 8. What a plugin cannot do
 
 Act (start, stop, change); open sockets or run programs (no Docker socket, SNMP, SSH: those wait for
 plugins on the agent); read files or the environment; keep state between calls; be written for Epiak

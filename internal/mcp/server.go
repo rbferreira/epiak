@@ -176,7 +176,9 @@ func (s *Server) do(ctx context.Context, auth, method, target string, body []byt
 	if err != nil {
 		return http.StatusBadRequest, []byte(`{"code":"invalid_input","message":"bad request"}`)
 	}
-	req.Header.Set("Authorization", auth)
+	if auth != "" { // an in-process call as a signed-in person carries its principal in the context
+		req.Header.Set("Authorization", auth)
+	}
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")

@@ -10,7 +10,7 @@ ARCHES   := amd64 arm64
 # Licenses allowed for code linked into Epiak's binaries (ADR-0006, ADR-0012).
 ALLOWED_LICENSES := Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC,0BSD,MPL-2.0
 
-.PHONY: all build release ui ui-check ui-e2e headers checklab lint test pluginkit plugins vuln licenses size check bench-small bench-standard bench-standard-agents bench-agent clean
+.PHONY: all build release ui ui-check ui-e2e plugin-agent headers checklab lint test pluginkit plugins vuln licenses size check bench-small bench-standard bench-standard-agents bench-agent clean
 
 all: check
 
@@ -36,6 +36,8 @@ release:
 		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" \
 			-o bin/epiak-linux-$$arch ./cmd/epiak || exit 1; \
 	done
+	$(MAKE) plugins
+	@for p in $(PLUGINS); do cp bin/plugins/$$p.wasm bin/epiak-plugin-$$p.wasm || exit 1; done
 	cd bin && sha256sum epiak-* > SHA256SUMS
 
 # The UI (ADR-0009, spec 004): built into internal/webui/dist and embedded by the next Go build.
@@ -49,7 +51,13 @@ ui-check:
 	cd web/app && npm ci --no-fund --no-audit && npm run lint && npm test && npm run build && npm run check
 
 # Browser tests (spec 004, research R14) against a fresh Epiak with the UI built in, on amd64.
-ui-e2e: build
+# The agent plugin that some browser tests install and turn on (spec 109): built alone, without the
+# plugins' own tests, which `make plugins` runs.
+plugin-agent:
+	mkdir -p bin/plugins
+	cd plugins && GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -buildmode=c-shared -o ../bin/plugins/epibot.wasm ./epibot
+
+ui-e2e: build plugin-agent
 	cd web/app && npx playwright install --with-deps chromium && EPIAK_BIN=$(CURDIR)/bin/epiak-linux-amd64 npx playwright test
 
 headers:
@@ -77,7 +85,7 @@ pluginkit:
 # The official plugins (spec 071, ADR-0017): plugins/ is a Go module of its own too. They are built from
 # source to bin/plugins/*.wasm, never committed; their tests build them again, and need no real
 # Proxmox VE or Coolify (the proof against the simulators is in cmd/epiak/officialplugins_test.go).
-PLUGINS := proxmox coolify unifi
+PLUGINS := proxmox coolify unifi epibot
 plugins:
 	cd plugins && go vet ./... && go test -count=1 ./...
 	mkdir -p bin/plugins

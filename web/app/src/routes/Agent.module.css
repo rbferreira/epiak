@@ -1,0 +1,187 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The agent's conversation (spec 109), after the approved drawing: the person's conversations at
+   the left, the conversation at the right, the field at its foot. Tokens only: the look (spec 108) decides
+   the corners and what the panel is made of. On
+   a phone the list is a screen of its own before the conversation. */
+.primary { composes: primary from "../components/Button.module.css"; }
+.secondary { composes: secondary from "../components/Button.module.css"; }
+.quiet { composes: quiet from "../components/Button.module.css"; }
+.danger { composes: danger from "../components/Button.module.css"; }
+.menuButton { composes: icon from "../components/Button.module.css"; }
+
+.page { display: grid; gap: var(--gap); min-width: 0; }
+.chat {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 70dvh;
+  background: var(--bg);
+  border: 1px solid var(--surface-edge);
+  box-shadow: var(--surface-shadow);
+  border-radius: var(--r-panel);
+  -webkit-backdrop-filter: var(--surface-filter);
+  backdrop-filter: var(--surface-filter);
+}
+/* The glass looks make the whole conversation one panel; Instrument keeps the canvas behind the
+   conversation and a --panel column for the list. */
+[data-look^="glass"] .chat { background: var(--surface-ground); }
+
+/* ---- The list of conversations ---- */
+.convs {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+  padding: 12px;
+  background: var(--surface-cell);
+  border-right: 1px solid var(--surface-edge);
+  border-radius: var(--r-panel-in) 0 0 var(--r-panel-in);
+}
+.convs h2 { margin: 0 0 6px; font: 600 12px/1.2 var(--font); color: var(--muted); }
+.convs ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.convs .new { justify-self: stretch; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-width: 0; }
+.rowLink {
+  display: block;
+  min-width: 0;
+  min-height: var(--control-h);
+  position: relative;
+  isolation: isolate;
+  padding: 7px 8px 7px calc(8px + var(--rule-off));
+  border-radius: var(--r-small);
+  font: 400 13.5px/1.3 var(--font);
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rowLink:hover { background: var(--wash); }
+.rowLink[aria-current="page"] { background: var(--raised); color: var(--strong); }
+/* The selected row's rule is a small block placed by the look (as ProblemRule's): against the edge
+   and end to end in Instrument, inset and round in Glass B, so a round corner never cuts it. */
+.rowLink[aria-current="page"]::after { content: ""; position: absolute; z-index: -1; left: var(--rule-off); top: var(--rule-end); bottom: var(--rule-end); width: 3px; border-radius: var(--r-pill); background: var(--strong); pointer-events: none; }
+.none { margin: 0; font: 400 13px/1.4 var(--font); color: var(--muted); }
+/* A menu floats over content: solid in every look, only its corners are the look's. */
+.menu { z-index: 30; min-width: 180px; padding: 4px calc(var(--r-small) * 0.4); background: var(--raised); border: 1px solid var(--line-2); box-shadow: var(--float-shadow); border-radius: var(--r-panel); }
+.menuItem { display: block; padding: 9px 14px; font-size: 13.5px; cursor: pointer; outline: none; color: var(--crit); border-radius: var(--r-small); }
+.menuItem[data-highlighted] { background: var(--panel); }
+
+/* ---- The conversation ---- */
+.talk { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; }
+.phoneBack { display: none; }
+.talkHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; padding: 12px 16px; border-bottom: 1px solid var(--surface-edge); min-width: 0; }
+.talkHead h1 { margin: 0; font: 600 18px/1.2 var(--font); color: var(--strong); overflow-wrap: anywhere; }
+.subject { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font: 400 12px/1.3 var(--mono); color: var(--muted); }
+.subject a { color: var(--text); text-underline-offset: 3px; }
+.msgs { display: grid; gap: 16px; align-content: start; min-width: 0; padding: 16px; }
+.empty { align-self: start; }
+.me { display: grid; gap: 3px; justify-self: end; max-width: min(56ch, 90%); min-width: 0; }
+.meText {
+  margin: 0;
+  padding: 9px 12px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-small);
+  color: var(--strong);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.me time { justify-self: end; }
+.bot { display: grid; gap: 10px; max-width: 72ch; min-width: 0; }
+.bot p { margin: 0; overflow-wrap: anywhere; }
+.who { display: flex; gap: 8px; align-items: center; font: 600 12px/1.2 var(--font); color: var(--muted); }
+.who i { display: inline-block; width: 8px; height: 8px; background: var(--strong); transform: rotate(45deg); }
+.who time { margin-left: auto; }
+.text { white-space: pre-line; color: var(--text); }
+.note { color: var(--muted); font-size: 13px; }
+.quietLine { color: var(--muted); font-size: 12.5px; }
+.doing { margin: 0; font: 400 13px/1.4 var(--mono); color: var(--muted); }
+
+/* The folded line: what it consulted and ran. */
+.steps { border: 1px solid var(--line); background: var(--surface-ground); min-width: 0; border-radius: var(--r-small); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
+.steps > summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 10px;
+  font: 400 12.5px/1.3 var(--mono);
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+}
+.steps > summary::-webkit-details-marker { display: none; }
+.steps > summary::before { content: "▸"; }
+.steps[open] > summary::before { content: "▾"; }
+.stepList { margin: 0; padding: 4px 12px 10px 34px; display: grid; gap: 8px; font: 400 12.5px/1.4 var(--mono); color: var(--text); min-width: 0; }
+.stepList li { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.what { color: var(--strong); }
+.cmd { font: 500 12.5px/1.4 var(--mono); color: var(--strong); white-space: pre-wrap; overflow-wrap: anywhere; }
+.host { color: var(--muted); }
+.line { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; color: var(--muted); font: 400 12px/1.4 var(--font); }
+.out {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  max-height: 320px;
+  overflow: auto;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-small);
+  font: 400 12.5px/1.5 var(--mono);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sub > summary { cursor: pointer; font: 400 12px/1.4 var(--font); color: var(--muted); }
+
+/* The conclusion first, what to check under it, then the facts. */
+.concl { display: grid; gap: 8px; padding: 11px 13px; background: var(--raised); border-left: 3px solid var(--strong); border-radius: var(--r-small); }
+.concl .k { font: 600 11.5px/1 var(--font); color: var(--muted); }
+.concl .main { color: var(--strong); }
+.concl .first { color: var(--text); font-size: 14px; }
+.facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.facts li { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 4px 10px; align-items: baseline; font-size: 13.5px; min-width: 0; }
+.facts a { color: var(--text); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; overflow-wrap: anywhere; }
+.facts a:hover { text-decoration-color: var(--strong); }
+
+/* A proposal waits in the conversation until a person decides. */
+.proposal { display: grid; gap: 10px; padding: 12px 14px; background: var(--surface-ground); border: 1px solid var(--line-2); min-width: 0; border-radius: var(--r-small); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
+.proposal h3 { margin: 0; font: 600 13.5px/1.2 var(--font); color: var(--strong); }
+.proposalHead { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.label { font: 600 12px/1.2 var(--font); color: var(--muted); }
+.cmds { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cmds li { display: grid; gap: 3px; min-width: 0; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.error { margin: 0; color: var(--crit); font-size: 13px; }
+
+/* The field at the foot. */
+.compose { display: grid; gap: 10px; padding: 12px 16px; background: var(--surface-cell); border-top: 1px solid var(--surface-edge); border-radius: 0 0 var(--r-panel-in) 0; min-width: 0; }
+.sugg { display: flex; flex-wrap: wrap; gap: 6px; }
+.suggest.suggest { white-space: normal; text-align: left; height: auto; padding: 6px 12px; min-width: 0; max-width: 100%; line-height: 1.3; }
+.box { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.box textarea {
+  min-width: 0;
+  min-height: var(--control-h);
+  padding: 7px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-small);
+  background: var(--raised);
+  color: var(--text);
+  font: 400 14.5px/1.4 var(--font);
+  resize: none;
+}
+.box textarea:disabled { opacity: 0.6; }
+.foot { margin: 0; font: 400 12px/1.4 var(--mono); color: var(--muted); max-width: 72ch; overflow-wrap: anywhere; }
+
+@media (max-width: 760px) {
+  .chat { grid-template-columns: minmax(0, 1fr); }
+  .chat[data-view="list"] .talk { display: none; }
+  .chat[data-view="talk"] .convs { display: none; }
+  .chat[data-view="talk"] .phoneBack { display: block; padding: 10px 16px 0; }
+  .convs { border-right: 0; border-radius: var(--r-panel-in); }
+  .compose { border-radius: 0 0 var(--r-panel-in) var(--r-panel-in); }
+  .facts li { grid-template-columns: minmax(0, 1fr); }
+  .me { max-width: 100%; }
+}

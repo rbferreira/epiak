@@ -67,13 +67,16 @@ type Setting struct {
 
 // Description is what a plugin says about itself. Hosts lists the keys of the url settings whose
 // host the plugin reaches: Epiak lets it call those hosts, once the administrator approved them.
+// Provides and Agent are filled in by the kit when Plugin.Agent is set (spec 109).
 type Description struct {
-	ABI      string    `json:"abi"` // filled in by the kit
-	Name     string    `json:"name"`
-	Version  string    `json:"version"`
-	Title    string    `json:"title"`
-	Settings []Setting `json:"settings"`
-	Hosts    []string  `json:"hosts"`
+	ABI      string     `json:"abi"` // filled in by the kit
+	Name     string     `json:"name"`
+	Version  string     `json:"version"`
+	Title    string     `json:"title"`
+	Settings []Setting  `json:"settings"`
+	Hosts    []string   `json:"hosts"`
+	Provides string     `json:"provides,omitempty"`
+	Agent    *AgentInfo `json:"agent,omitempty"`
 }
 
 // Object is something a plugin found. Epiak turns it into a host, a dependency on its Parent and
@@ -148,11 +151,15 @@ func Errorf(code, format string, args ...any) *Error {
 }
 
 // Plugin is what an author provides. Test is optional: without it, Epiak's Test button runs
-// Discover and shows what it returned.
+// Discover and shows what it returned. Agent, with AgentInfo, makes the plugin an agent (spec
+// 109): describe then says provides "agent" and the module exports agent_turn; Discover may be
+// left out, and the module answers an empty list of objects.
 type Plugin struct {
-	Describe func() Description
-	Test     func(Settings) error
-	Discover func(Settings) ([]Object, error)
+	Describe  func() Description
+	Test      func(Settings) error
+	Discover  func(Settings) ([]Object, error)
+	Agent     func(AgentIn) AgentOut
+	AgentInfo *AgentInfo
 }
 
 var registered Plugin
@@ -194,6 +201,10 @@ func DescribeJSON() (out []byte) {
 	if d.Hosts == nil {
 		d.Hosts = []string{}
 	}
+	if registered.Agent != nil {
+		d.Provides = ProvidesAgent
+		d.Agent = registered.AgentInfo
+	}
 	return mustJSON(d)
 }
 
@@ -217,6 +228,9 @@ func TestJSON(in []byte) (out []byte) {
 func DiscoverJSON(in []byte) (out []byte) {
 	defer guard(&out)
 	if registered.Discover == nil {
+		if registered.Agent != nil {
+			return mustJSON(map[string]any{"objects": []Object{}}) // an agent-only plugin finds nothing
+		}
 		return mustJSON(errorBody{Error: &Error{Code: "no_discover", Message: "pluginkit.Register was not called with a Discover"}})
 	}
 	var s Settings

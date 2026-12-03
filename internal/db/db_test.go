@@ -237,6 +237,57 @@ func TestCopyClearAndRestoreHistory(t *testing.T) {
 	}
 }
 
+// TestConversationsStayOutOfABackupWithoutHistory: a conversation with the agent is private to the
+// people of one installation. A backup without history leaves it out with its entries and the
+// repair it proposed, and a restore without history neither fails on that repair nor brings the
+// conversation back.
+func TestConversationsStayOutOfABackupWithoutHistory(t *testing.T) {
+	d, path := openTemp(t)
+	ctx := context.Background()
+	err := d.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES (7, 'ana', 'x', 'operator', 'x', 'x');
+			INSERT INTO conversations (id, user_id, title, agent, created_at, updated_at) VALUES (3, 7, 'Check web1', 'Epibot', 'x', 'x');
+			INSERT INTO conversation_entries (conversation_id, seq, at, role, body) VALUES (3, 1, 'x', 'person', '{}');
+			INSERT INTO repair_proposals (conversation_id, host, commands, expect, risk, state, created_at, expires_at)
+				VALUES (3, 'web1', '[]', '', '', 'waiting', 'x', 'x')`)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp := filepath.Join(filepath.Dir(path), "copy.db")
+	if err := d.CopyTo(ctx, cp); err != nil {
+		t.Fatal(err)
+	}
+	counts := func(p string) [3]int {
+		c, _ := sql.Open("sqlite", dsn(p, true))
+		defer func() { _ = c.Close() }()
+		var n [3]int
+		for i, table := range []string{"conversations", "conversation_entries", "repair_proposals"} {
+			_ = c.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n[i])
+		}
+		return n
+	}
+	if n := counts(cp); n != [3]int{1, 1, 1} {
+		t.Fatalf("the full copy: %v", n)
+	}
+	if err := ClearHistory(ctx, cp); err != nil {
+		t.Fatal(err)
+	}
+	if n := counts(cp); n != [3]int{} {
+		t.Fatalf("a backup without history still holds a conversation: %v", n)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := CopyHistory(ctx, cp, path); err != nil {
+		t.Fatalf("a restore without history, over an installation with a conversation's repair: %v", err)
+	}
+	if n := counts(cp); n != [3]int{} {
+		t.Errorf("a restore without history carried a conversation over: %v", n)
+	}
+}
+
 // TestMigrateFromSchema1 upgrades a spec 001 database: its rows survive and the new columns get
 // their defaults (spec 002, T002).
 func TestMigrateFromSchema1(t *testing.T) {

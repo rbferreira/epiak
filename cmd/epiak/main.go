@@ -18,6 +18,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -25,6 +26,7 @@ import (
 
 	"github.com/rbferreira/epiak/internal/agentca"
 	"github.com/rbferreira/epiak/internal/agentdist"
+	"github.com/rbferreira/epiak/internal/agentloop"
 	"github.com/rbferreira/epiak/internal/agentproto"
 	"github.com/rbferreira/epiak/internal/agentsrv"
 	"github.com/rbferreira/epiak/internal/ai"
@@ -34,6 +36,7 @@ import (
 	"github.com/rbferreira/epiak/internal/backup"
 	"github.com/rbferreira/epiak/internal/cause"
 	"github.com/rbferreira/epiak/internal/charts"
+	"github.com/rbferreira/epiak/internal/chat"
 	"github.com/rbferreira/epiak/internal/checks"
 	"github.com/rbferreira/epiak/internal/clock"
 	"github.com/rbferreira/epiak/internal/collect"
@@ -47,10 +50,12 @@ import (
 	"github.com/rbferreira/epiak/internal/forecast"
 	"github.com/rbferreira/epiak/internal/healthreport"
 	"github.com/rbferreira/epiak/internal/heartbeat"
+	"github.com/rbferreira/epiak/internal/hostaccess"
 	"github.com/rbferreira/epiak/internal/hostalias"
 	"github.com/rbferreira/epiak/internal/i18n"
 	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/inventory"
+	"github.com/rbferreira/epiak/internal/investigate"
 	"github.com/rbferreira/epiak/internal/knowledge"
 	"github.com/rbferreira/epiak/internal/lifecycle"
 	"github.com/rbferreira/epiak/internal/notify"
@@ -838,6 +843,85 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		}
 	}
 	finder.found = assist.CauseFound
+	// Spec 104 (proof of concept): accesses that let the AI into a host over SSH. Nothing connects
+	// until an administrator gives an access and switches the feature on; what runs is decided by
+	// Epiak's classification, never by the model.
+	hostAccess := &hostaccess.Store{DB: database, Clock: clk, Sealer: sealer}
+	// Spec 109: an agent plugin thinks, Epiak acts. Without one there is no investigation and no
+	// conversation; with one, the investigation asks it for each move.
+	brains := agentBrains(plugReaders)
+	agentModels := &agentloop.AIModels{Runner: aiRunner, Store: aiStore}
+	incidentContext := func(ctx context.Context, id int64) (string, error) {
+		bu, err := bundles.ForIncident(ctx, id, knowledge.InstallationLanguage(ctx, database))
+		if err != nil {
+			return "", err
+		}
+		return bundles.Markdown(bu), nil
+	}
+	investigations := &investigate.Service{DB: database, Clock: clk, Log: log, Audit: auditLog, Access: hostAccess,
+		Thinker: &investigate.PluginThinker{Brains: brains, Models: agentModels,
+			Lang: func(ctx context.Context) string { return knowledge.InstallationLanguage(ctx, database) }},
+		Enabled: func(ctx context.Context) bool { _, ok := brains.Agent(ctx); return ok },
+		HostOf:  incidents.HostOf, CapReached: aiStore.CapReachedNow, Context: incidentContext,
+		Recheck: func(ctx context.Context, host, by string) { verifier.AfterAction(ctx, host, 0, "ai_repair", by) },
+		Watch: func(ctx context.Context, id int64, _ string) {
+			if err := watches.Taken(ctx, id); err != nil {
+				log.Info("the repair's fix is not watched", "incident", id, "err", err)
+			}
+		},
+		Draft: func(ctx context.Context, id int64, title, body string, fields map[string]string) {
+			host, _ := incidentHost(ctx, database, incidents.HostOf, id)
+			in := knowledge.Input{Type: knowledge.Resolution, Title: title, Body: body, Fields: fields, Incidents: []int64{id}}
+			if host != "" {
+				in.Subjects = []string{"host:" + host}
+			}
+			if _, err := kstore.CreateByAI(ctx, "epiak", in); err != nil {
+				log.Error("the repair's knowledge draft was not written", "incident", id, "err", err)
+			}
+		}}
+	investigations.Notify = func(ctx context.Context, id int64, host string, commands []string, ok bool) {
+		code := "repair_auto_ran"
+		if !ok {
+			code = "repair_auto_failed"
+		}
+		texts := map[string]string{}
+		for _, lang := range []string{"en", "pt-BR"} {
+			texts[lang] = catalog.Message(lang, code, map[string]any{"host": host, "commands": strings.Join(commands, "; ")})
+		}
+		watchMessage(ctx, database, notifier, id, texts, log)
+	}
+	conversations := chat.New(database, clk)
+	agentLoop := &agentloop.Service{Store: conversations, Brains: brains, Models: agentModels, Hosts: &agentloop.HostBridge{Inv: investigations},
+		Words: catalog, Audit: auditLog, Log: log, Context: incidentContext}
+	if n, err := agentLoop.Recover(ctx); err != nil {
+		log.Error("clearing the conversations a restart left working failed", "err", err)
+	} else if n > 0 {
+		log.Info("conversations a restart left working were put back to idle", "count", n)
+	}
+	go func() { // conversations are kept 30 days after their last entry
+		t := clk.NewTicker(24 * time.Hour)
+		defer t.Stop()
+		for {
+			if _, err := agentLoop.Prune(ctx); err != nil && ctx.Err() == nil {
+				log.Error("pruning conversations failed", "err", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C():
+			}
+		}
+	}()
+	if err := investigations.Interrupted(ctx); err != nil {
+		log.Error("closing the AI's interrupted sessions failed", "err", err)
+	}
+	go investigations.RunAuto(ctx, 15*time.Second, func(ctx context.Context, id int64, host string) bool {
+		if incidents.FromSettling(id) {
+			return false
+		}
+		h, err := inv.GetHost(ctx, host)
+		return err == nil && !h.Disabled && !h.StoppedNormal
+	})
 	go finder.run(ctx)
 	go aiRunner.Run(ctx)
 	go assist.RunSummaries(ctx)
@@ -946,10 +1030,13 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		Agents: agents, Ports: ports, AgentDist: dist, Events: hub, Panels: panelStore, Charts: charts.New(database, clk, engine.Validate), Views: views.New(database, clk),
 		Knowledge: kstore, Retriever: retriever, Bundles: bundles,
 		Causes: causeStore, CauseWords: causeWords, Watch: watches, AI: aiStore, AIRunner: aiRunner, Assist: assist, Offsite: offsiteStore,
+		HostAccess: hostAccess, Investigations: investigations, Agent: agentLoop, Conversations: conversations,
 		Heartbeat: heartbeats, HealthReports: healthReports,
 		StatusPages: statusStore, StatusLimit: &statuspages.Limiter{Clock: clk},
 		StatusBuilder: &statuspages.Builder{DB: database, Clock: clk, Inventory: inv, States: incidents, Series: engine},
 		RemoteWrite:   &remotewrite.Receiver{Writer: series, Clock: clk}, Traffic: traffic, Discovery: discoveries}
+	// The agent's read tools run as the people who ask.
+	agentLoop.Tools = api.NewAgentTools(restAPI, catalog)
 	packageChanged.Store(restAPI) // discovery's hosts tell the API from here on
 	restAPI.Register()
 	(&promapi.API{Engine: engine, Authenticate: restAPI.Authenticate, PanelMay: restAPI.PanelMay, Metadata: collector.Metadata, Clock: clk, Log: log}).Register(srv.Handle)
@@ -993,6 +1080,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	scheduler.Stop()
 	stopMonitoring()
 	monitors.Wait()
+	agentLoop.Wait() // a conversation's step in the middle is finished within its bounds
 	collector.Stop() // marks every series stale before the storage closes
 	// The readers write series too, and mark theirs stale when they stop: they stop here, before the
 	// storage closes, not in their deferred Stop, which runs after it (the deferred calls then find
@@ -1088,4 +1176,13 @@ func checkDataDir(dir string) error {
 		return fmt.Errorf("data directory %s: %w", dir, err)
 	}
 	return nil
+}
+
+// incidentHost is the host an incident is about, by its root (spec 104).
+func incidentHost(ctx context.Context, database *db.DB, hostOf func(string) (string, bool), id int64) (string, bool) {
+	var root string
+	if err := database.Read().QueryRowContext(ctx, `SELECT root FROM incidents WHERE id = ?`, id).Scan(&root); err != nil {
+		return "", false
+	}
+	return hostOf(root)
 }

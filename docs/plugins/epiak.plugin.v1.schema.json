@@ -43,6 +43,34 @@
           "type": "array",
           "items": { "type": "string" },
           "uniqueItems": true
+        },
+        "provides": {
+          "description": "The kind of plugin besides a discovery one: an agent (epiak.agent/v1, spec 109), which also exports agent_turn. Absent for a discovery plugin.",
+          "enum": ["agent"]
+        },
+        "agent": { "$ref": "#/$defs/agent" }
+      },
+      "allOf": [
+        { "if": { "required": ["provides"] }, "then": { "required": ["agent"] } },
+        { "if": { "required": ["agent"] }, "then": { "required": ["provides"] } }
+      ],
+      "additionalProperties": false
+    },
+    "agent": {
+      "description": "The agent block of describe, present exactly when provides is \"agent\": the name the person sees and the questions offered when a conversation is empty. The character rules of the name (letters, digits, spaces, - and _, starting with a letter) are enforced by Epiak.",
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "suggestions": {
+          "description": "By language: at most 4 questions, each 1 to 80 characters on one line.",
+          "type": "object",
+          "propertyNames": { "enum": ["en", "pt-BR"] },
+          "additionalProperties": {
+            "type": "array",
+            "maxItems": 4,
+            "items": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[^\\n\\r]+$" }
+          }
         }
       },
       "additionalProperties": false

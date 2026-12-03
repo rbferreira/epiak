@@ -17,10 +17,16 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/rbferreira/epiak/internal/agentapi"
 )
 
 // ABI is the interface version of describe's answer.
 const ABI = "epiak.plugin/v1"
+
+// ProvidesAgent is the one kind of plugin besides a discovery one: it also exports agent_turn
+// (epiak.agent/v1, spec 109).
+const ProvidesAgent = "agent"
 
 // Setting types a plugin may ask for.
 const (
@@ -74,14 +80,18 @@ type SettingDef struct {
 	Required bool   `json:"required"`
 }
 
-// Describe is a plugin's answer to `describe`: what it is and what it asks for.
+// Describe is a plugin's answer to `describe`: what it is and what it asks for. Provides is ""
+// for a discovery plugin and "agent" for one that also holds an agent; Agent is its block, present
+// exactly when Provides is "agent" (spec 109).
 type Describe struct {
-	ABI      string       `json:"abi"`
-	Name     string       `json:"name"`
-	Version  string       `json:"version"`
-	Title    string       `json:"title"`
-	Settings []SettingDef `json:"settings"`
-	Hosts    []string     `json:"hosts"` // keys of url settings whose host the plugin reaches
+	ABI      string          `json:"abi"`
+	Name     string          `json:"name"`
+	Version  string          `json:"version"`
+	Title    string          `json:"title"`
+	Settings []SettingDef    `json:"settings"`
+	Hosts    []string        `json:"hosts"` // keys of url settings whose host the plugin reaches
+	Provides string          `json:"provides,omitempty"`
+	Agent    *agentapi.Agent `json:"agent,omitempty"`
 }
 
 // Object is something a plugin found (ADR-0017).
@@ -136,6 +146,7 @@ const (
 	CodeTooLarge     = "plugin_too_large"
 	CodeBadImport    = "plugin_bad_import"
 	CodeBadSignature = "plugin_bad_signature"
+	CodeBadAgent     = "plugin_bad_agent"
 )
 
 // RefusedError says why a module was not installed.
@@ -218,6 +229,21 @@ func (d *Describe) Validate() error {
 			return bad("describe.hosts[%d] %q is repeated", i, h)
 		}
 		seen[h] = true
+	}
+	switch d.Provides {
+	case "", ProvidesAgent:
+	default:
+		return refuse(CodeBadAgent, "describe.provides %q must be %q or absent", d.Provides, ProvidesAgent)
+	}
+	if d.Provides == ProvidesAgent {
+		if d.Agent == nil {
+			return refuse(CodeBadAgent, "describe.provides is %q but there is no agent block", ProvidesAgent)
+		}
+		if err := d.Agent.Validate(); err != nil {
+			return refuse(CodeBadAgent, "describe.agent is not acceptable: %v", err)
+		}
+	} else if d.Agent != nil {
+		return refuse(CodeBadAgent, "describe has an agent block but provides is not %q", ProvidesAgent)
 	}
 	if d.Settings == nil {
 		d.Settings = []SettingDef{}

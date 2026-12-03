@@ -11,6 +11,10 @@ Escrever um, em Go, está em [Escrevendo plugins do Epiak](../../plugins/pt-BR/g
 de Proxmox VE e de Coolify do próprio Epiak continuam embutidos; eles passam para este contrato mais
 tarde.
 
+Um plugin também pode fornecer um **agente** com quem conversar, como faz o [Epibot](epibot.md). Os
+plugins do próprio projeto são publicados a cada versão, um módulo cada
+(`epiak-plugin-<nome>.wasm`), assinados junto com os outros arquivos da versão.
+
 ## Instalando
 
 Só um administrador instala, configura e ativa um plugin. **Plugins** é um grupo à parte no índice de

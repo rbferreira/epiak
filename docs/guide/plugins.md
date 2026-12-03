@@ -10,6 +10,10 @@ only the hosts you approve. It only reads; it never starts, stops or changes any
 Writing one, in Go, is covered in [Writing Epiak plugins](../plugins/guide.md). Epiak's own readers of
 Proxmox VE and Coolify are still built in; they move behind this contract later.
 
+A plugin can also provide an **agent** to talk to, as [Epibot](epibot.md) does. The project's own
+plugins are published with every release, one module each (`epiak-plugin-<name>.wasm`), signed
+with the other release files.
+
 ## Installing
 
 Only an administrator installs, configures and activates a plugin. **Plugins** is a group of its own

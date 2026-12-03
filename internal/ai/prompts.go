@@ -73,12 +73,23 @@ func Body(feature, model, lang, user string) []byte {
 // BodyFor is Body with structured output asked for or not: the runner leaves it out for a
 // provider that refused it (FR-006).
 func BodyFor(feature, model, lang, user string, structured bool) []byte {
+	return BodyWith(feature, model, lang, "", user, Schema(feature), structured)
+}
+
+// BodyWith is BodyFor for a call that brings its own instructions and schema, as an agent plugin's
+// ask_model does (spec 109). A system given replaces the feature's instructions; Epiak's sentence
+// about fenced text follows it, and the language is the plugin's to keep. Without one it is BodyFor.
+func BodyWith(feature, model, lang, system, user string, schema map[string]any, structured bool) []byte {
+	sys := Instructions(feature, lang)
+	if system != "" {
+		sys = system + " " + untrusted.Rule
+	}
 	r := request{Model: model, Temperature: 0.2, Messages: []message{
-		{Role: "system", Content: Instructions(feature, lang)},
+		{Role: "system", Content: sys},
 		{Role: "user", Content: user},
 	}}
-	if sc := Schema(feature); structured && sc != nil {
-		r.ResponseFormat = &responseFormat{Type: "json_schema", JSONSchema: map[string]any{"name": feature, "strict": true, "schema": sc}}
+	if structured && schema != nil {
+		r.ResponseFormat = &responseFormat{Type: "json_schema", JSONSchema: map[string]any{"name": feature, "strict": true, "schema": schema}}
 	}
 	b, _ := json.Marshal(r)
 	return b

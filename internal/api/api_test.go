@@ -37,10 +37,12 @@ import (
 	"github.com/rbferreira/epiak/internal/db"
 	"github.com/rbferreira/epiak/internal/discovery"
 	"github.com/rbferreira/epiak/internal/healthreport"
+	"github.com/rbferreira/epiak/internal/hostaccess"
 	"github.com/rbferreira/epiak/internal/hostalias"
 	"github.com/rbferreira/epiak/internal/i18n"
 	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/inventory"
+	"github.com/rbferreira/epiak/internal/investigate"
 	"github.com/rbferreira/epiak/internal/knowledge"
 	"github.com/rbferreira/epiak/internal/notify"
 	"github.com/rbferreira/epiak/internal/offsite"
@@ -99,6 +101,8 @@ type env struct {
 	series *tsstore.Store
 	// oneTime is the first administrator's one-time password when newEnv had no password (spec 082).
 	oneTime string
+	// agent is the fake agent plugin behind the conversations (spec 109), off by default.
+	agent *testAgent
 }
 
 // openDB opens the database of a test environment; a test swaps it to count queries (spec 073).
@@ -233,6 +237,11 @@ func newEnv(t testing.TB, adminPassword string) *env {
 	a.Watch = &watch.Service{DB: d, Clock: clk, Log: log, Query: a.Query.(*query.Engine), Threshold: a.Thresholds.Get, Checks: inv.Enabled,
 		Graph: eng.Graph, Catalog: cat, Name: rend.Name, Watched: rend.Watched, Audit: a.Audit,
 		Language: func(ctx context.Context) string { return knowledge.InstallationLanguage(ctx, d) }}
+	// Spec 104: accesses to hosts and the AI's sessions there.
+	a.HostAccess = &hostaccess.Store{DB: d, Clock: clk, Sealer: sealer}
+	a.Investigations = &investigate.Service{DB: d, Clock: clk, Log: log, Audit: a.Audit, Access: a.HostAccess,
+		Thinker: &investigate.ModelThinker{Runner: a.AIRunner}, HostOf: eng.HostOf}
+	ta := wireAgent(a, cat) // spec 109: an agent plugin that is off until a test turns it on
 	a.Assist.Proposed = func(ctx context.Context, id int64, w ai.WatchIdea, model string) {
 		_ = a.Watch.Propose(ctx, id, w.Condition, w.Fact, w.Value, w.Minutes, w.Times, model)
 	}
@@ -244,7 +253,7 @@ func newEnv(t testing.TB, adminPassword string) *env {
 	a.Register()
 	srvTS := httptest.NewTLSServer(srv.Handler())
 	t.Cleanup(srvTS.Close)
-	return &env{t: t, api: a, ts: srvTS, clock: clk, audit: a.Audit, ai: fake, aiURL: fakeSrv.URL, series: ts, oneTime: first.OneTimePassword}
+	return &env{t: t, api: a, ts: srvTS, clock: clk, audit: a.Audit, ai: fake, aiURL: fakeSrv.URL, series: ts, oneTime: first.OneTimePassword, agent: ta}
 }
 
 // client is a browser-like client: it keeps cookies and sends the CSRF header after login.

@@ -1,0 +1,260 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 104 (proof of concept)
+  version: 0.104.0
+  description: >
+    Accesses that let the AI into a host over SSH, and its sessions on an incident: the deep
+    diagnosis, the proposed repair, its approval or decline. Errors and authentication are as in
+    specs 001 and 004. Times are RFC 3339 in UTC. The private key of an access is never in any answer.
+paths:
+  /ai/host-access:
+    get:
+      summary: The feature's switch (administrator)
+      responses:
+        "200": { description: The switch, with its version in ETag, content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } } }
+    put:
+      summary: Switch the feature on or off (administrator, session, re-authentication)
+      description: Switching it on needs an AI provider (ai_no_provider otherwise).
+      parameters:
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [enabled], properties: { enabled: { type: boolean } } }
+      responses:
+        "200": { description: The switch, content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } } }
+        "403": { description: "reauth_required" }
+        "409": { description: "ai_no_provider, version_conflict" }
+  /ai/host-accesses:
+    get:
+      summary: Every access (administrator)
+      responses:
+        "200": { description: The accesses by name, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Access" } } } } }
+    post:
+      summary: Add an access (administrator, session; re-authentication for repair_auto)
+      description: >
+        Epiak makes an Ed25519 key pair unless private_key is given (a key without a passphrase).
+        The answer holds the public key line to paste in the user's authorized_keys.
+      requestBody:
+        content: { application/json: { schema: { $ref: "#/components/schemas/AccessInput" } } }
+      responses:
+        "201": { description: The access, content: { application/json: { schema: { $ref: "#/components/schemas/Access" } } } }
+        "400": { description: "host_access_* field errors, invalid_choice, out_of_range" }
+        "403": { description: "reauth_required (repair_auto)" }
+  /ai/host-accesses/{id}:
+    get:
+      summary: One access (administrator)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: The access, content: { application/json: { schema: { $ref: "#/components/schemas/Access" } } } }
+        "404": { description: "not_found" }
+    put:
+      summary: Change an access (administrator, session; re-authentication when it becomes repair_auto)
+      description: A mode with sudo is refused on a host where the last Test found none (host_access_no_sudo).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { $ref: "#/components/schemas/AccessInput" } } }
+      responses:
+        "200": { description: The access, content: { application/json: { schema: { $ref: "#/components/schemas/Access" } } } }
+        "400": { description: "host_access_* field errors" }
+        "409": { description: "version_conflict" }
+    delete:
+      summary: Remove an access and its key (administrator, session)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Removed }
+  /ai/host-accesses/{id}/hosts/{host}/test:
+    post:
+      summary: Test the access on one host (administrator, session)
+      description: >
+        With no approved host key, Epiak reads the host's key and returns it to be approved, signing
+        in to nothing. With one, it signs in and says who the user is, whether sudo works without a
+        password, and the system. A changed host key refuses the connection (host_key_changed);
+        nothing is retried by itself.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: host, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: What the Test found, content: { application/json: { schema: { $ref: "#/components/schemas/TestResult" } } } }
+        "409": { description: "host_key_changed, host_access_root_user" }
+        "502": { description: "host_access_test_failed" }
+  /ai/host-accesses/{id}/hosts/{host}/approve:
+    post:
+      summary: Approve the host key a Test showed (administrator, session)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: host, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fingerprint]
+              properties: { fingerprint: { type: string }, key_type: { type: string } }
+      responses:
+        "200": { description: The access, content: { application/json: { schema: { $ref: "#/components/schemas/Access" } } } }
+  /incidents/{id}/investigations:
+    get:
+      summary: The AI's sessions on an incident (viewer; outputs for operators only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: The sessions, newest first, and whether one can start
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessions: { type: array, items: { $ref: "#/components/schemas/Session" } }
+                  available: { type: boolean, description: the incident's host has a ready access and the feature is on }
+                  mode: { type: string, description: "the effective mode there: diagnose, repair_ask or repair_auto" }
+    post:
+      summary: Start investigating with the AI (operator)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "202": { description: The session, running, content: { application/json: { schema: { $ref: "#/components/schemas/Session" } } } }
+        "409": { description: "host_ai_off, host_ai_no_access, host_ai_not_ready, investigation_running, investigation_no_host, incident_not_open" }
+  /investigations/{id}:
+    get:
+      summary: One session (viewer; outputs for operators only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: The session, content: { application/json: { schema: { $ref: "#/components/schemas/Session" } } } }
+  /investigations/{id}/approve:
+    post:
+      summary: Approve and run the proposed repair (operator, session)
+      description: The commands run in order and stop at the first that fails; each is classified again when it runs.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: The session, content: { application/json: { schema: { $ref: "#/components/schemas/Session" } } } }
+        "409": { description: "repair_no_proposal, repair_expired, repair_mode_changed" }
+  /investigations/{id}/decline:
+    post:
+      summary: Decline the proposed repair (operator)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { reason: { type: string, maxLength: 500 } } }
+      responses:
+        "200": { description: The session, content: { application/json: { schema: { $ref: "#/components/schemas/Session" } } } }
+  /investigations/{id}/rating:
+    post:
+      summary: Rate the finding (operator)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [verdict], properties: { verdict: { type: string, enum: [up, down] } } }
+      responses:
+        "200": { description: The session, content: { application/json: { schema: { $ref: "#/components/schemas/Session" } } } }
+components:
+  schemas:
+    Settings:
+      type: object
+      properties: { enabled: { type: boolean }, version: { type: integer } }
+    AccessInput:
+      type: object
+      required: [name, user, mode, hosts]
+      properties:
+        name: { type: string, maxLength: 100 }
+        user: { type: string, description: "a Linux user name; never root" }
+        port: { type: integer, default: 22 }
+        mode: { type: string, enum: [diagnose, repair_ask, repair_auto] }
+        hosts: { type: array, items: { type: string } }
+        private_key: { type: string, description: "write-only: an OpenSSH or PEM private key without a passphrase" }
+    Access:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        user: { type: string }
+        port: { type: integer }
+        mode: { type: string, enum: [diagnose, repair_ask, repair_auto] }
+        public_key: { type: string, description: the line to paste in authorized_keys }
+        hosts:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              host_key: { type: string, description: "the approved SHA256 fingerprint, empty until one is" }
+              host_key_type: { type: string }
+              approved_by: { type: string }
+              approved_at: { type: string, format: date-time }
+              tested_at: { type: string, format: date-time }
+              test_user: { type: string }
+              test_sudo: { type: boolean }
+              test_system: { type: string }
+              effective_mode: { type: string, description: "the access' mode, or diagnose where the user has no sudo or was never tested" }
+        version: { type: integer }
+    TestResult:
+      type: object
+      properties:
+        host: { type: string }
+        fingerprint: { type: string }
+        key_type: { type: string }
+        needs_approval: { type: boolean }
+        changed: { type: boolean }
+        found: { type: object, properties: { user: { type: string }, sudo: { type: boolean }, system: { type: string } } }
+        mode: { type: string }
+        mode_reduced: { type: boolean }
+    Step:
+      type: object
+      properties:
+        phase: { type: string, enum: [diagnosis, repair] }
+        command: { type: string }
+        reason: { type: string }
+        class: { type: string, enum: [read, safe_repair, needs_person, never] }
+        rule: { type: string }
+        ran: { type: boolean }
+        refusal: { type: string, description: the rule that refused it }
+        exit: { type: integer }
+        output: { type: string, description: "redacted, at most 8 KiB; empty for a viewer" }
+        cut: { type: integer }
+        duration_ms: { type: integer }
+    Session:
+      type: object
+      properties:
+        id: { type: integer }
+        incident_id: { type: integer }
+        host: { type: string }
+        mode: { type: string }
+        trigger: { type: string, description: "auto, or who started it" }
+        state: { type: string, enum: [running, done, failed] }
+        end_reason: { type: string, enum: [finding, bound_commands, bound_time, bound_cap, model_failed, connect_failed, host_key_changed, interrupted] }
+        finding:
+          type: [object, "null"]
+          properties:
+            problem: { type: string }
+            evidence: { type: array, items: { type: integer }, description: step numbers from 1 }
+            fix: { type: string }
+        steps: { type: array, items: { $ref: "#/components/schemas/Step" } }
+        proposal:
+          type: [object, "null"]
+          properties:
+            commands:
+              type: array
+              items:
+                type: object
+                properties: { command: { type: string }, what: { type: string }, class: { type: string }, rule: { type: string }, alone: { type: boolean } }
+            expect: { type: string }
+            risk: { type: string }
+            state: { type: string, enum: [waiting, running, ran, failed, declined, expired, refused] }
+            refusal: { type: string }
+            automatic: { type: boolean }
+            decided_by: { type: string }
+            expires_at: { type: string, format: date-time }
+        rating: { type: string, enum: [up, down] }
+        outputs: { type: boolean }

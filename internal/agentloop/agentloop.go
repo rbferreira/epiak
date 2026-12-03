@@ -1,0 +1,388 @@
+// Copyright The Epiak Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// Package agentloop runs one step of a conversation with an agent plugin (spec 109, ADR-0022): the
+// plugin thinks, Epiak acts. A step goes from a person's message to the agent's answer. Each turn the
+// plugin asks for one thing (the model, a read tool, a command, a repair, or to speak) and this
+// package decides whether it may have it.
+//
+// Two rules decide every doubt here. Nothing runs on a host except through the Hosts interface,
+// which the server backs with internal/investigate and so with internal/hostcmd's classification;
+// and nothing that came from a conversation, a tool's result or a command's output ever decides what
+// is allowed: the tools and hosts the plugin may use are computed again, from the person's role and
+// the accesses, at every turn.
+package agentloop
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rbferreira/epiak/internal/agentapi"
+	"github.com/rbferreira/epiak/internal/audit"
+	"github.com/rbferreira/epiak/internal/chat"
+)
+
+// Brain and Brains are the agent plugin that is on, if any (see agentapi).
+type (
+	Brain  = agentapi.Brain
+	Brains = agentapi.Brains
+)
+
+// The bounds of a step (spec 109, "What Epiak does with each answer"), and the cuts of what is given
+// back to the plugin: bytes of a tool's result, of a command's output, of the whole history and of
+// a result kept in its entry.
+const (
+	MaxTurns       = 12
+	MaxConsults    = 8
+	MaxCommands    = 6
+	MaxModelAsks   = 2
+	StepTimeout    = 3 * time.Minute
+	Retention      = 30 * 24 * time.Hour
+	MaxMessage     = 4000
+	maxResult      = 16 << 10
+	maxOutput      = 8 << 10
+	maxHistory     = 96 << 10
+	maxHistoryItem = 100
+	maxStored      = 8 << 10
+)
+
+// Errors a caller maps to an answer.
+var (
+	ErrNoAgent     = errors.New("agentloop: no agent plugin is on")
+	ErrEmptyText   = errors.New("agentloop: the message is empty")
+	ErrTextTooLong = errors.New("agentloop: the message is too long")
+	ErrForbidden   = errors.New("agentloop: only an operator or an administrator may do this")
+	ErrBusy        = chat.ErrBusy
+	ErrNotFound    = chat.ErrNotFound
+	// ErrCapReached and ErrFeatureOff are what a Models implementation says when the model may not
+	// be asked.
+	ErrCapReached = errors.New("agentloop: the monthly token cap is reached")
+	ErrFeatureOff = errors.New("agentloop: the agent feature is off")
+)
+
+// Person is who asks. Role is an agentapi role; Language is en or pt-BR.
+type Person struct {
+	ID       int64
+	Name     string
+	Role     string
+	Language string
+}
+
+// MayRun says whether this person may have commands run and repairs approved.
+func (p Person) MayRun() bool { return p.Role == agentapi.RoleOperator || p.Role == agentapi.RoleAdmin }
+
+// Ref is a reference a tool's result gave, and where it opens in the interface ("" when it does not).
+type Ref struct {
+	Ref string `json:"ref"`
+	To  string `json:"to,omitempty"`
+}
+
+// Conversations is the store of conversations (chat.Store).
+type Conversations interface {
+	Create(ctx context.Context, userID int64, title string, subject chat.Subject, agent string) (chat.Conversation, error)
+	Get(ctx context.Context, userID, id int64) (chat.Conversation, []chat.Entry, error)
+	Append(ctx context.Context, userID, id int64, role string, body any, tokensIn, tokensOut int) (chat.Entry, error)
+	SetWorking(ctx context.Context, userID, id int64, working bool) error
+	Delete(ctx context.Context, userID, id int64) error
+	Prune(ctx context.Context, keep time.Duration) (int, error)
+	ClearStale(ctx context.Context, olderThan time.Duration) (int, error)
+}
+
+// Models asks the administrator's model, recorded and counted (ADR-0016). It says ErrCapReached
+// when the monthly cap is used up and ErrFeatureOff when the feature is off.
+type Models interface {
+	Ask(ctx context.Context, feature, system, user string, schema json.RawMessage, incidentID int64) (text string, tokensIn, tokensOut int, err error)
+}
+
+// Tools are the read tools, run as the person who asks.
+type Tools interface {
+	// List is the tools this person may be offered; none of them writes.
+	List(p Person) []agentapi.Tool
+	// Run runs one as the person, with that person's role. result is the tool's JSON, summary one
+	// plain line in the person's language, refs what a fact may cite.
+	Run(ctx context.Context, p Person, name string, args json.RawMessage) (result, summary string, refs []Ref, err error)
+}
+
+// CommandResult is one reading command's end. Rule is set, and Ran false, when it was refused.
+type CommandResult struct {
+	Class  string
+	Rule   string
+	Ran    bool
+	Exit   *int
+	Output string
+	Cut    int
+}
+
+// ProposeIn is a repair the plugin proposed.
+type ProposeIn struct {
+	ConversationID int64
+	Incident       int64
+	Host           string
+	Problem        string
+	Commands       []agentapi.ProposedCommand
+	Expect, Risk   string
+}
+
+// PCommand is one command of a proposal with Epiak's classification.
+type PCommand struct {
+	Command string `json:"command"`
+	What    string `json:"what,omitempty"`
+	Class   string `json:"class"`
+	Rule    string `json:"-"`
+}
+
+// OutcomeStep is what one command of an approved proposal did.
+type OutcomeStep struct {
+	Command string `json:"command"`
+	Exit    int    `json:"exit"`
+	Output  string `json:"output,omitempty" i18n:"external"`
+}
+
+// Proposal is a repair as it stands: states are those of the proposals table (waiting, running, ran,
+// failed, declined, expired, refused).
+type Proposal struct {
+	ID        int64
+	Host      string
+	Problem   string
+	Commands  []PCommand
+	Expect    string
+	Risk      string
+	State     string
+	Refusal   string
+	Outcome   []OutcomeStep
+	Recovered *bool
+}
+
+// Hosts is the one way to a host. Every command it runs has passed the classification of
+// internal/hostcmd; this package never reaches a host any other way.
+type Hosts interface {
+	// Allowed is the hosts this person may have looked into now, with their access's mode.
+	Allowed(ctx context.Context, p Person) []agentapi.Host
+	// Run runs one reading command. An error means the host could not be reached.
+	Run(ctx context.Context, p Person, conversationID int64, host, command, reason string) (CommandResult, error)
+	// Propose keeps a repair: it always waits for the person, whatever the access's mode.
+	Propose(ctx context.Context, p Person, in ProposeIn) (Proposal, error)
+	// Decide approves or rejects a waiting proposal of the conversation. On approval it returns what
+	// carries the repair out and waits for it.
+	Decide(ctx context.Context, p Person, conversationID, proposalID int64, approve bool) (run func(), err error)
+	// Proposal reads a proposal of the conversation as it stands.
+	Proposal(ctx context.Context, conversationID, proposalID int64) (Proposal, error)
+}
+
+// Messages words what Epiak says itself, in the person's language (the catalogs).
+type Messages interface {
+	Message(lang, code string, params map[string]any) string
+}
+
+// Auditor records what happened, never what was said.
+type Auditor interface {
+	Record(ctx context.Context, e audit.Entry) error
+}
+
+// Doing is what the running step is doing now, for the screen's line.
+type Doing struct {
+	Kind string `json:"kind"` // model, consult, run, repair
+	What string `json:"what,omitempty" i18n:"translated"`
+}
+
+// Service runs the steps of conversations.
+type Service struct {
+	Store  Conversations
+	Brains Brains
+	Models Models
+	Tools  Tools
+	Hosts  Hosts
+	Words  Messages
+	Audit  Auditor
+	Log    *slog.Logger
+	// Context is the incident's context document, what the probable cause receives; nil: none.
+	Context func(ctx context.Context, incidentID int64) (string, error)
+	// Timeout bounds a step; 0: StepTimeout.
+	Timeout time.Duration
+
+	wg    sync.WaitGroup
+	mu    sync.Mutex
+	doing map[int64]Doing
+}
+
+// Wait waits for the steps running in the background, for a clean stop.
+func (s *Service) Wait() { s.wg.Wait() }
+
+// Agent says which agent plugin is on, if any.
+func (s *Service) Agent(ctx context.Context) (Brain, bool) {
+	if s.Brains == nil {
+		return nil, false
+	}
+	return s.Brains.Agent(ctx)
+}
+
+// Recover puts back to idle the conversations a restart left working: no step survives one.
+func (s *Service) Recover(ctx context.Context) (int, error) { return s.Store.ClearStale(ctx, 0) }
+
+// Prune deletes the conversations whose last entry is 30 days old.
+func (s *Service) Prune(ctx context.Context) (int, error) { return s.Store.Prune(ctx, Retention) }
+
+// Doing says what the step running on a conversation is doing, if one runs.
+func (s *Service) Doing(conversationID int64) (Doing, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d, ok := s.doing[conversationID]
+	return d, ok
+}
+
+func (s *Service) setDoing(id int64, d Doing) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.doing == nil {
+		s.doing = map[int64]Doing{}
+	}
+	s.doing[id] = d
+}
+
+func (s *Service) clearDoing(id int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.doing, id)
+}
+
+func (s *Service) logf(msg string, args ...any) {
+	if s.Log != nil {
+		s.Log.Warn(msg, args...)
+	}
+}
+
+func cleanText(text string) (string, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return "", ErrEmptyText
+	}
+	if len(text) > MaxMessage {
+		return "", ErrTextTooLong
+	}
+	return text, nil
+}
+
+// Start opens a conversation with the person's first question and begins its step in the
+// background. The conversation comes back already working.
+func (s *Service) Start(ctx context.Context, p Person, text string, subject chat.Subject) (chat.Conversation, error) {
+	text, err := cleanText(text)
+	if err != nil {
+		return chat.Conversation{}, err
+	}
+	brain, ok := s.Agent(ctx)
+	if !ok {
+		return chat.Conversation{}, ErrNoAgent
+	}
+	c, err := s.Store.Create(ctx, p.ID, text, subject, brain.Name())
+	if err != nil {
+		return chat.Conversation{}, err
+	}
+	if err := s.begin(ctx, p, c.ID, text); err != nil {
+		_ = s.Store.Delete(ctx, p.ID, c.ID) // nothing was asked in it: it is not left in the list
+		return chat.Conversation{}, err
+	}
+	got, _, err := s.Store.Get(ctx, p.ID, c.ID)
+	return got, err
+}
+
+// Say adds the person's message to one of their conversations and begins its step. A conversation
+// runs one step at a time: while one runs it answers ErrBusy.
+func (s *Service) Say(ctx context.Context, p Person, conversationID int64, text string) error {
+	text, err := cleanText(text)
+	if err != nil {
+		return err
+	}
+	if _, ok := s.Agent(ctx); !ok {
+		return ErrNoAgent
+	}
+	return s.begin(ctx, p, conversationID, text)
+}
+
+// begin marks the conversation working, writes the person's entry and starts the step.
+func (s *Service) begin(ctx context.Context, p Person, id int64, text string) error {
+	if err := s.Store.SetWorking(ctx, p.ID, id, true); err != nil {
+		return err
+	}
+	if _, err := s.Store.Append(ctx, p.ID, id, "person", map[string]string{"text": text}, 0, 0); err != nil {
+		_ = s.Store.SetWorking(ctx, p.ID, id, false)
+		return err
+	}
+	s.launch(ctx, p, id, nil)
+	return nil
+}
+
+// launch runs the step in the background, after before when it is set.
+func (s *Service) launch(ctx context.Context, p Person, id int64, before func(ctx context.Context)) {
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		ctx := context.WithoutCancel(ctx)
+		defer func() {
+			s.clearDoing(id)
+			if err := s.Store.SetWorking(ctx, p.ID, id, false); err != nil {
+				s.logf("a conversation could not be marked idle", "conversation", id, "err", err)
+			}
+		}()
+		if before != nil {
+			before(ctx)
+		}
+		s.step(ctx, p, id)
+	}()
+}
+
+// Decide approves or rejects a proposal of one of the person's conversations, the entry numbered
+// seq. Only the conversation's owner may, and only an operator or an administrator. Approved, the
+// repair runs in the background and the agent is told how it went; rejected, the agent is told and
+// goes on.
+func (s *Service) Decide(ctx context.Context, p Person, conversationID int64, seq int, approve bool) error {
+	if !p.MayRun() {
+		return ErrForbidden
+	}
+	_, entries, err := s.Store.Get(ctx, p.ID, conversationID)
+	if err != nil {
+		return err
+	}
+	pid := int64(0)
+	for _, e := range entries {
+		if e.Seq == seq && e.Role == "proposal" {
+			var b proposalBody
+			if json.Unmarshal(e.Body, &b) == nil {
+				pid = b.ProposalID
+			}
+		}
+	}
+	if pid == 0 {
+		return ErrNotFound
+	}
+	if _, ok := s.Agent(ctx); !ok {
+		return ErrNoAgent
+	}
+	if err := s.Store.SetWorking(ctx, p.ID, conversationID, true); err != nil {
+		return err
+	}
+	run, err := s.Hosts.Decide(ctx, p, conversationID, pid, approve)
+	if err != nil {
+		_ = s.Store.SetWorking(ctx, p.ID, conversationID, false)
+		return err
+	}
+	s.launch(ctx, p, conversationID, func(ctx context.Context) {
+		if run != nil {
+			s.setDoing(conversationID, Doing{Kind: "repair", What: s.what(p.Language, "repair", nil, map[string]any{"host": s.proposalHost(ctx, conversationID, pid)})})
+			run()
+		}
+	})
+	return nil
+}
+
+func (s *Service) proposalHost(ctx context.Context, conversationID, pid int64) string {
+	pr, err := s.Hosts.Proposal(ctx, conversationID, pid)
+	if err != nil {
+		return ""
+	}
+	return pr.Host
+}
