@@ -11,6 +11,7 @@ import { refetchEvery, useLive } from "../api/live";
 import f from "../routes/Form.module.css";
 import { firewallText, portRows, summary, type PortsAnswer } from "../routes/hostPortsModel";
 import s from "../routes/HostPorts.module.css";
+import { Mark } from "./Mark";
 import { useNow } from "./useNow";
 
 export function HostPorts({ host, operator }: { host: string; operator: boolean }) {
@@ -68,9 +69,9 @@ export function HostPorts({ host, operator }: { host: string; operator: boolean 
               </span>
               <span className={s.actions}>
                 {(r.state === "exposed" || r.state === "new") && (
-                  <span className={s.word} data-state={r.state}>
+                  <Mark tone={r.state === "exposed" ? "medium" : "plain"} upper={r.state === "exposed"} data-state={r.state}>
                     {t("ports.state_" + r.state)}
-                  </span>
+                  </Mark>
                 )}
                 {r.state === "accepted" && <span className={s.word}>{t("ports.state_accepted")}</span>}
                 {operator && r.action && (

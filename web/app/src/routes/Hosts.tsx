@@ -13,10 +13,11 @@ import g from "../components/Glide.module.css";
 import { HostMatches } from "../components/HostMatches";
 import { Icon } from "../components/Icon";
 import { LabelChip } from "../components/LabelChip";
+import { Mark } from "../components/Mark";
 import { Meter } from "../components/Meter";
 import { SavedViews } from "../components/SavedViews";
 import { SortHead } from "../components/SortHead";
-import { StateBadge } from "../components/Status";
+import { bySeverity, severityTone, StateBadge } from "../components/Status";
 import { Since } from "../components/Time";
 import { Tick } from "../components/Tick";
 import { useGlide } from "../components/useGlide";
@@ -28,10 +29,9 @@ import f from "./Form.module.css";
 import c from "./Hosts.module.css";
 import { fetchHostMetrics, fetchHostSeen, level, limits, shownState, watchedBy, worst, type HostMetrics, type HostSeen, type Metric } from "./host-metrics";
 import {
-  alertName,
   barWidth,
   grouped,
-  groupCounts,
+  hostRule,
   hostViewCounts,
   hostViews,
   inHostView,
@@ -42,6 +42,7 @@ import {
   nextSort,
   originOf,
   readHostsState,
+  shortAlertName,
   sortRows,
   writeHostsState,
   type HostInfo,
@@ -321,10 +322,6 @@ function Objects({
         return t("hosts.checks");
     }
   };
-  const groupContext = (o: Origin | null, rs: Row[]): string => {
-    const servers = rs.filter((r) => isServer(r.info)).length;
-    return o ? groupCounts(o.kind, servers, rs.length - servers).map((c) => t(c.key, { count: c.count })).join(" · ") : "";
-  };
 
   return (
     <>
@@ -458,7 +455,6 @@ function Objects({
                   <tr className={c.group}>
                     <th colSpan={picking ? 6 : 5} scope="rowgroup">
                       {groupTitle(g.origin)} <span className={c.count}>{g.rows.length}</span>
-                      {groupContext(g.origin, g.rows) && <span className={c.groupContext}>{groupContext(g.origin, g.rows)}</span>}
                     </th>
                   </tr>
                 )}
@@ -532,6 +528,7 @@ function HostRow({
   const how = host ? watchedBy(r.m, r.hs) : undefined;
   const types = [...(r.hs?.types ?? [])].filter((x) => x !== "local").sort();
   const attention = needsAttention(r, r.m);
+  const rule = hostRule(r, r.m, data.incidents);
   const silent = r.state === "maintenance" || r.state === "disabled";
   const hasNumbers = host && metricsOrder.some((k) => r.m?.[k] !== undefined);
   const coolify = !!r.info?.coolify;
@@ -549,37 +546,59 @@ function HostRow({
   if (under > 0) meta.push(t("hosts.under", { count: under }));
   if (!host) meta.push(t("table.kind." + r.kind));
 
-  // Why it needs attention, one badge each (DESIGN.md §2: the colour of what is open).
-  const badges: ReactNode[] = [];
+  // Why it needs attention: short marks (at most two after the name, and "+N" for the rest with
+  // the full descriptions in its title; DESIGN.md §2 and §4).
+  const badgeItems: { key: string; node: ReactNode; summary: string }[] = [];
   if (attention) {
-    for (const id of r.alerts ?? []) {
-      const inc = data.incidents.find((i) => i.id === id);
-      if (!inc) continue;
-      badges.push(
-        <Link key={"i" + id} to={`/incidents/${id}`} className={c.badge} data-level={inc.severity} title={inc.reason}>
-          {alertName(inc, r.name) ?? t("hosts.own_open")}
-        </Link>,
-      );
+    const rowIncidents = (r.alerts ?? [])
+      .map((id) => data.incidents.find((i) => i.id === id))
+      .filter((i): i is Data["incidents"][number] => Boolean(i))
+      .sort(bySeverity);
+    for (const inc of rowIncidents) {
+      const { label, title } = shortAlertName(inc, r.name, t);
+      badgeItems.push({
+        key: "i" + inc.id,
+        summary: title,
+        node: (
+          <Link key={"i" + inc.id} to={`/incidents/${inc.id}`} className={c.badgeLink} title={title}>
+            <Mark tone={severityTone(inc.severity)}>{label}</Mark>
+          </Link>
+        ),
+      });
+    }
+    if (r.state === "up" && r.problems > 0) {
+      const text = t("overview.parts_failing", { count: r.problems });
+      badgeItems.push({
+        key: "parts",
+        summary: text,
+        node: (
+          <Mark key="parts" tone="high">
+            {text}
+          </Mark>
+        ),
+      });
     }
     for (const k of metricsOrder) {
       const v = r.m?.[k];
       const lv = v === undefined ? "ok" : level(k, v);
       if (v !== undefined && lv !== "ok") {
-        badges.push(
-          <span key={k} className={c.badge} data-level={lv === "crit" ? "critical" : "medium"} title={k === "disk" && r.m?.diskMount ? r.m.diskMount : undefined}>
-            {names[k]} {Math.round(v)}%
-          </span>,
-        );
+        const markLevel = lv === "crit" ? "critical" : "medium";
+        const text = `${names[k]} ${Math.round(v)}%`;
+        const tip = k === "disk" && r.m?.diskMount ? `${text} (${r.m.diskMount})` : text;
+        badgeItems.push({
+          key: k,
+          summary: tip,
+          node: (
+            <Mark key={k} tone={markLevel} title={k === "disk" && r.m?.diskMount ? r.m.diskMount : undefined}>
+              {text}
+            </Mark>
+          ),
+        });
       }
     }
-    if (r.state === "up" && r.problems > 0) {
-      badges.push(
-        <span key="parts" className={c.badge} data-level="high">
-          {t("overview.parts_failing", { count: r.problems })}
-        </span>,
-      );
-    }
   }
+  const visibleBadges = badgeItems.slice(0, 2);
+  const extraBadges = badgeItems.slice(2);
 
   const howWord = !host ? t("table.kind." + r.kind) : how === "agent" ? t("hosts.how_agent") : how === "ping" ? t("hosts.how_ping") : coolify && types.length === 0 ? "Coolify" : types.length > 0 ? t("hosts.how_checks") : t("hosts.how_none");
   const howSub = !host
@@ -608,7 +627,7 @@ function HostRow({
   const useNote = !host ? "" : how === "ping" ? t("hosts.use_ping") : coolify ? t("hosts.use_coolify") : t("hosts.use_none");
 
   return (
-    <tr className={c.row} data-attention={attention ? "" : undefined} data-silent={silent ? "" : undefined} data-picked={picked ? "" : undefined}>
+    <tr className={c.row} data-rule={rule} data-silent={silent ? "" : undefined} data-picked={picked ? "" : undefined}>
       {picking && (
         <td className={c.cellCheck}>
           <label className={c.pick}>
@@ -625,7 +644,12 @@ function HostRow({
           ) : (
             <span className={c.name}>{r.name}</span>
           )}
-          {badges}
+          {visibleBadges.map((b) => b.node)}
+          {extraBadges.length > 0 && (
+            <Link to={`/hosts/${encodeURIComponent(r.name)}`} className={c.badgeLink} title={extraBadges.map((b) => b.summary).join(" · ")} aria-label={extraBadges.map((b) => b.summary).join(", ")}>
+              <Mark mono>{`+${extraBadges.length}`}</Mark>
+            </Link>
+          )}
           {Object.entries(r.labels ?? {}).map(([k, v]) => (
             <LabelChip key={k} name={k} value={v} />
           ))}

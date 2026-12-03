@@ -69,11 +69,11 @@ test("story 1: a host and its checks are changed from their pages", async ({ pag
   await page.getByRole("textbox", { name: "Header value" }).fill("app.example.com");
   await page.getByRole("textbox", { name: "Expected text" }).fill("ok");
   await noSeriousViolations(page, "check form");
-  await page.getByRole("button", { name: "Add check" }).last().click();
+  await page.getByRole("button", { name: "Create check" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "https://" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Expected text" })).toHaveValue("ok");
   await page.getByRole("textbox", { name: "URL" }).fill("https://127.0.0.1:9/health");
-  await page.getByRole("button", { name: "Add check" }).last().click();
+  await page.getByRole("button", { name: "Create check" }).click();
   await expect(page.getByRole("link", { name: "health" })).toBeVisible();
 
   // Remove the old check: the confirmation says what goes and what stays.
@@ -125,7 +125,7 @@ test("story 2: a webhook channel, its messages and a package threshold", async (
   await page.getByRole("radio", { name: /^webhook/i }).check(); // Discord and Slack mention webhooks too
   await page.getByRole("textbox", { name: "Name" }).fill("night");
   await page.getByRole("textbox", { name: "URL" }).fill("https://127.0.0.1:9/hook");
-  await page.getByRole("button", { name: /add|adicionar/i }).last().click();
+  await page.getByRole("button", { name: /create channel|criar canal/i }).click();
   await expect(page.getByText(/not shown again/i)).toBeVisible(); // the signing secret, once
   await page.getByRole("link", { name: "Open the channel" }).click();
   await expect(page.getByText(/not shown again/i)).toHaveCount(0);
@@ -143,8 +143,10 @@ test("story 2: a webhook channel, its messages and a package threshold", async (
   await text.fill("{nope}");
   await expect(page.getByRole("alert").filter({ hasText: "nope" })).toBeVisible();
   await text.fill("SITE-A {target}: {reason}");
-  await page.getByRole("button", { name: "Save messages" }).click();
-  await expect(page.getByText("Messages saved.")).toBeVisible();
+  const bar = page.getByRole("group", { name: "Save or discard" });
+  await expect(bar).toContainText("1 change not saved: Messages.");
+  await bar.getByRole("button", { name: "Save" }).click();
+  await expect(bar.getByText("Saved", { exact: true })).toBeVisible();
   const saved = (await send("GET", `/channels/${tg.id}`)) as { templates: Record<string, string> };
   expect(saved.templates.opened).toBe("SITE-A {target}: {reason}");
 
@@ -171,7 +173,7 @@ test("story 3: a weekly window shows its runs before saving; maintenance for man
   await expect(form.locator("ul li")).toHaveCount(5); // the next five Sundays, before anything is saved
   expect((await send("GET", "/maintenance")) as unknown[]).toHaveLength(0);
   await noSeriousViolations(page, "maintenance form");
-  await form.getByRole("button", { name: "Save" }).click();
+  await form.getByRole("button", { name: "Create window" }).click();
   await expect(form).toBeHidden();
   await expect(page.getByRole("table", { name: "The next 30 days" })).toContainText("router");
 
@@ -194,10 +196,10 @@ test("story 4: an operator, a token shown once, a retention that deletes, a cert
   const add = page.getByRole("form", { name: "Add user" });
   await add.getByRole("textbox", { name: "Username" }).fill("ops");
   await add.getByLabel("Password").fill("short");
-  await add.getByRole("button", { name: "Add user" }).click();
+  await add.getByRole("button", { name: "Create user" }).click();
   await expect(add.getByRole("alert")).toBeVisible(); // the API's rule, under the password
   await add.getByLabel("Password").fill("a-long-enough-password");
-  await add.getByRole("button", { name: "Add user" }).click();
+  await add.getByRole("button", { name: "Create user" }).click();
   await expect(page.getByRole("row").filter({ hasText: "ops" })).toContainText("can sign in");
   await noSeriousViolations(page, "users");
 
@@ -259,7 +261,7 @@ test("story 6: the audit log filtered; a collection target added and removed; ev
   await form.getByRole("textbox", { name: "Name" }).fill("node-web1");
   await form.getByRole("textbox", { name: "Metrics URL" }).fill("http://127.0.0.1:9/metrics");
   await form.getByRole("combobox", { name: "Host" }).fill("web1");
-  await form.getByRole("button", { name: "Add target" }).click();
+  await form.getByRole("button", { name: "Create target" }).click();
   await expect(page.getByRole("listitem").filter({ hasText: "node-web1" })).toContainText("of web1");
   await page.getByRole("listitem").filter({ hasText: "node-web1" }).getByRole("button", { name: "Edit" }).click();
   await page.getByRole("button", { name: "Remove target" }).first().click();
@@ -349,7 +351,7 @@ for (const held of ["preview", "list"] as const) {
       if (!preview && method === "POST") saved = true;
       await route.continue();
     });
-    await form.getByRole("button", { name: "Save" }).click();
+    await form.getByRole("button", { name: "Create window" }).click();
     await expect(form).toBeHidden();
     await expect(page.getByRole("region", { name: "Maintenance windows" }).getByRole("row").filter({ hasText: host })).toBeVisible();
   });
@@ -364,7 +366,7 @@ test("a slow save is sent once, and can be sent again when it fails", async ({ p
     await new Promise((done) => setTimeout(done, 1500));
     return posts === 1 ? route.abort() : route.continue();
   });
-  const save = form.getByRole("button", { name: "Save" });
+  const save = form.getByRole("button", { name: "Create window" });
   await save.dblclick();
   await expect(save).toBeDisabled({ timeout: 1000 });
   await expect(form.getByRole("alert")).toBeVisible();
@@ -377,7 +379,7 @@ test("a slow save is sent once, and can be sent again when it fails", async ({ p
 
 for (const [what, open, field, value, submit] of [
   ["host edit", "Edit", "Address", "127.0.0.2", "Save"],
-  ["new check", "Add check", "Name", "second", "Add check"],
+  ["new check", "Add check", "Name", "second", "Create check"],
 ] as const) {
   test(`a saved ${what} closes its form while the host's charts are still loading`, async ({ page }) => {
     const host = what.replace(" ", "-");
@@ -394,3 +396,60 @@ for (const [what, open, field, value, submit] of [
     await expect(page.getByText(value, { exact: true }).first()).toBeVisible();
   });
 }
+
+// Spec 105, round 7: Automatic backups and Off-site copy share one sticky SaveBar with Discard and
+// changed-field names.
+async function seedOffsite() {
+  const cur = (await send("GET", "/settings/backup-offsite")) as { version: number };
+  await send(
+    "PUT",
+    "/settings/backup-offsite",
+    {
+      kind: "s3",
+      s3: { endpoint: "https://minio.example.com:9000", region: "us-east-1", bucket: "epiak-backups", prefix: "lab", access_key_id: "key1", path_style: true },
+      secret: "offsite-e2e-secret",
+    },
+    cur.version > 0 ? { "If-Match": String(cur.version) } : undefined,
+  );
+}
+
+test("backups: changing both sections lists both in the bar and saves both in one Save", async ({ page }) => {
+  await seedOffsite();
+  await login(page, "/settings/backups");
+  const keep = page.getByRole("spinbutton", { name: "Backups kept" });
+  const prefix = page.getByRole("textbox", { name: "Key prefix" });
+  await expect(prefix).toHaveValue("lab");
+
+  await keep.fill("14");
+  await prefix.fill("prod");
+  const bar = page.getByRole("group", { name: "Save or discard" });
+  await expect(bar).toContainText("2 changes not saved: Backups kept, Key prefix.");
+
+  await bar.getByRole("button", { name: "Save" }).click();
+  await expect(bar.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Save" })).toBeDisabled();
+  await expect(bar.getByRole("button", { name: "Discard" })).toBeDisabled();
+
+  expect(((await send("GET", "/settings")) as { backup_keep: number }).backup_keep).toBe(14);
+  expect(((await send("GET", "/settings/backup-offsite")) as { s3?: { prefix: string } }).s3?.prefix).toBe("prod");
+});
+
+test("backups: Discard puts fields in both sections back", async ({ page }) => {
+  await seedOffsite();
+  await login(page, "/settings/backups");
+  const keep = page.getByRole("spinbutton", { name: "Backups kept" });
+  const prefix = page.getByRole("textbox", { name: "Key prefix" });
+  const initialKeep = await keep.inputValue();
+  await expect(prefix).toHaveValue("lab");
+
+  await keep.fill("21");
+  await prefix.fill("discard-me");
+  const bar = page.getByRole("group", { name: "Save or discard" });
+  await expect(bar).toContainText("2 changes not saved: Backups kept, Key prefix.");
+
+  await bar.getByRole("button", { name: "Discard" }).click();
+  await expect(keep).toHaveValue(initialKeep);
+  await expect(prefix).toHaveValue("lab");
+  await expect(bar.getByRole("button", { name: "Save" })).toBeDisabled();
+  await expect(bar.getByRole("button", { name: "Discard" })).toBeDisabled();
+});

@@ -7,9 +7,10 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { get, post, put } from "../../api/client";
 import { SettingsFrame } from "../../components/SettingsFrame";
-import { NumberField, Select, TextField, Toggle } from "../../forms/fields";
+import { ChoiceRow } from "../../forms/ChoiceRow";
+import { NumberField, Select, TextField } from "../../forms/fields";
 import { SaveBar } from "../../forms/SaveBar";
-import { placeError } from "../../forms/useForm";
+import { changedLabels, placeError } from "../../forms/useForm";
 import { useUnsaved } from "../../forms/useUnsaved";
 import f from "../Form.module.css";
 import type { Channel } from "./Channels";
@@ -57,6 +58,28 @@ function Form({ saved, channels }: { saved: HealthReportSettings; channels: Chan
   const dirty = !same(draft, saved);
   const bad = problem(draft);
   const leave = useUnsaved(dirty);
+  const changes = dirty
+    ? [
+        ...new Set([
+          ...changedLabels(saved.report, draft.report, {
+            enabled: t("health.report_on"),
+            period: t("health.period"),
+            weekday: t("health.weekday"),
+            month_day: t("health.month_day"),
+            time: t("health.time"),
+            channel: t("health.channel"),
+            include_checkup: t("health.include_checkup"),
+            exclude_hosts: t("health.exclude_hosts"),
+            exclude_labels: t("health.exclude_labels"),
+          }),
+          ...changedLabels(saved.checkup, draft.checkup, {
+            enabled: t("health.checkup_on"),
+            time: t("health.checkup_time"),
+            channel: t("health.channel"),
+          }),
+        ]),
+      ]
+    : [];
   const report = (next: Partial<HealthReportSettings["report"]>) => {
     setD({ ...d, report: { ...d.report, ...next } });
     setDone(false);
@@ -103,7 +126,7 @@ function Form({ saved, channels }: { saved: HealthReportSettings; channels: Chan
             <p>{t("health.report_explain")}</p>
           </div>
           <div className={`${f.form} ${f.box}`}>
-            <Toggle label={t("health.report_on")} hint={t("health.report_on_hint")} checked={d.report.enabled} onChange={(v) => report({ enabled: v })} />
+            <ChoiceRow label={t("health.report_on")} hint={t("health.report_on_hint")} checked={d.report.enabled} onChange={(v) => report({ enabled: v })} />
             <Select
               label={t("health.period")}
               value={d.report.period}
@@ -118,7 +141,7 @@ function Form({ saved, channels }: { saved: HealthReportSettings; channels: Chan
             )}
             <TextField label={t("health.time")} hint={t("health.time_hint")} example="08:00" value={d.report.time} onChange={(v) => report({ time: v })} error={err("report.time")} spellCheck={false} />
             <Select label={t("health.channel")} hint={t("health.channel_hint")} value={d.report.channel} onChange={(v) => report({ channel: v })} options={channelOptions} />
-            <Toggle label={t("health.include_checkup")} hint={t("health.include_checkup_hint")} checked={d.report.include_checkup} onChange={(v) => report({ include_checkup: v })} />
+            <ChoiceRow label={t("health.include_checkup")} hint={t("health.include_checkup_hint")} checked={d.report.include_checkup} onChange={(v) => report({ include_checkup: v })} />
             <div className={f.field}>
               <label htmlFor={id + "-hosts"}>{t("health.exclude_hosts")}</label>
               <textarea id={id + "-hosts"} rows={3} value={hosts} onChange={(e) => { setHosts(e.target.value); setDone(false); }} spellCheck={false} />
@@ -137,7 +160,7 @@ function Form({ saved, channels }: { saved: HealthReportSettings; channels: Chan
             <p>{t("health.checkup_explain")}</p>
           </div>
           <div className={`${f.form} ${f.box}`}>
-            <Toggle label={t("health.checkup_on")} hint={t("health.checkup_on_hint")} checked={d.checkup.enabled} onChange={(v) => checkup({ enabled: v })} />
+            <ChoiceRow label={t("health.checkup_on")} hint={t("health.checkup_on_hint")} checked={d.checkup.enabled} onChange={(v) => checkup({ enabled: v })} />
             <TextField label={t("health.checkup_time")} hint={t("health.checkup_time_hint")} example="08:00" value={d.checkup.time} onChange={(v) => checkup({ time: v })} error={err("checkup.time")} spellCheck={false} />
             <Select label={t("health.channel")} value={d.checkup.channel} onChange={(v) => checkup({ channel: v })} options={channelOptions} />
           </div>
@@ -149,7 +172,7 @@ function Form({ saved, channels }: { saved: HealthReportSettings; channels: Chan
           {formError}
         </p>
       )}
-      <SaveBar dirty={dirty && !bad} saving={saving} saved={done} onCancel={cancel} />
+      <SaveBar dirty={dirty} canSave={!bad} saving={saving} saved={done} changes={changes} onDiscard={cancel} />
       {leave}
     </form>
   );
@@ -183,7 +206,7 @@ function BuildNow() {
         <p>{t("health.build_now_explain")}</p>
       </div>
       <div className={`${f.form} ${f.box}`}>
-        <Toggle label={t("health.build_send")} hint={t("health.build_send_hint")} checked={send} onChange={setSend} />
+        <ChoiceRow label={t("health.build_send")} hint={t("health.build_send_hint")} checked={send} onChange={setSend} />
         {error && (
           <p className={f.error} role="alert">
             {error}

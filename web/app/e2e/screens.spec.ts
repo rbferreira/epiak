@@ -179,7 +179,7 @@ test("a speed check saved on a host draws its chart there", async ({ page }) => 
       return query.includes(`epiak_check_${way}_bits_per_second{check="link",host="isp"}[21640s]`);
     }),
   );
-  await form.getByRole("button", { name: /^add check$|^adicionar checagem$/i }).click();
+  await form.getByRole("button", { name: /^create check$|^criar checagem$/i }).click();
 
   await Promise.all(asked); // no reload in between
   const speed = page.getByRole("region", { name: /^speed$|^velocidade$/i });

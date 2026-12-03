@@ -10,7 +10,7 @@ import { languages, setLanguage, type Language } from "../i18n";
 import { Segmented } from "../components/Segmented";
 import { formatTime, useTimeZone } from "../components/Time";
 import { setAppearance, storedAppearance, type Appearance } from "../theme/theme";
-import { Toggle } from "../forms/fields";
+import { ChoiceRow } from "../forms/ChoiceRow";
 import { SaveBar } from "../forms/SaveBar";
 import { useUnsaved } from "../forms/useUnsaved";
 import { SettingsFrame } from "../components/SettingsFrame";
@@ -36,7 +36,7 @@ export default function MySettings() {
   const qc = useQueryClient();
   const tz = useTimeZone();
   const me = useMe().data;
-  const ids = { lang: useId(), current: useId(), next: useId(), confirm: useId() };
+  const ids = { localeForm: useId(), lang: useId(), current: useId(), next: useId(), confirm: useId() };
   const [revokeTokens, setRevokeTokens] = useState(false);
   const [issued, setIssued] = useState<IssuedLink | null>(null);
   const telegram = useQuery({
@@ -75,7 +75,10 @@ export default function MySettings() {
   const [pref, setPref] = useState<{ language?: string; utc?: boolean }>({});
   const language = pref.language ?? me?.language ?? "";
   const utc = pref.utc ?? !!me?.utc;
-  const prefDirty = (pref.language !== undefined && pref.language !== (me?.language ?? "")) || (pref.utc !== undefined && pref.utc !== !!me?.utc);
+  const languageDirty = pref.language !== undefined && pref.language !== (me?.language ?? "");
+  const utcDirty = pref.utc !== undefined && pref.utc !== !!me?.utc;
+  const prefDirty = languageDirty || utcDirty;
+  const prefChanges = [...(languageDirty ? [t("settings.language")] : []), ...(utcDirty ? [t("settings.time")] : [])];
   const leave = useUnsaved(prefDirty);
   const savePrefs = async (ev: FormEvent) => {
     ev.preventDefault();
@@ -110,7 +113,7 @@ export default function MySettings() {
   return (
     <SettingsFrame title={t("nav.my_settings")} description={t("settings.area.me.explain")}>
       <div className={f.sections}>
-        <form className={f.section} aria-labelledby="locale" onSubmit={savePrefs}>
+        <form id={ids.localeForm} className={f.section} aria-labelledby="locale" onSubmit={savePrefs}>
           <div className={f.about}>
             <h2 id="locale">{t("settings.section_locale")}</h2>
             <p>{t("settings.section_locale_explain")}</p>
@@ -154,9 +157,7 @@ export default function MySettings() {
               />
             </div>
             {prefs.error && <p className={f.error} role="alert">{(prefs.error as Error).message}</p>}
-            <SaveBar dirty={prefDirty} saving={prefs.isPending} saved={prefSaved} onCancel={() => setPref({})} />
           </div>
-          {leave}
         </form>
 
         {telegram.data && (
@@ -182,7 +183,7 @@ export default function MySettings() {
                     {t("telegram.unlink")}
                   </button>
                 ) : (
-                  <button type="button" className={f.primary} onClick={() => startLink.mutate()} disabled={!telegram.data.channel || startLink.isPending}>
+                  <button type="button" className={f.secondary} onClick={() => startLink.mutate()} disabled={!telegram.data.channel || startLink.isPending}>
                     {t("telegram.link")}
                   </button>
                 )}
@@ -285,20 +286,20 @@ export default function MySettings() {
               <label htmlFor={ids.confirm}>{t("password.confirm")}</label>
               <input id={ids.confirm} name="confirm" type="password" autoComplete="new-password" minLength={12} required />
             </div>
-            <div className={f.rows}>
-              <Toggle label={t("password.revoke_tokens")} hint={t("password.revoke_tokens_hint")} checked={revokeTokens} onChange={setRevokeTokens} />
-            </div>
+            <ChoiceRow label={t("password.revoke_tokens")} hint={t("password.revoke_tokens_hint")} checked={revokeTokens} onChange={setRevokeTokens} />
             {pwMsg && (
               <p className={pwMsg.ok ? f.ok : f.bad} role={pwMsg.ok ? "status" : "alert"}>
                 {pwMsg.text}
               </p>
             )}
             <div className={f.buttons}>
-              <button className={f.primary}>{t("password.submit")}</button>
+              <button className={f.secondary}>{t("password.submit")}</button>
             </div>
           </form>
         </section>
       </div>
+      <SaveBar form={ids.localeForm} dirty={prefDirty} saving={prefs.isPending} saved={prefSaved} changes={prefChanges} onDiscard={() => setPref({})} />
+      {leave}
     </SettingsFrame>
   );
 }

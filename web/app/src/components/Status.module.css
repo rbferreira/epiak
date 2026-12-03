@@ -25,25 +25,6 @@
 .state[data-state="unknown"] .mark { background: transparent; border: 1.5px solid var(--state-unknown); }
 .state[data-state="down"] { color: var(--state-down); font-weight: 600; }
 
-.severity {
-  display: inline-block;
-  min-width: 64px;
-  padding: 1px 6px;
-  border: 1px solid currentColor;
-  border-radius: 0;
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  text-align: center;
-  color: var(--muted);
-}
-.severity[data-severity="critical"] { color: var(--sev-critical); }
-.severity[data-severity="high"] { color: var(--sev-high); }
-.severity[data-severity="medium"] { color: var(--sev-medium); }
-.severity[data-severity="low"] { color: var(--sev-low); }
-.severity[data-resolved] { color: var(--muted); }
-
 .live { color: var(--muted); }
 .live[data-live="live"] .mark { background: var(--state-up); }
 .live[data-live="connecting"] .mark { background: transparent; border: 1.5px solid var(--muted); }

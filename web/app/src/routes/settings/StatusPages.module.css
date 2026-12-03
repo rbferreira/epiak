@@ -1,16 +1,7 @@
 /* Copyright The Epiak Authors */
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* Settings > Status pages (spec 055): a card per live page, the editor's rows of objects. */
-.cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: var(--gap); align-items: start; }
-.card { display: grid; gap: 10px; padding: 16px 18px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); min-width: 0; }
-.cardHead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.cardHead h2 { margin: 0 auto 0 0; font: 600 17px/1.2 var(--font); color: var(--strong); overflow-wrap: anywhere; }
-.badge { padding: 3px 8px; border: 1px solid var(--line-2); font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); white-space: nowrap; }
-.names { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.names li { padding: 2px 8px; border: 1px solid var(--line); font-size: 13px; color: var(--text); }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.danger { composes: danger from "../../components/Button.module.css"; }
+/* Settings › Status pages (spec 055, spec 105): the editor dialog and its object rows. */
 .dialog { max-width: min(760px, calc(100vw - 24px)); }
 .entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .entry { display: grid; grid-template-columns: 110px minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; }

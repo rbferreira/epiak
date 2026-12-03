@@ -1,0 +1,43 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The frame of the Incidents screen (spec 105): under the counters that are its views (the pieces of
+   Found.module.css), one bar of tools for every view, and in the All view a heading row over each
+   group. The cards and the resolved rows keep their own styles (Overview.module.css). */
+
+/* ---- Tools: one line on a desk, wrapped on a phone ---- */
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; min-width: 0; }
+.tools input[type="search"] {
+  width: min(240px, 100%);
+  min-height: var(--control-h);
+  padding: 4px 10px;
+  border: 1px solid var(--line-2);
+  background: var(--raised);
+  font-size: 13.5px;
+}
+.tools > div[role="radiogroup"] { max-width: 100%; overflow-x: auto; }
+.period { margin-left: auto; }
+
+/* ---- All: a heading row with its count over each group, in a fixed order ---- */
+.group {
+  display: flex;
+  align-items: baseline;
+  margin: 0;
+  padding: 8px 14px 7px;
+  background: var(--raised);
+  border-bottom: 1px solid var(--line);
+  font: 600 13.5px/1.2 var(--font);
+  letter-spacing: 0;
+  color: var(--strong);
+}
+* + .group { border-top: 1px solid var(--line); }
+
+@media (max-width: 760px) {
+  .tools input[type="search"] { width: 100%; }
+  .period { margin-left: 0; }
+}
+
+/* A finger needs 44 px (DESIGN.md §8). */
+@media (pointer: coarse) {
+  .tools input[type="search"] { min-height: 44px; }
+}

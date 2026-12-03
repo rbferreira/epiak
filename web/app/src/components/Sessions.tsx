@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, del, get, post } from "../api/client";
+import { Mark } from "./Mark";
 import { dayTime, Since, useTimeZone } from "./Time";
 import { useNow } from "./useNow";
 import { describeAgent, sortSessions, type SessionInfo } from "./sessionsModel";
@@ -71,8 +72,8 @@ export function Sessions({ userId, name }: { userId?: number; name?: string }) {
                   <td>
                     <div className={c.line1}>
                       <span className={c.name}>{describe(s)}</span>
-                      {s.current && <span className={c.badge} data-level="quiet">{t("sessions.this_one")}</span>}
-                      {s.second_factor === "recovery" && <span className={c.badge}>{t("sessions.by_recovery")}</span>}
+                      {s.current && <Mark data-level="quiet">{t("sessions.this_one")}</Mark>}
+                      {s.second_factor === "recovery" && <Mark tone="medium">{t("sessions.by_recovery")}</Mark>}
                     </div>
                     <div className={c.meta}>
                       <span>{s.source}</span>

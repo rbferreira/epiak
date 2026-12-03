@@ -66,13 +66,16 @@ section.indexPage { max-width: none; gap: 8px; }
 .actionCode { display: block; font: 400 11.5px/1.3 var(--mono); color: var(--muted); }
 .calendarWrap:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
 
-/* Settings › AI (spec 010): a request shown as it will be sent. */
+/* Settings › AI (spec 010): a request shown as it will be sent, and the monthly usage table. */
 .request { margin: 0; padding: 12px 14px; max-height: 420px; overflow: auto; font: 400 12px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.usageName { font: 500 13px/1.3 var(--font); color: var(--strong); white-space: nowrap; }
+.usageNum { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.zero { color: var(--muted); }
 
 /* Settings › AI, the monthly cap (spec 015): a plain 4 px meter with a tick at 80%, as the table cells
    of DESIGN.md §4; it turns --med at the warning and --crit once the cap is reached. */
 .capBlock { display: grid; gap: 8px; }
-.capValue { margin: 0; font: 500 16px/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--strong); }
+.capValue { margin: 0; max-width: 72ch; font: 500 15px/1.35 var(--font); font-variant-numeric: tabular-nums; color: var(--strong); }
 .capBlock[data-state="warning"] .capValue { color: var(--med); }
 .capBlock[data-state="reached"] .capValue { color: var(--crit); }
 .meter { position: relative; height: 4px; max-width: 420px; background: var(--well); }

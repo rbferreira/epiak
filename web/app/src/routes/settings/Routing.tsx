@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { get, put } from "../../api/client";
+import { Empty } from "../../components/Empty";
 import { SettingsFrame } from "../../components/SettingsFrame";
 import { formatTime, useTimeZone } from "../../components/Time";
 import { Select, TextField } from "../../forms/fields";
@@ -63,7 +64,16 @@ function RoutingForm({ saved, channels, users }: { saved: RoutingView; channels:
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
-  const dirty = useMemo(() => JSON.stringify(toBody(d)) !== JSON.stringify(toBody(toDraft(saved))), [d, saved]);
+  const savedBody = useMemo(() => toBody(toDraft(saved)), [saved]);
+  const draftBody = useMemo(() => toBody(d), [d]);
+  const dirty = useMemo(() => JSON.stringify(draftBody) !== JSON.stringify(savedBody), [draftBody, savedBody]);
+  const changes = useMemo(() => {
+    if (!dirty) return [];
+    const out: string[] = [];
+    if (JSON.stringify(draftBody.rules) !== JSON.stringify(savedBody.rules)) out.push(t("routing.rules_title"));
+    if (JSON.stringify(draftBody.schedules) !== JSON.stringify(savedBody.schedules)) out.push(t("routing.schedules_title"));
+    return out;
+  }, [dirty, draftBody, savedBody, t]);
   const leave = useUnsaved(dirty);
   const edit = (next: Draft) => {
     setD(next);
@@ -98,39 +108,52 @@ function RoutingForm({ saved, channels, users }: { saved: RoutingView; channels:
             <p>{t("routing.fallback_note")}</p>
           </div>
           <div className={s.list}>
-            {d.rules.length === 0 && <p className={f.hint}>{t("routing.none_rules")}</p>}
-            {d.rules.map((r, i) => {
-              const set = (next: Partial<typeof r>) => edit({ ...d, rules: d.rules.map((x, j) => (j === i ? { ...x, ...next } : x)) });
-              return (
-                <div key={i} className={s.card} role="group" aria-label={t("routing.rule_n", { n: i + 1 })}>
-                  <div className={s.head}>
-                    <h3>{t("routing.rule_n", { n: i + 1 })}</h3>
-                    <div className={s.tools}>
-                      <button type="button" className={f.secondary} disabled={i === 0} onClick={() => edit({ ...d, rules: move(d.rules, i, -1) })}>
-                        {t("routing.move_up")}
-                      </button>
-                      <button type="button" className={f.secondary} disabled={i === d.rules.length - 1} onClick={() => edit({ ...d, rules: move(d.rules, i, 1) })}>
-                        {t("routing.move_down")}
-                      </button>
-                      <button type="button" className={f.secondary} onClick={() => edit({ ...d, rules: d.rules.filter((_, j) => j !== i) })}>
-                        {t("routing.remove")}
-                      </button>
+            {d.rules.length === 0 ? (
+              <Empty
+                action={
+                  <button type="button" className={f.secondary} onClick={() => edit({ ...d, rules: [...d.rules, blankRule()] })}>
+                    {t("routing.add_rule")}
+                  </button>
+                }
+              >
+                {t("routing.none_rules")}
+              </Empty>
+            ) : (
+              <>
+                {d.rules.map((r, i) => {
+                  const set = (next: Partial<typeof r>) => edit({ ...d, rules: d.rules.map((x, j) => (j === i ? { ...x, ...next } : x)) });
+                  return (
+                    <div key={i} className={s.card} role="group" aria-label={t("routing.rule_n", { n: i + 1 })}>
+                      <div className={s.head}>
+                        <h3>{t("routing.rule_n", { n: i + 1 })}</h3>
+                        <div className={s.tools}>
+                          <button type="button" className={f.secondary} disabled={i === 0} onClick={() => edit({ ...d, rules: move(d.rules, i, -1) })}>
+                            {t("routing.move_up")}
+                          </button>
+                          <button type="button" className={f.secondary} disabled={i === d.rules.length - 1} onClick={() => edit({ ...d, rules: move(d.rules, i, 1) })}>
+                            {t("routing.move_down")}
+                          </button>
+                          <button type="button" className={f.secondary} onClick={() => edit({ ...d, rules: d.rules.filter((_, j) => j !== i) })}>
+                            {t("routing.remove")}
+                          </button>
+                        </div>
+                      </div>
+                      <Checks legend={t("routing.severities")} hint={t("routing.severities_hint")} options={severities.map((v) => ({ value: v, label: t("severity." + v) }))} value={r.severities} onChange={(v) => set({ severities: v })} />
+                      <TextField label={t("routing.labels")} hint={t("routing.labels_hint")} example="env=prod, tier" value={r.labels} onChange={(v) => set({ labels: v })} spellCheck={false} />
+                      <Checks legend={t("routing.channels")} empty={t("routing.no_channels_yet")} options={channels.map((v) => ({ value: v, label: v }))} value={r.channels} onChange={(v) => set({ channels: v })} />
+                      {scheduleNames.length > 0 && (
+                        <Checks legend={t("routing.on_call")} options={scheduleNames.map((v) => ({ value: v, label: v }))} value={r.on_call} onChange={(v) => set({ on_call: v })} />
+                      )}
                     </div>
-                  </div>
-                  <Checks legend={t("routing.severities")} hint={t("routing.severities_hint")} options={severities.map((v) => ({ value: v, label: t("severity." + v) }))} value={r.severities} onChange={(v) => set({ severities: v })} />
-                  <TextField label={t("routing.labels")} hint={t("routing.labels_hint")} example="env=prod, tier" value={r.labels} onChange={(v) => set({ labels: v })} spellCheck={false} />
-                  <Checks legend={t("routing.channels")} empty={t("routing.no_channels_yet")} options={channels.map((v) => ({ value: v, label: v }))} value={r.channels} onChange={(v) => set({ channels: v })} />
-                  {scheduleNames.length > 0 && (
-                    <Checks legend={t("routing.on_call")} options={scheduleNames.map((v) => ({ value: v, label: v }))} value={r.on_call} onChange={(v) => set({ on_call: v })} />
-                  )}
+                  );
+                })}
+                <div className={f.buttons}>
+                  <button type="button" className={f.secondary} onClick={() => edit({ ...d, rules: [...d.rules, blankRule()] })}>
+                    {t("routing.add_rule")}
+                  </button>
                 </div>
-              );
-            })}
-            <div className={f.buttons}>
-              <button type="button" className={f.secondary} onClick={() => edit({ ...d, rules: [...d.rules, blankRule()] })}>
-                {t("routing.add_rule")}
-              </button>
-            </div>
+              </>
+            )}
           </div>
         </section>
 
@@ -140,25 +163,38 @@ function RoutingForm({ saved, channels, users }: { saved: RoutingView; channels:
             <p>{t("routing.schedules_explain")}</p>
           </div>
           <div className={s.list}>
-            {d.schedules.length === 0 && <p className={f.hint}>{t("routing.none_schedules")}</p>}
-            {d.schedules.map((sc, i) => (
-              <ScheduleCard
-                key={i}
-                schedule={sc}
-                index={i}
-                now={saved.on_call.find((o) => o.schedule === sc.name && saved.schedules.some((x) => x.name === sc.name))}
-                channels={channels}
-                users={users}
-                onChange={(next) => edit({ ...d, schedules: d.schedules.map((x, j) => (j === i ? next : x)) })}
-                onRename={(name) => edit(renameSchedule(d, i, name))}
-                onRemove={() => edit(removeSchedule(d, i))}
-              />
-            ))}
-            <div className={f.buttons}>
-              <button type="button" className={f.secondary} onClick={() => edit({ ...d, schedules: [...d.schedules, blankSchedule(nextName(d.schedules), zone)] })}>
-                {t("routing.add_schedule")}
-              </button>
-            </div>
+            {d.schedules.length === 0 ? (
+              <Empty
+                action={
+                  <button type="button" className={f.secondary} onClick={() => edit({ ...d, schedules: [...d.schedules, blankSchedule(nextName(d.schedules), zone)] })}>
+                    {t("routing.add_schedule")}
+                  </button>
+                }
+              >
+                {t("routing.none_schedules")}
+              </Empty>
+            ) : (
+              <>
+                {d.schedules.map((sc, i) => (
+                  <ScheduleCard
+                    key={i}
+                    schedule={sc}
+                    index={i}
+                    now={saved.on_call.find((o) => o.schedule === sc.name && saved.schedules.some((x) => x.name === sc.name))}
+                    channels={channels}
+                    users={users}
+                    onChange={(next) => edit({ ...d, schedules: d.schedules.map((x, j) => (j === i ? next : x)) })}
+                    onRename={(name) => edit(renameSchedule(d, i, name))}
+                    onRemove={() => edit(removeSchedule(d, i))}
+                  />
+                ))}
+                <div className={f.buttons}>
+                  <button type="button" className={f.secondary} onClick={() => edit({ ...d, schedules: [...d.schedules, blankSchedule(nextName(d.schedules), zone)] })}>
+                    {t("routing.add_schedule")}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </section>
       </div>
@@ -167,7 +203,7 @@ function RoutingForm({ saved, channels, users }: { saved: RoutingView; channels:
           {error}
         </p>
       )}
-      <SaveBar dirty={dirty} saving={busy} saved={done} onCancel={() => edit(toDraft(saved))} />
+      <SaveBar dirty={dirty} saving={busy} saved={done} changes={changes} onDiscard={() => edit(toDraft(saved))} />
       {leave}
     </form>
   );

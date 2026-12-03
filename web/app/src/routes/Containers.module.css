@@ -10,18 +10,22 @@
 .heading { margin: 0; font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
 .tally { margin: 0; font: 400 12.5px/1.4 var(--mono); color: var(--muted); }
 .tally strong { color: var(--strong); font-weight: 600; }
-.help { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; max-width: 76ch; }
+.help { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; max-width: 72ch; }
 .tools { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; }
 .fold { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; color: var(--muted); font-size: 13px; }
 
 /* The state in words, beside the name: mono, muted, cut with an ellipsis. */
 .state { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12px/1.3 var(--mono); color: var(--muted); }
+.badgeLink { display: inline-flex; max-width: 100%; min-width: 0; color: inherit; text-decoration: none; }
+.badgeLink:hover > span { text-decoration: underline; text-underline-offset: 2px; }
+.badgeLink:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
 .sub a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 .sub a:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
 
-/* CPU and memory: numbers at the right, the limit on hover. */
+/* CPU and memory: numbers at the right, the limit on hover; time right-aligned. */
 .num { text-align: right; white-space: nowrap; font: 400 12.5px/1.3 var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
 .num[data-none] { color: var(--muted); }
+.time { text-align: right; white-space: nowrap; }
 .error { margin: 2px 0 0; font-size: 12.5px; color: var(--crit); }
 
 /* A host's heading row, linking to the host. */
@@ -34,6 +38,7 @@
 .fact { display: grid; gap: 4px; padding: 10px 14px 11px; background: var(--panel); min-width: 0; }
 .fact dt { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
 .fact dd { margin: 0; font: 500 14px/1.3 var(--mono); color: var(--strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fact dd[data-zero] { color: var(--muted); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 12px; }
 
 @media (max-width: 760px) {
@@ -46,6 +51,7 @@
   .line.line > .state { flex: 1 1 100%; }
   .num { text-align: left; order: 2; flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: 12px; }
   .num[data-none] { display: none; }
+  .time { text-align: left; }
 }
 
 /* The Containers screen. */
@@ -53,7 +59,7 @@
 .title { margin: 0; font: 600 22px/1.2 var(--font); color: var(--strong); }
 /* The container's own name under a Coolify name (issue 316): technical, so mono. */
 .rawName { margin: 4px 0 0; font: 400 12.5px/1.3 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
-.lead { margin: 6px 0 0; font-size: 13.5px; color: var(--muted); }
+.lead { margin: 6px 0 0; max-width: 72ch; font-size: 13.5px; color: var(--muted); }
 @media (max-width: 760px) {
   .lead { display: none; }
 }

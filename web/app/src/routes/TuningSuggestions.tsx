@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { get } from "../api/client";
+import { Empty } from "../components/Empty";
 import { ruleValues, tuningLine, type Tuning } from "./tuning-data";
 import s from "./Insights.module.css";
 
@@ -23,7 +24,7 @@ export default function TuningSuggestions({ lang }: { lang: string }) {
       </div>
       <div className={s.body}>
         {r.suggestions.length === 0 ? (
-          <p className={s.empty}>{t("tuning.none")}</p>
+          <Empty inPanel>{t("tuning.none")}</Empty>
         ) : (
           <ul className={s.noise}>
             {r.suggestions.map((sug) => {

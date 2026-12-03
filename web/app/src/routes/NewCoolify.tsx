@@ -4,7 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { SettingsFrame } from "../components/SettingsFrame";
 import { ApiError, post } from "../api/client";
 import s from "./Form.module.css";
@@ -41,7 +41,13 @@ export function normalizeURL(raw: string): string {
 export default function NewCoolify() {
   const { t } = useTranslation();
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const ids = { name: useId(), url: useId(), secret: useId() };
+  const cancel = () => {
+    const st = window.history.state as { idx?: number } | null;
+    if (typeof st?.idx === "number" && st.idx > 0) navigate(-1);
+    else navigate("/settings/coolify");
+  };
   const [input, setInput] = useState<Input>({ name: "", url: "", secret: "" });
   const [unknownFP, setUnknownFP] = useState("");
   const [found, setFound] = useState<CoolifyTest | null>(null);
@@ -162,14 +168,17 @@ export default function NewCoolify() {
             )}
             {found && <CoolifyFound found={found} />}
             <div className={s.buttons}>
-              <button className={found ? s.secondary : s.primary} aria-busy={busy} disabled={busy}>
-                {t("newcluster.test")}
-              </button>
               {found && (
                 <button type="button" className={s.primary} onClick={add} aria-busy={busy} disabled={busy}>
                   {t("newcoolify.add")}
                 </button>
               )}
+              <button className={s.secondary} aria-busy={busy} disabled={busy}>
+                {t("newcluster.test")}
+              </button>
+              <button type="button" className={s.secondary} onClick={cancel}>
+                {t("common.cancel")}
+              </button>
             </div>
           </form>
         </div>

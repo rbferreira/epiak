@@ -643,7 +643,7 @@ func TestFirstLineAndClosingWords(t *testing.T) {
 	// Other kinds of objects: the subject by kind, what came back by kind.
 	for _, tc := range []struct{ root, name, lang, want string }{
 		{"host:web1", "web1", "pt-BR", "O host web1 voltou a responder"},
-		{"check:7", "git1/http", "pt-BR", "A checagem http de git1 voltou a passar"},
+		{"check:7", "git1/http", "pt-BR", "A checagem http de git1 parou de falhar"},
 		{"check:7", "git1/http", "en", "The http check of git1 passes again"},
 		{"agent:web1", "web1", "pt-BR", "O agente de web1 voltou a enviar dados"},
 		{"container:docker1/blog", "@container|docker1|blog", "pt-BR", "O contêiner blog no host docker1 voltou a rodar"},

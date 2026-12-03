@@ -5,7 +5,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, del, get, patch, post } from "../../api/client";
-import { DurationField, LabelsField, Select, TextField, Toggle, formatDuration } from "../../forms/fields";
+import { ChoiceRow } from "../../forms/ChoiceRow";
+import { DurationField, LabelsField, Select, TextField, formatDuration } from "../../forms/fields";
 import { useForm } from "../../forms/useForm";
 import f from "../Form.module.css";
 import h from "../Host.module.css";
@@ -196,9 +197,7 @@ function RuleForm({ initial, id, onDone }: { initial: Draft; id?: number; onDone
         options={["critical", "high", "medium", "info"].map((s) => ({ value: s, label: t("severity." + s) }))}
       />
       <LabelsField label={t("rules.labels")} hint={t("rules.labels_hint")} value={d.labels} onChange={(v) => form.set("labels", v)} error={form.errors.labels} />
-      <div className={f.rows}>
-        <Toggle label={t("thresholds.enabled")} hint={t("rules.enabled_hint")} checked={d.enabled} onChange={(v) => form.set("enabled", v)} />
-      </div>
+      <ChoiceRow label={t("thresholds.enabled")} hint={t("rules.enabled_hint")} checked={d.enabled} onChange={(v) => form.set("enabled", v)} />
       {form.formError && (
         <p className={f.error} role="alert">
           {form.formError}
@@ -211,10 +210,10 @@ function RuleForm({ initial, id, onDone }: { initial: Draft; id?: number; onDone
       )}
       <div className={f.buttons}>
         <button className={f.primary} aria-busy={form.saving} disabled={form.saving || (!form.dirty && id !== undefined)}>
-          {t("form.save")}
+          {id === undefined ? t("rules.create") : t("form.save")}
         </button>
         <button type="button" className={f.secondary} onClick={onDone}>
-          {t("common.cancel")}
+          {id === undefined ? t("common.cancel") : t("form.discard")}
         </button>
       </div>
     </form>

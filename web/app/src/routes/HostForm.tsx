@@ -104,7 +104,7 @@ export function HostForm({ host, checks, onDone }: { host: EditableHost; checks:
           {t("form.save")}
         </button>
         <button type="button" className={f.secondary} onClick={onDone}>
-          {t("common.cancel")}
+          {t("form.discard")}
         </button>
       </div>
       {leave}

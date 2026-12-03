@@ -4,6 +4,7 @@
 // States and severities, always with their names next to the color (FR-025).
 import { useTranslation } from "react-i18next";
 import type { LiveStatus } from "../api/live";
+import { Mark, type MarkTone } from "./Mark";
 import s from "./Status.module.css";
 
 export type State = "up" | "down" | "impacted" | "maintenance" | "disabled" | "unknown";
@@ -21,14 +22,26 @@ export function StateBadge({ state, belowPlan = false, label }: { state: string;
   );
 }
 
-// SeverityBadge names a severity; a resolved incident's is gray (DESIGN.md: color only on what is
-// open).
+// severityTone maps a severity word to its mark tone; "info" and unknown values stay plain.
+export function severityTone(severity: string): MarkTone {
+  if (severity === "critical" || severity === "high" || severity === "medium" || severity === "low") return severity;
+  return "plain";
+}
+
+// SeverityBadge names a severity through Mark; a resolved or closed incident's is plain (DESIGN.md
+// §2 and §4: color and uppercase only on what is open).
 export function SeverityBadge({ severity, resolved = false }: { severity: string; resolved?: boolean }) {
   const { t } = useTranslation();
+  const open = !resolved;
   return (
-    <span className={s.severity} data-severity={severity} data-resolved={resolved ? "" : undefined}>
+    <Mark
+      tone={open ? severityTone(severity) : "plain"}
+      upper={open && (severity === "critical" || severity === "high")}
+      data-severity={severity}
+      data-resolved={resolved ? "" : undefined}
+    >
       {t("severity." + severity)}
-    </span>
+    </Mark>
   );
 }
 

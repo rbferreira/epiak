@@ -117,6 +117,7 @@ export default function Maintenance() {
   return (
     <SettingsFrame
       area="maintenance"
+      wide
       actions={
         <button type="button" className={f.primary} disabled={editing !== null} onClick={() => setEditing(blank())}>
           {t("maintenance.add")}
@@ -481,10 +482,10 @@ function WindowForm({ initial, objects, onDone }: { initial: Window; objects: { 
       )}
       <div className={f.buttons}>
         <button className={f.primary} aria-busy={saving} disabled={saving || !dirty}>
-          {t("form.save")}
+          {w.id ? t("form.save") : t("maintenance.create")}
         </button>
         <button type="button" className={f.secondary} onClick={onDone}>
-          {t("common.cancel")}
+          {w.id ? t("form.discard") : t("common.cancel")}
         </button>
       </div>
       {leave}

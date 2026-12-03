@@ -9,6 +9,7 @@ import {
   grouped,
   groupCounts,
   hostCounts,
+  hostRule,
   hostViewCounts,
   inHostView,
   isCoolifyServer,
@@ -21,11 +22,12 @@ import {
   originOf,
   phoneLine,
   readHostsState,
+  shortAlertName,
   sortRows,
   writeHostsState,
   type HostInfo,
 } from "./hosts-data";
-import type { OverviewRow } from "./overview-data";
+import type { IncidentSummary, OverviewRow } from "./overview-data";
 
 const row = (name: string, state: string): OverviewRow => ({ key: "host:" + name, name, kind: "host", state, problems: 0 });
 
@@ -276,5 +278,99 @@ describe("alertName with the server's short name", () => {
     expect(alertName({ ...i, reason: "now 12.5% · limit 5%", part: "low memory" }, "web1")).toBe("low memory · 12.5%");
     expect(alertName({ ...i, reason: "o serviço parou com erro e não voltou sozinho", part: "serviço chronyd falhou" }, "web1")).toBe("serviço chronyd falhou");
     expect(alertName({ ...i, reason: "há 9 dias", part: "reinício pendente" }, "web1")).toBe("reinício pendente · há 9 dias");
+  });
+});
+
+describe("hostRule", () => {
+  const inc = (id: number, severity: string, over: Partial<IncidentSummary> = {}): IncidentSummary => ({
+    id,
+    root: "threshold:1/a",
+    root_name: "alert",
+    severity,
+    state: "open",
+    reason: "reason",
+    maintenance: false,
+    impacted_count: 0,
+    acknowledged_by: null,
+    opened_at: "2026-12-03T07:00:00Z",
+    ...over,
+  });
+
+  it("uses critical when down, worst open incident severity otherwise, and medium for warning limits or impacted", () => {
+    expect(hostRule(row("sensor1", "down"), undefined, [])).toBe("critical");
+    expect(hostRule({ ...row("docker1", "up"), alerts: [1, 2] }, undefined, [inc(1, "medium"), inc(2, "high")])).toBe("high");
+    expect(hostRule({ ...row("web1", "up"), alerts: [3] }, undefined, [inc(3, "low")])).toBe("low");
+    expect(hostRule(row("disk1", "up"), { disk: 92 }, [])).toBe("medium");
+    expect(hostRule(row("disk2", "up"), { disk: 97 }, [])).toBe("critical");
+    expect(hostRule(row("dep1", "impacted"), undefined, [])).toBe("medium");
+  });
+
+  it("uses a failing check's severity when known, else high, and draws no rule when nothing is open", () => {
+    expect(
+      hostRule({ ...row("git1", "up"), problems: 1 }, undefined, [inc(9, "medium", { root: "check:9", root_name: "git1/http" })]),
+    ).toBe("medium");
+    expect(hostRule({ ...row("git1", "up"), problems: 1 }, undefined, [])).toBe("high");
+    expect(hostRule(row("ok", "up"), { cpu: 10 }, [])).toBeUndefined();
+    expect(hostRule(row("unk", "unknown"), undefined, [])).toBeUndefined();
+    expect(hostRule(row("maint", "maintenance"), { disk: 99 }, [inc(1, "critical")])).toBeUndefined();
+    expect(hostRule(row("off", "disabled"), { disk: 99 }, [inc(1, "critical")])).toBeUndefined();
+    expect(hostRule({ ...row("info1", "up"), alerts: [4] }, undefined, [inc(4, "info")])).toBeUndefined();
+  });
+});
+
+describe("shortAlertName", () => {
+  const t = (key: string) => key;
+
+  it("shortens sentences for containers, new ports and the host's own incident while keeping the full sentence in title", () => {
+    const port = shortAlertName(
+      { root: "threshold:2/p", root_name: "Porta nova tcp/8080", title: "Porta nova tcp/8080 em docker1", reason: "alcançável" },
+      "docker1",
+      t,
+    );
+    expect(port.label).toBe("hosts.mark_new_port");
+    expect(port.title).toContain("Porta nova tcp/8080");
+
+    const ctr = shortAlertName(
+      { root: "threshold:3/c", root_name: "Contêiner paperless-web-1 falha na verificação de saúde", reason: "healthcheck" },
+      "docker1",
+      t,
+    );
+    expect(ctr.label).toBe("hosts.mark_container_failing");
+    expect(ctr.title).toContain("paperless-web-1");
+
+    const vanished = shortAlertName(
+      { root: "container:docker1/ddns", root_name: "O contêiner ddns-updater no host docker1 sumiu", reason: "esperado" },
+      "docker1",
+      t,
+    );
+    expect(vanished.label).toBe("hosts.mark_container_vanished");
+
+    const own = shortAlertName({ root: "host:web1", root_name: "web1", reason: "unstable" }, "web1", t);
+    expect(own.label).toBe("hosts.own_open_short");
+    expect(own.title).toContain("unstable");
+  });
+
+  it("keeps short alert names as-is and falls back to part or a clean cut for long names", () => {
+    const mem = shortAlertName(
+      { root: "threshold:4/a", root_name: "O host web1 está com pouca memória", reason: "agora 4,2% · limite 5%", part: "pouca memória" },
+      "web1",
+      t,
+    );
+    expect(mem.label).toBe("pouca memória · 4,2%");
+
+    const reboot = shortAlertName(
+      { root: "threshold:5/a", root_name: "O host web1 precisa reiniciar", reason: "há 9 dias", part: "reinício pendente" },
+      "web1",
+      t,
+    );
+    expect(reboot.label).toBe("reinício pendente");
+
+    const longOther = shortAlertName(
+      { root: "threshold:6/a", root_name: "A very long custom rule description that exceeds mark width", reason: "value 99" },
+      "web1",
+      t,
+    );
+    expect(longOther.label.endsWith("…")).toBe(true);
+    expect(longOther.label.length).toBeLessThanOrEqual(24);
   });
 });

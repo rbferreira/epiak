@@ -5,9 +5,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, del, get, patch, post } from "../../api/client";
+import { ChoiceRow, ChoiceRows } from "../../forms/ChoiceRow";
 import { Confirm } from "../../forms/Confirm";
 import { Conflict } from "../../forms/Conflict";
-import { DurationField, NumberField, Select, TextField, Toggle } from "../../forms/fields";
+import { DurationField, NumberField, Select, TextField } from "../../forms/fields";
 import { LabelsInput } from "../../forms/LabelsInput";
 import { reservedForTargets } from "../../forms/labels";
 import { SecretField } from "../../forms/SecretField";
@@ -207,10 +208,10 @@ function TargetForm({ initial, creating, onDone }: { initial: Target; creating: 
       <DurationField label={t("checkform.timeout")} value={d.timeout_s} onChange={(v) => form.set("timeout_s", v)} error={e.timeout_s} />
       <DurationField label={t("checkform.confirm")} hint={t("targets.confirm_hint")} value={d.confirm_s} onChange={(v) => form.set("confirm_s", v)} error={e.confirm_s} />
       <NumberField label={t("targets.field_series_limit")} hint={t("targets.series_limit_hint")} value={d.series_limit} min={1} onChange={(v) => form.set("series_limit", v)} error={e.series_limit} />
-      <div className={f.rows}>
-        <Toggle label={t("targets.skip_verify")} hint={t("targets.skip_verify_hint")} checked={d.tls.skip_verify} onChange={(v) => form.set("tls", { ...d.tls, skip_verify: v })} />
-        <Toggle label={t("checkform.enabled")} hint={t("targets.enabled_hint")} checked={d.enabled} onChange={(v) => form.set("enabled", v)} />
-      </div>
+      <ChoiceRows>
+        <ChoiceRow label={t("targets.skip_verify")} hint={t("targets.skip_verify_hint")} checked={d.tls.skip_verify} onChange={(v) => form.set("tls", { ...d.tls, skip_verify: v })} />
+        <ChoiceRow label={t("checkform.enabled")} hint={t("targets.enabled_hint")} checked={d.enabled} onChange={(v) => form.set("enabled", v)} />
+      </ChoiceRows>
       {form.formError && (
         <p className={f.error} role="alert">
           {form.formError}
@@ -218,16 +219,16 @@ function TargetForm({ initial, creating, onDone }: { initial: Target; creating: 
       )}
       <div className={f.buttons}>
         <button className={f.primary} aria-busy={form.saving} disabled={form.saving || (!creating && !form.dirty)}>
-          {creating ? t("targets.add") : t("form.save")}
+          {creating ? t("targets.create") : t("form.save")}
+        </button>
+        <button type="button" className={f.secondary} onClick={onDone}>
+          {creating ? t("common.cancel") : t("form.discard")}
         </button>
         {!creating && (
           <button type="button" className={`${f.secondary} ${s.danger}`} onClick={() => setRemoving(true)}>
             {t("targets.remove")}
           </button>
         )}
-        <button type="button" className={f.secondary} onClick={onDone}>
-          {t("common.cancel")}
-        </button>
       </div>
       <Confirm
         open={removing}

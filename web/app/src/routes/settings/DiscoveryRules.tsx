@@ -5,9 +5,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, del, get, patch, post } from "../../api/client";
+import { Empty } from "../../components/Empty";
+import { ChoiceRow } from "../../forms/ChoiceRow";
 import { Confirm } from "../../forms/Confirm";
 import { Conflict } from "../../forms/Conflict";
-import { Select, TextField, Toggle } from "../../forms/fields";
+import { Select, TextField } from "../../forms/fields";
 import { useForm } from "../../forms/useForm";
 import { useUnsaved } from "../../forms/useUnsaved";
 import s from "../../forms/Forms.module.css";
@@ -37,20 +39,35 @@ export function DiscoveryRules() {
         <p>{t("discovery.rules_explain")}</p>
       </div>
       <div className={f.form}>
-        <ul className={h.list}>
-          {(rules.data?.rules ?? []).map((r) => (
-            <RuleRow key={`${r.id}-${r.version}`} rule={r} ranges={list} />
-          ))}
-        </ul>
-        {rules.isSuccess && rules.data.rules.length === 0 && !adding && <p className={h.muted}>{t("discovery.no_rules")}</p>}
-        {adding ? (
-          <RuleForm rule={null} ranges={list} onDone={() => setAdding(false)} />
+        {rules.isSuccess && rules.data.rules.length === 0 && !adding ? (
+          <Empty
+            action={
+              <button type="button" className={f.secondary} onClick={() => setAdding(true)}>
+                {t("discovery.add_rule")}
+              </button>
+            }
+          >
+            {t("discovery.no_rules")}
+          </Empty>
         ) : (
-          <div className={f.buttons}>
-            <button type="button" className={f.primary} onClick={() => setAdding(true)}>
-              {t("discovery.add_rule")}
-            </button>
-          </div>
+          <>
+            {(rules.data?.rules ?? []).length > 0 && (
+              <ul className={h.list}>
+                {(rules.data?.rules ?? []).map((r) => (
+                  <RuleRow key={`${r.id}-${r.version}`} rule={r} ranges={list} />
+                ))}
+              </ul>
+            )}
+            {adding ? (
+              <RuleForm rule={null} ranges={list} onDone={() => setAdding(false)} />
+            ) : (
+              <div className={f.buttons}>
+                <button type="button" className={f.secondary} onClick={() => setAdding(true)}>
+                  {t("discovery.add_rule")}
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
     </section>
@@ -200,9 +217,7 @@ function RuleForm({ rule, ranges, onDone }: { rule: DiscoveryRule | null; ranges
           </span>
         )}
       </label>
-      <div className={f.rows}>
-        <Toggle label={t("discovery.field_enabled")} checked={d.enabled} onChange={(v) => form.set("enabled", v)} />
-      </div>
+      <ChoiceRow label={t("discovery.field_enabled")} checked={d.enabled} onChange={(v) => form.set("enabled", v)} />
       {form.formError && (
         <p className={f.error} role="alert">
           {form.formError}
@@ -210,16 +225,23 @@ function RuleForm({ rule, ranges, onDone }: { rule: DiscoveryRule | null; ranges
       )}
       <div className={f.buttons}>
         <button className={f.primary} aria-busy={form.saving} disabled={form.saving || !form.dirty}>
-          {t("form.save")}
+          {rule ? t("form.save") : t("discovery.create_rule")}
+        </button>
+        <button
+          type="button"
+          className={f.secondary}
+          onClick={() => {
+            form.revert();
+            onDone();
+          }}
+        >
+          {rule ? t("form.discard") : t("common.cancel")}
         </button>
         {rule && (
           <button type="button" className={`${f.secondary} ${s.danger}`} onClick={() => setRemoving(true)}>
             {t("discovery.remove_rule")}
           </button>
         )}
-        <button type="button" className={f.secondary} onClick={onDone}>
-          {t("common.cancel")}
-        </button>
       </div>
       {rule && (
         <Confirm

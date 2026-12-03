@@ -16,6 +16,7 @@ import { ContainerHead, ContainerRow } from "./ContainerRow";
 import m from "./Containers.module.css";
 import { COLLAPSE, FILTER, headerOf, shown, tally, visible, type HostContainers as Data } from "./containersModel";
 import { useContainerUsage } from "./containersUsage";
+import type { Overview } from "./overview-data";
 import f from "./Form.module.css";
 import c from "./settings/Lists.module.css";
 
@@ -33,6 +34,14 @@ export function HostContainers({ host }: { host: string }) {
     staleTime: 15_000,
     retry: 0,
   });
+  const overview = useQuery({
+    queryKey: ["overview"],
+    queryFn: () => get<Overview>("/overview"),
+    refetchInterval: refetchEvery(live),
+    staleTime: 15_000,
+    retry: 0,
+  });
+  const incidentSeverity = new Map((overview.data?.incidents ?? []).map((i) => [i.id, i.severity]));
   const usage = useContainerUsage(host);
   // No engine on this host, or the answer did not come: no section, not an empty one.
   if (!q.data || !shown(q.data)) return null;
@@ -72,7 +81,14 @@ export function HostContainers({ host }: { host: string }) {
             <ContainerHead />
             <tbody>
               {v.rows.map((k) => (
-                <ContainerRow key={k.name} container={k} usage={usage.data?.get(k.host + "/" + k.name)} operator={operator} now={now} />
+                <ContainerRow
+                  key={k.name}
+                  container={k}
+                  usage={usage.data?.get(k.host + "/" + k.name)}
+                  incidentSeverity={k.incident ? incidentSeverity.get(k.incident) : undefined}
+                  operator={operator}
+                  now={now}
+                />
               ))}
             </tbody>
           </table>

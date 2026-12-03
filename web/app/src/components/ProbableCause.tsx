@@ -6,8 +6,20 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { post } from "../api/client";
 import { Icon } from "./Icon";
-import { formatTime, useTimeZone } from "./Time";
-import { answerNotes, factLink, factWords, type Fact, type ModelAnswer } from "./causeModel";
+import { Mark, type MarkTone } from "./Mark";
+import { dayTime, stamp, useTimeZone } from "./Time";
+import { useNow } from "./useNow";
+import { When } from "./When";
+import {
+  answerNotes,
+  checkFirstText,
+  factLink,
+  factWords,
+  formatClaimIndex,
+  reasoningCounts,
+  type Fact,
+  type ModelAnswer,
+} from "./causeModel";
 import s from "./ProbableCause.module.css";
 
 export interface Candidate {
@@ -38,6 +50,10 @@ export interface CauseRating {
 export interface CauseRatings {
   rules: CauseRating | null;
   model: CauseRating | null;
+}
+
+function confidenceTone(confidence: ModelAnswer["confidence"]): MarkTone {
+  return confidence === "high" ? "plain" : "medium";
 }
 
 // refLink is the screen a candidate's evidence is on: another incident, the audit log (for those
@@ -93,15 +109,22 @@ export function ProbableCause({
 }) {
   const { t, i18n } = useTranslation();
   const tz = useTimeZone();
-  if (!cause || (cause.candidates.length === 0 && !cause.model_text && !cause.model_skipped)) return null;
+  const now = useNow();
+  if (!cause || (cause.candidates.length === 0 && !cause.model_answer && !cause.model_text && !cause.model_skipped)) return null;
   const [first, ...rest] = cause.candidates;
   const item = (c: Candidate) => {
     const to = refLink(c.ref, admin);
     return (
       <li key={c.ref + c.at} data-kind={c.kind}>
-        <time dateTime={c.at}>{formatTime(c.at, i18n.language, tz)}</time>
-        <span className={s.kind}>{t("cause.kind." + c.kind)}</span>
-        {to ? <Link to={to}>{c.text}</Link> : <span>{c.text}</span>}
+        <Mark>{t("cause.kind." + c.kind)}</Mark>
+        {to ? (
+          <Link to={to} className={s.candText}>
+            {c.text}
+          </Link>
+        ) : (
+          <span className={s.candText}>{c.text}</span>
+        )}
+        <When at={c.at} now={now} since />
       </li>
     );
   };
@@ -110,13 +133,15 @@ export function ProbableCause({
     const words = factWords(f, cause.candidates);
     return (
       <li key={f.id} data-fact={f.id}>
-        <span className={s.kind}>{t("cause.fact_kind." + f.kind, { defaultValue: f.kind })}</span>
+        <Mark>{t("cause.fact_kind." + f.kind, { defaultValue: f.kind })}</Mark>
         {to === null ? <span>{words}</span> : to.startsWith("#") ? <a href={to}>{words}</a> : <Link to={to}>{words}</Link>}
       </li>
     );
   };
   const answer = cause.model_answer ?? null;
   const hasModel = !!answer || !!cause.model_text || !!cause.model_skipped;
+  const nextCheck = answer ? checkFirstText(answer) : null;
+  const counts = answer ? reasoningCounts(answer.claims) : null;
   return (
     <section className={s.panel} aria-labelledby="probable-cause">
       <div className={s.head}>
@@ -141,35 +166,81 @@ export function ProbableCause({
           <div className={s.block} role="group" aria-labelledby="cause-model">
             <div className={s.blockHead}>
               <h3 id="cause-model">{cause.model ? t("cause.written_by", { model: cause.model }) : t("cause.model_title")}</h3>
-              {canRate && cause.model_text && <Rate incident={incident} of="model" rating={ratings.model} />}
+              <div className={s.blockTools}>
+                {answer && (
+                  <Mark
+                    tone={confidenceTone(answer.confidence)}
+                    dot={answer.confidence !== "high"}
+                    data-confidence={answer.confidence}
+                    title={t("cause.confidence." + answer.confidence)}
+                  >
+                    {t("cause.confidence_short." + answer.confidence)}
+                  </Mark>
+                )}
+                {canRate && (cause.model_text || answer) && <Rate incident={incident} of="model" rating={ratings.model} />}
+              </div>
             </div>
             {answer ? (
-              <>
-                <p className={s.by}>
-                  <time dateTime={answer.at}>{formatTime(answer.at, i18n.language, tz)}</time> · {t("cause.confidence." + answer.confidence)}
-                </p>
-                <p className={s.cause}>{answer.summary}</p>
-                {answer.claims.length > 0 && (
-                  <ol className={s.claims}>
-                    {answer.claims.map((c, i) => (
-                      <li key={i}>
-                        <p className={s.claim}>{c.text}</p>
-                        <span className={s.rests}>{t("cause.rests_on")}</span>
-                        <ul className={s.facts}>{c.facts.map(fact)}</ul>
-                      </li>
-                    ))}
-                  </ol>
+              <div className={s.modelBody}>
+                <div className={s.conclusion}>
+                  <span className={s.kicker}>
+                    {t("cause.conclusion")}
+                    {" · "}
+                    <time dateTime={answer.at} title={stamp(answer.at, i18n.language, tz)}>
+                      {dayTime(answer.at, i18n.language, tz, now)}
+                    </time>
+                  </span>
+                  <p className={s.summary}>{answer.summary}</p>
+                  {nextCheck && (
+                    <p className={s.checkFirst}>
+                      <strong>{t("cause.check_first")}</strong> {nextCheck}
+                    </p>
+                  )}
+                </div>
+                {answer.claims.length > 0 && counts && (
+                  <details className={s.details}>
+                    <summary>
+                      <span className={s.sumLeft}>
+                        <span className={s.chev} aria-hidden="true">▸</span>
+                        <span>{t("cause.show_reasoning")}</span>
+                      </span>
+                      <Mark mono>
+                        {t("cause.reasoning_points", { count: counts.claims })}
+                        {" · "}
+                        {t("cause.reasoning_facts", { count: counts.facts })}
+                      </Mark>
+                    </summary>
+                    <ol className={s.claims}>
+                      {answer.claims.map((c, i) => (
+                        <li key={i} className={s.claimItem}>
+                          <span className={s.claimIdx} aria-hidden="true">
+                            {formatClaimIndex(i)}
+                          </span>
+                          <div className={s.claimContent}>
+                            <p className={s.claimText}>{c.text}</p>
+                            {c.facts.length > 0 && <ul className={s.facts}>{c.facts.map(fact)}</ul>}
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
                 )}
                 {answerNotes(answer).map((n) => (
                   <p key={n.key} className={s.note}>
                     {t(n.key, { count: n.count })}
                   </p>
                 ))}
-              </>
+              </div>
             ) : (
-              cause.model_text && <p className={s.cause}>{cause.model_text}</p>
+              cause.model_text && (
+                <div className={s.modelBody}>
+                  <div className={s.conclusion}>
+                    <p className={s.summary}>{cause.model_text}</p>
+                  </div>
+                </div>
+              )
             )}
-            {!cause.model_text && cause.model_skipped && (
+            {!cause.model_text && !answer && cause.model_skipped && (
               <p className={s.by}>{t(cause.model_skipped === "bad_answer" ? "cause.bad_answer" : "cause.model_skipped")}</p>
             )}
             {ratings.model && <p className={s.by}>{t("cause.rated_model_" + ratings.model.verdict, { who: ratings.model.rated_by })}</p>}

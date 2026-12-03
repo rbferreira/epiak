@@ -27,11 +27,8 @@
 .page[data-severity="high"]:not([data-state="resolved"]) .head { box-shadow: inset 4px 0 0 var(--c), var(--glow-high-edge); }
 .headMain { display: grid; gap: 8px; min-width: 0; }
 .badges { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-.sev { font: 600 11px/1 var(--font); letter-spacing: 0.16em; text-transform: uppercase; color: var(--c); }
-.state { font: 600 11px/1 var(--font); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
-.page[data-state="resolved"] .state:first-of-type { color: var(--up); }
 .title { margin: 0; font: 600 28px/1.15 var(--font); color: var(--strong); overflow-wrap: anywhere; }
-.reason { margin: 0; font-size: 16px; color: var(--text); }
+.reason { margin: 0; max-width: 72ch; font-size: 16px; color: var(--text); }
 .headSide { display: grid; gap: 10px; align-content: start; justify-items: end; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .maintain { display: flex; gap: 8px; }
@@ -58,20 +55,20 @@
 .facts div:last-child { border-right: 0; }
 .facts dt { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
 .facts dd { margin: 0; font: 500 15px/1.3 var(--mono); color: var(--strong); font-variant-numeric: tabular-nums; }
-.facts dd[data-nobody] { color: var(--c); }
+.facts dd[data-zero] { color: var(--muted); }
 .page[data-state="resolved"] .facts dd[data-nobody] { color: var(--muted); }
 
-.notice { margin: 0; padding: 10px 14px; border-left: 3px solid var(--maint); background: var(--panel); }
+.notice { margin: 0; max-width: 72ch; padding: 10px 14px; border-left: 3px solid var(--maint); background: var(--panel); }
 .error { margin: 0; color: var(--crit); }
 
 /* ---- Body: what happened, beside the pings and the dependents ---- */
 .body { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.body[data-solo] { grid-template-columns: minmax(0, 1fr); }
 .side { display: grid; gap: 18px; min-width: 0; }
 .panel { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); min-width: 0; }
 .panelHead { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; min-height: 46px; padding: 8px 18px; background: var(--raised); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .panelHead h2 { margin: 0; font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
-.hint { font: 400 12.5px/1.3 var(--mono); color: var(--muted); }
-.calm { margin: 0; padding: 16px 18px; color: var(--muted); }
+.hint { font: 400 12.5px/1.35 var(--font); color: var(--muted); max-width: 72ch; }
 .muted { color: var(--muted); }
 
 /* The timeline: one line per entry, the symbols of DESIGN.md §4 on a vertical rule. */

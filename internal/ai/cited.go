@@ -19,10 +19,11 @@ import (
 
 // Limits of a cited answer (spec 090, FR-008).
 const (
-	MaxClaims    = 6
-	maxClaim     = 300
-	maxSummary   = 600
-	maxRetryEcho = 2000
+	MaxClaims     = 6
+	maxClaim      = 300
+	maxSummary    = 600
+	maxCheckFirst = 240
+	maxRetryEcho  = 2000
 )
 
 // Confidence levels a model may give.
@@ -47,7 +48,10 @@ type WatchIdea struct {
 // CitedAnswer is the model's cause as it is stored and shown (spec 090): cleaned, with every claim
 // resting on facts of the document the model was given.
 type CitedAnswer struct {
-	Summary    string    `json:"summary" i18n:"external"`
+	Summary string `json:"summary" i18n:"external"`
+	// CheckFirst is the one thing to look at first, in a sentence (spec 105); an answer from before
+	// it has none.
+	CheckFirst string    `json:"check_first,omitempty" i18n:"external"`
 	Confidence string    `json:"confidence"`
 	Claims     []Claim   `json:"claims"`
 	Dropped    int       `json:"dropped"`
@@ -74,11 +78,12 @@ var claimSchema = map[string]any{
 // property required, none other allowed.
 var schemas = map[string]map[string]any{
 	ProbableCause: {
-		"type": "object", "additionalProperties": false, "required": []string{"summary", "confidence", "claims", "watch"},
+		"type": "object", "additionalProperties": false, "required": []string{"summary", "check_first", "confidence", "claims", "watch"},
 		"properties": map[string]any{
-			"summary":    map[string]any{"type": "string"},
-			"confidence": map[string]any{"type": "string", "enum": confidences},
-			"claims":     map[string]any{"type": "array", "items": claimSchema},
+			"summary":     map[string]any{"type": "string"},
+			"check_first": map[string]any{"type": "string"},
+			"confidence":  map[string]any{"type": "string", "enum": confidences},
+			"claims":      map[string]any{"type": "array", "items": claimSchema},
 			"watch": map[string]any{
 				"type": "object", "additionalProperties": false, "required": []string{"condition", "fact", "value", "minutes", "times"},
 				"properties": map[string]any{
@@ -173,6 +178,7 @@ func ReadCited(text string, facts map[string]knowledge.Fact) (CitedAnswer, bool)
 	if !contains(confidences, a.Confidence) {
 		a.Confidence = "low"
 	}
+	a.CheckFirst = Clean(r.str("check_first"), maxCheckFirst)
 	a.Claims, a.Dropped = readClaims(r.fields["claims"], facts)
 	if len(a.Claims) == 0 {
 		a.Confidence = "low" // a cause with nothing in the data behind it is a guess

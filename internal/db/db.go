@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
@@ -77,8 +78,13 @@ func dsn(path string, readOnly bool) string {
 		q.Add("_pragma", "journal_mode(WAL)")
 		q.Add("_pragma", "synchronous(FULL)")
 	}
-	return "file:" + path + "?" + q.Encode()
+	return "file:" + addressPath.Replace(path) + "?" + q.Encode()
 }
+
+// addressPath writes a path as a part of the address SQLite reads: in it "?" would begin the
+// options, "#" would end the address and "%" would begin an escape, so a data directory with one
+// of them in its name would have its database opened somewhere else.
+var addressPath = strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23")
 
 // Read returns the read pool. Statements on it cannot change the database.
 func (d *DB) Read() *sql.DB { return d.read }

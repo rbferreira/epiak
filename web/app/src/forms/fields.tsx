@@ -3,8 +3,8 @@
 
 import { useId, type InputHTMLAttributes, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import sw from "../components/Switch.module.css";
 import f from "../routes/Form.module.css";
+import { ChoiceRow } from "./ChoiceRow";
 import s from "./Forms.module.css";
 
 // Every field of a configuration form: its label, what it is for, an example, the control, and
@@ -142,23 +142,11 @@ export function Select({ label, hint, example, error, value, onChange, options }
   );
 }
 
-type ToggleProps = { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void };
+type ToggleProps = { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean };
 
-// Toggle is a choice written as a row: what it is, then its control (DESIGN.md §4 Pages), a sliding
-// switch (DESIGN.md §10).
-export function Toggle({ label, hint, checked, onChange }: ToggleProps) {
-  const id = useId();
-  return (
-    <div className={f.row}>
-      <div>
-        <strong>
-          <label htmlFor={id}>{label}</label>
-        </strong>
-        {hint && <span>{hint}</span>}
-      </div>
-      <input id={id} type="checkbox" className={sw.switch} checked={checked} onChange={(e) => onChange(e.target.checked)} />
-    </div>
-  );
+// Toggle is a choice written as a row (DESIGN.md §4 Pages): delegates to ChoiceRow.
+export function Toggle(props: ToggleProps) {
+  return <ChoiceRow {...props} />;
 }
 
 // formatDuration writes seconds as the design system does: units small and close, 1m 30s.

@@ -14,8 +14,14 @@ agent asked to build a screen.
 > draw attention to the alerts. Beauty comes as a consequence.
 
 Epiak looks like an instrument: a gray panel with a dark frame, numbers in a monospaced face, and
-color only where something is wrong. A screen where everything works is calm and nearly
+saturated color only where something is wrong. A screen where everything works is calm and nearly
 colorless. A screen with an open critical alert has one red thing on it, and the eye goes there.
+
+Calm is not packed. A screen is read at a glance (spec 105, chosen by the maintainer on
+2026-12-03, revising ADR-0014): what matters comes first and heavier, what supports it is quieter,
+the same fact sits in the same place on every line, nothing is said twice, and a small quiet mark
+says what differs from the rest (§4, "Mark" and "Lines and blocks with room"). A screen that reads
+as a block of text is a bug to fix.
 
 What Epiak never looks like: a dashboard template. No gradients, no glow, no colored cards, no
 icon for every label, no rounded tiles, no marketing words.
@@ -93,11 +99,15 @@ Rules:
 
 - A severity color appears on **an open alert**: its left rule, its severity word, the counter of
   that severity, a value past its limit. A severity with nothing open is gray. A resolved event is
-  gray.
-- **Never as a fill.** A severity color mixed into a surface turns muddy on gray: amber on
-  charcoal reads as olive. Use a line, a dot, a word or a number. The one exception is the alert
-  button on the bar, a solid red block, because it is the single most important control on the
-  screen.
+  gray, with two named exceptions: its 4 px rule is `--up` (it came back), and the small symbols of
+  a timeline keep their color. Its severity is a plain mark, never a green or a colored word.
+- The public status page (`/status`, read by people without a login) draws each day as a bar, green
+  when nothing was wrong: the convention of status pages, and the only screen where "up" is more
+  than a dot.
+- **Never as a surface.** A severity color mixed into a panel, a card or a row turns muddy on
+  gray: amber on charcoal reads as olive. Use a line, a dot, a word, a number or a mark (§4,
+  "Mark": a tint no wider than its word). The one solid block is the alert button on the bar,
+  because it is the single most important control on the screen.
 - "Up" is a small green dot next to the word "up". Never a green number, a green card or a green
   ring.
 - A color always travels with a word. Severity and state are never shown by color alone.
@@ -156,8 +166,10 @@ sans-serif` and `ui-monospace, Menlo, Consolas, monospace`.
 
 - Numbers always use tabular figures, so columns line up and live values do not jump.
 - **Uppercase carries meaning, nothing else** (spec 085, approved by the maintainer on
-  2026-11-29, revising ADR-0014): the name `EPIAK`, the alert button, and the badges and severity
-  words that say something needs someone (CRITICAL, EXPOSED, SILENT). Buttons, table headers, rail
+  2026-11-29, revising ADR-0014): the name `EPIAK`, the alert button, and the four words that say
+  something needs someone, on a thing that is open: CRITICAL, HIGH, EXPOSED, SILENT (capitals carry
+  0.08em of tracking, at 10.5 px in a mark; medium, low, a state such as "open" or "resolved", and
+  anything closed are in sentence case). Buttons, table headers, rail
   labels, panel and group headings, small labels, crumbs and dialog titles are in sentence case
   without wide tracking, one step larger than they were in uppercase (10.5 → 12 px, 12 → 13.5 px,
   9 → 10.5 px in the rail). Running text is never uppercase.
@@ -198,18 +210,27 @@ Maintenance.
 - A label, a big number, a short context in mono ("1 host down", "5 / 6").
 - A severity cell with something open shows its number in the severity color and a 3 px rule of
   that color on top. Otherwise it is gray; a zero is `--muted`.
+- A view counter of a list (§ Pages) that counts what waits for a person (drafts to review, hosts
+  that need attention, devices exposed) may show its number and rule in `--med` while it is not
+  zero. No other counter is colored.
 
 ### Alert card
 
+An open incident on the overview (spec 105). Compact: the maintainer found a roomier version "too
+much room", so an incident with a two-line cause is at most about a quarter taller than a packed
+one. The room comes from weight and alignment, not from padding.
+
 - A 4 px rule of the severity color on the left; the rest is a normal panel.
-- First line: the severity word (in color), the host or check name (17 px, bold), and the action
-  on the right: "I'm on it" (filled, `--strong`) when nobody took it, "Open" (outlined) when
-  someone did.
-- Second line: what is wrong, with the value in bold and its limit: "Storage **local-lvm at 87%**
-  · limit 85%".
-- Meta line (mono): how long it has been open, since when, how many dependents are affected.
-- Last line: who took it and when, or **"Nobody took it yet"** with a pulsing dot in the severity
-  color. The pulse is the only loop on the overview: nothing else moves unless someone acts (§10).
+- First line: the severity as a mark (§ "Mark"), the host or check name (15 px, 600, `--strong`),
+  what is wrong in `--text`; at the right edge, always, how long it has been open (mono, 600) and
+  since when (mono, `--muted`).
+- The probable cause, when there is one, under it: `--muted`, 13 px, at most 72 characters wide,
+  after a small label that names it.
+- Last line: at the left, how many are affected and maintenance, as plain marks; at the right, who
+  took it (a plain mark) or **"Nobody took it yet"** as a mark in the severity color with a pulsing
+  dot, then the action: "I'm on it" (filled, `--strong`) when nobody took it, "Open" (outlined)
+  when someone did, and at most one quiet link to where the thing lives ("See host"). The pulse is
+  the only loop on the overview: nothing else moves unless someone acts (§10).
 - Order: most severe first, then oldest first.
 
 ### Timeline
@@ -291,6 +312,75 @@ is open", with these limits:
   row's eye.
 - Colors are set per `key=value` in Settings > Labels, by an administrator, and not from the tag
   itself.
+
+### Mark
+
+A mark is a small label in Epiak's own words that says what a thing is, when that differs from
+what is around it: a severity, a state (a draft), a kind (a resolution, a note), how sure a model
+says it is, "same host". It lets a line say one thing at a glance without a sentence (spec 105).
+
+- **Shape.** The word in the sans, 11 px, 600, padding 2 px 6 px, a 1 px border, square corners;
+  for a state, a 6 px round dot before the word. A count or a time in a mark is in the mono, 500.
+  It is never taller than the line of text it sits on.
+- **Three tones, one set of numbers** (measured: text at least 4.7:1 on `--bg`, `--panel` and
+  `--raised`, in both themes):
+
+  | Tone | Ground | Border | Text |
+  |---|---|---|---|
+  | Plain | `--wash` | `--line` | `--text` 78% mixed with `--muted` |
+  | A severity or state token (`--crit`, `--high`, `--med`, `--low`, `--up`, `--maint`) | the token at 13% over transparent | the token at 40% | the token at 68% mixed with `--strong` |
+  | A series token (`--s1`, `--s2`, `--s4`, `--s6`) | the token at 13% over transparent | the token at 40% | the token at 62% mixed with `--strong` |
+
+- **Which tone.** A severity tone is the severity of something open. `--med` also marks what waits
+  for a person or asks for care: a draft to review, an answer its model is not sure of ("fairly
+  sure", "not sure"; "sure" is plain). A series tone names a kind of knowledge and is always the
+  same one, in every mark of the product: a resolution `--s6`, a note `--s1`, a runbook `--s4`, a
+  known issue `--s2`; "same host" `--s1`. Everything else is plain: a count, who took it, a kind
+  Epiak writes by itself (an incident report), the kind of a fact, anything resolved or closed.
+  `--up` is never a mark's tone for anything but "up". (Series tokens on a chart or on the network
+  map are series there, not kinds.)
+- A mark starts with a capital ("Medium", "Draft"), whatever the catalog's word.
+- **Mark what differs, say once what repeats.** If every line of a group would carry the same
+  mark, it goes in the group's header or in the folded line, and the lines carry none.
+- At most two toned marks on a line. A line with none is the normal case.
+- A mark is always a word, never color alone, and uppercase only where §3 allows it (critical and
+  high).
+- The tint is never wider than the word: no tinted row, card or panel.
+- One definition, `components/Mark`. A screen's stylesheet never draws a mark of its own.
+- A mark is not a label tag. A label is the administrator's word (an outlined box, an optional
+  square of color); a mark is Epiak's word.
+
+### Lines and blocks with room
+
+What keeps a screen from reading as a block of text (spec 105). These hold for every list, card
+and panel.
+
+- **Three weights on a line.** The name (`--strong`, 600), what it is or what is wrong (`--text`),
+  the supporting detail (`--muted`, one step smaller). Never three things at the same weight.
+- **Fixed places.** Time is at the right edge, in the mono: how long in 600, since when in
+  `--muted`. A list never shows seconds: the full date is in the tooltip. The page of one thing
+  (an incident, a check, a knowledge entry) shows the exact time in plain sight, with seconds,
+  because sometimes the second matters and a phone has no tooltip. (A log read in order of time, the
+  timelines and the audit log, keeps its time at the left, as § "Timeline" says.) Who is acting is at the right of the last line. Kind, state with its age and author
+  are columns on a wide screen, the same on every line, and wrap under the title on a phone.
+- **Running text is at most 72 characters wide** (`max-width: 72ch`): a cause, a summary, an
+  entry's text. It never runs from edge to edge of a wide panel.
+- **Say it once.** A line does not repeat what its group's header says: inside an object's group,
+  a title that starts with the object's name shows the rest. A reason that would be the same under
+  each of several lines is the name of their group.
+- **Conclusion first.** A text with a conclusion and its evidence shows the conclusion in a block
+  of its own (`--raised`, a small label naming it), the next step right under it when there is
+  one, and the evidence folded behind one line that says how much is inside ("3 points · 5
+  facts"), each point numbered, each fact a short item with its kind as a mark.
+- **Fold a run.** Three or more lines in a row that say the same thing (the same kind and state)
+  are one line that says how many and what, with their range and the newest one's age, and it
+  opens. What is folded is a `details` element; selecting, opening and bulk actions work on what
+  is inside as before, and nothing is reachable only by hover.
+- **What is about this very thing comes first**, marked, and is not repeated below (the entry
+  about this host in "What we know").
+- **Room without waste.** Room comes from weight, alignment and one clear division between
+  things, not from padding: a list keeps `--row-h`, and no item grows more than about a quarter
+  over its packed height.
 
 ### Combobox
 
@@ -411,7 +501,9 @@ the rules.
 - **A list of things** (devices found, hosts, checks, incidents, the availability report). The
   devices found (spec 077) are the reference: a list that reads worse than that one is a bug to fix.
   - **Open on the question.** The default view is the one that needs someone: what to review, what
-    is down, what is open. The rest is one click away, not in the way.
+    is down, what is open. The rest is one click away, not in the way. (Incidents, chosen by the
+    maintainer on 2026-12-03: Open, Nobody on it, Resolved in the period, All; the cards of the
+    open incidents and the Timeline view keep their design.)
   - **The views are counters.** A row of counters on top (as on the overview) names each view and its
     count; a zero is `--muted`. Clicking one shows that view and marks it pressed (`aria-pressed`).
     The view lives in the address (`?view=`), so a link and the back button keep it. Under the
@@ -428,8 +520,10 @@ the rules.
     rows live in a bar that appears with a selection.
   - **Details open below the row**, across the full width, in panes with headings: what Epiak knows
     and where each guess came from, what the action would create, and the form to correct it.
-  - **Color only on the open problem**: a 4 px `--crit` rule on a row that is down, a word in a
-    severity color (*Exposed* in `--med`). A resolved incident has a 4 px `--up` rule: it came back.
+  - **Saturated color only on the open problem**: a 4 px `--crit` rule on a row that is down, a
+    word in a severity color (*Exposed* in `--med`). A resolved incident has a 4 px `--up` rule: it
+    came back. What differs from the rest of the list (a kind, a state) is a mark (§ "Mark"), and
+    the rows follow "Lines and blocks with room".
   - On a phone each row is a block: name and badges, the facts line, then the columns in one muted
     line and the action.
 - **One thing** (an incident): a header panel with the severity's rule on its left (`--up` once
@@ -444,11 +538,24 @@ the rules.
   a panel on the right; a choice is a row (what it is, then its control at the right).
 - **Settings screens (spec 030):** every one sits in `SettingsFrame`: a way back (`‹ Settings`, and
   the parent list on a detail page) in 12 px `--muted`, then a head with the title
-  (22 px), a line saying what the screen is for, and the screen's main action at the right. What is
-  edited is edited in a form with **Save** (off until something changed) and **Cancel**, kept in
-  view by the sticky `SaveBar`; nothing saves on change. An edit form of a list item opens below its
-  row, across the full width, never in a cell of the row. The exception is a device preference that
-  has to be seen to be chosen (theme, bar, background in My settings).
+  (22 px), a line saying what the screen is for, and the screen's main action at the right. An edit
+  form of a list item opens below its row, across the full width, never in a cell of the row.
+- **Three kinds of button on a settings screen, each always in the same place** (chosen by the
+  maintainer on 2026-12-03):
+  - **Save, for what already exists.** One sticky `SaveBar` at the foot of the window for the whole
+    screen, never a Save per section. It says how many changes wait and names them ("2 changes not
+    saved: Automatic backups, Backups kept"), with **Discard** (it throws the changes away: nothing
+    was applied, so nothing is undone or cancelled) and **Save**. Both are off until something
+    changed. Nothing saves on change; the one exception is a device preference that has to be seen
+    to be chosen (theme, bar, background in My settings).
+  - **Create, for a new thing.** The button is at the end of the form, named by what it creates
+    ("Create host", never "Save" or "Add"), always with **Cancel** beside it.
+  - **An action, which happens at once** (Back up now, Send a test, Test the connection): a
+    secondary button beside what it acts on, with its result shown in place. It never goes through
+    the `SaveBar`.
+- **A boolean setting on a settings screen is a row**: what it is in 14 px 600, one sentence under
+  it in `--muted`, the switch at the right; rows divided by `--line`. Never a bordered box inside
+  the panel.
 - A duration is written with its units small and close to the numbers: 1d 13h. Zero is a dash.
 
 ### State word
@@ -496,15 +603,23 @@ written in color and bold. Maintenance has a square dot; no data has a hollow on
 **Do**
 
 - Put the open alerts first, and let them be the only saturated thing on the screen.
+- Make a line readable at a glance: three weights, the time at the right, a mark on what differs.
+- Put the conclusion first and fold the evidence behind a line that says how much is inside.
 - Write the value and its limit together: "87% · limit 85%".
 - Show what a number means in words next to it: "1 host down", not "1".
 - Keep zeros gray, and keep "no data" distinct from zero.
 - Keep corners square; keep the 45-degree cut for the frame and the alert button.
-- Use the mono face for anything a person compares: numbers and times. Names are in the sans.
+- Use the mono face for anything a person compares: numbers and times. Names are in the sans, in
+  every list, card and table; the two exceptions are the large name in a host's or a check's
+  header, and a name inside a mono line of facts.
 
 **Don't**
 
-- Don't tint a surface with a severity color.
+- Don't tint a surface with a severity color: a mark is the only tint, and it is as wide as its
+  word.
+- Don't repeat on every line what the group's header says, and don't mark what every line shares.
+- Don't let running text run wider than 72 characters, and don't draw a mark in a screen's own
+  stylesheet.
 - Don't color what is fine: no green numbers, green cards or green rings.
 - Don't give each metric its own color. Series colors are for marks on a chart.
 - Don't put a bar behind text, and don't draw a dot for a zero.
@@ -532,8 +647,14 @@ written in color and bold. Maintenance has a square dot; no data has a hollow on
 
 - Gray canvas (`--bg`), gray panels (`--panel`) with 1 px `--line` borders and `--lift`, heading
   rows on `--raised`, square corners.
-- Text in IBM Plex Sans; every number, time and host name in IBM Plex Mono with tabular figures.
-- Severity colors only on something open now, as a line, a dot, a word or a number. Never a fill.
+- Text and names in IBM Plex Sans; every number and time in IBM Plex Mono with tabular figures (a
+  host's name is mono only in its header and inside a mono line of facts).
+- Severity colors only on something open now, as a line, a dot, a word, a number or a mark. Never a
+  surface.
+- What differs from the rest (a severity, a state, a kind) is a mark from `components/Mark`; what
+  repeats is said once. Lines have three weights, the time at the right, text at most 72
+  characters wide, the conclusion first and the evidence folded (§4, "Mark" and "Lines and blocks
+  with room").
 - Headings: 13.5 px `--strong`, sentence case. Labels: 12 px, `--muted`. Uppercase only on the name,
   the alert button and what needs someone (§3).
 - Primary button: `--strong` fill, one per screen. Secondary: a `--strong` border on `--raised`.

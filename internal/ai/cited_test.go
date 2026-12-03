@@ -226,3 +226,23 @@ func TestCleanDropsMoreInvisibleCharacters(t *testing.T) {
 		t.Errorf("Clean(%q) = %q", in, got)
 	}
 }
+
+// TestReadCitedCheckFirst (spec 105): the one thing to look at first is kept apart from the
+// summary, cleaned as the rest is; an answer without it reads as before.
+func TestReadCitedCheckFirst(t *testing.T) {
+	a, ok := ReadCited(`{"summary":"The disk of web1 is full.","check_first":"Look at <b>what grew</b> under /var/log on web1.","confidence":"high","claims":[{"text":"The disk is full.","facts":["event:12"]}]}`, testFacts)
+	if !ok || a.CheckFirst != "Look at what grew under /var/log on web1." {
+		t.Fatalf("check_first: %q %v", a.CheckFirst, ok)
+	}
+	b, err := json.Marshal(a)
+	if err != nil || !strings.Contains(string(b), `"check_first":"Look at what grew`) {
+		t.Fatalf("stored: %s %v", b, err)
+	}
+	a, ok = ReadCited(`{"summary":"The disk of web1 is full.","confidence":"high","claims":[{"text":"The disk is full.","facts":["event:12"]}]}`, testFacts)
+	if !ok || a.CheckFirst != "" {
+		t.Fatalf("an answer from before: %+v %v", a, ok)
+	}
+	if b, _ := json.Marshal(a); strings.Contains(string(b), "check_first") {
+		t.Fatalf("an empty one is stored: %s", b)
+	}
+}

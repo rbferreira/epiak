@@ -1,0 +1,56 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* A boolean setting on a settings screen (DESIGN.md §4): label in 14 px 600, one sentence under it
+   in --muted at most 72 characters wide, the switch at the right; rows divided by --line, with no
+   bordered box inside the panel. */
+.group {
+  grid-column: 1 / -1;
+  display: grid;
+  min-width: 0;
+}
+
+.row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 6px 0;
+  min-width: 0;
+}
+
+.group .row {
+  padding: 12px 0;
+}
+
+.group .row:first-child {
+  padding-top: 2px;
+}
+
+.group .row:last-child {
+  padding-bottom: 2px;
+}
+
+.row + .row {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.label {
+  font: 600 14px/1.35 var(--font);
+  color: var(--strong);
+  cursor: pointer;
+}
+
+.hint {
+  font: 400 13px/1.45 var(--font);
+  color: var(--muted);
+  max-width: 72ch;
+}

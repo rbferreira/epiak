@@ -7,6 +7,57 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-03
+
+### Changed: screens you can read at a glance
+
+- Every screen follows one written standard for room and marks. A line has three weights (the
+  name, what is wrong, the detail), the time is at the right, running text is at most 72
+  characters wide, nothing is said twice, a conclusion comes before its evidence, and three or
+  more equal lines fold into one that opens.
+- A small label, the mark, says what differs from the rest: a severity, a state such as a draft, a
+  kind such as a resolution. It is drawn one way everywhere (it was drawn 23 ways). Capitals are
+  kept for four words on something open: critical, high, exposed, silent.
+- Colour only on what is open, in its own severity: a list no longer paints red an outage that is
+  over, and the containers no longer paint every incident as critical. A row's rule on the left is
+  the worst severity open on it, and nothing when nothing is open.
+- A time in a list is how long ago, with the short date under it and the full one in the tooltip.
+  The page of one thing (an incident, a check, a knowledge entry) shows the exact time, with
+  seconds.
+- The probable cause shows the model's conclusion first, then what to check first when the model
+  says it, with the reasoning folded behind a line that says how many points and facts it holds.
+- The incidents page has four counters that are its views: Open, Nobody on it, Resolved and All.
+  Search, severity and period apply to every view. The old address with `?state=all` opens All.
+  The cards of the open incidents and the timeline are as they were.
+- The knowledge base drops the object's name from titles inside its group, shows kind, state and
+  author in columns, and folds runs of equal entries. "What we know" shows the entry about this
+  very host first and never twice.
+
+### Changed: one way to save in Settings
+
+- A settings screen has one bar to save, at the foot of the window, for the whole screen. It
+  names what changed ("2 changes not saved: Automatic backups, Backups kept"), with Save and
+  Discard. Backups had two Save buttons and Discovery had boxed pairs.
+- The AI's switches no longer take effect the moment they are flipped: like every other setting,
+  they wait for Save.
+- A form that creates something ends with a button named by what it creates ("Create host") and
+  Cancel. An action that happens at once (Back up now, Send a test) sits beside what it acts on.
+- A setting that is on or off is a row with its switch at the right, and settings screens keep a
+  readable width.
+
+### Changed: Portuguese
+
+- A check "para de falhar"; it no longer "volta a passar". Messages, the incident's page and the
+  watch of a fix say "parou de falhar" and "verificações seguidas sem falhar".
+
+### Fixed
+
+- On a phone, a long badge on the hosts list pushed the page wider than the screen.
+- The owner of an incident is written as the user's name is, not with a capital.
+- A data directory with `#`, `?` or `%` in its path had its database opened somewhere else: the
+  path was cut at that character, so Epiak started with an empty database beside the real one.
+  The path is now read whole.
+
 ## [0.1.2] - 2026-12-03
 
 ### Changed: after an outage, Epiak says it once
@@ -352,7 +403,8 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
 - Apache License 2.0. Built from specifications and architecture decision records kept in the
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
-[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/rbferreira/epiak/releases/tag/v0.1.3
 [0.1.2]: https://github.com/rbferreira/epiak/releases/tag/v0.1.2
 [0.1.1]: https://github.com/rbferreira/epiak/releases/tag/v0.1.1
 [0.1.0]: https://github.com/rbferreira/epiak/releases/tag/v0.1.0

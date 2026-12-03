@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { get } from "../../api/client";
+import { Empty } from "../../components/Empty";
 import { formatTime, useTimeZone } from "../../components/Time";
 import { SettingsFrame } from "../../components/SettingsFrame";
 import f from "../Form.module.css";
@@ -49,28 +50,31 @@ export default function Channels() {
         </Link>
       }
     >
-      {list.data && list.data.length === 0 && <p className={h.muted}>{t("channels.none")}</p>}
-      <ul className={h.list}>
-        {(list.data ?? []).map((c) => (
-          <li key={c.id}>
-            <Link to={`/settings/channels/${c.id}`} className={h.mono}>
-              {c.name}
-            </Link>
-            <span className={h.muted}>
-              {t("channels.kind_" + c.kind)} · {t("language." + c.language)}
-              {!c.enabled && ` · ${t("channels.disabled")}`}
-              {c.quiet_hours && ` · ${t("channels.quiet_short", { from: c.quiet_hours.from, to: c.quiet_hours.to })}`}
-            </span>
-            <span className={c.status?.last_error ? f.error : h.muted}>
-              {c.status?.last_error
-                ? t("channels.last_error", { error: c.status.last_error })
-                : c.status?.last_sent_at
-                  ? t("channels.last_sent", { when: formatTime(c.status.last_sent_at, i18n.language, tz) })
-                  : t("channels.never_sent")}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {list.data && list.data.length === 0 ? (
+        <Empty>{t("channels.none")}</Empty>
+      ) : (
+        <ul className={h.list}>
+          {(list.data ?? []).map((c) => (
+            <li key={c.id}>
+              <Link to={`/settings/channels/${c.id}`} className={h.mono}>
+                {c.name}
+              </Link>
+              <span className={h.muted}>
+                {t("channels.kind_" + c.kind)} · {t("language." + c.language)}
+                {!c.enabled && ` · ${t("channels.disabled")}`}
+                {c.quiet_hours && ` · ${t("channels.quiet_short", { from: c.quiet_hours.from, to: c.quiet_hours.to })}`}
+              </span>
+              <span className={c.status?.last_error ? f.error : h.muted}>
+                {c.status?.last_error
+                  ? t("channels.last_error", { error: c.status.last_error })
+                  : c.status?.last_sent_at
+                    ? t("channels.last_sent", { when: formatTime(c.status.last_sent_at, i18n.language, tz) })
+                    : t("channels.never_sent")}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </SettingsFrame>
   );
 }

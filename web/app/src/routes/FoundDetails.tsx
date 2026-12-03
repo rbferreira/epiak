@@ -5,6 +5,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { ApiError, patch } from "../api/client";
+import { Mark } from "../components/Mark";
 import { formatTime, useTimeZone } from "../components/Time";
 import { Select, TextField } from "../forms/fields";
 import f from "./Form.module.css";
@@ -157,7 +158,9 @@ export function FoundDetails({
         <h2>{t("found.decide_title")}</h2>
         {isExposed(d) && (
           <p className={c.exposedNote} role="note">
-            <strong>{t("found.badge_exposed")} · {(d.exposed ?? []).join(", ")}</strong>
+            <Mark tone="medium" upper>
+              {`${t("found.badge_exposed")} · ${(d.exposed ?? []).join(", ")}`}
+            </Mark>
             <span>{t("found.exposed_explain")}</span>
           </p>
         )}

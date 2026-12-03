@@ -348,10 +348,11 @@ func cannedCause(facts map[string]knowledge.Fact, r cannedRefs) string {
 	add("The check was changed shortly before it began to fail, so it now gives up sooner while the migration runs.", has(r.change))
 	claims = append(claims, cannedClaim{Text: "The proxy in front of git1 restarted at the same moment.", Facts: []string{unsupportedFact}})
 	answer := map[string]any{
-		"summary":    "git1/http most likely answers 503 because the git service restarted and is still running its database migration, as it did the last two times. Let the migration finish before restarting it again.",
-		"confidence": "medium",
-		"claims":     claims,
-		"watch":      map[string]any{"condition": "passes", "fact": "object:check:" + strconv.FormatInt(r.checkID, 10), "value": nil, "minutes": nil, "times": 20},
+		"summary":     "git1/http most likely answers 503 because the git service restarted and is still running its database migration, as it did the last two times.",
+		"check_first": "Let the migration finish before restarting the service again.",
+		"confidence":  "medium",
+		"claims":      claims,
+		"watch":       map[string]any{"condition": "passes", "fact": "object:check:" + strconv.FormatInt(r.checkID, 10), "value": nil, "minutes": nil, "times": 20},
 	}
 	b, _ := json.Marshal(answer)
 	return string(b)

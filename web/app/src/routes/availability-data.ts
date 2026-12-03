@@ -4,6 +4,7 @@
 // The availability report's periods, its label choice and its CSV (FR-015). The figures are the
 // API's: this file only asks for them and writes them out.
 
+import { worstSeverity, type RuleSeverity } from "../components/problemRule";
 import type { OverviewRow } from "./overview-data";
 
 export interface Report {
@@ -16,6 +17,22 @@ export interface Report {
   maintenance_s: number;
   no_data_s: number;
   incidents: { id: number; opened_at: string; resolved_at: string | null; reason: string }[];
+}
+
+// isDownNow says whether an object has an ongoing outage right now (not only past outages in the
+// period): the only case where the availability list draws saturated red (DESIGN.md §2, §4).
+export function isDownNow(state: string | undefined, report: Report | undefined): boolean {
+  return state === "down" || Boolean(report?.incidents.some((i) => i.resolved_at === null));
+}
+
+// openRule is the rule a row draws: critical for a host that is down, otherwise the worst severity
+// among its incidents still open (looked up in what the overview holds), and nothing when nothing
+// is open now (DESIGN.md §2: the severity of what is open, never red for an outage that is over).
+export function openRule(state: string | undefined, report: Report | undefined, severityOf: ReadonlyMap<number, string>): RuleSeverity | undefined {
+  if (state === "down") return "critical";
+  const open = (report?.incidents ?? []).filter((i) => i.resolved_at === null);
+  if (open.length === 0) return undefined;
+  return worstSeverity(open.map((i) => severityOf.get(i.id))) ?? "medium";
 }
 
 // runGate lets only the latest of several overlapping runs deliver its result: begin() ends the
@@ -165,4 +182,97 @@ export function labelKeys(hosts: readonly OverviewRow[]): LabelKey[] {
 // chosenIn is how many of the chosen labels are of this key (the badge on its control).
 export function chosenIn(labels: readonly string[], key: string): number {
   return labels.filter((l) => l.startsWith(key + "=")).length;
+}
+
+// ---- Grouping by kind and folding identical consecutive rows (spec 105) ----
+
+export interface AvailabilityRow {
+  key: string;
+  name: string;
+  kind: string;
+  report?: Report;
+  error?: string;
+  noHostCheck?: boolean; // a host with no host check has no availability of its own: not a failure
+}
+
+export interface AvailabilityGroup {
+  kind: string;
+  rows: AvailabilityRow[];
+}
+
+// groupRows splits rows into fixed-order groups (hosts first, then checks, then any other kind),
+// dropping empty groups. Inside a group the order it was given is kept, except that the rows that
+// say the same thing come last and together (first the ones with no outage and no maintenance,
+// then the ones with no host check), so that they are neighbours and fold into one line.
+export function groupRows(rows: readonly AvailabilityRow[]): AvailabilityGroup[] {
+  const order = ["host", "check"];
+  const by = new Map<string, AvailabilityRow[]>();
+  for (const r of rows) {
+    const list = by.get(r.kind);
+    if (list) list.push(r);
+    else by.set(r.kind, [r]);
+  }
+  const kinds = [...order.filter((k) => by.has(k)), ...[...by.keys()].filter((k) => !order.includes(k))];
+  const rank = (r: AvailabilityRow) => {
+    const fold = foldKindOf(r);
+    return fold === "no_outage" ? 1 : fold === "no_host_check" ? 2 : 0;
+  };
+  return kinds.map((kind) => {
+    const list = by.get(kind) ?? [];
+    return { kind, rows: [0, 1, 2].flatMap((n) => list.filter((r) => rank(r) === n)) };
+  });
+}
+
+export type FoldKind = "no_outage" | "no_host_check";
+
+export type AvailabilityItem =
+  | { kind: "row"; row: AvailabilityRow }
+  | { kind: "run"; key: string; fold: FoldKind; rows: AvailabilityRow[] };
+
+function foldKindOf(r: AvailabilityRow): FoldKind | null {
+  if (r.noHostCheck) return "no_host_check";
+  if (
+    r.report &&
+    r.report.availability_percent === 100 &&
+    r.report.incidents.length === 0 &&
+    r.report.down_s < 30 &&
+    r.report.maintenance_s < 30
+  ) {
+    return "no_outage";
+  }
+  return null;
+}
+
+// foldAvailabilityRuns folds three or more consecutive rows that say the same thing ("no outage"
+// at 100% with no maintenance, or "no host check") into one <details> summary line (DESIGN.md §4).
+export function foldAvailabilityRuns(rows: readonly AvailabilityRow[], minRun = 3): AvailabilityItem[] {
+  const out: AvailabilityItem[] = [];
+  let i = 0;
+  while (i < rows.length) {
+    const first = rows[i];
+    if (!first) break;
+    const fk = foldKindOf(first);
+    if (!fk) {
+      out.push({ kind: "row", row: first });
+      i++;
+      continue;
+    }
+    let end = i + 1;
+    while (end < rows.length) {
+      const next = rows[end];
+      if (!next || foldKindOf(next) !== fk) break;
+      end++;
+    }
+    const span = end - i;
+    if (span >= minRun) {
+      out.push({ kind: "run", key: `${fk}:${first.key}:${span}`, fold: fk, rows: rows.slice(i, end) });
+    } else {
+      for (let j = i; j < end; j++) {
+        const r = rows[j];
+        if (r) out.push({ kind: "row", row: r });
+      }
+    }
+    i = end;
+  }
+  return out;
 }

@@ -7,9 +7,10 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { ApiError, del, get, patch, post } from "../../api/client";
 import { formatTime, useTimeZone } from "../../components/Time";
+import { ChoiceRow } from "../../forms/ChoiceRow";
 import { Confirm } from "../../forms/Confirm";
 import { Conflict } from "../../forms/Conflict";
-import { DurationField, TextField, Toggle } from "../../forms/fields";
+import { DurationField, TextField } from "../../forms/fields";
 import { SecretField } from "../../forms/SecretField";
 import { useForm } from "../../forms/useForm";
 import { useUnsaved } from "../../forms/useUnsaved";
@@ -150,9 +151,7 @@ function ClusterForm({ cluster, onDone }: { cluster: Cluster; onDone: () => void
         spellCheck={false}
       />
       <DurationField label={t("clusters.field_interval_s")} value={d.interval_s} onChange={(v) => form.set("interval_s", v)} error={form.errors.interval_s} />
-      <div className={f.rows}>
-        <Toggle label={t("clusters.field_enabled")} hint={t("clusters.enabled_hint")} checked={d.enabled} onChange={(v) => form.set("enabled", v)} />
-      </div>
+      <ChoiceRow label={t("clusters.field_enabled")} hint={t("clusters.enabled_hint")} checked={d.enabled} onChange={(v) => form.set("enabled", v)} />
       {form.formError && (
         <p className={f.error} role="alert">
           {form.formError}
@@ -168,14 +167,14 @@ function ClusterForm({ cluster, onDone }: { cluster: Cluster; onDone: () => void
         <button className={f.primary} aria-busy={form.saving} disabled={form.saving || !form.dirty}>
           {t("form.save")}
         </button>
+        <button type="button" className={f.secondary} onClick={onDone}>
+          {t("form.discard")}
+        </button>
         <button type="button" className={f.secondary} onClick={() => void test()} disabled={form.dirty}>
           {t("clusters.test")}
         </button>
         <button type="button" className={`${f.secondary} ${s.danger}`} onClick={() => setRemoving(true)}>
           {t("clusters.remove")}
-        </button>
-        <button type="button" className={f.secondary} onClick={onDone}>
-          {t("common.cancel")}
         </button>
       </div>
       <Confirm

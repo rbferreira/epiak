@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { get } from "../api/client";
+import { Empty } from "../components/Empty";
 import { formatTime, useTimeZone } from "../components/Time";
 import f from "./Form.module.css";
 import h from "./Host.module.css";
@@ -18,14 +19,14 @@ export default function Reports() {
   return (
     <section className={`${f.page}`}>
       <h1>{t("reports.title")}</h1>
-      <p className={f.hint}>{t("reports.explain")}</p>
+      <p className={f.lead}>{t("reports.explain")}</p>
       {q.isPending && <p role="status" data-motion="wait">{t("common.loading")}</p>}
       {q.isError && (
         <p className={f.error} role="alert">
           {t("common.network_error")}
         </p>
       )}
-      {q.data && q.data.length === 0 && <p className={h.muted}>{t("reports.none")}</p>}
+      {q.data && q.data.length === 0 && <Empty>{t("reports.none")}</Empty>}
       {q.data && q.data.length > 0 && (
         <ul className={h.muted}>
           {q.data.map((p) => (

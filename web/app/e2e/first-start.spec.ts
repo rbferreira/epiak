@@ -36,13 +36,13 @@ test("first five minutes", async ({ page }) => {
   await page.getByRole("link", { name: /add a host|adicionar um host/i }).first().click();
   await page.getByLabel(/^name|^nome/i).fill("web1");
   await page.getByLabel(/^address|^endereço/i).fill("127.0.0.1");
-  await page.getByRole("button", { name: /^add$|^adicionar$/i }).click();
+  await page.getByRole("button", { name: /^create host$|^criar host$/i }).click();
   await expect(page.getByRole("heading", { name: /web1/ })).toBeVisible();
 
   await page.goto(srv.url + "/channels/new");
   await page.getByLabel(/bot token|token do bot/i).fill("123456789:AAFakeTokenForTestsOnly_0123456789abc");
   await page.getByLabel(/chat id|id do chat/i).fill("123456789");
-  await page.getByRole("button", { name: /add the channel|adicionar o canal|adicionar canal/i }).click();
+  await page.getByRole("button", { name: /create channel|criar canal/i }).click();
   await page.getByRole("button", { name: /send a test|enviar um teste|enviar teste/i }).click();
   // No real Telegram here: the screen must say clearly whether the test was delivered.
   await expect(page.getByRole("alert").or(page.getByRole("status"))).toBeVisible({ timeout: 30_000 });

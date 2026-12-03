@@ -20,7 +20,7 @@
   border-bottom: 1px solid var(--line);
 }
 .head h2 { font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
-.hint { font: 400 12.5px/1.3 var(--mono); color: var(--muted); }
+.hint { font: 400 12.5px/1.35 var(--font); color: var(--muted); max-width: 72ch; }
 .foot { margin-top: auto; padding: 7px 14px; border-top: 1px solid var(--line); display: flex; gap: 12px; }
 .footLink { font: 500 12.5px/1.2 var(--mono); color: var(--text); text-decoration: none; }
 .footLink:hover { color: var(--strong); text-decoration: underline; }
@@ -66,23 +66,19 @@
 .pair .calm:has(+ .facts) { flex: none; place-items: start; text-align: left; padding-bottom: 10px; }
 
 .alerts { list-style: none; margin: 0; padding: 0; }
+/* Compact Proposal B open incident card (spec 105, US2): ~20% taller than before for a two-line
+   cause, keeping the severity bar and label, right-aligned time, quieter narrower cause, and
+   right-aligned ownership where only an untaken alert carries colour. */
 .alert {
   --c: var(--muted);
   position: relative;
-  padding: 7px 14px 7px 18px;
+  padding: 8px 14px 8px 18px;
   border-bottom: 1px solid var(--line);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "main act" "cause act" "meta act";
-  column-gap: 12px;
-  row-gap: 1px;
-  align-items: center;
+  gap: 4px;
+  min-width: 0;
 }
-.alertMain { grid-area: main; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; min-width: 0; }
-.alertAct { grid-area: act; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.cause { grid-area: cause; margin: 0; font-size: 13px; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
-.causeLabel { font: 600 12px/1 var(--font); letter-spacing: 0; color: var(--muted); }
-.alert > .error { grid-column: 1 / -1; }
+.alert:last-child { border-bottom: 0; }
 .alert::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--c); }
 .alert[data-severity="critical"] { --c: var(--crit); }
 /* An open alert's bar glows faintly in its colour, critical and high only (DESIGN.md: only what is open glows). */
@@ -91,21 +87,72 @@
 .alert[data-severity="high"] { --c: var(--high); }
 .alert[data-severity="medium"] { --c: var(--med); }
 .alert[data-severity="low"] { --c: var(--low); }
-.sev { font: 600 10.5px/1 var(--font); letter-spacing: 0.14em; text-transform: uppercase; color: var(--c); }
-.alertName { font: 600 15px/1.3 var(--font); color: var(--strong); text-decoration: none; overflow-wrap: anywhere; }
-.alertName:hover { text-decoration: underline; }
+
+.alertTop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 12px;
+  align-items: baseline;
+  min-width: 0;
+}
+.alertMain { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; min-width: 0; }
+.alertTime {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  text-align: right;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.alertDur { font: 600 12.5px/1.2 var(--mono); color: var(--strong); }
+.alertSince { font: 400 11.5px/1.2 var(--mono); color: var(--muted); }
+
+.alertName { font: 600 15px/1.25 var(--font); color: var(--strong); text-decoration: none; overflow-wrap: anywhere; }
+.alertName:hover { text-decoration: underline; text-underline-offset: 3px; }
+.reason { margin: 0; max-width: 72ch; font-size: 13.5px; line-height: 1.3; color: var(--text); overflow-wrap: anywhere; }
+.cause {
+  margin: 0;
+  max-width: 72ch;
+  font-size: 13px;
+  line-height: 1.42;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.causeLabel { font: 600 11.5px/1 var(--font); letter-spacing: 0; color: var(--muted); margin-right: 4px; }
+
+.alertFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.alertFootLeft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+.alertFootRight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-left: auto;
+  min-width: 0;
+}
+@keyframes pulse { 50% { opacity: 0.25; } }
+
+.alertAct { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .take, .openBtn, .more { margin-left: auto; min-height: 34px; padding: 0 14px; }
 .take { composes: primary from "../components/Button.module.css"; }
 .openBtn { composes: secondary from "../components/Button.module.css"; }
 .more { composes: secondary from "../components/Button.module.css"; }
 /* On the overview a button sits beside the alert, at a desktop's size; a finger gets 44 px below. */
 .alertAct .take, .alertAct .openBtn { min-height: 28px; padding: 0 12px; margin-left: 0; }
-.reason { margin: 0; font-size: 14px; color: var(--text); overflow-wrap: anywhere; }
-.meta { grid-area: meta; margin: 0; display: flex; flex-wrap: wrap; gap: 0 14px; font: 400 12px/1.5 var(--mono); color: var(--muted); }
-.meta b { color: var(--text); font-weight: 600; }
-.nobody { color: var(--c); font-weight: 600; display: inline-flex; align-items: center; gap: 7px; }
-.nobody::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c); animation: pulse var(--pulse) var(--ease-glide) infinite; }
-@keyframes pulse { 50% { opacity: 0.25; } }
 
 .timeline { list-style: none; margin: 0; padding: 3px 14px; }
 .timeline li {
@@ -190,8 +237,11 @@
   .big { font-size: 26px; }
   .gauges { grid-template-columns: minmax(0, 1fr); }
   .gauges > * + * { border-left: 0; border-top: 1px solid var(--line); }
-  .alert { padding-left: 18px; grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "cause" "meta" "act"; row-gap: 3px; align-items: start; }
-  .alertAct { justify-content: flex-start; margin-top: 6px; }
+  .alert { padding: 9px 12px 9px 16px; gap: 5px; }
+  .alertTop { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  .alertTime { justify-content: flex-start; text-align: left; }
+  .alertFootRight { margin-left: 0; width: 100%; justify-content: space-between; }
+  .alertAct { justify-content: flex-start; }
   .alertAct .take, .alertAct .openBtn { margin-left: 0; }
   .timeline li { grid-template-columns: 42px 16px minmax(0, 1fr); }
   .timeline li::after { left: 61px; }
@@ -204,26 +254,26 @@
 .filters input { width: min(240px, 100%); min-height: var(--control-h); padding: 4px 10px; border: 1px solid var(--line-2); background: var(--raised); font-size: 13.5px; }
 .filters > div[role="radiogroup"] { max-width: 100%; overflow-x: auto; }
 .resolved { list-style: none; margin: 0; padding: 0; }
-.resolved li { border-bottom: 1px solid var(--line); box-shadow: inset 4px 0 0 var(--up); }
-.resolved li:last-child { border-bottom: 0; }
+.resolvedItem { composes: rule from "../components/ProblemRule.module.css"; border-bottom: 1px solid var(--line); }
+.resolvedItem:last-child { border-bottom: 0; }
 .resolvedRow {
   display: grid;
-  grid-template-columns: 130px 80px minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 4px 16px;
-  padding: 11px 18px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 10px 18px;
   color: var(--text);
   text-decoration: none;
 }
 .resolvedRow:hover { background: var(--raised); }
-.resolvedRow time { font: 500 12.5px/1.4 var(--mono); color: var(--muted); }
-.resolvedSev { font: 600 12px/1.4 var(--font); letter-spacing: 0; color: var(--muted); }
-.resolvedWhat { min-width: 0; overflow-wrap: anywhere; }
-.resolvedWhat b { font-weight: 600; color: var(--strong); margin-right: 8px; }
-.resolvedFor { font: 400 12.5px/1.4 var(--mono); color: var(--muted); white-space: nowrap; }
+.resolvedWhat { display: grid; gap: 2px; min-width: 0; }
+.resolvedHead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.resolvedTitle { font: 600 14.5px/1.3 var(--font); color: var(--strong); overflow-wrap: anywhere; }
+.resolvedDetail { font-size: 13px; line-height: 1.35; color: var(--muted); max-width: 72ch; overflow-wrap: anywhere; }
 @media (max-width: 760px) {
-  .resolvedRow { grid-template-columns: minmax(0, 1fr) auto; }
-  .resolvedWhat { grid-column: 1 / -1; }
+  .resolvedRow { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 4px 10px; padding: 10px 14px; }
+  .resolvedRow > :last-child { justify-self: end; }
+  .resolvedWhat { grid-column: 1 / -1; order: 2; }
 }
 
 /* Knowledge drafts waiting (spec 009): a neutral line, not an alert. */

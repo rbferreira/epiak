@@ -8,12 +8,13 @@ import { Link } from "react-router";
 import { get, post } from "../api/client";
 import { refetchEvery, useLive } from "../api/live";
 import { can, useMe } from "../api/session";
-import { bySeverity } from "../components/Status";
+import { Mark } from "../components/Mark";
+import { bySeverity, severityTone } from "../components/Status";
 import { Since, useTimeZone } from "../components/Time";
 import { useNow } from "../components/useNow";
 import { fetchHostMetrics } from "./host-metrics";
 import { ForecastPanel, ForecastText, useForecasts } from "./Forecasts";
-import { alertAction, CALM_UNDER, checkCounter, lastResolved, nearestForecast, watched, type ResolvedIncident } from "./overviewModel";
+import { alertAction, CALM_UNDER, checkCounter, lastResolved, nearestForecast, severitySplit, watched, type ResolvedIncident } from "./overviewModel";
 import { forecastWhen, type Forecast } from "./forecast-data";
 import type { IncidentSummary, Overview as Data, OverviewRow } from "./overview-data";
 import { Timeline } from "./Timeline";
@@ -160,6 +161,7 @@ function Counters({ data }: { data: Data }) {
 function Alerts({ incidents, rows, checks, forecasts }: { incidents: IncidentSummary[]; rows: OverviewRow[]; checks: number | undefined; forecasts: Forecast[] }) {
   const { t } = useTranslation();
   const sorted = useMemo(() => [...incidents].sort(bySeverity), [incidents]);
+  const split = useMemo(() => severitySplit(sorted), [sorted]);
   const [all, setAll] = useState(false);
   const listed = sorted.slice(0, ALERTS);
   const shown = all ? listed : listed.slice(0, FIRST_ALERTS);
@@ -167,7 +169,13 @@ function Alerts({ incidents, rows, checks, forecasts }: { incidents: IncidentSum
     <section className={s.panel} aria-labelledby="alerts-title">
       <div className={s.head}>
         <h2 id="alerts-title">{t("overview.alerts_title")}</h2>
-        <span className={s.hint}>{t("overview.alerts_order")}</span>
+        {split ? (
+          <Mark mono title={t("overview.alerts_order")}>
+            {split.counts.map((c) => t("alerts.split." + c.severity, { count: c.count })).join(" · ")}
+          </Mark>
+        ) : (
+          <span className={s.hint}>{t("overview.alerts_order")}</span>
+        )}
       </div>
       {sorted.length === 0 ? (
         <p className={s.calm}>{t("overview.no_alerts")}</p>
@@ -206,50 +214,72 @@ export function AlertCard({ incident: i, rows = [] }: { incident: IncidentSummar
   const action = alertAction(i, rows);
   const hm = (iso: string) =>
     new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: tz }).format(new Date(iso));
+  const ownerTitle = i.acknowledged_by
+    ? i.acknowledged_at
+      ? t("overview.taken_since", { name: i.acknowledged_by, time: hm(i.acknowledged_at) })
+      : t("overview.taken", { name: i.acknowledged_by })
+    : undefined;
   return (
     <li className={s.alert} data-severity={i.severity}>
-      <div className={s.alertMain}>
-        <span className={s.sev}>{t("severity." + i.severity)}</span>
-        <Link to={`/incidents/${i.id}`} className={s.alertName}>
-          {i.title || i.root_name}
-        </Link>
-        <span className={s.reason}>{i.reason}</span>
+      <div className={s.alertTop}>
+        <div className={s.alertMain}>
+          <Mark
+            tone={severityTone(i.severity)}
+            dot
+            upper={i.severity === "critical" || i.severity === "high"}
+            data-severity={i.severity}
+          >
+            {t("severity." + i.severity)}
+          </Mark>
+          <Link to={`/incidents/${i.id}`} className={s.alertName}>
+            {i.title || i.root_name}
+          </Link>
+          {i.reason && <span className={s.reason}>{i.reason}</span>}
+        </div>
+        <div className={s.alertTime}>
+          <span className={s.alertDur}>
+            <Since iso={i.opened_at} now={now} />
+          </span>
+          <span className={s.alertSince}>{t("overview.since_time", { time: hm(i.opened_at) })}</span>
+        </div>
       </div>
       {i.cause && (
         <p className={s.cause}>
           <span className={s.causeLabel}>{t("overview.cause")}</span> {i.cause}
         </p>
       )}
-      <p className={s.meta}>
-        <span>
-          {t("overview.open_for")} <b><Since iso={i.opened_at} now={now} /></b>
-        </span>
-        <span>{t("overview.since_time", { time: hm(i.opened_at) })}</span>
-        {i.impacted_count > 0 && <span>{t("overview.impacted", { count: i.impacted_count })}</span>}
-        {i.maintenance && <span>{t("state.maintenance")}</span>}
-        {i.acknowledged_by ? (
-          <span>
-            {i.acknowledged_at ? t("overview.taken_since", { name: i.acknowledged_by, time: hm(i.acknowledged_at) }) : t("overview.taken", { name: i.acknowledged_by })}
-          </span>
-        ) : (
-          <span className={s.nobody}>{t("overview.nobody")}</span>
-        )}
-      </p>
-      <div className={s.alertAct}>
-        {!i.acknowledged_by && can(me, "operator") ? (
-          <button type="button" className={s.take} onClick={() => ack.mutate()} aria-busy={ack.isPending} disabled={ack.isPending} title={t("incident.ack_hint")}>
-            {t("incident.ack")}
-          </button>
-        ) : (
-          <Link to={`/incidents/${i.id}`} className={s.openBtn}>
-            {t("overview.open_incident")}
-          </Link>
-        )}
-        {action && (
-          <Link to={action.to} className={s.openBtn}>
-            {t("overview.action_" + action.kind)}
-          </Link>
-        )}
+      <div className={s.alertFoot}>
+        <div className={s.alertFootLeft}>
+          {i.impacted_count > 0 && <Mark mono>{t("overview.impacted", { count: i.impacted_count })}</Mark>}
+          {i.maintenance && <Mark>{t("state.maintenance")}</Mark>}
+        </div>
+        <div className={s.alertFootRight}>
+          {i.acknowledged_by ? (
+            <Mark mono verbatim title={ownerTitle} aria-label={ownerTitle}>
+              {i.acknowledged_at ? t("overview.owner_since", { name: i.acknowledged_by, time: hm(i.acknowledged_at) }) : t("overview.taken", { name: i.acknowledged_by })}
+            </Mark>
+          ) : (
+            <Mark tone={severityTone(i.severity)} pulse>
+              {t("overview.nobody")}
+            </Mark>
+          )}
+          <div className={s.alertAct}>
+            {!i.acknowledged_by && can(me, "operator") ? (
+              <button type="button" className={s.take} onClick={() => ack.mutate()} aria-busy={ack.isPending} disabled={ack.isPending} title={t("incident.ack_hint")}>
+                {t("incident.ack")}
+              </button>
+            ) : (
+              <Link to={`/incidents/${i.id}`} className={s.openBtn}>
+                {t("overview.open_incident")}
+              </Link>
+            )}
+            {action && (
+              <Link to={action.to} className={s.openBtn}>
+                {t("overview.action_" + action.kind)}
+              </Link>
+            )}
+          </div>
+        </div>
       </div>
       {ack.isError && (
         <p className={s.error} role="alert">

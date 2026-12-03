@@ -117,10 +117,10 @@ export default function Explore() {
   return (
     <section className={s.page}>
       <h1>{t("nav.explore")}</h1>
-      <p className={f.hint}>{t("explore.explain")}</p>
+      <p className={f.lead}>{t("explore.explain")}</p>
       {askable && <AskPromQL onUse={setText} />}
       <div className={f.field}>
-        <label htmlFor={ids.expr}>{t("explore.query")}</label>
+        <label htmlFor={ids.expr} className={s.label}>{t("explore.query")}</label>
         <div className={s.editor}>
           <textarea
             id={ids.expr}
@@ -163,7 +163,7 @@ export default function Explore() {
           {t("explore.run")}
         </button>
         <label className={s.inline}>
-          <span>{t("explore.unit")}</span>
+          <span className={s.label}>{t("explore.unit")}</span>
           <select value={unit} onChange={(e) => setUnit(e.target.value as Unit)}>
             {(["none", "percent", "bytes", "bytes_per_second", "seconds"] as const).map((u) => (
               <option key={u} value={u}>
@@ -183,7 +183,7 @@ export default function Explore() {
       {run && (
         <>
           <div className={f.field}>
-            <label htmlFor={ids.title}>{t("explore.title")}</label>
+            <label htmlFor={ids.title} className={s.label}>{t("explore.title")}</label>
             <input id={ids.title} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} />
           </div>
           <Chart

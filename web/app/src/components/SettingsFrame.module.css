@@ -1,27 +1,28 @@
 /* Copyright The Epiak Authors */
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The frame of a Settings screen (spec 030): crumbs, then a head with the title and line on the left
-   and the screen's main action on the right. The content width is the page's (Form.module.css). */
-.frame { gap: 20px; }
+/* The frame of a Settings screen (spec 030, spec 105): crumbs, then a head with the title and line
+   on the left and the screen's main action on the right. Content keeps a readable 920 px width
+   (DESIGN.md §5) unless `wide` is requested for a list or table. */
+section.frame { gap: 20px; max-width: 920px; width: 100%; margin-inline: 0; justify-self: start; }
+section.wide { max-width: none; }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: -8px; font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
 .crumbs a { color: var(--muted); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; }
 .crumbs a:hover, .crumbs a:focus-visible { color: var(--strong); }
 .back svg { transform: rotate(180deg); }
 .head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; }
-.title { display: grid; gap: 6px; min-width: 0; max-width: 78ch; }
+.title { display: grid; gap: 6px; min-width: 0; max-width: 72ch; }
 .title h1 { margin: 0; font: 600 22px/1.2 var(--font); color: var(--strong); }
-.title p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+.title p { margin: 0; max-width: 72ch; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 
-/* The bar of a form screen: Save and Cancel stay in view while the form scrolls; Save is on only
-   once something changed (spec 030). */
+/* The bar of a form screen: Save and Discard stay in view while the form scrolls; both are off
+   until something changed (spec 030, spec 105). */
 .savebar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); }
 .savebar[data-dirty="true"] { border-color: var(--strong); }
 .status { font-size: 13.5px; color: var(--muted); }
 .statusOk { color: var(--text); }
 .done { display: inline-flex; align-items: center; gap: 6px; }
-.spacer { flex: 1; }
 @media (max-width: 760px) {
   .savebar { bottom: calc(env(safe-area-inset-bottom, 0px) + 64px); }
 }

@@ -28,8 +28,7 @@
 .uptime { display: flex; justify-content: space-between; gap: 8px; margin: 0; font-size: 12.5px; color: var(--muted); }
 .uptime b { font: 600 13px/1.2 var(--mono); color: var(--strong); }
 .incidents { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.incidents li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 8px 12px; border-left: 3px solid var(--state-down); background: var(--raised); font-size: 13.5px; }
-.incidents time { color: var(--muted); }
+.incidents li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; padding: 8px 12px; border-left: 3px solid var(--state-down); background: var(--raised); font-size: 13.5px; }
 .gone { display: grid; gap: 6px; padding: 24px 0; }
 .gone h1 { margin: 0; font: 600 20px/1.2 var(--font); color: var(--strong); }
 .gone p { margin: 0; color: var(--muted); }

@@ -4,7 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { SettingsFrame } from "../components/SettingsFrame";
 import { ApiError, post } from "../api/client";
 import { CopyText } from "../components/CopyText";
@@ -50,7 +50,13 @@ export function normalizeURL(raw: string): string {
 export default function NewCluster() {
   const { t } = useTranslation();
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const ids = { name: useId(), url: useId(), token: useId(), secret: useId() };
+  const cancel = () => {
+    const st = window.history.state as { idx?: number } | null;
+    if (typeof st?.idx === "number" && st.idx > 0) navigate(-1);
+    else navigate("/settings/clusters");
+  };
   const [input, setInput] = useState<Input>({ name: "", url: "", token_id: "epiak@pve!monitor", secret: "" });
   const [unknownFP, setUnknownFP] = useState(""); // the certificate seen, to confirm
   const [found, setFound] = useState<ClusterTest | null>(null);
@@ -176,14 +182,17 @@ export default function NewCluster() {
             )}
             {found && <Found found={found} />}
             <div className={s.buttons}>
-              <button className={found ? s.secondary : s.primary} aria-busy={busy} disabled={busy}>
-                {t("newcluster.test")}
-              </button>
               {found && (
                 <button type="button" className={s.primary} onClick={add} aria-busy={busy} disabled={busy}>
                   {t("newcluster.add")}
                 </button>
               )}
+              <button className={s.secondary} aria-busy={busy} disabled={busy}>
+                {t("newcluster.test")}
+              </button>
+              <button type="button" className={s.secondary} onClick={cancel}>
+                {t("common.cancel")}
+              </button>
             </div>
           </form>
         </div>

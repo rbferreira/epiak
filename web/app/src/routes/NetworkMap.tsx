@@ -300,16 +300,7 @@ export default function NetworkMap() {
   return (
     <section className={s.page}>
       <div className={s.top}>
-        <div className={s.topLeft}>
-          <h1>{t("netmap.title")}</h1>
-          {!loading && total > 0 && (
-            <span className={s.topCounts}>
-              {t("netmap.hosts_count", { count: totalMonitored })}
-              {totalUnmonitored > 0 && <> · {t("netmap.unmonitored_count", { count: totalUnmonitored })}</>}
-              {totalAlerts > 0 && <strong className={s.open}> · {t("netmap.open", { count: totalAlerts })}</strong>}
-            </span>
-          )}
-        </div>
+        <h1>{t("netmap.title")}</h1>
         <Link to="/discovery" className={s.found}>
           {t("netmap.found")}
         </Link>

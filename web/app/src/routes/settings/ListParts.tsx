@@ -145,13 +145,18 @@ export function RowMenu({ name, items, open, onOpen }: { name: string; items: Me
   );
 }
 
-// GroupHead is a group's heading row: its name, its count and a short context.
-export function GroupHead({ cols, title, count, context }: { cols: number; title: ReactNode; count: number; context?: ReactNode }) {
+// GroupHead is a group's heading row: its name, its count, a short context and any marks shared by all its rows.
+export function GroupHead({ cols, title, count, context, marks }: { cols: number; title: ReactNode; count: number; context?: ReactNode; marks?: ReactNode }) {
   return (
     <tr className={c.group}>
       <th colSpan={cols} scope="rowgroup">
-        {title} <span className={c.count}>{count}</span>
-        {context && <span className={c.groupContext}>{context}</span>}
+        <span className={c.groupHeadInner}>
+          <span>
+            {title} <span className={c.count}>{count}</span>
+            {context && <span className={c.groupContext}>{context}</span>}
+          </span>
+          {marks && <span className={c.groupMarks}>{marks}</span>}
+        </span>
       </th>
     </tr>
   );

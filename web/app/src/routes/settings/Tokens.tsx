@@ -2,18 +2,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router";
 import { ApiError, del, get, post } from "../../api/client";
 import { CopyText } from "../../components/CopyText";
+import { Empty } from "../../components/Empty";
+import { SettingsFrame } from "../../components/SettingsFrame";
 import { formatTime, useTimeZone } from "../../components/Time";
 import { Confirm } from "../../forms/Confirm";
 import { Select, TextField } from "../../forms/fields";
 import { placeError } from "../../forms/useForm";
-import { SettingsFrame } from "../../components/SettingsFrame";
+import s from "../../forms/Forms.module.css";
 import f from "../Form.module.css";
 import h from "../Host.module.css";
-import s from "../../forms/Forms.module.css";
 
 interface Token {
   id: number;
@@ -30,6 +32,8 @@ export default function Tokens() {
   const { t, i18n } = useTranslation();
   const tz = useTimeZone();
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  const ids = { list: useId(), create: useId() };
   const list = useQuery({ queryKey: ["tokens"], queryFn: () => get<Token[]>("/tokens") });
   const [name, setName] = useState("");
   const [scope, setScope] = useState<Token["scope"]>("read");
@@ -37,6 +41,12 @@ export default function Tokens() {
   const [error, setError] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<Token | null>(null);
   const when = (iso: string | null) => (iso ? formatTime(iso, i18n.language, tz) : "—");
+
+  const cancel = () => {
+    const st = window.history.state as { idx?: number } | null;
+    if (typeof st?.idx === "number" && st.idx > 0) navigate(-1);
+    else navigate("/settings");
+  };
 
   const create = async (ev: FormEvent) => {
     ev.preventDefault();
@@ -63,6 +73,7 @@ export default function Tokens() {
     }
   };
 
+  const tokens = list.data ?? [];
   return (
     <SettingsFrame area="tokens">
       {value && (
@@ -72,41 +83,62 @@ export default function Tokens() {
           <p className={f.hint}>{t("channels.secret_once")}</p>
         </div>
       )}
-      <form className={`${f.form} ${f.box}`} onSubmit={create} aria-label={t("tokens.create")}>
-        <TextField label={t("tokens.name")} hint={t("tokens.name_hint")} example="grafana" value={name} onChange={setName} required autoComplete="off" />
-        <Select
-          label={t("tokens.scope")}
-          hint={t("tokens.scope_hint")}
-          value={scope}
-          onChange={(v) => setScope(v as Token["scope"])}
-          options={[
-            { value: "read", label: t("tokens.scope_read") },
-            { value: "read-write", label: t("tokens.scope_read_write") },
-          ]}
-        />
-        {error && (
-          <p className={f.error} role="alert">
-            {error}
-          </p>
-        )}
-        <div className={f.buttons}>
-          <button className={f.primary}>{t("tokens.create")}</button>
-        </div>
-      </form>
-      <ul className={h.list}>
-        {(list.data ?? []).map((tk) => (
-          <li key={tk.id}>
-            <strong className={h.mono}>{tk.name}</strong>
-            <span className={h.mono}>{tk.prefix}…</span>
-            <span className={h.muted}>
-              {tk.scope === "read" ? t("tokens.scope_read") : t("tokens.scope_read_write")} · {t("tokens.last_used", { when: when(tk.last_used_at) })}
-            </span>
-            <button type="button" className={`${f.secondary} ${s.danger}`} onClick={() => setRevoking(tk)}>
-              {t("tokens.revoke")}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <div className={f.sections}>
+        <section className={f.section} aria-labelledby={ids.list}>
+          <div className={f.about}>
+            <h2 id={ids.list}>{t("tokens.list")}</h2>
+            <p>{t("tokens.list_explain")}</p>
+          </div>
+          {list.isSuccess && tokens.length === 0 ? (
+            <Empty>{t("tokens.none")}</Empty>
+          ) : (
+            <ul className={h.list}>
+              {tokens.map((tk) => (
+                <li key={tk.id}>
+                  <strong className={h.mono}>{tk.name}</strong>
+                  <span className={h.mono}>{tk.prefix}…</span>
+                  <span className={h.muted}>
+                    {tk.scope === "read" ? t("tokens.scope_read") : t("tokens.scope_read_write")} · {t("tokens.last_used", { when: when(tk.last_used_at) })}
+                  </span>
+                  <button type="button" className={`${f.secondary} ${s.danger}`} onClick={() => setRevoking(tk)}>
+                    {t("tokens.revoke")}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section className={f.section} aria-labelledby={ids.create}>
+          <div className={f.about}>
+            <h2 id={ids.create}>{t("tokens.create")}</h2>
+            <p>{t("tokens.create_explain")}</p>
+          </div>
+          <form className={`${f.form} ${f.box}`} onSubmit={create} aria-label={t("tokens.create")}>
+            <TextField label={t("tokens.name")} hint={t("tokens.name_hint")} example="grafana" value={name} onChange={setName} required autoComplete="off" />
+            <Select
+              label={t("tokens.scope")}
+              hint={t("tokens.scope_hint")}
+              value={scope}
+              onChange={(v) => setScope(v as Token["scope"])}
+              options={[
+                { value: "read", label: t("tokens.scope_read") },
+                { value: "read-write", label: t("tokens.scope_read_write") },
+              ]}
+            />
+            {error && (
+              <p className={f.error} role="alert">
+                {error}
+              </p>
+            )}
+            <div className={f.buttons}>
+              <button className={f.primary}>{t("tokens.create")}</button>
+              <button type="button" className={f.secondary} onClick={cancel}>
+                {t("common.cancel")}
+              </button>
+            </div>
+          </form>
+        </section>
+      </div>
       <Confirm
         open={revoking !== null}
         title={t("tokens.revoke_title", { name: revoking?.name ?? "" })}

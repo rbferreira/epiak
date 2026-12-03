@@ -6,6 +6,7 @@
 // only says what there is to say. The server serves facts, never sentences; the words are made here.
 import type { TFunction } from "i18next";
 import type { InstantSample } from "../charts/query";
+import { asRuleSeverity, type RuleSeverity } from "../components/problemRule";
 
 export interface ContainerInfo {
   host: string;
@@ -83,6 +84,66 @@ export function reasons(c: ContainerInfo): Reason[] {
 }
 
 export const needsSomeone = (c: ContainerInfo) => reasons(c).length > 0;
+
+// sharedReasons returns the attention reasons shared by every container in a group of two or more,
+// so the group's heading can say them once instead of repeating the same mark on every row
+// (DESIGN.md §4, "Mark what differs, say once what repeats"). An open incident is never lifted:
+// its mark on a row is the link to that container's own incident, which the heading cannot be.
+export function sharedReasons(cs: readonly ContainerInfo[]): Reason[] {
+  if (cs.length < 2) return [];
+  const first = cs[0];
+  if (!first) return [];
+  return reasons(first).filter((r) => r !== "incident" && cs.every((c) => reasons(c).includes(r)));
+}
+
+// containerRule is the 4 px left rule of a container row (DESIGN.md §2, §4): its open incident's
+// own severity when it has one, else medium when another condition needs attention; nothing when
+// nothing is open.
+export function containerRule(c: ContainerInfo, incidentSeverity?: string): RuleSeverity | undefined {
+  const why = reasons(c);
+  if (why.length === 0) return undefined;
+  if (c.incident) {
+    const sev = asRuleSeverity(incidentSeverity);
+    if (sev) return sev;
+    if (incidentSeverity === "info") return why.some((r) => r !== "incident") ? "medium" : undefined;
+    return "medium";
+  }
+  return "medium";
+}
+
+// stateAt is the timestamp of a container's current state, for the row's time column.
+export function stateAt(c: ContainerInfo): string | undefined {
+  if (c.state === "running") return c.started_at;
+  if (c.state === "exited" || c.state === "dead") return c.finished_at;
+  if (c.state === "gone") return c.gone_at;
+  return undefined;
+}
+
+// rowStateWord is the short state word beside a container's name, omitting what its reason mark
+// already says (never "Vanished" + "vanished 40 min ago").
+export function rowStateWord(c: ContainerInfo, why: readonly Reason[], t: TFunction): string | null {
+  switch (c.state) {
+    case "running":
+      return t("containers.state_running");
+    case "paused":
+      return t("containers.state_paused");
+    case "restarting":
+      return why.includes("restarting") ? null : t("containers.state_restarting");
+    case "created":
+      return t("containers.state_created");
+    case "removing":
+      return t("containers.state_removing");
+    case "exited":
+    case "dead":
+      if (why.includes("exited")) return null;
+      if (c.exit_requested === true) return t("containers.state_stopped_short");
+      return t(c.state === "dead" ? "containers.state_dead_short" : "containers.state_exited_short");
+    case "gone":
+      return why.includes("vanished") ? null : t("containers.state_gone_short");
+    default:
+      return t("containers.state_unknown");
+  }
+}
 
 // sorted puts what needs someone first, then the running ones by display name, then the stopped and gone.
 export function sorted(cs: readonly ContainerInfo[]): ContainerInfo[] {
@@ -249,7 +310,10 @@ export function facts(c: ContainerInfo, exits24h: number | undefined, t: TFuncti
   const out: string[] = [];
   if (c.image) out.push(imageShort(c.image));
   if (c.compose_project) out.push(t("containers.fact_compose", { project: c.compose_project }));
-  if (c.health) out.push(t("containers.health_" + c.health));
+  if (c.health && c.health !== "unhealthy") out.push(t("containers.health_" + c.health));
+  if (isDown(c) && c.exit_requested === false && c.exit_code !== undefined && c.exit_code !== 0) {
+    out.push(t("containers.fact_exit_code", { code: c.exit_code }));
+  }
   const restarts = exits24h ?? 0;
   if (restarts > 0) out.push(t("containers.fact_restarts", { count: restarts }));
   if (c.expected) out.push(t("containers.fact_expected"));

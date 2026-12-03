@@ -7,6 +7,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { get } from "../../api/client";
+import { Mark } from "../../components/Mark";
 import { formatTime, useTimeZone } from "../../components/Time";
 import { Select, TextField } from "../../forms/fields";
 import { SettingsFrame } from "../../components/SettingsFrame";
@@ -64,7 +65,7 @@ export default function Audit() {
   const groups = byDay(rows, tz);
 
   return (
-    <SettingsFrame area="audit">
+    <SettingsFrame area="audit" wide>
       <ViewCounters<AuditView>
         label={t("audit.views")}
         view={v}
@@ -176,9 +177,9 @@ function AuditRow({ e, t, lang, tz }: { e: Entry; t: TFunction; lang: string; tz
               <span className={`${c.objectLink} ${c.what}`}>{obj.name}</span>
             ))}
           {failed && (
-            <span className={c.badge} data-level="medium">
+            <Mark tone="medium" data-level="medium">
               {t("audit.failed")}
-            </span>
+            </Mark>
           )}
         </span>
         <span className={c.sub} title={facts.join(" · ")}>

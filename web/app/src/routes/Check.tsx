@@ -11,9 +11,10 @@ import { periods, type PeriodId } from "../charts/host";
 import { speedQueries } from "../charts/speed";
 import { get } from "../api/client";
 import { refetchEvery, useLive } from "../api/live";
+import { asRuleSeverity } from "../components/problemRule";
 import { SeverityBadge } from "../components/Status";
-import { Since, stamp, useTimeZone } from "../components/Time";
 import { useNow } from "../components/useNow";
+import { When } from "../components/When";
 import { proposals } from "../api/knowledge";
 import { KnowledgeSection } from "../components/KnowledgeSection";
 import { can, useMe } from "../api/session";
@@ -48,6 +49,8 @@ interface CheckDetail {
 
 interface IncidentRow {
   id: number;
+  title?: string;
+  root_name?: string;
   severity: string;
   state: string;
   reason: string;
@@ -65,7 +68,6 @@ export default function Check() {
   const { t, i18n } = useTranslation();
   const live = useLive();
   const now = useNow();
-  const tz = useTimeZone();
   const [params, setParams] = useSearchParams();
   const period = (periods.find((p) => p.id === params.get("period")) ?? periods[2]).id as PeriodId;
   const periodS = periods.find((p) => p.id === period)?.s ?? 86400;
@@ -141,16 +143,7 @@ export default function Check() {
         )}
         <Fact label={t("check.type")}>{t("checkform.type_" + c.type, { defaultValue: c.type })}</Fact>
         <Fact label={t("check.last_result")}>
-          {c.last_result_at ? (
-            <>
-              <Since iso={c.last_result_at} now={now} />
-              <time dateTime={c.last_result_at} className={s.muted}>
-                {stamp(c.last_result_at, i18n.language, tz)}
-              </time>
-            </>
-          ) : (
-            "–"
-          )}
+          {c.last_result_at ? <When at={c.last_result_at} now={now} exact align="left" /> : "–"}
         </Fact>
         {c.type === "speed" && c.download_mbps !== undefined && <Fact label={t("check.download")}>{mbit(c.download_mbps, i18n.language)}</Fact>}
         {c.type === "speed" && c.upload_mbps !== undefined && <Fact label={t("check.upload")}>{mbit(c.upload_mbps, i18n.language)}</Fact>}
@@ -229,14 +222,23 @@ export default function Check() {
           <p className={s.muted}>{t("host.no_incidents")}</p>
         ) : (
           <ul className={`${s.list} ${s.incidents}`}>
-            {incidents.data.map((i) => (
-              <li key={i.id}>
-                <SeverityBadge severity={i.severity} resolved={i.state === "resolved"} />
-                <Link to={`/incidents/${i.id}`}>{i.reason}</Link>
-                <span className={s.muted}>{t("incident.state." + i.state)}</span>
-                <Since iso={i.opened_at} now={now} />
-              </li>
-            ))}
+            {incidents.data.map((i) => {
+              const title = i.title || i.root_name || i.reason;
+              const sub = i.reason && i.reason !== title ? i.reason : null;
+              return (
+                <li key={i.id} className={s.incRow} data-rule={i.state === "resolved" ? "resolved" : asRuleSeverity(i.severity)}>
+                  <SeverityBadge severity={i.severity} resolved={i.state === "resolved"} />
+                  <span className={s.incBody}>
+                    <Link to={`/incidents/${i.id}`} className={s.incTitle}>
+                      {title}
+                    </Link>
+                    {sub && <span className={s.incReason}>{sub}</span>}
+                  </span>
+                  <span className={s.incState}>{t("incident.state." + i.state)}</span>
+                  <When at={i.opened_at} now={now} since />
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

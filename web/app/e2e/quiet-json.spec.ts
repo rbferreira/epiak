@@ -91,7 +91,7 @@ test("an HTTP check expects a value in a JSON answer: validated inline, saved, r
   const path = page.getByRole("textbox", { name: "Path", exact: true });
   await path.fill("data..state");
   await expect(page.getByRole("alert").filter({ hasText: /not a path/i })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add check" }).last()).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Create check" })).toBeDisabled();
   await path.fill("data.items[0].queue");
   await noSeriousViolations(page, "json expectation");
 
@@ -99,9 +99,9 @@ test("an HTTP check expects a value in a JSON answer: validated inline, saved, r
   await page.getByLabel("Comparison").selectOption("greater_than");
   await page.getByRole("textbox", { name: "Value", exact: true }).fill("many");
   await expect(page.getByRole("alert").filter({ hasText: /enter a number/i })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add check" }).last()).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Create check" })).toBeDisabled();
   await page.getByRole("textbox", { name: "Value", exact: true }).fill("100");
-  await page.getByRole("button", { name: "Add check" }).last().click();
+  await page.getByRole("button", { name: "Create check" }).click();
   await expect(page.getByRole("link", { name: "health-json" })).toBeVisible();
 
   const checks = (await send("GET", "/checks?host=web1")) as { name: string; params: Record<string, string> }[];

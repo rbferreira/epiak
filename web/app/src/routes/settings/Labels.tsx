@@ -94,7 +94,7 @@ export default function Labels() {
               </section>
             ))}
           </div>
-          <SaveBar dirty={dirty} saving={saving} saved={saved} onCancel={cancel} />
+          <SaveBar dirty={dirty} saving={saving} saved={saved} changes={changes.map(pairId)} onDiscard={cancel} />
         </form>
       )}
       {leave}

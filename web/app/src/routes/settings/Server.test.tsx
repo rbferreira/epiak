@@ -178,7 +178,7 @@ describe("Settings › Server SaveBar", () => {
     expect(order).toEqual(["PUT", "PATCH"]);
   });
 
-  it("stops before PATCH /settings if PUT /settings/two-factor fails, and Cancel reverts both", async () => {
+  it("stops before PATCH /settings if PUT /settings/two-factor fails, and Discard reverts both", async () => {
     putMock.mockRejectedValueOnce(new ApiError(400, "two_factor_required", "Enable two-factor first"));
     const user = userEvent.setup();
     mount();
@@ -190,7 +190,7 @@ describe("Settings › Server SaveBar", () => {
     await user.click(screen.getByRole("button", { name: "form.save" }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Enable two-factor first"));
     expect(patchMock).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "common.cancel" }));
+    await user.click(screen.getByRole("button", { name: "form.discard" }));
     expect(screen.getByRole("radio", { name: /policy\.off/ })).toBeChecked();
     expect(url).toHaveValue("https://epiak.example.com");
   });

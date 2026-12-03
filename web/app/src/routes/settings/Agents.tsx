@@ -6,8 +6,9 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { ApiError, get, post } from "../../api/client";
-import { ago, dayTime, formatTime, useTimeZone } from "../../components/Time";
+import { Mark } from "../../components/Mark";
 import { useNow } from "../../components/useNow";
+import { When } from "../../components/When";
 import { SettingsFrame } from "../../components/SettingsFrame";
 import f from "../Form.module.css";
 import { useView, ViewCounters } from "./ListParts";
@@ -33,8 +34,7 @@ interface Update {
 // live (spec 006 story 6, ADR-0008), as a list of things (spec 079): it opens on the agents that need
 // someone, silent or behind, when there is one; a current agent is one line with its version.
 export default function Agents() {
-  const { t, i18n } = useTranslation();
-  const tz = useTimeZone();
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const now = useNow();
   const updates = useQuery({
@@ -74,6 +74,7 @@ export default function Agents() {
   return (
     <SettingsFrame
       area="agents"
+      wide
       description={behind ? t("agents.behind", { count: behind }) : t("agents.all_current")}
       actions={
         behind > 0 && !running ? (
@@ -128,23 +129,23 @@ export default function Agents() {
                     const u = last(a.host);
                     const why = reasons(a, u);
                     const updating = u && !finished(u);
-                    // The second line only says something: why it needs someone, or the update going on.
+                    // The second line only says something: the update going on, or arch when needing attention.
                     const facts: string[] = [];
                     if (updating) facts.push(t("agents.update_running", { wave: u.wave, to: u.to_version }));
                     else if (u?.state === "failed") facts.push(t("agents.update_failed", { to: u.to_version, error: u.error }));
-                    if (!a.connected && a.last_seen_at) facts.push(t("agents.seen_at", { when: dayTime(a.last_seen_at, i18n.language, tz) }));
                     if (why.length > 0 && a.arch) facts.push(a.arch);
+                    const rule = why.includes("failed") ? "critical" : why.length > 0 ? "medium" : undefined;
                     return (
-                      <tr key={a.host} className={c.row} data-attention={why.length > 0 ? "" : undefined}>
+                      <tr key={a.host} className={c.row} data-rule={rule}>
                         <td className={c.cellMain}>
                           <span className={c.line1}>
                             <Link to={`/hosts/${encodeURIComponent(a.host)}`} className={c.name}>
                               {a.host}
                             </Link>
                             {why.map((r) => (
-                              <span key={r} className={c.badge} data-level={r === "failed" ? "critical" : "medium"}>
+                              <Mark key={r} tone={r === "failed" ? "critical" : "medium"} upper={r === "silent"}>
                                 {t("agents.why_" + r)}
-                              </span>
+                              </Mark>
                             ))}
                           </span>
                           {facts.length > 0 && (
@@ -156,13 +157,13 @@ export default function Agents() {
                         <td className={c.cellFact}>
                           <span className={c.mono}>{updating ? `${u.from_version} → ${u.to_version}` : a.version}</span>
                         </td>
-                        <td className={c.cellFact}>
+                        <td className={`${c.cellFact} ${c.right}`}>
                           {a.connected ? (
                             <span className={c.muted}>{t("agents.connected")}</span>
+                          ) : a.last_seen_at ? (
+                            <When at={a.last_seen_at} now={now} since />
                           ) : (
-                            <span title={a.last_seen_at ? formatTime(a.last_seen_at, i18n.language, tz) : undefined}>
-                              {a.last_seen_at ? t("agents.silent_for", { when: ago(a.last_seen_at, now, i18n.language) }) : t("agents.never_seen")}
-                            </span>
+                            <span className={c.muted}>{t("agents.never_seen")}</span>
                           )}
                         </td>
                         <td className={c.cellActions}>

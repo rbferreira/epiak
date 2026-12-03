@@ -4,25 +4,38 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { ApiError, post } from "../api/client";
 import { CopyText } from "../components/CopyText";
+import { SettingsFrame } from "../components/SettingsFrame";
 import { LabelsInput } from "../forms/LabelsInput";
 import s from "./Form.module.css";
 
 type How = "ping" | "agent" | "exporter";
+
+function hasHistoryBack(): boolean {
+  const st = window.history.state as { idx?: number } | null;
+  return typeof st?.idx === "number" && st.idx > 0;
+}
 
 // NewHost adds a host the way the first five minutes need (US4): ping by default, or with the
 // agent's install command, or with an exporter it already runs.
 export default function NewHost() {
   const { t } = useTranslation();
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const ids = { name: useId(), address: useId(), url: useId() };
   const [labels, setLabels] = useState<Record<string, string>>({});
   const [how, setHow] = useState<How>("ping");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ name: string; command?: string } | null>(null);
+  const back = { to: "/hosts", label: t("rail.hosts") };
+
+  const cancel = () => {
+    if (hasHistoryBack()) navigate(-1);
+    else navigate("/hosts");
+  };
 
   const submit = async (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
@@ -49,8 +62,7 @@ export default function NewHost() {
 
   if (done) {
     return (
-      <section className={s.page}>
-        <h1>{t("newhost.added", { name: done.name })}</h1>
+      <SettingsFrame back={back} title={t("newhost.added", { name: done.name })} description={null}>
         {done.command ? (
           <div className={s.done}>
             <p className={s.hint}>{t("newhost.run_command")}</p>
@@ -67,13 +79,12 @@ export default function NewHost() {
             {t("newhost.another")}
           </button>
         </div>
-      </section>
+      </SettingsFrame>
     );
   }
 
   return (
-    <section className={s.page}>
-      <h1>{t("newhost.heading")}</h1>
+    <SettingsFrame back={back} title={t("newhost.heading")} description={t("newhost.explain")}>
       <form className={s.form} onSubmit={submit}>
         <div className={s.field}>
           <label htmlFor={ids.name}>{t("newhost.name")}</label>
@@ -110,8 +121,11 @@ export default function NewHost() {
           <button className={s.primary} aria-busy={busy} disabled={busy}>
             {t("newhost.submit")}
           </button>
+          <button type="button" className={s.secondary} onClick={cancel}>
+            {t("common.cancel")}
+          </button>
         </div>
       </form>
-    </section>
+    </SettingsFrame>
   );
 }

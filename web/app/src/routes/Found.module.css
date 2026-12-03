@@ -15,6 +15,8 @@
   border: 1px solid var(--line);
   box-shadow: var(--lift);
 }
+/* Four views (the incidents'): one row of four on a desk, two by two on a phone. */
+.counters[data-n="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .counter {
   position: relative;
   display: grid;
@@ -35,10 +37,15 @@
 .counters:not([data-glide]) .counter[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--strong); }
 .counterMark { z-index: 2; }
 .counterMark::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--strong); }
-.counter[data-alert]::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--med); }
+.counter[data-alert]::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--alert, var(--med)); }
+/* A view of open incidents takes the colour of the worst severity open in it (DESIGN.md §4,
+   Counters); a view that waits for a person stays --med. */
+.counter[data-alert="critical"] { --alert: var(--crit); }
+.counter[data-alert="high"] { --alert: var(--high); }
+.counter[data-alert="low"] { --alert: var(--low); }
 .label { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
 .counter[aria-pressed="true"] .label { color: var(--strong); }
-.counter[data-alert] .label, .counter[data-alert] .big { color: var(--med); }
+.counter[data-alert] .label, .counter[data-alert] .big { color: var(--alert, var(--med)); }
 .big { font: 500 26px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--strong); }
 .zero { color: var(--muted); }
 .context { font: 400 12px/1.25 var(--mono); color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -101,7 +108,7 @@ tbody + tbody .group th { border-top: 1px solid var(--line); }
 .row[data-new] td:first-child { box-shadow: inset 3px 0 0 var(--strong); }
 .row[data-exposed] td:first-child { box-shadow: inset 3px 0 0 var(--med); }
 
-.line1 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; color: var(--text); font-size: 13.5px; line-height: 1.35; }
+.line1 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; color: var(--text); font-size: 13.5px; line-height: 1.35; }
 .sub { display: block; margin-top: 2px; font: 400 12px/1.3 var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .name {
   min-width: 0;
@@ -126,17 +133,6 @@ tbody + tbody .group th { border-top: 1px solid var(--line); }
 .meta span { white-space: nowrap; flex: none; }
 .meta span:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .meta span + span::before { content: "·"; margin: 0 7px; color: var(--dim); }
-.badgeNew, .badgeExposed {
-  display: inline-block;
-  padding: 0 6px;
-  font: 600 10px/17px var(--font);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  border: 1px solid currentColor;
-}
-.badgeNew { color: var(--strong); }
-.badgeExposed { color: var(--med); }
 .ports { display: block; font: 400 12.5px/1.35 var(--mono); font-variant-numeric: tabular-nums; color: var(--text); word-spacing: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .more, .none { color: var(--muted); }
 
@@ -164,7 +160,6 @@ tbody + tbody .group th { border-top: 1px solid var(--line); }
 .decide { display: flex; flex-wrap: wrap; gap: 8px; }
 .pane > p.muted { margin: 0; font-size: 12.5px; }
 .exposedNote { display: grid; gap: 4px; margin: 0; padding: 8px 10px; border-left: 3px solid var(--med); background: var(--raised); font-size: 13px; color: var(--text); }
-.exposedNote strong { font: 600 11px/1.3 var(--font); letter-spacing: 0.1em; text-transform: uppercase; color: var(--med); }
 
 /* ---- Narrower windows ---- */
 @media (max-width: 1239px) {
@@ -177,7 +172,7 @@ tbody + tbody .group th { border-top: 1px solid var(--line); }
 
 /* A phone: each device is a block of two lines plus its facts, the action at the right. */
 @media (max-width: 760px) {
-  .counters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .counters, .counters[data-n="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pickAll { display: inline-block; }
   .big { font-size: 22px; }
   .counter { padding: 8px 10px 9px; }
@@ -197,7 +192,7 @@ tbody + tbody .group th { border-top: 1px solid var(--line); }
     border-bottom: 1px solid var(--line);
   }
   .mac { display: none; }
-  .cellKind .sub, .cellSeen .sub { display: none; }
+  .cellSeen .sub { display: none; }
   .row td { display: block; padding: 0; border: 0; background: none !important; }
   .row[data-new], .row[data-exposed] { box-shadow: inset 3px 0 0 var(--strong); }
   .row[data-exposed] { box-shadow: inset 3px 0 0 var(--med); }

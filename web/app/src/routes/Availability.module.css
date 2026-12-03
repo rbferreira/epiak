@@ -3,11 +3,10 @@
 
 /* The availability report (DESIGN.md §4): one bar of tools sets what it covers, then a summary in
    numbers and each object worst first, with its outages placed on the period. */
-.primary { composes: primary from "../components/Button.module.css"; }
 .secondary { composes: secondary from "../components/Button.module.css"; }
 .page { display: grid; gap: var(--gap); min-width: 0; }
 .top h1 { margin: 0; font: 600 22px/1.2 var(--font); color: var(--strong); }
-.lead { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+.lead { margin: 4px 0 0; max-width: 72ch; font-size: 14px; color: var(--muted); }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding: 10px 18px; background: var(--panel); border: 1px solid var(--line); }
 .group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .groupName { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); min-width: 64px; }
@@ -16,7 +15,6 @@
 .linkButton:hover { color: var(--strong); }
 .spacer { flex: 1; }
 .check { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text); }
-.empty { margin: 0; padding: 18px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); }
 
 /* The objects: a button like the period's, opening a list with a search. */
 .picker { position: relative; }
@@ -56,7 +54,6 @@
 /* One control per label key, its values in a list with counts (spec 023, revision 2026-11-14). */
 .keyButton { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--line-2); background: var(--raised); color: var(--strong); font: 500 12.5px/1 var(--mono); cursor: pointer; white-space: nowrap; }
 .keyButton:hover, .keyButton[data-state="open"], .keyButton[data-on] { border-color: var(--strong); }
-.badge { display: inline-block; min-width: 18px; padding: 2px 5px; background: var(--strong); color: var(--bg); font: 600 11px/1 var(--mono); text-align: center; }
 .valueItem { display: flex; align-items: center; gap: 10px; padding: 7px 14px; cursor: pointer; outline: none; }
 .valueItem[data-highlighted] { background: var(--panel); }
 .tick { width: 14px; color: var(--strong); font: 600 12px/1 var(--mono); }
@@ -66,11 +63,6 @@
 .chosenLabel { display: inline-flex; align-items: center; gap: 2px; }
 .unlabel { height: 22px; width: 22px; border: 1px solid var(--line-2); background: var(--panel); color: var(--muted); font: 500 14px/1 var(--mono); cursor: pointer; }
 .unlabel:hover { color: var(--strong); border-color: var(--strong); }
-.labelGroup { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
-.labelHint { margin: 0; font-size: 12.5px; color: var(--muted); }
-.labelList { display: flex; flex-wrap: wrap; gap: 6px; }
-.labelPick { border: 0; padding: 0; background: none; cursor: pointer; }
-.labelPick[data-on] > span { border-color: var(--strong); }
 
 /* The download menu. */
 .menu { z-index: 30; min-width: 260px; padding: 4px 0; background: var(--raised); border: 1px solid var(--line-2); box-shadow: var(--float-shadow); }
@@ -82,15 +74,14 @@
 .cover, .printOutages { display: none; }
 
 /* A duration: the numbers in the value's size, the units small and close. */
-.zero { color: var(--dim); }
+.zero { color: var(--muted); }
 .dur small { font-size: 0.6em; color: var(--muted); font-weight: 500; margin-left: 1px; }
 
 .panel { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); min-width: 0; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; min-height: 50px; padding: 8px 18px; background: var(--raised); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .head h2 { margin: 0; font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
 .panel > .head:last-child { border-bottom: 0; }
-.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.hint { font: 400 12.5px/1.3 var(--mono); color: var(--muted); }
+.hint { font: 400 12.5px/1.35 var(--font); color: var(--muted); max-width: 72ch; }
 
 .list { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow: auto; display: grid; }
 .list label { display: flex; align-items: baseline; gap: 8px; min-height: 30px; padding: 4px 2px; cursor: pointer; }
@@ -100,7 +91,7 @@
 /* The summary, as the overview's counters. */
 .counters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); box-shadow: var(--lift); }
 .counter { background: var(--panel); padding: 14px 18px; display: grid; gap: 8px; min-width: 0; position: relative; }
-.counter[data-bad]::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--crit); }
+.counter[data-bad]::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--crit); box-shadow: var(--glow-crit-edge); }
 .label { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
 .big { font: 500 28px/1 var(--mono); color: var(--strong); font-variant-numeric: tabular-nums; }
 .ctx { font: 400 12.5px/1.25 var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -111,7 +102,10 @@
 .table th, .table td { text-align: left; padding: 11px 18px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .table tr:last-child th, .table tr:last-child td { border-bottom: 0; }
 .table thead th { font: 600 12px/1 var(--font); letter-spacing: 0; color: var(--muted); white-space: nowrap; }
-.table tbody tr[data-bad] th { box-shadow: inset 4px 0 0 var(--crit); }
+.groupHead th { padding: 8px 18px 7px; text-align: left; background: var(--raised); border-bottom: 1px solid var(--line); font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
+tbody + tbody .groupHead th { border-top: 1px solid var(--line); }
+.groupCount { margin-left: 6px; font: 500 12px/1 var(--mono); color: var(--muted); }
+.row { composes: tableRow from "../components/ProblemRule.module.css"; }
 .r { text-align: right !important; }
 .name { display: block; font: 600 15px/1.2 var(--font); color: var(--strong); text-decoration: none; }
 a.name:hover { text-decoration: underline; }
@@ -123,7 +117,7 @@ a.name:hover { text-decoration: underline; }
 .num { display: block; font: 500 14px/1.2 var(--mono); color: var(--text); white-space: nowrap; }
 .sub { display: block; margin-top: 3px; font: 400 12px/1.2 var(--mono); color: var(--muted); }
 .error { color: var(--crit); }
-.noCheck { color: var(--muted); font: 400 13px/1.3 var(--mono); }
+.noCheck { color: var(--muted); font: 400 13px/1.35 var(--font); }
 
 /* The period as a bar; each outage on it in red, at least a hairline so a short one still shows. */
 .strip { position: relative; display: block; height: 14px; min-width: 220px; width: 100%; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
@@ -159,7 +153,7 @@ a.name:hover { text-decoration: underline; }
   .page, .page * { visibility: visible; }
   .page { position: absolute; left: 0; top: 0; width: 100%; display: block; }
   .top, .toolbar, .lead { display: none; }
-  .strip, .outage, .counter[data-bad]::before, .table tbody tr[data-bad] th { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .strip, .outage, .counter[data-bad]::before, .row[data-rule] > :first-child { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .tableWrap { overflow: visible; }
   .table { min-width: 0; }
   .table tr, .printTable tr { break-inside: avoid; }

@@ -103,13 +103,17 @@ test("a host's containers: what needs someone first, the state in words, and the
   await expect(rows.nth(1)).toContainText("api");
   await expect(rows.nth(1)).toContainText("3 restarts in 24 h");
   await expect(rows.nth(1).getByRole("link", { name: /Coolify: shop-app/ })).toHaveAttribute("href", "/hosts/shop-app");
-  await expect(rows.nth(2)).toContainText("exited 2 h ago with code 137");
+  await expect(rows.nth(2)).toContainText("Exited");
+  await expect(rows.nth(2)).toContainText("exit code 137");
+  await expect(rows.nth(2)).toContainText(/2 hr/i);
   await expect(rows.nth(2).getByRole("link", { name: "Incident" })).toHaveAttribute("href", "/incidents/11");
-  await expect(rows.nth(4)).toContainText("running for 3 d");
+  await expect(rows.nth(4)).toContainText("running");
+  await expect(rows.nth(4)).toContainText(/3 days/i);
   await expect(rows.nth(4)).toContainText("Compose shop");
-  await expect(rows.nth(5)).toContainText("stopped 5 h ago");
-  // Colour only on what needs someone: the rows that do carry the mark, the others not.
-  await expect(section.locator("tr[data-attention]")).toHaveCount(3);
+  await expect(rows.nth(5)).toContainText("stopped");
+  await expect(rows.nth(5)).toContainText(/5 hr/i);
+  // Colour only on what needs someone: the rows that do carry the left rule, the others not.
+  await expect(section.locator("tr[data-rule]")).toHaveCount(3);
   // Usage comes from the one batched query: the running container with figures shows them.
   await expect(rows.nth(4)).toContainText("12");
   await expect(rows.nth(4)).toContainText("MiB");

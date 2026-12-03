@@ -43,7 +43,7 @@ export interface SecondFactorRequired {
 export const meKey = ["me"] as const;
 
 // useMe is the caller, or null without a session. It also restores the CSRF token after a reload.
-export function useMe() {
+export function useMe(enabled = true) {
   return useQuery({
     queryKey: meKey,
     queryFn: async () => {
@@ -55,6 +55,7 @@ export function useMe() {
         return null;
       }
     },
+    enabled,
     staleTime: 60_000,
   });
 }

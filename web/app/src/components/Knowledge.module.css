@@ -6,8 +6,8 @@
    (DESIGN.md §2). */
 .primary { composes: primary from "./Button.module.css"; }
 .secondary { composes: secondary from "./Button.module.css"; }
-.panel { background: var(--panel); border: 1px solid var(--line); min-width: 0; scroll-margin-top: 64px; }
-.head { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 46px; padding: 8px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.panel { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift); min-width: 0; scroll-margin-top: 64px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 44px; padding: 8px 18px; background: var(--raised); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .head h2 { margin: 0; font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
 .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .calm { margin: 0; padding: 16px 18px; color: var(--muted); }
@@ -18,25 +18,58 @@
 
 .plain { composes: quiet from "./Button.module.css"; }
 
-/* "Last time": the first thing on an incident, a fix in plain words. */
-.last { margin: 0; padding: 14px 18px; border-bottom: 1px solid var(--line); display: grid; gap: 4px; }
+/* "Last time": the first thing on an incident, elevated and marked as this host (spec 105, US4). */
+.last { margin: 0; padding: 14px 18px; background: var(--raised); border-left: 3px solid var(--strong); border-bottom: 1px solid var(--line); display: grid; gap: 6px; min-width: 0; }
+.lastHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .lastLabel { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
-.lastFix { font-size: 15.5px; color: var(--strong); overflow-wrap: anywhere; white-space: pre-wrap; }
-.runbook { margin: 0; padding: 12px 18px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.lastFix { margin: 0; max-width: 72ch; font-size: 15.5px; line-height: 1.5; color: var(--strong); overflow-wrap: anywhere; white-space: pre-wrap; }
+.lastSrc { font: 400 12px/1.35 var(--mono); color: var(--muted); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; width: fit-content; max-width: 100%; overflow-wrap: anywhere; }
+.lastSrc:hover { color: var(--strong); text-decoration-color: var(--strong); }
+.runbook { margin: 0; padding: 10px 18px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; overflow-wrap: anywhere; }
 
-/* Entries: one row each, the type in a small label, why it is here in mono. */
+/* Grouped entries in "What we know" (spec 105, US4). */
+.secGroup { min-width: 0; }
+.secGroupHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 18px;
+  background: var(--raised);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.secGroup:first-of-type .secGroupHead { border-top: 0; }
+.secGroupTitle { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font: 600 12.5px/1.25 var(--font); color: var(--strong); }
+.secGroupCount { font: 400 11.5px/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); }
+.secEntries { list-style: none; margin: 0; padding: 0; }
+.secEntry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 14px;
+  align-items: start;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.secEntry:last-child { border-bottom: 0; }
+.secEntryMain { display: grid; gap: 4px; min-width: 0; max-width: 72ch; }
+.secEntryTitle { font: 600 14px/1.35 var(--font); color: var(--strong); text-decoration: none; overflow-wrap: anywhere; }
+.secEntryTitle:hover { text-decoration: underline; text-underline-offset: 3px; }
+.secEntry[data-weak] .secEntryTitle { color: var(--text); font-weight: 500; }
+.secEntryText { margin: 0; font-size: 13.5px; line-height: 1.48; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.secEntrySide { text-align: right; white-space: nowrap; padding-top: 1px; }
+
+/* Entries: one row each. */
 .entries { list-style: none; margin: 0; padding: 0; }
 .entries > li { padding: 12px 18px; border-bottom: 1px solid var(--line); display: grid; gap: 4px; min-width: 0; }
 .entries > li:last-child { border-bottom: 0; }
 .entryHead { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
-.type { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
 .title { font-weight: 600; color: var(--strong); overflow-wrap: anywhere; }
-.why { font: 400 12.5px/1.4 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
-.text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font-size: 14px; }
+.text { margin: 0; max-width: 72ch; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font-size: 14px; }
 .fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; }
 .fields dt { font: 600 12px/1.6 var(--font); letter-spacing: 0; color: var(--muted); }
-.fields dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.tag { font: 600 12px/1 var(--font); letter-spacing: 0; color: var(--muted); border: 1px solid var(--line-2); padding: 3px 6px; }
+.fields dd { margin: 0; max-width: 72ch; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* The entry form. */
 .form { display: grid; gap: 14px; padding: 16px 18px; }
@@ -57,7 +90,7 @@
 .field textarea { min-height: 84px; resize: vertical; width: 100%; }
 .field input[type="file"] { width: auto; border: 0; background: transparent; padding-left: 0; }
 .field select { width: min(100%, 320px); }
-.hint { font-size: 13px; color: var(--muted); margin: 0; }
+.hint { font-size: 13px; color: var(--muted); margin: 0; max-width: 72ch; }
 .subjects { display: grid; gap: 6px; border: 0; margin: 0; padding: 0; min-width: 0; }
 .subjects label { display: flex; gap: 8px; align-items: center; font: 400 13.5px/1.3 var(--mono); overflow-wrap: anywhere; min-height: 32px; }
 .addSubject { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -67,7 +100,8 @@
 /* The knowledge screens. */
 .page { display: grid; gap: 18px; min-width: 0; }
 .page > header h1 { margin: 0; font: 600 22px/1.2 var(--font); color: var(--strong); }
-.lead { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+.entryTitleRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
+.lead { margin: 4px 0 0; max-width: 72ch; font-size: 14px; color: var(--muted); }
 .filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; padding: 12px 18px; border-bottom: 1px solid var(--line); }
 .filters .field input, .filters .field select { width: auto; min-width: 160px; }
 .rowLink { display: grid; gap: 4px; color: inherit; text-decoration: none; min-width: 0; }
@@ -75,7 +109,7 @@
 .count { font: 500 12.5px/1 var(--mono); color: var(--muted); }
 .dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 0; padding: 14px 18px; }
 .dl dt { font: 600 12px/1.6 var(--font); letter-spacing: 0; color: var(--muted); }
-.dl dd { margin: 0; overflow-wrap: anywhere; }
+.dl dd { margin: 0; max-width: 72ch; overflow-wrap: anywhere; }
 .diff { list-style: none; margin: 0; padding: 0 18px 12px; display: grid; gap: 4px; }
 
 /* The dialog that shows a bundle to copy by hand when the browser refuses the clipboard. */
@@ -97,7 +131,7 @@
 .dialog textarea { width: 100%; min-height: 50vh; font: 400 12.5px/1.45 var(--mono); background: var(--raised); color: var(--text); border: 1px solid var(--line-2); border-radius: 0; }
 
 /* Spec 023: the Library and the Review queue, and the entry page's side panel. */
-.how { margin: 0; padding: 12px max(18px, calc(100% - 80ch)) 12px 18px; border-bottom: 1px solid var(--line); color: var(--muted); }
+.how { margin: 0; padding: 12px max(18px, calc(100% - 72ch)) 12px 18px; border-bottom: 1px solid var(--line); color: var(--muted); }
 .notice { margin: 0; padding: 10px 18px; border-bottom: 1px solid var(--line); border-left: 3px solid var(--strong); display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; justify-content: space-between; }
 .notice a { font-weight: 600; color: var(--strong); }
 .newEntry { border-bottom: 1px solid var(--line); }
@@ -122,14 +156,16 @@
 .side dd { margin: 0; overflow-wrap: anywhere; }
 .plainList { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .draftBar { display: grid; gap: 12px; padding: 14px 18px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--strong); }
-.draftBar p { margin: 0; max-width: 80ch; }
+.draftBar p { margin: 0; max-width: 72ch; }
 .ask { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 @media (min-width: 960px) {
   .entryGrid { grid-template-columns: minmax(0, 1fr) 320px; }
 }
 
 @media (max-width: 759px) {
-  .head, .entries > li, .last, .runbook, .form, .filters, .dl, .how, .notice, .empty, .groupHead, .side, .draftBar { padding-left: 14px; padding-right: 14px; }
+  .head, .entries > li, .last, .runbook, .secGroupHead, .secEntry, .form, .filters, .dl, .how, .notice, .empty, .groupHead, .side, .draftBar { padding-left: 14px; padding-right: 14px; }
+  .secEntry { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .secEntrySide { text-align: left; }
   .fields, .dl { grid-template-columns: minmax(0, 1fr); }
 }
 

@@ -1,0 +1,86 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* One shared definition for the 4 px left rule on a row or card with something open now, or a
+   resolved incident's --up rule (DESIGN.md §2, §4, §6). Critical and high carry the faint dark
+   glow (--glow-r / --glow-a are 0 in the light theme); nothing is drawn when data-rule is absent. */
+.rule,
+.tableRow,
+.stackRow {
+  --rule-c: transparent;
+}
+
+.rule[data-rule="critical"],
+.tableRow[data-rule="critical"],
+.stackRow[data-rule="critical"] {
+  --rule-c: var(--crit);
+}
+
+.rule[data-rule="high"],
+.tableRow[data-rule="high"],
+.stackRow[data-rule="high"] {
+  --rule-c: var(--high);
+}
+
+.rule[data-rule="medium"],
+.tableRow[data-rule="medium"],
+.stackRow[data-rule="medium"] {
+  --rule-c: var(--med);
+}
+
+.rule[data-rule="low"],
+.tableRow[data-rule="low"],
+.stackRow[data-rule="low"] {
+  --rule-c: var(--low);
+}
+
+.rule[data-rule="resolved"],
+.tableRow[data-rule="resolved"],
+.stackRow[data-rule="resolved"] {
+  --rule-c: var(--up);
+}
+
+/* A block row or card (<li>, <article>, <div>). */
+.rule[data-rule] {
+  box-shadow: inset 4px 0 0 var(--rule-c);
+}
+
+.rule[data-rule="critical"],
+.rule[data-rule="high"] {
+  box-shadow:
+    inset 4px 0 0 var(--rule-c),
+    inset var(--glow-r) 0 var(--glow-r) calc(var(--glow-r) * -0.5) color-mix(in srgb, var(--rule-c) var(--glow-a), transparent);
+}
+
+/* A table row whose cells stay tabular at every width: the first cell carries the inset rule. */
+.tableRow[data-rule] > :first-child,
+.stackRow[data-rule] > :first-child {
+  box-shadow: inset 4px 0 0 var(--rule-c);
+}
+
+.tableRow[data-rule="critical"] > :first-child,
+.tableRow[data-rule="high"] > :first-child,
+.stackRow[data-rule="critical"] > :first-child,
+.stackRow[data-rule="high"] > :first-child {
+  box-shadow:
+    inset 4px 0 0 var(--rule-c),
+    inset var(--glow-r) 0 var(--glow-r) calc(var(--glow-r) * -0.5) color-mix(in srgb, var(--rule-c) var(--glow-a), transparent);
+}
+
+/* A table row that turns into a stacked block at <= 760 px: the rule moves to the row itself. */
+@media (max-width: 760px) {
+  .stackRow[data-rule] > :first-child {
+    box-shadow: none;
+  }
+
+  .stackRow[data-rule] {
+    box-shadow: inset 4px 0 0 var(--rule-c);
+  }
+
+  .stackRow[data-rule="critical"],
+  .stackRow[data-rule="high"] {
+    box-shadow:
+      inset 4px 0 0 var(--rule-c),
+      inset var(--glow-r) 0 var(--glow-r) calc(var(--glow-r) * -0.5) color-mix(in srgb, var(--rule-c) var(--glow-a), transparent);
+  }
+}

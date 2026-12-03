@@ -2,7 +2,25 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { choiceBase, csv, chosenIn, duration, labelKeys, labelled, period, readLabels, reportObjects, runGate, withLabels, type Report } from "./availability-data";
+import {
+  choiceBase,
+  csv,
+  chosenIn,
+  duration,
+  foldAvailabilityRuns,
+  groupRows,
+  isDownNow,
+  openRule,
+  labelKeys,
+  labelled,
+  period,
+  readLabels,
+  reportObjects,
+  runGate,
+  withLabels,
+  type AvailabilityRow,
+  type Report,
+} from "./availability-data";
 import type { OverviewRow } from "./overview-data";
 
 const report: Report = {
@@ -136,5 +154,116 @@ describe("the label toolbar", () => {
   it("counts the chosen labels of a key", () => {
     expect(chosenIn(["papel=rede", "papel=hypervisor", "projeto=Coolify"], "papel")).toBe(2);
     expect(chosenIn(["papel=rede"], "pap")).toBe(0);
+  });
+});
+
+describe("openRule", () => {
+  const open: Report = { ...report, incidents: [{ id: 7, opened_at: "2026-09-30T00:00:00Z", resolved_at: null, reason: "" }] };
+
+  it("draws nothing when every outage of the period is over", () => {
+    expect(openRule("up", report, new Map())).toBeUndefined();
+  });
+
+  it("is the open incident's own severity, and critical for a host that is down", () => {
+    expect(openRule("up", open, new Map([[7, "low"]]))).toBe("low");
+    expect(openRule("up", open, new Map([[7, "high"]]))).toBe("high");
+    expect(openRule("up", open, new Map())).toBe("medium"); // open, severity not known here
+    expect(openRule("down", undefined, new Map())).toBe("critical");
+  });
+});
+
+describe("isDownNow", () => {
+  it("is false when past outages are all resolved and the object is up", () => {
+    expect(isDownNow("up", report)).toBe(false);
+    expect(isDownNow("up", undefined)).toBe(false);
+  });
+
+  it("is true when the object is down now or has an open incident in the report", () => {
+    expect(isDownNow("down", undefined)).toBe(true);
+    expect(
+      isDownNow("up", {
+        ...report,
+        incidents: [{ id: 2, opened_at: "2026-10-01T00:00:00Z", resolved_at: null, reason: "no reply" }],
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("groupRows and foldAvailabilityRuns", () => {
+  const cleanReport: Report = {
+    ...report,
+    availability_percent: 100,
+    down_s: 0,
+    maintenance_s: 0,
+    incidents: [],
+  };
+  const makeRow = (name: string, over: Partial<AvailabilityRow> = {}): AvailabilityRow => ({
+    key: "host:" + name,
+    name,
+    kind: "host",
+    report: cleanReport,
+    ...over,
+  });
+
+  it("puts the rows that say the same thing last and together, so they fold", () => {
+    const maint: Report = { ...cleanReport, maintenance_s: 3600 };
+    const rows = [
+      makeRow("a"),
+      makeRow("with-maintenance", { report: maint }),
+      makeRow("b"),
+      makeRow("no-check", { noHostCheck: true, report: undefined }),
+      makeRow("had-outage", { report }),
+      makeRow("c"),
+    ];
+    const hosts = groupRows(rows)[0]?.rows ?? [];
+    expect(hosts.map((r) => r.name)).toEqual(["with-maintenance", "had-outage", "a", "b", "c", "no-check"]);
+    const items = foldAvailabilityRuns(hosts);
+    expect(items.map((i) => (i.kind === "run" ? `${i.fold}:${i.rows.length}` : i.row.name))).toEqual([
+      "with-maintenance",
+      "had-outage",
+      "no_outage:3",
+      "no-check",
+    ]);
+  });
+
+  it("groups hosts first and checks second, omitting empty groups", () => {
+    const rows = [
+      makeRow("http", { key: "check:1", kind: "check" }),
+      makeRow("web1"),
+      makeRow("db1"),
+    ];
+    expect(groupRows(rows).map((g) => [g.kind, g.rows.map((r) => r.name)])).toEqual([
+      ["host", ["web1", "db1"]],
+      ["check", ["http"]],
+    ]);
+    expect(groupRows([makeRow("web1")]).map((g) => g.kind)).toEqual(["host"]);
+  });
+
+  it("folds runs of three or more identical no-outage or no-host-check rows", () => {
+    const rows: AvailabilityRow[] = [
+      makeRow("bad1", { report }),
+      makeRow("ok1"),
+      makeRow("ok2"),
+      makeRow("ok3"),
+      makeRow("maint1", { report: { ...cleanReport, maintenance_s: 600 } }),
+      makeRow("ok4"),
+      makeRow("ok5"),
+      makeRow("nc1", { report: undefined, noHostCheck: true }),
+      makeRow("nc2", { report: undefined, noHostCheck: true }),
+      makeRow("nc3", { report: undefined, noHostCheck: true }),
+    ];
+    const items = foldAvailabilityRuns(rows);
+    expect(
+      items.map((it) =>
+        it.kind === "row" ? ["row", it.row.name] : ["run", it.fold, it.rows.map((r) => r.name)],
+      ),
+    ).toEqual([
+      ["row", "bad1"],
+      ["run", "no_outage", ["ok1", "ok2", "ok3"]],
+      ["row", "maint1"],
+      ["row", "ok4"],
+      ["row", "ok5"],
+      ["run", "no_host_check", ["nc1", "nc2", "nc3"]],
+    ]);
   });
 });
