@@ -14,10 +14,12 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -499,7 +501,11 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		return ks
 	}
 	verifier := &verify.Verifier{DB: database, Checks: scheduler, Clock: clk, Log: log}
-	traffic := &trafficdeps.Service{DB: database, Inventory: inv, Clock: clk} // spec 064
+	traffic := &trafficdeps.Service{DB: database, Inventory: inv, Clock: clk, // spec 064
+		Own: func(ctx context.Context) (string, []int) {
+			name, _ := inv.OwnHost(ctx, agentproto.MachineID())
+			return name, agentPorts(cfg.listen, cached.Load())
+		}}
 	// Spec 087, part 2: listening ports and the firewall, what the server observes of them.
 	ports := &portwatch.Store{DB: database, Clock: clk, Log: log}
 	ignoreNoHost := func(err error) error { // a host removed while its report was on the way
@@ -1263,4 +1269,27 @@ func incidentHost(ctx context.Context, database *db.DB, hostOf func(string) (str
 		return "", false
 	}
 	return hostOf(root)
+}
+
+// agentPorts are the ports agents reach Epiak on: the one it listens on and the one of the agent
+// address, when that is set (#409).
+func agentPorts(listen string, s *settings.Settings) []int {
+	var out []int
+	if _, p, err := net.SplitHostPort(listen); err == nil {
+		if n, err := strconv.Atoi(p); err == nil {
+			out = append(out, n)
+		}
+	}
+	if s != nil && s.AgentURL != "" {
+		if u, err := url.Parse(s.AgentURL); err == nil {
+			p := u.Port()
+			if p == "" {
+				p = "443"
+			}
+			if n, err := strconv.Atoi(p); err == nil && !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
 }

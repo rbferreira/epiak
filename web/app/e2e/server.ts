@@ -73,10 +73,17 @@ export async function start(opts: { firstStart?: boolean; twoFactor?: boolean; r
   return {
     url,
     oneTime,
+    // A stop waits for the background work before the database closes (#389), so the folder is
+    // removed only once the process has exited; after 15 s it is killed (#411).
     stop: async () => {
-      proc.kill("SIGTERM");
-      await new Promise((r) => setTimeout(r, 300));
-      rmSync(dir, { recursive: true, force: true });
+      if (proc.exitCode === null && proc.signalCode === null) {
+        const exited = new Promise((r) => proc.once("exit", r));
+        proc.kill("SIGTERM");
+        const late = setTimeout(() => proc.kill("SIGKILL"), 15_000);
+        await exited;
+        clearTimeout(late);
+      }
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     },
   };
 }
