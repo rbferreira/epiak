@@ -8,7 +8,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/rbferreira/epiak/internal/agentproto"
@@ -291,7 +293,7 @@ func (s *Service) results(w http.ResponseWriter, r *http.Request, host string) {
 	s.recordActions(ctx, host, res.Actions)
 	s.recordUpdate(ctx, host, res.Update)
 	if len(res.Connections) > 0 && s.cfg.Traffic != nil {
-		s.cfg.Traffic(host, res.Connections)
+		s.cfg.Traffic(host, withoutServer(res.Connections, r))
 	}
 	s.recordUninstall(ctx, host, res.Uninstall)
 	s.recordScan(host, res)
@@ -390,4 +392,26 @@ func (s *Service) saveResults(ctx context.Context, host string, res agentproto.R
 		return nil
 	})
 	return changed, err
+}
+
+// withoutServer drops the connection the agent made to send this very report: reaching Epiak is
+// the agent's own work, not a dependency of the host's (#409). The address is the one the agent
+// reached, as this end of the connection sees it.
+func withoutServer(conns []agentproto.Connection, r *http.Request) []agentproto.Connection {
+	la, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	if !ok {
+		return conns
+	}
+	srv, err := netip.ParseAddrPort(la.String())
+	if err != nil {
+		return conns
+	}
+	out := conns[:0:0]
+	for _, c := range conns {
+		if a, err := netip.ParseAddr(c.Remote); err == nil && a.Unmap() == srv.Addr().Unmap() && c.Port == int(srv.Port()) {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
 }

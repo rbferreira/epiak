@@ -7,6 +7,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -197,5 +200,22 @@ func TestRenameMovesTheUninstallRequest(t *testing.T) {
 	defer e.svc.mu.Unlock()
 	if e.svc.uninstalls["web2"] == nil || e.svc.uninstalls["web1"] != nil {
 		t.Errorf("uninstalls %v", e.svc.uninstalls)
+	}
+}
+
+// TestTheAgentsOwnConnectionIsNoDependency: the connection an agent made to send its report is
+// left out of the traffic it reports (#409); the same address on another port, or another host
+// on the same port, stays.
+func TestTheAgentsOwnConnectionIsNoDependency(t *testing.T) {
+	r := httptest.NewRequest("POST", "/agent/v1/results", nil)
+	r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.ParseIP("192.0.2.10"), Port: 8443}))
+	got := withoutServer([]agentproto.Connection{
+		{Remote: "192.0.2.10", Port: 8443, Max: 1},
+		{Remote: "::ffff:192.0.2.10", Port: 8443, Max: 1},
+		{Remote: "192.0.2.10", Port: 22, Max: 1},
+		{Remote: "192.0.2.20", Port: 8443, Max: 1},
+	}, r)
+	if len(got) != 2 || got[0].Port != 22 || got[1].Remote != "192.0.2.20" {
+		t.Errorf("kept %+v", got)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"context"
 	"database/sql"
 	"net/netip"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -48,6 +49,10 @@ type Service struct {
 	DB        *db.DB
 	Inventory *inventory.Store
 	Clock     clock.Clock
+	// Own names Epiak's own host and the ports its agents reach it on; nil knows neither. A host
+	// talking to those ports there is its agent reporting, not a dependency (#409), even where the
+	// address the agent reached is not the one Epiak sees (a published container port).
+	Own func(ctx context.Context) (host string, ports []int)
 
 	mu  sync.Mutex
 	obs map[string]map[pair]seen // host -> pair -> what was seen
@@ -130,6 +135,10 @@ func (s *Service) Suggestions(ctx context.Context, host string) ([]Suggestion, e
 	if err != nil {
 		return nil, err
 	}
+	ownHost, ownPorts := "", []int(nil)
+	if s.Own != nil {
+		ownHost, ownPorts = s.Own(ctx)
+	}
 	skip := map[string]bool{host: true}
 	for _, d := range self.DependsOn {
 		skip[d] = true
@@ -138,6 +147,9 @@ func (s *Service) Suggestions(ctx context.Context, host string) ([]Suggestion, e
 	for p, o := range got {
 		t, ok := byAddr[p.addr]
 		if !ok || ambiguous[p.addr] || skip[t] || dismissed[t] || reaches(deps, t, host) {
+			continue
+		}
+		if t == ownHost && slices.Contains(ownPorts, p.port) {
 			continue
 		}
 		if byTarget[t] == nil {

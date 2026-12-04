@@ -7,6 +7,20 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-04
+
+### Changed: dependencies suggested by a host's traffic say what they are
+
+- **The service a port usually is.** A suggestion now reads "Uses NFS on nas2 · Port 2049: usually
+  NFS, which shares folders over the network", for some thirty common ports, and says so plainly
+  when Epiak does not know the port.
+- **What recording the dependency does, said once.** The suggestions sit in one block that says
+  it: when the other host goes down, this host's alerts come in as a consequence of that outage,
+  not as separate problems. Both hosts are monitored either way.
+- **The agent's own connection to Epiak is no longer suggested.** Every agent talks to Epiak; that
+  is the agent reporting, not a dependency of the host's work. Accepting it would have made every
+  host's alerts consequences of Epiak's own host going down.
+
 ## [0.2.2] - 2026-12-04
 
 ### Added: Epibot answers questions about Epiak from Epiak's own guide
@@ -583,7 +597,8 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
 - Apache License 2.0. Built from specifications and architecture decision records kept in the
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
-[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/rbferreira/epiak/releases/tag/v0.2.3
 [0.2.2]: https://github.com/rbferreira/epiak/releases/tag/v0.2.2
 [0.2.1]: https://github.com/rbferreira/epiak/releases/tag/v0.2.1
 [0.2.0]: https://github.com/rbferreira/epiak/releases/tag/v0.2.0

@@ -131,3 +131,19 @@ func TestFilters(t *testing.T) {
 		t.Fatalf("expired: %+v", got)
 	}
 }
+
+// TestEpiaksOwnPortIsNoDependency: a host talking to Epiak's own host on the port agents reach it
+// on is its agent reporting (#409); another port of that host is still a suggestion.
+func TestEpiaksOwnPortIsNoDependency(t *testing.T) {
+	s, _ := newService(t)
+	s.Own = func(context.Context) (string, []int) { return "db-01", []int{8443} }
+	s.Observe("web-01", []agentproto.Connection{conn("192.0.2.20", 8443, 3), conn("192.0.2.30", 8443, 1)})
+	got := targets(t, s, "web-01")
+	if len(got) != 1 || got[0].Target != "cache-01" {
+		t.Fatalf("suggestions: %+v", got)
+	}
+	s.Observe("web-01", []agentproto.Connection{conn("192.0.2.20", 5432, 1)})
+	if got := targets(t, s, "web-01"); len(got) != 2 || got[1].Target != "db-01" || !slices.Equal(got[1].Ports, []int{5432}) {
+		t.Errorf("another port of Epiak's host: %+v", got)
+	}
+}

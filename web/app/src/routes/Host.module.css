@@ -138,8 +138,17 @@
 /* A suggestion of what to do next (spec 005): neutral, nothing is wrong. */
 .suggestion { margin: 0; padding: 12px 16px; border: 1px solid var(--surface-edge); border-left: 3px solid var(--line-2); background: var(--surface-ground); box-shadow: var(--surface-shadow); font-size: 14px; color: var(--text); border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .suggestion a { color: var(--strong); font-weight: 600; }
-.trafficText { margin: 0; }
-.trafficActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* The dependencies seen in the host's traffic (#409): one block, the meaning said once, a line per host. */
+.traffic { display: grid; gap: 6px; }
+.trafficTitle { margin: 0; font-weight: 600; color: var(--strong); }
+.trafficIntro { margin: 0; color: var(--muted); font-size: 13px; max-width: 72ch; }
+.trafficList { list-style: none; margin: 6px 0 0; padding: 0; display: grid; }
+.trafficRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-block: 10px; border-top: 1px solid var(--line); }
+.trafficRow:last-child { padding-bottom: 0; }
+.trafficText { margin: 0; min-width: 0; display: grid; gap: 2px; }
+.trafficWhat { margin: 0; font-weight: 600; color: var(--strong); }
+.trafficPort { margin: 0; color: var(--muted); font-size: 13px; max-width: 72ch; }
+.trafficActions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Changing a host's package (spec 005): the choice, its cost, and the button that applies it. */
 .packageChoice { display: grid; gap: 6px; margin-top: 6px; justify-items: start; }
