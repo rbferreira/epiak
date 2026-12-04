@@ -263,6 +263,37 @@ func (f *fakeHost) serve(nc net.Conn, cfg *ssh.ServerConfig) {
 	}
 }
 
+// TestShiftedProbeAnswer: an answer whose second line is not the user's number is refused, never
+// read as "not root" (#383).
+func TestShiftedProbeAnswer(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	addHost(t, s, "web1", "127.0.0.1")
+	a, err := s.Create(ctx, Input{Name: "web", User: "epiak", Mode: RepairAsk, Hosts: []string{"web1"}}, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, _ := s.signer(ctx, a.ID)
+	f := startFakeHost(t, signer.PublicKey(), func(string) (string, uint32) {
+		return "id: cannot find name for group ID 0\nroot\n0\nno\nLinux 6.8.0 x86_64\n", 0
+	})
+	_, port, _ := net.SplitHostPort(f.addr)
+	p, _ := strconv.Atoi(port)
+	if _, err := s.Update(ctx, a.ID, Input{Name: "web", User: "epiak", Port: p, Mode: RepairAsk, Hosts: []string{"web1"}}, a.Version, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.Test(ctx, a.ID, "web1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Approve(ctx, a.ID, "web1", res.Fingerprint, res.KeyType, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := s.Test(ctx, a.ID, "web1"); err == nil || res.Found != nil {
+		t.Fatalf("a shifted answer was read: %+v %v", res, err)
+	}
+}
+
 func TestTestAndRun(t *testing.T) {
 	ctx := context.Background()
 	s := newStore(t)

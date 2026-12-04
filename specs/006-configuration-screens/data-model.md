@@ -8,7 +8,7 @@ through the API. What this spec adds lives in the browser only.
 | Field | Rule |
 |---|---|
 | key | a write route as `API.Routes()` has it without the prefix: `"PATCH /hosts/{name}"` |
-| value | the path of the screen's source file under `web/app/src/`, which MUST contain the route's static path |
+| value | the path of the screen's source file under `web/app/src/`, which MUST contain the route's static path; a screen that sends the write through a component it shares with another screen is `screen.tsx + shared.tsx`, the screen naming the route and the pair sending it |
 
 Every write route MUST have a key; every key MUST be a registered route (R2).
 

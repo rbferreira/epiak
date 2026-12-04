@@ -691,3 +691,86 @@ func TestReportGoesOutWhenTheModelFails(t *testing.T) {
 	e.clk.Advance(summaryWait + time.Second)
 	waitFor(t, "the message without the summary", func() bool { return len(rec.all()) == 1 })
 }
+
+// TestAReportWaitingForTheModelSurvivesARestart: Epiak stops while a scheduled report waits for the
+// model; the next start sends it, once (#387).
+func TestAReportWaitingForTheModelSurvivesARestart(t *testing.T) {
+	e := newEnv(t)
+	hang := aitest.New().Hang()
+	svc, rec, _ := aiEnv(t, e, hang, true)
+	t.Cleanup(hang.Release)
+	s, _ := e.store.Get(ctx)
+	s.Report.Enabled, s.Report.Channel = true, "ops"
+	if _, err := e.store.Put(ctx, s, s.Version); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Step(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.clk.Advance(4*24*time.Hour + 20*time.Hour + 20*time.Minute) // past Monday's 08:00 slot
+	if err := svc.Step(ctx); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the waiting timer", func() bool { return e.clk.Waiters() > 0 })
+	if len(rec.all()) != 0 {
+		t.Fatal("sent before the model answered")
+	}
+
+	// The restart: a new service on the same data, whose model was never asked.
+	again, rec2 := newService(t, e, availability)
+	again.Resume(ctx)
+	if got := rec2.all(); len(got) != 1 || got[0].event != KindReport {
+		t.Fatalf("after the restart: %+v", got)
+	}
+	items, _ := e.store.List(ctx, KindReport, 10)
+	if len(items) != 1 || items[0].SentTo != "ops" {
+		t.Fatalf("the page after the restart: %+v", items)
+	}
+	again.Resume(ctx)
+	if len(rec2.all()) != 1 {
+		t.Error("a second start sent it again")
+	}
+}
+
+// TestAStaleReportIsNotSentAtStart: a page left waiting is sent at the next start only while its
+// slot is the latest and the report is on; a week later, or with the report off, it stays unsent.
+func TestAStaleReportIsNotSentAtStart(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		later func(e *env, s *Settings)
+	}{
+		{"the next slot passed", func(e *env, _ *Settings) { e.clk.Advance(7 * 24 * time.Hour) }},
+		{"the report was turned off", func(e *env, s *Settings) {
+			s.Report.Enabled = false
+			if _, err := e.store.Put(ctx, *s, s.Version); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			hang := aitest.New().Hang()
+			svc, _, _ := aiEnv(t, e, hang, true)
+			t.Cleanup(hang.Release)
+			s, _ := e.store.Get(ctx)
+			s.Report.Enabled, s.Report.Channel = true, "ops"
+			if _, err := e.store.Put(ctx, s, s.Version); err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.Step(ctx); err != nil {
+				t.Fatal(err)
+			}
+			e.clk.Advance(4*24*time.Hour + 20*time.Hour + 20*time.Minute)
+			if err := svc.Step(ctx); err != nil {
+				t.Fatal(err)
+			}
+			s, _ = e.store.Get(ctx)
+			c.later(e, &s)
+			again, rec := newService(t, e, availability)
+			again.Resume(ctx)
+			if got := rec.all(); len(got) != 0 {
+				t.Errorf("a stale page was sent: %+v", got)
+			}
+		})
+	}
+}

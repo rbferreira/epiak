@@ -218,6 +218,43 @@ func enqueue(t *testing.T, s *Service, kind string, snap incident.Snapshot) {
 	}
 }
 
+// TestWebhookErrorHidesTheAddress: a webhook's address may be its secret; a request that fails
+// never shows it, on screen or in the message the other channels get (#378).
+func TestWebhookErrorHidesTheAddress(t *testing.T) {
+	s, clk := newService(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	addr := srv.URL + "/in/s3cr3t-token"
+	srv.Close() // nothing answers there any more
+	ch, _, err := s.Store.Create(ctx, Channel{Name: "hook", Kind: Webhook, URL: addr, Enabled: true}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reported []string
+	s.Health = func(_ string, failing bool, msg string, _ time.Time) {
+		if failing {
+			reported = append(reported, msg)
+		}
+	}
+	enqueue(t, s, incident.EventOpened, snapshot("pve1", 0))
+	chans, _ := s.Store.Enabled(ctx)
+	for range 4 {
+		_, _ = s.Drain(ctx, chans[0])
+		clk.Advance(5 * time.Minute)
+	}
+	st := s.Status(ctx, ch.ID)
+	if st.LastError == "" || strings.Contains(st.LastError, "s3cr3t") {
+		t.Errorf("last error: %q", st.LastError)
+	}
+	if len(reported) == 0 {
+		t.Fatal("a channel failing for 10 minutes was not reported")
+	}
+	for _, m := range reported {
+		if strings.Contains(m, "s3cr3t") {
+			t.Errorf("the report carries the address: %q", m)
+		}
+	}
+}
+
 func TestWebhookSignedAndRetried(t *testing.T) {
 	s, clk := newService(t)
 	var mu sync.Mutex

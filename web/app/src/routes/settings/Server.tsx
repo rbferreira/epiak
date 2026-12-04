@@ -215,6 +215,7 @@ function ZoneNote({ machine, onUse }: { machine: MachineZone; onUse: (zone: stri
 export default function Server() {
   const { t } = useTranslation();
   const q = useQuery({ queryKey: ["settings"], queryFn: () => get<Settings>("/settings") });
+  if (q.isError && !q.data) return <p className={f.error} role="alert">{t("common.load_failed")}</p>;
   if (!q.data) return <p role="status" data-motion="wait">{t("common.loading")}</p>;
   return <ServerForm settings={q.data} />;
 }

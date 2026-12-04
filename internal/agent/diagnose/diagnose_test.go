@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rbferreira/epiak/internal/agent/runner"
 	"github.com/rbferreira/epiak/internal/agentproto"
@@ -127,5 +128,20 @@ func TestProcessesKeepsFirstLines(t *testing.T) {
 	r.Run(context.Background(), 1, agentproto.DiagProcesses, "")
 	if n := strings.Count(s.got[len(s.got)-1].Output, "\n"); n != processLines {
 		t.Errorf("lines = %d, want %d", n, processLines)
+	}
+}
+
+// An output cut at the limit ends on a whole character.
+func TestOutputIsCutOnACharacter(t *testing.T) {
+	out := strings.Repeat("x", agentproto.DiagnosticOutputMax-1) + "\u00e9" + "tail" // the accented e is 2 bytes, straddling the limit
+	s := &sink{}
+	r := New(s, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	r.run = func(context.Context, time.Duration, string, ...string) runner.Result {
+		return runner.Result{Output: out}
+	}
+	r.Run(context.Background(), 7, agentproto.DiagDisk, "")
+	got := s.got[len(s.got)-1].Output
+	if !utf8.ValidString(got) || len(got) > agentproto.DiagnosticOutputMax {
+		t.Errorf("output of %d bytes, valid UTF-8: %v", len(got), utf8.ValidString(got))
 	}
 }

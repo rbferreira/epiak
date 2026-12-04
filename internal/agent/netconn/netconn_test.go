@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -107,5 +108,26 @@ func TestRunSendsFirstWindowAndKeepsAfterFailure(t *testing.T) {
 	second := <-calls
 	if len(first) != 3 || len(second) != 3 {
 		t.Fatalf("first %v second %v", first, second)
+	}
+}
+
+// A table longer than the bound is read to the bound, not whole.
+func TestSampleReadsALongTableToTheBound(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "net"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	line := "   1: 0A0002C0:C350 056433C6:1538 01 00000000:00000000 00:00000000 00000000     0        0 2 1\n"
+	body := header + strings.Repeat(line, maxTableLines+500)
+	if err := os.WriteFile(filepath.Join(dir, "net", "tcp"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := Sample(dir)
+	total := 0
+	for _, n := range got {
+		total += n
+	}
+	if total != maxTableLines {
+		t.Errorf("counted %d connections, want %d", total, maxTableLines)
 	}
 }

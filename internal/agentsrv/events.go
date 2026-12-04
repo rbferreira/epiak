@@ -33,6 +33,18 @@ const (
 // EventsDropped is the kind of the row that counts what the hourly cap left out.
 const EventsDropped = "events_dropped"
 
+// agentEvents leaves out what an agent may not send: the events_dropped row and its keys are the
+// server's own count of what the hourly cap left out, and are not under that cap.
+func agentEvents(evs []agentproto.HostEvent) []agentproto.HostEvent {
+	out := make([]agentproto.HostEvent, 0, len(evs))
+	for _, e := range evs {
+		if e.Kind != EventsDropped && !strings.HasPrefix(e.Key, "dropped:") {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // RecordEvents stores events the server raised about a host (a port opened, the firewall changed)
 // with the caps of an agent's: once each, at most sixty an hour.
 func (s *Service) RecordEvents(ctx context.Context, host string, evs []agentproto.HostEvent) error {

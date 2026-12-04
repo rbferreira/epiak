@@ -4,10 +4,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { get, put } from "../../api/client";
+import { ApiError, get, put } from "../../api/client";
 import { Empty } from "../../components/Empty";
 import { SettingsFrame } from "../../components/SettingsFrame";
-import { formatTime, useTimeZone } from "../../components/Time";
+import { formatTime, usableZone, useTimeZone } from "../../components/Time";
 import { Select, TextField } from "../../forms/fields";
 import { placeError } from "../../forms/useForm";
 import { SaveBar } from "../../forms/SaveBar";
@@ -42,13 +42,23 @@ interface User {
 // incident reaches, by severity and label (the first that matches decides), and the weekly
 // rotations a rule can send to. One Save writes both.
 export default function Routing() {
+  const { t } = useTranslation();
   const q = useQuery({ queryKey: ["routing"], queryFn: () => get<RoutingView>("/routing") });
   const channels = useQuery({ queryKey: ["channels"], queryFn: () => get<Channel[]>("/channels") });
   const users = useQuery({ queryKey: ["users"], queryFn: () => get<User[]>("/users") });
   return (
     <SettingsFrame area="routing">
+      {users.isError && !(users.error instanceof ApiError && users.error.status === 403) && (
+        <p className={f.error} role="alert">
+          {t("common.load_failed")}
+        </p>
+      )}
       {q.data && channels.data ? (
         <RoutingForm key={q.dataUpdatedAt} saved={q.data} channels={channels.data.map((c) => c.name)} users={(users.data ?? []).map((u) => u.username)} />
+      ) : (q.isError && !q.data) || (channels.isError && !channels.data) ? (
+        <p className={f.error} role="alert">
+          {t("common.load_failed")}
+        </p>
       ) : (
         <p role="status">…</p>
       )}
@@ -260,7 +270,7 @@ function ScheduleCard({
   const id = useId();
   const set = (next: Partial<Schedule>) => onChange({ ...sc, ...next });
   const setMember = (i: number, next: Partial<Schedule["members"][number]>) => set({ members: sc.members.map((m, j) => (j === i ? { ...m, ...next } : m)) });
-  const when = (iso: string) => formatTime(iso, i18n.language, sc.timezone);
+  const when = (iso: string) => formatTime(iso, i18n.language, usableZone(sc.timezone));
   return (
     <div className={s.card} role="group" aria-label={sc.name || t("routing.schedule_n", { n: index + 1 })}>
       <div className={s.head}>

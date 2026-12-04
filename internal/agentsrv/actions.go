@@ -141,7 +141,7 @@ func (s *Service) RunAction(ctx context.Context, host, action, by string) (Run, 
 		return Run{}, fmt.Errorf("agentsrv: run action: %w", err)
 	}
 	if err := s.Send(host, agentproto.Request{Type: agentproto.TypeRunAction, RunID: runID, Action: action}); err != nil {
-		if err := s.finishRun(ctx, host, agentproto.ActionResult{RunID: runID, State: RunAgentOffline}); err != nil {
+		if _, err := s.finishRun(ctx, host, agentproto.ActionResult{RunID: runID, State: RunAgentOffline}); err != nil {
 			return Run{}, err
 		}
 	}
@@ -149,12 +149,13 @@ func (s *Service) RunAction(ctx context.Context, host, action, by string) (Run, 
 }
 
 // finishRun records what the agent said about a run of its own host. A run of another host is
-// not touched, so one agent cannot write another's results.
-func (s *Service) finishRun(ctx context.Context, host string, r agentproto.ActionResult) error {
+// not touched, so one agent cannot write another's results. changed says whether a run was
+// updated: a result for a run that has ended, or that is another host's, changes nothing.
+func (s *Service) finishRun(ctx context.Context, host string, r agentproto.ActionResult) (changed bool, err error) {
 	switch r.State {
 	case agentproto.ActionRunning, agentproto.ActionDone, agentproto.ActionTimedOut, agentproto.ActionRefused, RunAgentOffline:
 	default:
-		return nil
+		return false, nil
 	}
 	var finished any
 	if r.State != agentproto.ActionRunning {
@@ -164,21 +165,23 @@ func (s *Service) finishRun(ctx context.Context, host string, r agentproto.Actio
 	if r.ExitCode != nil {
 		exit = *r.ExitCode
 	}
-	output := r.Output
-	if len(output) > 4<<10 {
-		output = output[:4<<10]
-	}
-	return s.cfg.DB.Write(ctx, func(tx *sql.Tx) error {
+	output := clip(r.Output, 4<<10)
+	err = s.cfg.DB.Write(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE action_runs SET state = ?, finished_at = ?, exit_code = ?, output = ?
 			WHERE id = ? AND host = ? AND state IN ('sent', 'running')`, r.State, finished, exit, output, r.RunID, host)
 		if err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 || r.State == agentproto.ActionRunning {
+		n, _ := res.RowsAffected()
+		if changed = n > 0; !changed {
+			return nil
+		}
+		if r.State == agentproto.ActionRunning {
 			return nil
 		}
 		return s.diagnosticEnded(ctx, tx, r.RunID, r.State, r.ExitCode, output)
 	})
+	return changed && err == nil, err
 }
 
 // diagnosticEnded writes the timeline entry of a diagnostic that was asked from an incident, once,
@@ -187,8 +190,11 @@ func (s *Service) diagnosticEnded(ctx context.Context, tx *sql.Tx, runID int64, 
 	var incident sql.NullInt64
 	var action, by string
 	err := tx.QueryRowContext(ctx, `SELECT incident_id, action, requested_by FROM action_runs WHERE id = ?`, runID).Scan(&incident, &action, &by)
-	if err != nil || !incident.Valid {
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !incident.Valid) {
 		return nil // an action, not a diagnostic from an incident
+	}
+	if err != nil {
+		return err
 	}
 	name, param, _ := strings.Cut(strings.TrimPrefix(action, agentproto.DiagnosePrefix), ":")
 	detail := map[string]any{"action": name, "state": state, "run_id": runID}
@@ -210,9 +216,13 @@ func (s *Service) diagnosticEnded(ctx context.Context, tx *sql.Tx, runID int64, 
 // recordActions takes the agent's reports on runs.
 func (s *Service) recordActions(ctx context.Context, host string, results []agentproto.ActionResult) {
 	for _, r := range results {
-		if err := s.finishRun(ctx, host, r); err != nil {
+		changed, err := s.finishRun(ctx, host, r)
+		if err != nil {
 			s.cfg.Log.ErrorContext(ctx, "saving an action result failed", "host", host, "run", r.RunID, "err", err)
 			continue
+		}
+		if !changed {
+			continue // not this host's run, or one that had already ended: nothing happened
 		}
 		if (r.State == agentproto.ActionDone || r.State == agentproto.ActionTimedOut) && s.cfg.AfterAction != nil {
 			if run, err := s.GetRun(ctx, r.RunID); err == nil && run.Host == host && !strings.HasPrefix(run.Action, agentproto.DiagnosePrefix) {
@@ -370,7 +380,7 @@ func (s *Service) RunDiagnostic(ctx context.Context, host, name, param, by strin
 	}
 	req := agentproto.Request{Type: agentproto.TypeDiagnose, RunID: runID, Diagnostic: name, Param: param}
 	if !connected || s.Send(host, req) != nil {
-		if err := s.finishRun(ctx, host, agentproto.ActionResult{RunID: runID, State: RunAgentOffline}); err != nil {
+		if _, err := s.finishRun(ctx, host, agentproto.ActionResult{RunID: runID, State: RunAgentOffline}); err != nil {
 			return Run{}, err
 		}
 	}

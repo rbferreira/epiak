@@ -154,22 +154,117 @@ func reader(c cmd) Verdict {
 	if c.unseen && readsFiles[c.name] {
 		return person(RuleSecretFile)
 	}
-	// A reader that walks a directory prints what is below it.
+	// A reader that walks a directory prints what is below it. A relative path is below the home
+	// directory, where the user's own keys are (#365).
 	if recursive[c.name] {
-		walks := false
-		for _, a := range c.args {
-			t := a.text
-			if t == "--recursive" || t == "--dereference-recursive" || len(t) > 1 && t[0] == '-' && t[1] != '-' && strings.ContainsAny(t[1:], "rR") {
-				walks = true
-			}
-		}
-		for _, a := range c.args {
-			if walks && !strings.HasPrefix(a.text, "-") && holdsSecrets(a) && (strings.HasPrefix(a.text, "/") || a.tilde) {
-				return person(RuleSecretFile)
+		if paths, walks := walked(c); walks {
+			for _, p := range paths {
+				if holdsSecrets(p) {
+					return person(RuleSecretFile)
+				}
 			}
 		}
 	}
 	return read()
+}
+
+// grepValued and diffValued are the short options of grep and diff that take a value;
+// grepLongValued and diffLongValued their long ones, when written with the value apart
+// ("--include '*.conf'"). An option they do not know only makes more words count as paths.
+const (
+	grepValued = "efmABCdD"
+	diffValued = "CDFILSUWxX"
+)
+
+var grepLongValued = map[string]bool{"--regexp": true, "--file": true, "--max-count": true, "--after-context": true,
+	"--before-context": true, "--context": true, "--include": true, "--exclude": true, "--exclude-dir": true,
+	"--exclude-from": true, "--label": true, "--binary-files": true, "--devices": true, "--directories": true}
+
+var diffLongValued = map[string]bool{"--ifdef": true, "--show-function-line": true, "--ignore-matching-lines": true,
+	"--label": true, "--starting-file": true, "--width": true, "--tabsize": true, "--exclude": true,
+	"--exclude-from": true, "--horizon-lines": true, "--line-format": true, "--old-line-format": true,
+	"--new-line-format": true, "--unchanged-line-format": true, "--old-group-format": true,
+	"--new-group-format": true, "--unchanged-group-format": true, "--changed-group-format": true}
+
+// walked returns the directories a recursive reader walks, and whether it walks at all: diff's
+// operands (and its --from-file and --to-file); grep's operands but its pattern, or the working
+// directory when none is named. grep also walks with -d recurse, and getopt takes the beginning of a
+// long option for the whole of it (--rec is --recursive).
+func walked(c cmd) ([]word, bool) {
+	short, long := grepValued, grepLongValued
+	if c.name == "diff" {
+		short, long = diffValued, diffLongValued
+	}
+	recurse := func(v string) bool { return strings.HasPrefix(v, "rec") } // grep reads "rec" as "recurse"
+	walks, pattern := false, false
+	var operands []word
+	for i := 0; i < len(c.args); i++ {
+		t := c.args[i].text
+		next := func() string {
+			if i+1 < len(c.args) {
+				return c.args[i+1].text
+			}
+			return ""
+		}
+		switch {
+		case t == "--":
+			operands = append(operands, c.args[i+1:]...)
+			i = len(c.args)
+		case strings.HasPrefix(t, "--"):
+			name, val, eq := strings.Cut(t, "=")
+			if len(name) > 3 && (strings.HasPrefix("--recursive", name) || strings.HasPrefix("--dereference-recursive", name)) {
+				walks = true
+			}
+			if c.name != "diff" && len(name) > 3 && strings.HasPrefix("--directories", name) {
+				if !eq {
+					val = next()
+				}
+				walks = walks || recurse(val)
+			}
+			pattern = pattern || name == "--regexp" || name == "--file"
+			if c.name == "diff" && (name == "--from-file" || name == "--to-file") {
+				if !eq {
+					val = next()
+					i++
+				}
+				operands = append(operands, word{text: val})
+				continue
+			}
+			if !eq && long[name] {
+				i++ // its value
+			}
+		case len(t) > 1 && t[0] == '-':
+			for j := 1; j < len(t); j++ {
+				switch {
+				case t[j] == 'r' || t[j] == 'R':
+					walks = true
+				case strings.IndexByte(short, t[j]) >= 0:
+					val := t[j+1:]
+					if val == "" {
+						val = next()
+						i++ // the value is the next word
+					}
+					if c.name != "diff" {
+						pattern = pattern || t[j] == 'e' || t[j] == 'f'
+						walks = walks || t[j] == 'd' && recurse(val)
+					}
+					j = len(t)
+				}
+			}
+		default:
+			operands = append(operands, c.args[i])
+		}
+	}
+	if c.name == "diff" {
+		return operands, walks
+	}
+	if !pattern && len(operands) > 0 {
+		operands = operands[1:]
+	}
+	if len(operands) == 0 {
+		operands = []word{{text: "."}}
+	}
+	return operands, walks
 }
 
 // readsFiles are the readers whose operands are files they print; recursive, those that walk a
@@ -239,7 +334,14 @@ func init() {
 	programs["tail"] = readerWithout("fF", []string{"--follow", "--retry"}, person(RuleNeverEnds))
 	programs["file"] = readerWithout("C", []string{"--compile"}, person(RuleWritesFile))
 	programs["ss"] = readerWithout("KD", []string{"--kill", "--diag"}, person(RuleChangesMachine))
-	programs["lsof"] = readerWithout("r", nil, person(RuleNeverEnds))
+	programs["lsof"] = func(c cmd) Verdict {
+		for _, a := range c.args {
+			if strings.HasPrefix(a.text, "+r") { // lsof's repeat mode is -r and +r
+				return person(RuleNeverEnds)
+			}
+		}
+		return readerWithout("r", nil, person(RuleNeverEnds))(c)
+	}
 	programs["findmnt"] = readerWithout("p", []string{"--poll"}, person(RuleNeverEnds))
 	programs["tree"] = readerWithout("o", nil, person(RuleWritesFile))
 	programs["sort"] = readerWithout("o", []string{"--output", "--compress-program"}, person(RuleWritesFile))
@@ -988,12 +1090,17 @@ func sed(c cmd) Verdict {
 		"--separate", "--unbuffered", "--null-data", "--expression=", "--in-place", "--posix", "--debug")})
 	inPlace := false
 	if o.bad != "" {
-		if strings.HasPrefix(o.bad, "-i") || strings.HasPrefix(o.bad, "--in-place=") {
+		keep, cluster := inPlaceCluster(o.bad)
+		if strings.HasPrefix(o.bad, "-i") || strings.HasPrefix(o.bad, "--in-place=") || cluster {
 			inPlace = true
 			rest := []word{}
 			for i, a := range c.args {
 				if a.text == o.bad {
-					rest = append(append(rest, c.args[:i]...), c.args[i+1:]...)
+					rest = append(rest, c.args[:i]...)
+					if keep != "" {
+						rest = append(rest, word{text: keep})
+					}
+					rest = append(rest, c.args[i+1:]...)
 					break
 				}
 			}
@@ -1044,6 +1151,19 @@ func sed(c cmd) Verdict {
 		out = worst(out, writeTo(f, RuleChangesMachine))
 	}
 	return out
+}
+
+// inPlaceCluster reads a cluster of sed's short options that ends in -i and its suffix, as -ni or
+// -Ei.bak (#383): it returns the options before i, as a word of their own, and whether it is one.
+func inPlaceCluster(a string) (string, bool) {
+	if len(a) < 3 || a[0] != '-' || a[1] == '-' {
+		return "", false
+	}
+	i := strings.IndexByte(a, 'i')
+	if i < 2 || strings.Trim(a[1:i], "nErsuz") != "" {
+		return "", false
+	}
+	return "-" + a[1:i], true
 }
 
 // awkProgram is an awk program that cannot run a command, write a file or read another.

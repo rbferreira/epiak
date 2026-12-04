@@ -98,6 +98,25 @@ test("story 2: the provider is tested and a feature shows what it would send bef
   await noSeriousViolations(page, "settings ai");
 });
 
+test("every switch on the screen is a switch, never a tall square with its knob in a corner (#393)", async ({ page }) => {
+  await login(page, "/settings/ai");
+  const switches = page.locator('input[type="checkbox"]');
+  await expect(switches.first()).toBeVisible();
+  const boxes = await switches.evaluateAll((els) =>
+    els
+      .filter((e) => e.getClientRects().length > 0)
+      .map((e) => {
+        const r = e.getBoundingClientRect();
+        return { width: r.width, height: r.height };
+      }),
+  );
+  expect(boxes.length).toBeGreaterThan(3);
+  for (const b of boxes) {
+    expect(b.width, "a switch is wider than it is high").toBeGreaterThan(b.height);
+    expect(b.height).toBeLessThanOrEqual(30);
+  }
+});
+
 test("stories 1 and 3: the model's cause on the incident, with the rules' facts, rated", async ({ page }) => {
   await login(page, `/incidents/${incident}`);
   const block = page.getByRole("region", { name: "Probable cause" });

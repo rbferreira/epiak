@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -37,6 +38,21 @@ func (p *pveHosts) hostOf(cluster, id string) string {
 		return (*m)[cluster][id]
 	}
 	return ""
+}
+
+// emptied says whether a reader's read lost every member of a kind the inventory still follows:
+// known are the members the inventory has of this cluster or instance (by id), machines the ids of
+// the machines (nodes, servers) start with, and the read has that many machines and the rest (#364).
+func emptied(known map[string]string, machines string, readMachines, readOthers int) bool {
+	var haveMachines, haveOthers bool
+	for id := range known {
+		if strings.HasPrefix(id, machines) {
+			haveMachines = true
+		} else {
+			haveOthers = true
+		}
+	}
+	return haveMachines && readMachines == 0 || haveOthers && readOthers == 0
 }
 
 // maintenances is in maintenance when any of its parts is.
@@ -175,6 +191,19 @@ func proxmoxSync(inv *inventory.Store, hosts *pveHosts, stopped *pveStopped, aud
 	report func(string, bool, string, time.Time),
 	changed func(), log *slog.Logger) func(context.Context, string, *proxmox.Snapshot) error {
 	return func(ctx context.Context, cluster string, s *proxmox.Snapshot) error {
+		// A read without a single guest, or a single node, while the inventory still follows some is
+		// not believed: a token that lost its rights reads an empty list with a good answer, and
+		// every host the reader created would be deleted with its checks (#364). The hosts stay
+		// until a read has them again; one deleted on purpose is removed by a person.
+		known, err := inv.ProxmoxHosts(ctx)
+		if err != nil {
+			return err
+		}
+		if emptied(known[cluster], "node/", len(s.Nodes), len(s.Guests)) {
+			log.Warn("proxmox: a read without its nodes or guests changed nothing", "cluster", cluster,
+				"nodes", len(s.Nodes), "guests", len(s.Guests))
+			return nil
+		}
 		ch, err := inv.SyncProxmox(ctx, cluster, inventory.ProxmoxMembers(s))
 		if err != nil {
 			return err

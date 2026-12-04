@@ -112,18 +112,25 @@ type coolHost struct {
 func (s *Store) SyncCoolify(ctx context.Context, instance string, members []CoolifyMember) (CoolifyChanges, error) {
 	var ch CoolifyChanges
 	err := s.db.Write(ctx, func(tx *sql.Tx) error {
-		var id int64
-		err := tx.QueryRowContext(ctx, `SELECT id FROM coolify_instances WHERE name = ?`, instance).Scan(&id)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		}
-		if err != nil {
-			return fmt.Errorf("inventory: coolify instance %s: %w", instance, err)
-		}
-		ch, err = s.syncCoolifyTx(ctx, tx, id, members)
+		var err error
+		ch, err = s.SyncCoolifyTx(ctx, tx, instance, members)
 		return err
 	})
 	return ch, err
+}
+
+// SyncCoolifyTx is SyncCoolify inside the caller's transaction, as removing an instance with the
+// hosts it created is one change (#388).
+func (s *Store) SyncCoolifyTx(ctx context.Context, tx *sql.Tx, instance string, members []CoolifyMember) (CoolifyChanges, error) {
+	var id int64
+	err := tx.QueryRowContext(ctx, `SELECT id FROM coolify_instances WHERE name = ?`, instance).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return CoolifyChanges{}, ErrNotFound
+	}
+	if err != nil {
+		return CoolifyChanges{}, fmt.Errorf("inventory: coolify instance %s: %w", instance, err)
+	}
+	return s.syncCoolifyTx(ctx, tx, id, members)
 }
 
 // PreviewCoolify says what SyncCoolify would do with a read of the named instance, stored or not,

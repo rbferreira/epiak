@@ -57,7 +57,12 @@ func Sample(proc string) map[Pair]int {
 		}
 		sc := bufio.NewScanner(f)
 		sc.Scan() // header
-		for sc.Scan() {
+		for lines := 0; sc.Scan(); {
+			// A table past the bound is read to the bound only, as the listeners' is refused: a
+			// host with millions of sockets must not cost the agent its memory.
+			if lines++; lines > maxTableLines {
+				break
+			}
 			fields := strings.Fields(sc.Text())
 			if len(fields) < 4 {
 				continue

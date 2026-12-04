@@ -939,10 +939,12 @@ function Panel({
   const scale = zoom === "fit" ? fitScale : zoom;
 
   // Center viewport on a specific node when requested from the side panel (alerts list / impact chain).
+  const appliedCenterTick = useRef<number | null>(null);
   useEffect(() => {
-    if (!centerReq || size.w <= 0 || size.h <= 0) return;
+    if (!centerReq || centerReq.tick === appliedCenterTick.current || size.w <= 0 || size.h <= 0) return;
     const placed = geo.g.nodes.find((p) => p.row.key === centerReq.key);
     if (!placed) return;
+    appliedCenterTick.current = centerReq.tick;
     const offset = geo.kind === "tree" ? PAD : 0;
     const gx = placed.x + offset;
     const gy = placed.y + offset;

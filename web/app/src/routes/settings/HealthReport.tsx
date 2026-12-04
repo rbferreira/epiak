@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { get, post, put } from "../../api/client";
 import { SettingsFrame } from "../../components/SettingsFrame";
 import { ChoiceRow } from "../../forms/ChoiceRow";
+import { Conflict } from "../../forms/Conflict";
 import { NumberField, Select, TextField } from "../../forms/fields";
 import { SaveBar } from "../../forms/SaveBar";
 import { changedLabels, placeError } from "../../forms/useForm";
@@ -38,7 +39,7 @@ export default function HealthReport() {
           {t("common.network_error")}
         </p>
       ) : (
-        <Form key={q.data.version} saved={q.data} channels={channels.data ?? []} />
+        <Form saved={q.data} channels={channels.data ?? []} />
       )}
     </SettingsFrame>
   );
@@ -47,6 +48,7 @@ export default function HealthReport() {
 function Form({ saved, channels }: { saved: HealthReportSettings; channels: Channel[] }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
+  const [base, setBase] = useState<HealthReportSettings>(saved);
   const [d, setD] = useState<HealthReportSettings>(saved);
   const [hosts, setHosts] = useState(listToLines(saved.report.exclude_hosts));
   const [labels, setLabels] = useState(listToLines(saved.report.exclude_labels));
@@ -54,14 +56,25 @@ function Form({ saved, channels }: { saved: HealthReportSettings; channels: Chan
   const [done, setDone] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<HealthReportSettings | null>(null);
   const draft: HealthReportSettings = { ...d, report: { ...d.report, exclude_hosts: linesToList(hosts), exclude_labels: linesToList(labels) } };
-  const dirty = !same(draft, saved);
+  const dirty = !same(draft, base);
   const bad = problem(draft);
   const leave = useUnsaved(dirty);
+
+  useEffect(() => {
+    if (!dirty && !conflict) {
+      setBase(saved);
+      setD(saved);
+      setHosts(listToLines(saved.report.exclude_hosts));
+      setLabels(listToLines(saved.report.exclude_labels));
+    }
+  }, [saved, dirty, conflict]);
+
   const changes = dirty
     ? [
         ...new Set([
-          ...changedLabels(saved.report, draft.report, {
+          ...changedLabels(base.report, draft.report, {
             enabled: t("health.report_on"),
             period: t("health.period"),
             weekday: t("health.weekday"),
@@ -72,7 +85,7 @@ function Form({ saved, channels }: { saved: HealthReportSettings; channels: Chan
             exclude_hosts: t("health.exclude_hosts"),
             exclude_labels: t("health.exclude_labels"),
           }),
-          ...changedLabels(saved.checkup, draft.checkup, {
+          ...changedLabels(base.checkup, draft.checkup, {
             enabled: t("health.checkup_on"),
             time: t("health.checkup_time"),
             channel: t("health.channel"),
@@ -89,26 +102,59 @@ function Form({ saved, channels }: { saved: HealthReportSettings; channels: Chan
     setDone(false);
   };
   const cancel = () => {
-    setD(saved);
-    setHosts(listToLines(saved.report.exclude_hosts));
-    setLabels(listToLines(saved.report.exclude_labels));
+    setD(base);
+    setHosts(listToLines(base.report.exclude_hosts));
+    setLabels(listToLines(base.report.exclude_labels));
     setErrors({});
     setFormError(null);
+    setConflict(null);
+  };
+  const takeTheirs = () => {
+    if (!conflict) return;
+    setBase(conflict);
+    setD(conflict);
+    setHosts(listToLines(conflict.report.exclude_hosts));
+    setLabels(listToLines(conflict.report.exclude_labels));
+    setErrors({});
+    setFormError(null);
+    setConflict(null);
+    qc.setQueryData<HealthReportSettings>(["health-report-settings"], conflict);
+  };
+  const keepMine = () => {
+    if (!conflict) return;
+    setBase(conflict);
+    setD((prev) => ({ ...prev, version: conflict.version }));
+    setConflict(null);
+    qc.setQueryData<HealthReportSettings>(["health-report-settings"], conflict);
   };
   const save = async (ev: FormEvent) => {
     ev.preventDefault();
-    if (bad) return;
+    if (bad || saving) return;
     setSaving(true);
     setErrors({});
     setFormError(null);
     try {
-      await put("/settings/health-report", draft, { ifMatch: saved.version });
+      const out = await put<HealthReportSettings>("/settings/health-report", draft, { ifMatch: draft.version });
+      const next = out && typeof out.version === "number" ? out : { ...draft, version: draft.version + 1 };
+      setBase(next);
+      setD(next);
+      setHosts(listToLines(next.report.exclude_hosts));
+      setLabels(listToLines(next.report.exclude_labels));
+      setConflict(null);
+      qc.setQueryData<HealthReportSettings>(["health-report-settings"], next);
       await qc.invalidateQueries({ queryKey: ["health-report-settings"] });
       setDone(true);
     } catch (e) {
       const p = placeError(e, t("common.network_error"));
       setErrors(p.fields);
       setFormError(p.form ?? null);
+      if (p.conflict) {
+        try {
+          setConflict(await get<HealthReportSettings>("/settings/health-report"));
+        } catch (again) {
+          setFormError(placeError(again, t("common.network_error")).form);
+        }
+      }
     } finally {
       setSaving(false);
     }
@@ -119,6 +165,18 @@ function Form({ saved, channels }: { saved: HealthReportSettings; channels: Chan
 
   return (
     <form onSubmit={save} aria-label={t("settings.area.health_report.title")}>
+      {conflict && (
+        <Conflict
+          mine={draft}
+          theirs={conflict}
+          label={(k) => {
+            const labels: Record<string, string> = { report: t("health.report"), checkup: t("health.checkup") };
+            return labels[k] ?? k;
+          }}
+          onReload={takeTheirs}
+          onOverwrite={keepMine}
+        />
+      )}
       <div className={f.sections}>
         <section className={f.section} aria-labelledby={id + "-report"}>
           <div className={f.about}>

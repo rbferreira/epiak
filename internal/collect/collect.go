@@ -20,6 +20,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -196,7 +197,16 @@ func (m *Manager) Reload(ctx context.Context) error {
 	for _, t := range ts {
 		c, err := targetConfig(t, limit)
 		if err != nil {
-			return err
+			// One target that cannot start (a stored address or CA that no longer parses, after an
+			// import or a restore) does not hold back the others, as with checks; one already
+			// running keeps the configuration it had (#386).
+			m.log.Error("collect: a target cannot start", "target", t.Name, "err", err)
+			m.mu.Lock()
+			if l := m.loops[t.Name]; l != nil {
+				want[t.Name] = l.cfg
+			}
+			m.mu.Unlock()
+			continue
 		}
 		// The host's package filters node_exporter's series; a change of package restarts the loop.
 		if keepFor != nil && t.Host != "" {
@@ -285,6 +295,25 @@ func (m *Manager) Metadata() map[string][]Metadata {
 		}
 	}
 	return out
+}
+
+// Type is the type an exporter declared for a metric family ("counter", "gauge", …), "" when no
+// target declared it (#386: the rollups tell a counter from a gauge by it before guessing from the name).
+func (m *Manager) Type(name string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	// Targets in a fixed order, so two that disagree give the same answer at every run.
+	targets := make([]string, 0, len(m.metadata))
+	for t := range m.metadata {
+		targets = append(targets, t)
+	}
+	slices.Sort(targets)
+	for _, t := range targets {
+		if md, ok := m.metadata[t][name]; ok && md.Type != "" {
+			return md.Type
+		}
+	}
+	return ""
 }
 
 func containsMeta(list []Metadata, md Metadata) bool {

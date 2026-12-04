@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { ApiError, del, get, post } from "../../api/client";
@@ -39,7 +39,11 @@ export default function Tokens() {
   const [scope, setScope] = useState<Token["scope"]>("read");
   const [value, setValue] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(false);
   const [revoking, setRevoking] = useState<Token | null>(null);
+  const [revokingBusy, setRevokingBusy] = useState(false);
+  const revokingRef = useRef(false);
   const when = (iso: string | null) => (iso ? formatTime(iso, i18n.language, tz) : "—");
 
   const cancel = () => {
@@ -50,6 +54,9 @@ export default function Tokens() {
 
   const create = async (ev: FormEvent) => {
     ev.preventDefault();
+    if (creatingRef.current) return;
+    creatingRef.current = true;
+    setCreating(true);
     setError(null);
     try {
       const out = await post<{ value_once: string }>("/tokens", { name, scope });
@@ -59,10 +66,15 @@ export default function Tokens() {
     } catch (e) {
       const p = placeError(e, t("common.network_error"));
       setError(Object.values(p.fields)[0] ?? p.form);
+    } finally {
+      creatingRef.current = false;
+      setCreating(false);
     }
   };
   const revoke = async () => {
-    if (!revoking) return;
+    if (!revoking || revokingRef.current) return;
+    revokingRef.current = true;
+    setRevokingBusy(true);
     try {
       await del(`/tokens/${revoking.id}`);
       setRevoking(null);
@@ -70,6 +82,9 @@ export default function Tokens() {
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t("common.network_error"));
       setRevoking(null);
+    } finally {
+      revokingRef.current = false;
+      setRevokingBusy(false);
     }
   };
 
@@ -131,7 +146,9 @@ export default function Tokens() {
               </p>
             )}
             <div className={f.buttons}>
-              <button className={f.primary}>{t("tokens.create")}</button>
+              <button className={f.primary} aria-busy={creating} disabled={creating}>
+                {t("tokens.create")}
+              </button>
               <button type="button" className={f.secondary} onClick={cancel}>
                 {t("common.cancel")}
               </button>
@@ -145,8 +162,11 @@ export default function Tokens() {
         consequences={[t("tokens.revoke_effect")]}
         action={t("tokens.revoke")}
         danger
+        busy={revokingBusy}
         onConfirm={revoke}
-        onCancel={() => setRevoking(null)}
+        onCancel={() => {
+          if (!revokingRef.current) setRevoking(null);
+        }}
       />
     </SettingsFrame>
   );

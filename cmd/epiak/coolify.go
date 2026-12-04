@@ -45,6 +45,17 @@ func coolifySync(inv *inventory.Store, hosts *coolHosts, auditLog *audit.Log,
 	report func(string, bool, string, time.Time),
 	changed func(), log *slog.Logger) func(context.Context, string, *coolify.Snapshot) error {
 	return func(ctx context.Context, instance string, s *coolify.Snapshot) error {
+		// As for Proxmox VE (#364): a read without a single server, or a single resource, while the
+		// inventory still follows some changes nothing.
+		known, err := inv.CoolifyHosts(ctx)
+		if err != nil {
+			return err
+		}
+		if emptied(known[instance], coolify.KindServer+"/", len(s.Servers), len(s.Resources)) {
+			log.Warn("coolify: a read without its servers or resources changed nothing", "instance", instance,
+				"servers", len(s.Servers), "resources", len(s.Resources))
+			return nil
+		}
 		ch, err := inv.SyncCoolify(ctx, instance, inventory.CoolifyMembers(s))
 		if err != nil {
 			return err

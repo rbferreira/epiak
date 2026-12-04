@@ -7,6 +7,69 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-04
+
+### Added: Epibot answers questions about Epiak from Epiak's own guide
+
+- **The guide inside the binary.** Ask Epibot how something in Epiak works or where it is ("how do
+  I give you access to a host?") and it searches the guide of your version, reads the section and
+  answers in your language, naming the page; when the guide does not cover it, it says so. The two
+  reads, `search_guide` and `read_guide`, are also offered to MCP clients.
+
+### Security
+
+- **Host commands the AI proposes.** A recursive `grep` (also as `-d recurse` or an abbreviated
+  `--rec`) is read as reading the folders it walks, the current one included, so it needs the
+  person's approval like any other read of the host. A redirection whose file name hides a newline
+  or another control character is refused. A reboot behind an unknown program keeps the rule that
+  it runs alone.
+- **Text from a host cannot close its own fence.** What a host returns reaches the model inside a
+  marked block; a host whose output writes the block's closing mark no longer ends it early.
+- **A plugin receives only the secrets it declares.** A module replaced in the plugins folder never
+  receives a secret an earlier one was given; the next save drops it from storage.
+- **A webhook's address stays out of errors.** A failed webhook request no longer shows its address,
+  which may be its secret, on screen or in the "channel failing" incident.
+
+### Fixed: data and history
+
+- **An emptied read deletes nothing.** A Proxmox VE or Coolify read that comes back without a single
+  guest, node, server or resource, while the inventory still follows some (a token that lost its
+  rights reads an empty list), changes nothing instead of deleting every host the reader created.
+- **Restoring a backup without its history** works from a backup of an older version, in one
+  transaction, and a restore that stopped halfway finishes at the next start. Backups interrupted
+  by a stop are marked failed and their leftovers removed; a failed automatic backup is tried again
+  an hour later instead of the next day.
+- **Importing part of the settings** no longer changes how long history is kept.
+- **A damaged rollup block** (a power cut during its write) is set aside instead of stopping the
+  start; long reads of rolled-up data stop at the query limit instead of filling the memory.
+- **The agent's buffer** survives a full disk and a crash without losing its place or the record of
+  what it had to drop.
+- **Renaming a host** carries its AI sessions, repair proposals and conversations, and the preview
+  counts them; renaming back keeps the host's first name.
+- **A scheduled report** that waited for its summary when Epiak stopped is sent at the next start,
+  once, while it is still the latest.
+
+### Fixed: what the interface does
+
+- **No blank screen.** A mistyped time zone no longer blanks the app, and a screen that fails to
+  draw keeps the menu, says so and is tried again at the next navigation.
+- **Pages start over for each host, incident and conversation** (an install command no longer stays
+  on another host's page). Incidents, Server and Routing say when their request failed; a pinned
+  chart whose host could not be read says so, and one that is gone can be unpinned.
+- **Switches** inside a form field keep their own size (they were drawn as tall squares on
+  Settings › AI).
+- **Forms.** A duration field takes what is typed at once; version conflicts are shown on
+  Settings › AI, Backups, the health report and a host's limits; restore, back up, password,
+  token and configuration cannot be sent twice; the number of backups kept can be cleared and
+  typed again. Screens in UTC read and draw maintenance ends, month ranges and the calendar in UTC.
+
+### Fixed: smaller
+
+- An agent no longer looks silent when a contact lands while its silence is being reported. The
+  background work stops before the database closes, on a stop and after a restore. Plugins: two
+  installs of one name, a name with a hyphen or a dot, a failed inventory sync and a deleted module
+  coming back are handled. And about thirty smaller faults found by the same review.
+
 ## [0.2.1] - 2026-12-03
 
 ### Changed: two-factor says why it cannot be turned off, and warns when it is off
@@ -520,7 +583,8 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
 - Apache License 2.0. Built from specifications and architecture decision records kept in the
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
-[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/rbferreira/epiak/releases/tag/v0.2.2
 [0.2.1]: https://github.com/rbferreira/epiak/releases/tag/v0.2.1
 [0.2.0]: https://github.com/rbferreira/epiak/releases/tag/v0.2.0
 [0.1.5]: https://github.com/rbferreira/epiak/releases/tag/v0.1.5

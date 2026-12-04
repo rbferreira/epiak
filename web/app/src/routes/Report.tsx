@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 import { ApiError, get } from "../api/client";
-import { formatTime, useTimeZone } from "../components/Time";
+import { formatDay, formatTime, useTimeZone } from "../components/Time";
 import f from "./Form.module.css";
 import h from "./Host.module.css";
 import { AWAY_SHOWN_S, duration } from "./availability-data";
@@ -21,7 +21,7 @@ export default function Report() {
   const { id } = useParams();
   const q = useQuery({ queryKey: ["health-report", id], queryFn: () => get<Page>(`/health-reports/${id}`) });
   const when = (iso: string) => formatTime(iso, i18n.language, tz);
-  const day = (iso: string) => formatTime(iso, i18n.language, tz).split(/[ ,]/)[0] ?? iso;
+  const day = (iso: string) => formatDay(iso, i18n.language, tz);
   if (q.isPending) return <p role="status" data-motion="wait">{t("common.loading")}</p>;
   if (q.isError || !q.data) {
     return (

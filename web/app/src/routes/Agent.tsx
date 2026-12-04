@@ -32,7 +32,7 @@ export default function Agent() {
   if (!info.data?.on) return <NotFound />;
   const n = id === undefined ? null : Number(id);
   if (n !== null && !(Number.isInteger(n) && n > 0)) return <NotFound />;
-  return <Chat info={info.data} id={n} />;
+  return <Chat key={n} info={info.data} id={n} />;
 }
 
 function Chat({ info, id }: { info: AgentInfo; id: number | null }) {
@@ -80,6 +80,14 @@ function Chat({ info, id }: { info: AgentInfo; id: number | null }) {
     end.current?.scrollIntoView?.({ block: "end" });
   }, [entries.length, working]);
 
+  // A message's answer moves to the new conversation only while this chat is still on screen.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const send = useMutation({
     mutationFn: async () => {
       const body = { text: text.trim() };
@@ -91,8 +99,10 @@ function Chat({ info, id }: { info: AgentInfo; id: number | null }) {
       setText("");
       setSendError(null);
       await qc.invalidateQueries({ queryKey: listKey });
-      if (created) navigate(`/conversations/${created.id}`, { replace: true });
-      else await qc.invalidateQueries({ queryKey: ["conversation", id] });
+      // Not if the person has gone to another conversation while this was on its way.
+      if (created) {
+        if (alive.current) navigate(`/conversations/${created.id}`, { replace: true });
+      } else await qc.invalidateQueries({ queryKey: ["conversation", id] });
     },
     onError: (e) => {
       setSendError(e.message);

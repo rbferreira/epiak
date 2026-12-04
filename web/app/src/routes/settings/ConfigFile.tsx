@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, PREFIX, upload } from "../../api/client";
 import { SettingsFrame } from "../../components/SettingsFrame";
@@ -21,6 +21,8 @@ export default function ConfigFile() {
   const [diff, setDiff] = useState<Diff | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [applied, setApplied] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const applyingRef = useRef(false);
   const query = (extra = "") => `?remove_missing=${removeMissing}${extra}`;
 
   const preview = async (f0: File | null, remove = removeMissing) => {
@@ -35,7 +37,9 @@ export default function ConfigFile() {
     }
   };
   const apply = async () => {
-    if (!file || !diff) return;
+    if (!file || !diff || applyingRef.current) return;
+    applyingRef.current = true;
+    setApplying(true);
     try {
       await upload(`/config/import/apply${query("&diff_hash=" + diff.diff_hash)}`, file, "application/yaml");
       setApplied(true);
@@ -43,6 +47,9 @@ export default function ConfigFile() {
       await qc.invalidateQueries();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t("common.network_error"));
+    } finally {
+      applyingRef.current = false;
+      setApplying(false);
     }
   };
   const nothing = diff && isEmpty(diff);
@@ -106,7 +113,7 @@ export default function ConfigFile() {
                 <DiffView diff={diff} />
                 {!nothing && (
                   <div className={f.buttons}>
-                    <button type="button" className={f.primary} onClick={() => void apply()}>
+                    <button type="button" className={f.primary} aria-busy={applying} disabled={applying} onClick={() => void apply()}>
                       {t("config.apply")}
                     </button>
                   </div>

@@ -95,11 +95,11 @@ func TestMCP(t *testing.T) {
 	}
 
 	_, out = reader.rpc("tools/list", nil)
-	if names := toolNames(t, out); len(names) != 18 || slices.Contains(names, "acknowledge_incident") {
+	if names := toolNames(t, out); len(names) != 20 || slices.Contains(names, "acknowledge_incident") {
 		t.Errorf("a read token lists %v", names)
 	}
 	_, out = writer.rpc("tools/list", nil)
-	if names := toolNames(t, out); len(names) != 22 {
+	if names := toolNames(t, out); len(names) != 24 {
 		t.Errorf("an operator's read-write token lists %v", names)
 	}
 

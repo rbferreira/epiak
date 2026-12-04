@@ -5,6 +5,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"strconv"
@@ -279,11 +280,16 @@ func (a *API) deleteCluster(w http.ResponseWriter, r *http.Request, p auth.Princ
 	if c.Version != version {
 		return proxmox.ErrVersionConflict
 	}
-	ch, err := a.Inventory.SyncProxmox(r.Context(), name, nil)
+	// One change: a cluster that cannot be removed keeps the hosts it created (#388).
+	var ch inventory.ProxmoxChanges
+	err = a.DB.Write(r.Context(), func(tx *sql.Tx) error {
+		var err error
+		if ch, err = a.Inventory.SyncProxmoxTx(r.Context(), tx, name, nil); err != nil {
+			return err
+		}
+		return a.Proxmox.DeleteTx(r.Context(), tx, name, version)
+	})
 	if err != nil {
-		return err
-	}
-	if err := a.Proxmox.Delete(r.Context(), name, version); err != nil {
 		return err
 	}
 	a.record(r.Context(), r, p, "proxmox.delete", "proxmox:"+name,

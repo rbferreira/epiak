@@ -23,7 +23,6 @@ type liveness struct {
 	version, arch string
 	skewMS        int64
 	buffer        string
-	bufferedBytes int64
 	dirty         bool
 	// Spec 005: the known services the agent last reported, and its answer to its package.
 	services []string
@@ -53,7 +52,7 @@ func (s *Service) touch(host string, fn func(*liveness)) {
 	}
 	s.mu.Unlock()
 	if recovered && s.cfg.Report != nil {
-		s.cfg.Report(Key(host), false, "", now)
+		s.reportIfCurrent(host, false, "", now)
 	}
 }
 
@@ -85,6 +84,14 @@ func (s *Service) flush(ctx context.Context) {
 	})
 	if err != nil {
 		s.cfg.Log.ErrorContext(ctx, "saving agent contacts failed", "err", err)
+		// Kept for the next flush, not forgotten.
+		s.mu.Lock()
+		for host := range pending {
+			if l := s.contact[host]; l != nil {
+				l.dirty = true
+			}
+		}
+		s.mu.Unlock()
 	}
 }
 
@@ -259,6 +266,13 @@ func (s *Service) results(w http.ResponseWriter, r *http.Request, host string) {
 	s.touch(host, func(*liveness) {})
 	ctx := r.Context()
 	res.Gaps = validGaps(res.Gaps)
+	res.Gaps = res.Gaps[:min(len(res.Gaps), maxResultGaps)]
+	res.Checks = res.Checks[:min(len(res.Checks), maxResultChecks)]
+	res.Actions = res.Actions[:min(len(res.Actions), maxResultActions)]
+	if res.Files != nil {
+		res.Files = res.Files[:min(len(res.Files), maxResultFiles)]
+	}
+	res.Events = agentEvents(res.Events)
 	for _, g := range res.Gaps {
 		s.dropped.WithLabelValues(host).Add(float64(g.Samples))
 	}

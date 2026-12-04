@@ -344,6 +344,9 @@ func (l *lexer) redirectTo(op string) error {
 			if end < 0 {
 				return refuse("an unclosed quote")
 			}
+			if hasControl(l.src[l.i+1 : l.i+1+end]) {
+				return refuse("a newline or a control character")
+			}
 			l.buf.WriteString(l.src[l.i+1 : l.i+1+end])
 			l.i += end + 2
 		case c == '"':
@@ -353,6 +356,10 @@ func (l *lexer) redirectTo(op string) error {
 		case c == '\\':
 			if l.i+1 >= len(l.src) {
 				return refuse("a backslash at the end")
+			}
+			// A backslash and a newline join two lines for sh: the file would be another (#367).
+			if hasControl(l.src[l.i+1 : l.i+2]) {
+				return refuse("a newline or a control character")
 			}
 			l.startWord()
 			l.buf.WriteByte(l.src[l.i+1])

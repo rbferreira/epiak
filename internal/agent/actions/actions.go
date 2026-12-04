@@ -45,25 +45,11 @@ func (r *Runner) Run(ctx context.Context, runID int64, name string) {
 	r.log.Info("running an action", "action", name, "run", runID, "file", a.File)
 	r.report(ctx, agentproto.ActionResult{RunID: runID, State: agentproto.ActionRunning})
 	res := r.run(ctx, a.Run, a.Timeout)
-	out := agentproto.ActionResult{RunID: runID, State: agentproto.ActionDone, Output: res.Output}
-	switch {
-	case res.TimedOut:
-		out.State = agentproto.ActionTimedOut
-	case res.Err != nil:
-		out.Output = res.Err.Error()
-		fallthrough
-	default:
-		code := res.ExitCode
-		out.ExitCode = &code
-	}
+	out := res.ActionResult(runID)
 	r.log.Info("action finished", "action", name, "run", runID, "state", out.State, "exit_code", res.ExitCode)
 	r.report(ctx, out)
 }
 
 func (r *Runner) report(ctx context.Context, res agentproto.ActionResult) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	if err := r.send.Results(ctx, agentproto.Results{Actions: []agentproto.ActionResult{res}}); err != nil {
-		r.log.Warn("reporting an action failed", "run", res.RunID, "err", err)
-	}
+	runner.Report(ctx, r.send, r.log, "an action", res)
 }

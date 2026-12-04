@@ -35,6 +35,8 @@ export default function YamlConfig() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [applied, setApplied] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const applyingRef = useRef(false);
 
   const fail = useCallback(
     (e: unknown): Failure => {
@@ -82,7 +84,9 @@ export default function YamlConfig() {
   };
 
   const apply = async () => {
-    if (!preview) return;
+    if (!preview || applyingRef.current) return;
+    applyingRef.current = true;
+    setApplying(true);
     const q = `remove_missing=${removeMissing}&diff_hash=${preview.diff.diff_hash}`;
     try {
       await upload(`/config/import/apply?${q}`, new Blob([preview.text]), "application/yaml");
@@ -92,6 +96,9 @@ export default function YamlConfig() {
       setApplied(true);
     } catch (e) {
       showFailure(preview.text, fail(e));
+    } finally {
+      applyingRef.current = false;
+      setApplying(false);
     }
   };
 
@@ -150,19 +157,19 @@ export default function YamlConfig() {
               </div>
             )}
             <div className={f.buttons}>
-              <button type="button" className={f.secondary} onClick={() => void reload()}>
+              <button type="button" className={f.secondary} disabled={applying} onClick={() => void reload()}>
                 {t("config.yaml_reload")}
               </button>
               <button
                 type="button"
                 className={f.secondary}
-                disabled={text === null}
+                disabled={text === null || applying}
                 onClick={() => void previewText(text ?? "", removeMissing)}
               >
                 {t("config.yaml_preview")}
               </button>
               {preview && !nothing && (
-                <button type="button" className={f.primary} onClick={() => void apply()}>
+                <button type="button" className={f.primary} aria-busy={applying} disabled={applying} onClick={() => void apply()}>
                   {t("config.apply")}
                 </button>
               )}

@@ -45,6 +45,7 @@ that names it, and Settings › Epiak itself shows "Rollup windows failing" abov
 
 History (the audit log, the AI call records, and resolved incidents with their events, notifications
 and knowledge links) follows the total retention, or its own `history_retention_days` from 30 to
-1825. Open incidents are never deleted, and a notification still waiting to be sent keeps its incident. The agent history (reported gaps, finished action runs and finished agent updates) follows the same
+1825 (in a configuration file, 0 means "follow the total retention", and leaving the key out keeps
+the current setting). Open incidents are never deleted, and a notification still waiting to be sent keeps its incident. The agent history (reported gaps, finished action runs and finished agent updates) follows the same
 setting, and a host that is removed takes its agent history with it, so a host created later under the
 same name starts clean.

@@ -16,6 +16,7 @@ import (
 
 	"github.com/rbferreira/epiak/internal/clock"
 	"github.com/rbferreira/epiak/internal/db"
+	"github.com/rbferreira/epiak/internal/hostalias"
 	"github.com/rbferreira/epiak/internal/inventory"
 	"github.com/rbferreira/epiak/internal/secrets"
 )
@@ -29,6 +30,7 @@ type fixture struct {
 	rn       *Store
 	pingID   int64 // web1's ping check
 	incident int64 // the open incident rooted at host:web1
+	clk      *clock.Fake
 }
 
 func exec(t *testing.T, d *db.DB, query string, args ...any) {
@@ -62,8 +64,9 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inv := inventory.New(d, clock.NewFake(time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)), sealer)
-	f := &fixture{t: t, db: d, inv: inv, rn: &Store{DB: d, Inventory: inv}}
+	clk := clock.NewFake(time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC))
+	inv := inventory.New(d, clk, sealer)
+	f := &fixture{t: t, db: d, inv: inv, rn: &Store{DB: d, Inventory: inv}, clk: clk}
 	mk := func(name string, deps ...string) inventory.Host {
 		h, err := inv.CreateHost(ctx, inventory.Host{Name: name, Address: "192.0.2.1", DependsOn: deps}, true)
 		if err != nil {
@@ -114,6 +117,10 @@ func newFixture(t *testing.T) *fixture {
 	exec(t, d, `INSERT INTO action_runs (host, action, requested_by, requested_at, state) VALUES ('web1', 'restart', 'admin', 'x', 'done')`)
 	exec(t, d, `INSERT INTO agent_gaps (host, from_at, to_at, samples, reported_at) VALUES ('web1', 'x', 'x', 1, 'x')`)
 	exec(t, d, `INSERT INTO agent_updates (host, from_version, to_version, state) VALUES ('web1', '0.1.0', '0.2.0', 'done')`)
+	exec(t, d, `INSERT INTO investigations (id, incident_id, host, mode, trigger, state, started_at) VALUES (1, 1, 'web1', 'diagnose', 'person', 'done', 'x')`)
+	exec(t, d, `INSERT INTO repair_proposals (investigation_id, incident_id, host, commands, expect, risk, state, created_at, expires_at)
+		VALUES (1, 1, 'web1', '[]', 'x', 'low', 'waiting', 'x', 'x')`)
+	exec(t, d, `INSERT INTO conversations (user_id, title, subject_host, agent, created_at, updated_at) VALUES (1, 'q', 'web1', 'epibot', 'x', 'x')`)
 	exec(t, d, `INSERT INTO agents (host_id, cert_serial, cert_not_after, arch, enrolled_at) VALUES (?, 'abc', 'x', 'amd64', 'x')`, web.ID)
 	exec(t, d, `UPDATE settings SET vantage_hosts = 'router,web1' WHERE id = 1`)
 	return f
@@ -133,7 +140,7 @@ func TestPreviewCountsWhatWouldMove(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Counts{Dependents: 2, Checks: 1, Windows: 2, Overrides: 1, Incidents: 4, OpenIncidents: 1, Knowledge: 2,
-		PinnedCharts: 1, PanelCharts: 1, History: 3, Agent: true, Vantage: true}
+		PinnedCharts: 1, PanelCharts: 1, History: 6, Agent: true, Vantage: true}
 	if pv.Owner != "" || pv.Counts != want {
 		t.Errorf("preview %+v\nwant   %+v", pv.Counts, want)
 	}
@@ -242,10 +249,13 @@ func TestRenameMovesEverythingThatNamesTheHost(t *testing.T) {
 	if got := scalar[string](t, f.db, `SELECT expr FROM pinned_charts WHERE title = 'by hand'`); got != `up{host="web1"}` {
 		t.Errorf("a hand-written expression was edited: %s", got)
 	}
-	for _, table := range []string{"action_runs", "agent_gaps", "agent_updates"} {
+	for _, table := range []string{"action_runs", "agent_gaps", "agent_updates", "investigations", "repair_proposals"} {
 		if scalar[int](t, f.db, `SELECT COUNT(*) FROM `+table+` WHERE host = 'web2'`) != 1 {
 			t.Errorf("%s did not follow", table)
 		}
+	}
+	if scalar[int](t, f.db, `SELECT COUNT(*) FROM conversations WHERE subject_host = 'web2'`) != 1 {
+		t.Error("the conversation about the host did not follow")
 	}
 	if got := scalar[string](t, f.db, `SELECT vantage_hosts FROM settings`); got != "router,web2" {
 		t.Errorf("vantage %s", got)
@@ -289,6 +299,27 @@ func TestRenameRefusals(t *testing.T) {
 	if scalar[string](t, f.db, `SELECT root FROM incidents WHERE id = 1`) != "host:web1" ||
 		scalar[int](t, f.db, `SELECT COUNT(*) FROM host_aliases`) != 0 {
 		t.Error("a refused rename changed something")
+	}
+}
+
+// TestFirstNameSurvivesARenameBack: a host renamed away, back and away again keeps its first name,
+// which what follows a host across renames is keyed by (#388).
+func TestFirstNameSurvivesARenameBack(t *testing.T) {
+	f := newFixture(t)
+	for _, step := range [][2]string{{"web1", "web2"}, {"web2", "web1"}, {"web1", "web3"}} {
+		f.clk.Advance(time.Hour)
+		if _, err := f.rn.Rename(ctx, step[0], step[1], f.version(step[0])); err != nil {
+			t.Fatalf("%s to %s: %v", step[0], step[1], err)
+		}
+	}
+	as, err := f.inv.HostAliases(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &hostalias.Map{}
+	m.Replace(as)
+	if got := m.Canonical("web3"); got != "web1" {
+		t.Errorf("the first name after web1, web2, web1, web3 is %q, want web1", got)
 	}
 }
 

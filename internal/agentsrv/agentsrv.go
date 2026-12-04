@@ -35,6 +35,16 @@ const (
 	maxResults   = 1 << 20
 )
 
+// What one results body may carry, by kind. The body size (maxResults) bounds the bytes, not the
+// rows: a thousand tiny gaps or actions would each cost a write. The agent never sends more than a
+// few of each in one report, so these are far above honest use and exist to bound a hostile one.
+const (
+	maxResultGaps    = 100
+	maxResultChecks  = 500
+	maxResultActions = 100
+	maxResultFiles   = 500
+)
+
 // Writer stores remote-write batches; *store.Store is one.
 type Writer interface {
 	IngestRemoteWrite(ctx context.Context, compressed []byte, limit int, identity ...string) (store.WriteResult, error)
@@ -89,6 +99,9 @@ type Config struct {
 type Service struct {
 	cfg Config
 
+	// repMu orders the reports of liveness to the engine: the one reported last must be the state
+	// in reported, so each is made holding it, after checking that state again under mu.
+	repMu   sync.Mutex
 	mu      sync.Mutex
 	streams map[string]*stream   // host -> its open stream
 	contact map[string]*liveness // host -> what the last contacts said, flushed to the database
@@ -278,6 +291,10 @@ func (s *Service) HostRenamed(ctx context.Context, from, to string) error {
 	if r, ok := s.reported[from]; ok {
 		s.reported[to] = r
 		delete(s.reported, from)
+	}
+	if u, ok := s.uninstalls[from]; ok {
+		s.uninstalls[to] = u
+		delete(s.uninstalls, from)
 	}
 	s.dropped.DeleteLabelValues(from)
 	if st := s.streams[from]; st != nil {

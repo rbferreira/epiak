@@ -440,3 +440,42 @@ func TestParseErrorIsAFailedScrape(t *testing.T) {
 		t.Errorf("results = %v, want the last to be a failure", results)
 	}
 }
+
+// TestOneBrokenTargetDoesNotHoldBackTheOthers: a stored target that cannot start (an address that
+// no longer parses, after an import or a restore) is skipped; the others start (#386).
+func TestOneBrokenTargetDoesNotHoldBackTheOthers(t *testing.T) {
+	exporter := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "# TYPE node_load1 gauge\nnode_load1 0.5\n")
+	}))
+	defer exporter.Close()
+	clk := clock.NewFake(time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC))
+	src := &fakeTargets{list: []targets.Resolved{
+		{Target: targets.Target{Name: "broken", URL: "http://[::1", IntervalS: 15, TimeoutS: 5, Enabled: true}},
+		{Target: targets.Target{Name: "node-a", URL: exporter.URL + "/metrics", IntervalS: 15, TimeoutS: 5, Enabled: true}},
+	}}
+	m := New(&recSink{}, src, clk, slog.New(slog.NewTextHandler(io.Discard, nil)), func(context.Context) int { return 10000 })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := m.Reload(ctx); err != nil {
+		t.Fatalf("a broken target stopped the reload: %v", err)
+	}
+	waitFor(t, "the good target's loop", func() bool { return clk.Waiters() > 0 })
+	// What the exporter declared is known by family, for the rollups (#386).
+	clk.Advance(15 * time.Second)
+	waitFor(t, "the declared type", func() bool { return m.Type("node_load1") == "gauge" })
+	if m.Type("not_collected") != "" {
+		t.Error("a family no target declared has a type")
+	}
+	// A running target whose stored configuration breaks keeps collecting with the one it had.
+	src.list[1].URL = "http://[::1"
+	if err := m.Reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	_, running := m.loops["node-a"]
+	m.mu.Unlock()
+	if !running {
+		t.Error("a running target that broke was stopped")
+	}
+	m.Stop()
+}

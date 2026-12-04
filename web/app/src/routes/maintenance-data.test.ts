@@ -35,6 +35,15 @@ describe("endFor", () => {
     expect(endFor("custom", now, true, "2026-11-20T10:00:00Z")?.toISOString()).toBe("2026-11-20T10:00:00.000Z");
     expect(endFor("custom", now, true, null)).toBeNull();
   });
+  it("parses a datetime-local custom end in UTC when the screen is in UTC, and local time otherwise", () => {
+    expect(endFor("custom", now, true, "2026-11-20T10:00")?.toISOString()).toBe("2026-11-20T10:00:00.000Z");
+    const local = endFor("custom", now, false, "2026-11-20T10:00");
+    expect(local?.getFullYear()).toBe(2026);
+    expect(local?.getMonth()).toBe(10);
+    expect(local?.getDate()).toBe(20);
+    expect(local?.getHours()).toBe(10);
+    expect(local?.getMinutes()).toBe(0);
+  });
 });
 
 describe("request", () => {

@@ -56,9 +56,11 @@ type Forecaster struct {
 	Log   *slog.Logger
 	// Watches gives the thresholds to forecast now.
 	Watches func(ctx context.Context) ([]Watch, error)
-	// Eligible tells whether a host's series of a package are forecast: the package applies to it,
-	// it is not disabled, and its name is current (not an old name of a renamed host).
-	Eligible func(ctx context.Context, pkg, host string) bool
+	// Eligible returns, once per run, the test of whether a host's series of a package are
+	// forecast: the package applies to it, it is not disabled, and its name is current (not an old
+	// name of a renamed host). Once per run, so a run reads the inventory once, not twice a series
+	// (#386).
+	Eligible func(ctx context.Context) func(pkg, host string) bool
 	// HostOf maps a collection target's job to its host, for series without a host label.
 	HostOf func(ctx context.Context) map[string]string
 
@@ -94,6 +96,10 @@ func (f *Forecaster) Once(ctx context.Context) {
 		hostOf = f.HostOf(ctx)
 	}
 	var out []Forecast
+	eligible := func(string, string) bool { return true }
+	if f.Eligible != nil {
+		eligible = f.Eligible(ctx)
+	}
 	for _, w := range watches {
 		series, err := f.Query.Matrix(ctx, w.Expr, now.Add(-Window), now, Step)
 		if err != nil {
@@ -105,7 +111,7 @@ func (f *Forecaster) Once(ctx context.Context) {
 			if host == "" {
 				host = hostOf[s.Labels["job"]]
 			}
-			if host == "" || f.Eligible != nil && !f.Eligible(ctx, w.Package, host) {
+			if host == "" || !eligible(w.Package, host) {
 				continue
 			}
 			points := make([]Point, 0, len(s.Times))

@@ -1,0 +1,59 @@
+openapi: 3.1.0
+info:
+  title: Epiak REST API (spec 112 scope)
+  version: v1
+  description: |
+    Two read routes under the same /api/v1 prefix and conventions as specs 001 to 004. They read
+    Epiak's own guide, which ships in the binary: nothing about the installation. Any signed-in
+    person or token may call them, whatever the role; a panel session is refused
+    (panel_read_only). No audit entry: they are reads.
+servers:
+  - url: https://epiak.example.com/api/v1
+security:
+  - session: []
+  - token: []
+paths:
+  /guide/search:
+    get:
+      summary: The sections of the guide that answer a question, best first
+      parameters:
+        - { name: q, in: query, required: true, description: words in either language; case and accents ignored, schema: { type: string, maxLength: 500 } }
+        - { name: lang, in: query, description: "en or pt-BR; the reader's language by default", schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 5, default: 5 } }
+      responses:
+        "200":
+          description: At most 5 sections, best first, and how many matched in all
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sections, total]
+                properties:
+                  sections: { type: array, items: { $ref: "#/components/schemas/GuideSection" } }
+                  total: { type: integer }
+        "400": { description: "a field error: guide_query_too_short (empty, one letter, or only words that say nothing) or invalid_input (limit)" }
+  /guide/sections/{id}:
+    get:
+      summary: One section, whole (cut at 12,000 characters, with a note)
+      parameters:
+        - { name: id, in: path, required: true, description: "as search gave it, <lang>/<page>#<slug>, URL-encoded", schema: { type: string } }
+      responses:
+        "200":
+          description: The section
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GuideSection" }
+        "404": { description: not_found }
+components:
+  schemas:
+    GuideSection:
+      type: object
+      required: [id, lang, page, heading, path, text]
+      properties:
+        id: { type: string, description: "<lang>/<page>#<slug of the heading>" }
+        lang: { type: string, enum: [en, pt-BR] }
+        page: { type: string, description: for example epibot.md }
+        heading: { type: string }
+        path: { type: array, items: { type: string }, description: the headings above it }
+        text: { type: string, description: "markdown; about 1,500 characters in a search, the whole section in a read" }
+        cut: { type: boolean, description: true when a read was cut }

@@ -516,6 +516,36 @@ var cases = []want{
 	{"cp /tmp/a.conf /etc/nginx/conf.d", NeedsPerson, RuleChangesMachine},
 	{"sudo rm -rf /var/lib/mysql", Never, RuleRecursiveDelete},
 	{"sudo rm -rf /var/lib/docker/overlay2/abc123", NeedsPerson, RuleChangesMachine},
+
+	// A recursive reader on a relative path walks the home directory, keys included (#365).
+	{"grep -r '' .", NeedsPerson, RuleSecretFile},
+	{"grep -rn key .ssh", NeedsPerson, RuleSecretFile},
+	{"grep -r password", NeedsPerson, RuleSecretFile}, // no path: grep -r walks the working directory
+	{"grep -R -e . ./", NeedsPerson, RuleSecretFile},
+	{"diff -r . /tmp/x", NeedsPerson, RuleSecretFile},
+	{"grep -rn error logs", Read, RuleRead},
+	{"grep -r . /var/log/nginx", Read, RuleRead}, // the pattern "." is not a path
+	{"grep -rn -e timeout -e refused /var/log/nginx", Read, RuleRead},
+	{"grep -r -A 3 error /var/log/nginx", Read, RuleRead},
+	{"grep -r --include '*.conf' listen /etc/nginx", Read, RuleRead},
+	{"grep -d recurse 'PRIVATE KEY'", NeedsPerson, RuleSecretFile},
+	{"grep -drecurse key", NeedsPerson, RuleSecretFile},
+	{"grep --directories=recurse key .", NeedsPerson, RuleSecretFile},
+	{"grep --dir recurse key .", NeedsPerson, RuleSecretFile},
+	{"grep --rec key .", NeedsPerson, RuleSecretFile},
+	{"grep --dereference key /root", NeedsPerson, RuleSecretFile},
+	{"grep -d skip key /var/log/nginx", Read, RuleRead},
+	{"diff -r -I . /var/log/a /var/log/b", Read, RuleRead},
+	{"diff -r --to-file=. /var/log/a", NeedsPerson, RuleSecretFile},
+	{"echo x > \"\\\n/etc/shadow\"", Never, RuleUnreadable},
+	// A redirection's file with a control character: sh would join the lines (#367).
+	{"echo x > \\\n/etc/shadow", Never, RuleUnreadable},
+	{"echo x > '\n/etc/shadow'", Never, RuleUnreadable},
+	// A reboot inside an unknown program keeps the rule that it runs alone (#380).
+	{"taskset 1 reboot; uptime", Never, RulePower},
+	// #383.
+	{"lsof +r1 -i :80", NeedsPerson, RuleNeverEnds},
+	{"sed -ni 's/a/b/p' /etc/nginx/nginx.conf", NeedsPerson, ""},
 }
 
 func TestClassify(t *testing.T) {
@@ -541,6 +571,8 @@ func TestSudoAndAlone(t *testing.T) {
 		{"sudo reboot", true, true},
 		{"poweroff", false, true},
 		{"systemctl restart nginx", false, false},
+		{"taskset 1 reboot", false, true},
+		{"taskset 1 sudo journalctl -u nginx", true, false},
 	} {
 		v := Classify(c.line)
 		if v.Sudo != c.sudo || v.Alone != c.alone {

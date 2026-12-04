@@ -74,3 +74,33 @@ export function until(iso: string, now: number, lang: string): string {
   if (s < 86400) return rtf.format(Math.round(s / 3600), "hour");
   return rtf.format(Math.round(s / 86400), "day");
 }
+
+// dayKey is the calendar day "YYYY-MM-DD" of an instant in UTC or in the browser's zone.
+export function dayKey(d: Date, timeZone?: string): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  if (timeZone === "UTC") return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+export interface CalendarDay {
+  key: string;
+  day: number;
+  date: Date;
+}
+
+// calendarDays lists the next `count` calendar days from `now`, using calendar arithmetic in the
+// screen's zone so DST transitions never skip or repeat a day.
+export function calendarDays(now: Date, count: number, timeZone?: string): CalendarDay[] {
+  const utc = timeZone === "UTC";
+  const y = utc ? now.getUTCFullYear() : now.getFullYear();
+  const m = utc ? now.getUTCMonth() : now.getMonth();
+  const d0 = utc ? now.getUTCDate() : now.getDate();
+  return Array.from({ length: count }, (_, i) => {
+    const date = utc ? new Date(Date.UTC(y, m, d0 + i)) : new Date(y, m, d0 + i);
+    return {
+      key: dayKey(date, timeZone),
+      day: utc ? date.getUTCDate() : date.getDate(),
+      date,
+    };
+  });
+}

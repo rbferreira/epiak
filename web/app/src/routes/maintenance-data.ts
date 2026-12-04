@@ -22,6 +22,23 @@ export const quicks: readonly Quick[] = ["1h", "4h", "tomorrow", "open", "custom
 // The hour "until tomorrow" means.
 export const TOMORROW_HOUR = 8;
 
+// parseCustom reads a datetime-local string in the screen's zone (UTC or browser local);
+// a string that already carries a zone (Z or ±HH:MM) is parsed as given.
+function parseCustom(custom: string, utc: boolean): Date {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/.exec(custom);
+  if (m) {
+    const y = Number(m[1]);
+    const mo = Number(m[2]) - 1;
+    const d = Number(m[3]);
+    const h = Number(m[4]);
+    const mi = Number(m[5]);
+    const s = Number(m[6] ?? 0);
+    const ms = m[7] ? Number(m[7].padEnd(3, "0")) : 0;
+    return utc ? new Date(Date.UTC(y, mo, d, h, mi, s, ms)) : new Date(y, mo, d, h, mi, s, ms);
+  }
+  return new Date(custom);
+}
+
 // endFor is when a quick choice ends, as an instant; null for "no end". The time zone is the
 // screens' own: UTC when the person chose UTC, the browser's otherwise.
 export function endFor(q: Quick, now: Date, utc: boolean, custom: string | null): Date | null {
@@ -35,7 +52,7 @@ export function endFor(q: Quick, now: Date, utc: boolean, custom: string | null)
         ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, TOMORROW_HOUR))
         : new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, TOMORROW_HOUR);
     case "custom":
-      return custom ? new Date(custom) : null;
+      return custom ? parseCustom(custom, utc) : null;
     case "open":
       return null;
   }

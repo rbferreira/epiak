@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { dayTime, relative, stamp } from "./Time";
+import { dayTime, formatDay, formatTime, relative, stamp, usableZone } from "./Time";
 
 describe("stamp", () => {
   it("names UTC when the user chose it", () => {
@@ -33,5 +33,20 @@ describe("relative", () => {
     expect(relative("2026-12-03T07:37:00Z", now, "en")).toMatch(/39 min\. ago/i);
     expect(relative("2026-12-03T10:16:00Z", now, "en")).toMatch(/in 2 hr/i);
     expect(relative("2029-12-03T08:16:00Z", now, "en")).toMatch(/in 3 yr/i);
+  });
+});
+
+describe("usableZone", () => {
+  it("keeps a real zone and drops a half-typed one, so formatting never throws", () => {
+    expect(usableZone("America/Sao_Paulo")).toBe("America/Sao_Paulo");
+    expect(usableZone("America/Sao_Paul")).toBeUndefined();
+    expect(() => formatTime("2026-11-13T08:54:10Z", "en", usableZone("America/Sao_Paul"))).not.toThrow();
+  });
+});
+
+describe("formatDay", () => {
+  it("is the whole date, not its first word", () => {
+    expect(formatDay("2026-12-15T08:54:10Z", "en", "UTC")).toBe("Dec 15, 2026");
+    expect(formatDay("2026-12-15T08:54:10Z", "pt-BR", "UTC")).toBe("15 de dez. de 2026");
   });
 });

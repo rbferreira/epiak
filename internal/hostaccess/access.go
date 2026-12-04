@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -229,31 +230,7 @@ func (s *Store) enable(ctx context.Context) error {
 
 // List returns every access, by name.
 func (s *Store) List(ctx context.Context) ([]Access, error) {
-	rows, err := s.DB.Read().QueryContext(ctx, `SELECT id FROM host_accesses ORDER BY name`)
-	if err != nil {
-		return nil, err
-	}
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			_ = rows.Close()
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	out := make([]Access, 0, len(ids))
-	for _, id := range ids {
-		a, err := s.Get(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, a)
-	}
-	return out, nil
+	return s.accesses(ctx, s.DB.Read(), "")
 }
 
 // Get returns one access.
@@ -267,44 +244,83 @@ type querier interface {
 }
 
 func (s *Store) get(ctx context.Context, q querier, id int64) (Access, error) {
-	var a Access
-	var created, updated string
-	err := q.QueryRowContext(ctx, `SELECT id, name, username, port, mode, public_key, version, created_at, created_by,
-		updated_at, updated_by FROM host_accesses WHERE id = ?`, id).Scan(&a.ID, &a.Name, &a.User, &a.Port, &a.Mode,
-		&a.PublicKey, &a.Version, &created, &a.CreatedBy, &updated, &a.UpdatedBy)
-	if errors.Is(err, sql.ErrNoRows) {
+	list, err := s.accesses(ctx, q, "WHERE id = ?", id)
+	if err != nil {
+		return Access{}, err
+	}
+	if len(list) == 0 {
 		return Access{}, ErrNotFound
 	}
+	return list[0], nil
+}
+
+// accesses reads the accesses where says, by name, with their hosts: two queries however many
+// there are (#383).
+func (s *Store) accesses(ctx context.Context, q querier, where string, args ...any) ([]Access, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, name, username, port, mode, public_key, version, created_at, created_by,
+		updated_at, updated_by FROM host_accesses `+where+` ORDER BY name`, args...)
 	if err != nil {
-		return Access{}, err
+		return nil, err
 	}
-	a.CreatedAt, _ = db.ParseTime(created)
-	a.UpdatedAt, _ = db.ParseTime(updated)
-	rows, err := q.QueryContext(ctx, `SELECT h.id, h.name, h.address, IFNULL(x.host_key, ''), IFNULL(x.host_key_type, ''),
+	out := []Access{}
+	at := map[int64]int{}
+	for rows.Next() {
+		var a Access
+		var created, updated string
+		if err := rows.Scan(&a.ID, &a.Name, &a.User, &a.Port, &a.Mode, &a.PublicKey, &a.Version, &created, &a.CreatedBy,
+			&updated, &a.UpdatedBy); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		a.CreatedAt, _ = db.ParseTime(created)
+		a.UpdatedAt, _ = db.ParseTime(updated)
+		a.Hosts = []Host{}
+		at[a.ID] = len(out)
+		out = append(out, a)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		return out, nil
+	}
+	hostWhere := ""
+	if where != "" {
+		hostWhere = "WHERE x.access_id IN (SELECT id FROM host_accesses " + where + ")"
+	}
+	rows, err = q.QueryContext(ctx, `SELECT x.access_id, h.id, h.name, h.address, IFNULL(x.host_key, ''), IFNULL(x.host_key_type, ''),
 		IFNULL(x.approved_by, ''), x.approved_at, x.tested_at, IFNULL(x.test_user, ''), x.test_sudo, IFNULL(x.test_system, '')
-		FROM host_access_hosts x JOIN hosts h ON h.id = x.host_id WHERE x.access_id = ? ORDER BY h.name`, id)
+		FROM host_access_hosts x JOIN hosts h ON h.id = x.host_id `+hostWhere+` ORDER BY h.name`, args...)
 	if err != nil {
-		return Access{}, err
+		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	a.Hosts = []Host{}
 	for rows.Next() {
 		var h Host
+		var access int64
 		var approved, tested sql.NullString
 		var sudo sql.NullBool
-		if err := rows.Scan(&h.hostID, &h.Name, &h.address, &h.HostKey, &h.HostKeyType, &h.ApprovedBy, &approved, &tested,
+		if err := rows.Scan(&access, &h.hostID, &h.Name, &h.address, &h.HostKey, &h.HostKeyType, &h.ApprovedBy, &approved, &tested,
 			&h.TestUser, &sudo, &h.TestSystem); err != nil {
-			return Access{}, err
+			return nil, err
+		}
+		i, ok := at[access]
+		if !ok {
+			continue // an access added between the two reads
 		}
 		h.ApprovedAt, h.TestedAt = timeOf(approved), timeOf(tested)
 		if sudo.Valid {
 			v := sudo.Bool
 			h.TestSudo = &v
 		}
-		h.EffectiveMode = effective(a.Mode, h.TestSudo)
-		a.Hosts = append(a.Hosts, h)
+		h.EffectiveMode = effective(out[i].Mode, h.TestSudo)
+		out[i].Hosts = append(out[i].Hosts, h)
 	}
-	return a, rows.Err()
+	return out, rows.Err()
 }
 
 // effective is the mode the AI gets on a host: the access' own, or only diagnose where the user
@@ -540,20 +556,31 @@ func (s *Store) Approve(ctx context.Context, id int64, host, fingerprint, keyTyp
 		return fieldErr("fingerprint", "host_access_bad_fingerprint", nil)
 	}
 	return s.DB.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE host_access_hosts SET host_key = ?, host_key_type = ?, approved_by = ?, approved_at = ?,
+		res, err := tx.ExecContext(ctx, `UPDATE host_access_hosts SET host_key = ?, host_key_type = ?, approved_by = ?, approved_at = ?,
 			tested_at = NULL, test_user = NULL, test_sudo = NULL, test_system = NULL WHERE access_id = ? AND host_id = ?`,
 			fingerprint, keyType, by, db.FormatTime(s.Clock.Now()), id, h.hostID)
-		return err
+		return changedOne(res, err)
 	})
 }
 
 // saveTest records what a Test found on a host.
 func (s *Store) saveTest(ctx context.Context, id, hostID int64, f Found) error {
 	return s.DB.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE host_access_hosts SET tested_at = ?, test_user = ?, test_sudo = ?, test_system = ?
+		res, err := tx.ExecContext(ctx, `UPDATE host_access_hosts SET tested_at = ?, test_user = ?, test_sudo = ?, test_system = ?
 			WHERE access_id = ? AND host_id = ?`, db.FormatTime(s.Clock.Now()), f.User, f.Sudo, f.System, id, hostID)
-		return err
+		return changedOne(res, err)
 	})
+}
+
+// changedOne is ErrNotFound when an update found no row: the host left the access meanwhile (#383).
+func changedOne(res sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // Target is what a session needs to reach a host: never shown, never logged.
@@ -581,8 +608,15 @@ func (s *Store) For(ctx context.Context, host string) (Target, error) {
 	if !st.Enabled {
 		return Target{}, ErrOff
 	}
+	// One read transaction: the user, port, host key and private key are read as one snapshot, so an
+	// edit in between never mixes an old user with a new key (#383).
+	tx, err := s.DB.Read().BeginTx(ctx, nil)
+	if err != nil {
+		return Target{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
 	var id int64
-	err = s.DB.Read().QueryRowContext(ctx, `SELECT x.access_id FROM host_access_hosts x JOIN hosts h ON h.id = x.host_id
+	err = tx.QueryRowContext(ctx, `SELECT x.access_id FROM host_access_hosts x JOIN hosts h ON h.id = x.host_id
 		WHERE h.name = ?`, host).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Target{}, ErrNoAccess
@@ -590,14 +624,23 @@ func (s *Store) For(ctx context.Context, host string) (Target, error) {
 	if err != nil {
 		return Target{}, err
 	}
-	a, h, err := s.host(ctx, id, host)
+	a, err := s.get(ctx, tx, id)
 	if err != nil {
 		return Target{}, err
 	}
+	i := slices.IndexFunc(a.Hosts, func(h Host) bool { return h.Name == host })
+	if i < 0 {
+		return Target{}, ErrNotFound
+	}
+	h := a.Hosts[i]
 	if h.HostKey == "" || h.TestedAt == nil {
 		return Target{}, ErrNotReady
 	}
-	signer, err := s.signer(ctx, id)
+	var sealed []byte
+	if err := tx.QueryRowContext(ctx, `SELECT key_sealed FROM host_accesses WHERE id = ?`, id).Scan(&sealed); err != nil {
+		return Target{}, err
+	}
+	signer, err := s.openKey(id, sealed)
 	if err != nil {
 		return Target{}, err
 	}
@@ -620,6 +663,11 @@ func (s *Store) signer(ctx context.Context, id int64) (ssh.Signer, error) {
 	if err := s.DB.Read().QueryRowContext(ctx, `SELECT key_sealed FROM host_accesses WHERE id = ?`, id).Scan(&sealed); err != nil {
 		return nil, err
 	}
+	return s.openKey(id, sealed)
+}
+
+// openKey parses the sealed key of access id.
+func (s *Store) openKey(id int64, sealed []byte) (ssh.Signer, error) {
 	plain, err := s.Sealer.Open(sealed, keyAD(id))
 	if err != nil {
 		return nil, fmt.Errorf("hostaccess: open key: %w", err)

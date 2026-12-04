@@ -189,7 +189,9 @@ func (r *Runner) Run(ctx context.Context, job agentproto.ScanJob) {
 		rep.Devices = append(rep.Devices, agentproto.ScanDevice{Address: f.Address.String(), Names: f.Names, MAC: f.MAC, Ports: f.Ports, Pingable: f.Pingable})
 	}
 	r.log.Info("scan finished", "range", job.CIDR, "found", len(found))
-	r.report(ctx, rep)
+	// Under sctx, not ctx: a cancel that comes while the final report is being retried ends the
+	// retries at once, instead of Cancel giving up after 5 seconds with the agent still busy.
+	r.report(sctx, rep)
 	// A scan parks dozens of goroutines at once; give their stacks and the garbage back, so the agent
 	// returns to its usual size (ADR-0011's 25 MB) when it is over.
 	debug.FreeOSMemory()

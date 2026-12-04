@@ -8,12 +8,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/prometheus/prometheus/storage"
@@ -73,21 +76,31 @@ func OpenArchive(dir string, log *slog.Logger) (*Archive, error) {
 	for _, e := range entries {
 		path := filepath.Join(dir, e.Name())
 		raw, err := os.ReadFile(filepath.Join(path, sidecarName))
-		if !e.IsDir() || strings.Contains(e.Name(), ".tmp") || err != nil {
+		if !e.IsDir() || strings.Contains(e.Name(), ".tmp") || errors.Is(err, fs.ErrNotExist) {
 			log.Warn("removing an incomplete rollup block", "dir", e.Name())
 			if err := os.RemoveAll(path); err != nil {
 				return nil, fmt.Errorf("store: archive: %w", err)
 			}
 			continue
 		}
+		if err != nil { // not readable now (permissions, too many open files): nothing is moved
+			return nil, fmt.Errorf("store: archive: %s: %w", e.Name(), err)
+		}
 		var m sidecar
 		if err := json.Unmarshal(raw, &m); err != nil {
-			return nil, fmt.Errorf("store: archive: %s: %w", e.Name(), err)
+			// A power cut can leave the side file empty or half written: the block is put aside, and
+			// Epiak starts with that window missing rather than not at all (#369).
+			a.setAside(path, e.Name(), err)
+			continue
 		}
 		b := &archBlock{meta: m, dir: path}
 		if !m.Empty {
 			if b.block, err = tsdb.OpenBlock(log, path, chunkenc.NewPool(), tsdb.DefaultPostingsDecoderFactory); err != nil {
-				return nil, fmt.Errorf("store: archive: %s: %w", e.Name(), err)
+				if notNow(err) {
+					return nil, fmt.Errorf("store: archive: %s: %w", e.Name(), err)
+				}
+				a.setAside(path, e.Name(), err)
+				continue
 			}
 		}
 		key := windowKey{m.Level, m.WindowStart.UnixMilli()}
@@ -205,19 +218,64 @@ func (a *Archive) write(ctx context.Context, m sidecar, fill func(storage.Append
 	return nil
 }
 
+// writeSidecar writes the side file through a temporary file that reaches the disk before it is
+// renamed, so a power cut leaves the old one or the new one, not an empty one (#369).
 func writeSidecar(dir string, m sidecar) error {
 	raw, err := json.Marshal(m)
 	if err != nil {
 		return fmt.Errorf("store: sidecar: %w", err)
 	}
 	tmp := filepath.Join(dir, sidecarName+".tmp")
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return fmt.Errorf("store: sidecar: %w", err)
+	}
+	_, err = f.Write(raw)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
 		return fmt.Errorf("store: sidecar: %w", err)
 	}
 	if err := os.Rename(tmp, filepath.Join(dir, sidecarName)); err != nil {
 		return fmt.Errorf("store: sidecar: %w", err)
 	}
+	// The rename itself reaches the disk with the directory (where the system allows syncing one).
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
 	return nil
+}
+
+// damagedDir, beside the archive, keeps the blocks that could not be read, for a person to look at.
+const damagedDir = "rollups-damaged"
+
+// notNow says whether a block failed to open for a reason of the moment (permissions, too many
+// open files), not because it is damaged: such a block is never moved, the start fails as before.
+func notNow(err error) bool {
+	return errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EMFILE) || errors.Is(err, syscall.ENFILE)
+}
+
+// setAside moves a block Epiak cannot read out of the archive and logs why. A block it cannot move
+// is left where it is, not loaded: nothing is ever deleted here.
+func (a *Archive) setAside(path, name string, why error) {
+	to := filepath.Join(filepath.Dir(a.dir), damagedDir, name)
+	err := os.MkdirAll(filepath.Dir(to), 0o700)
+	if err == nil {
+		if _, statErr := os.Stat(to); statErr == nil {
+			to += "." + strconv.FormatInt(time.Now().UnixNano(), 36) // a block with that name was set aside before
+		}
+		err = os.Rename(path, to)
+	}
+	if err != nil {
+		a.log.Error("a damaged rollup block could not be moved aside; it is left in place and not read", "dir", name, "err", err, "damage", why)
+		return
+	}
+	a.log.Warn("a damaged rollup block was moved aside; its window is missing until rebuilt", "dir", name, "to", to, "err", why)
 }
 
 // remove deletes one block from disk and from the index.

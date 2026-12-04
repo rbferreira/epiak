@@ -111,18 +111,25 @@ type pveHost struct {
 func (s *Store) SyncProxmox(ctx context.Context, cluster string, members []ProxmoxMember) (ProxmoxChanges, error) {
 	var ch ProxmoxChanges
 	err := s.db.Write(ctx, func(tx *sql.Tx) error {
-		var clusterID int64
-		err := tx.QueryRowContext(ctx, `SELECT id FROM proxmox_clusters WHERE name = ?`, cluster).Scan(&clusterID)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		}
-		if err != nil {
-			return fmt.Errorf("inventory: proxmox cluster %s: %w", cluster, err)
-		}
-		ch, err = s.syncProxmoxTx(ctx, tx, clusterID, members)
+		var err error
+		ch, err = s.SyncProxmoxTx(ctx, tx, cluster, members)
 		return err
 	})
 	return ch, err
+}
+
+// SyncProxmoxTx is SyncProxmox inside the caller's transaction, as removing a cluster with the
+// hosts it created is one change (#388).
+func (s *Store) SyncProxmoxTx(ctx context.Context, tx *sql.Tx, cluster string, members []ProxmoxMember) (ProxmoxChanges, error) {
+	var clusterID int64
+	err := tx.QueryRowContext(ctx, `SELECT id FROM proxmox_clusters WHERE name = ?`, cluster).Scan(&clusterID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ProxmoxChanges{}, ErrNotFound
+	}
+	if err != nil {
+		return ProxmoxChanges{}, fmt.Errorf("inventory: proxmox cluster %s: %w", cluster, err)
+	}
+	return s.syncProxmoxTx(ctx, tx, clusterID, members)
 }
 
 // ProxmoxLeftOff records that the guest behind the named host stopped with its node and stays off

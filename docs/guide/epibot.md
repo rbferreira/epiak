@@ -42,6 +42,13 @@ not know.
 What it can consult is what **you** can read: it works with your role, never with more. An
 observer's Epibot reads and runs no command.
 
+A question about Epiak itself ("how do I give you access to a host?", "where do I change the
+retention?") is answered from this guide, which ships inside the binary and so is always the one
+of the version you run. Epibot searches it, reads the section, answers in your language and names
+the page it came from. When the guide does not cover the question, it says so instead of guessing
+a menu or a setting. The same two reads, `search_guide` and `read_guide`, are offered to an MCP
+client (see [The probable cause and AI](ai.md)).
+
 A step, from your message to its answer, is bounded: at most 8 consultations, 6 commands and
 3 minutes. When a bound ends a step, the conversation says which.
 

@@ -145,7 +145,7 @@ var transientTables = []string{"deliveries", "incident_messages", "conversation_
 
 // historyKept narrows what CopyHistory carries of a history table: a repair proposed in a
 // conversation goes with its conversation, which is not carried.
-var historyKept = map[string]string{"repair_proposals": "conversation_id IS NULL"}
+var historyKept = map[string]struct{ column, where string }{"repair_proposals": {"conversation_id", "conversation_id IS NULL"}}
 
 // ClearHistory empties the history tables of the database file at path, for a backup taken
 // without history.
@@ -170,40 +170,34 @@ func ClearHistory(ctx context.Context, path string) error {
 // without history keeps the history the installation already had. A table missing on either side
 // (an older schema) is skipped; the restored copy's notification state is dropped, since it
 // belongs to the channels of the other installation.
+//
+// dst still has the backup's schema, which may be older than src's: the migrations run after the
+// copy, on configuration and history together, as they expect. So a table is copied by the columns
+// both sides have, by name (an older schema lacks the columns added since, and their values are
+// lost; a later migration gives them their default), and all of it in one transaction (#363).
 func CopyHistory(ctx context.Context, dst, src string) error {
-	conn, err := sql.Open("sqlite", dsn(dst, false))
+	pool, err := sql.Open("sqlite", dsn(dst, false))
+	if err != nil {
+		return fmt.Errorf("db: %w", err)
+	}
+	defer func() { _ = pool.Close() }()
+	conn, err := pool.Conn(ctx) // ATTACH belongs to one connection
 	if err != nil {
 		return fmt.Errorf("db: %w", err)
 	}
 	defer func() { _ = conn.Close() }()
-	conn.SetMaxOpenConns(1) // ATTACH belongs to one connection
 	if _, err := conn.ExecContext(ctx, `ATTACH DATABASE ? AS old`, src); err != nil {
 		return fmt.Errorf("db: attach: %w", err)
 	}
-	for _, t := range transientTables {
-		if has(ctx, conn, "main", t) {
-			if _, err := conn.ExecContext(ctx, `DELETE FROM main.`+t); err != nil {
-				return fmt.Errorf("db: history %s: %w", t, err)
-			}
-		}
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("db: begin: %w", err)
 	}
-	for _, t := range HistoryTables {
-		if !has(ctx, conn, "main", t) || !has(ctx, conn, "old", t) {
-			continue
-		}
-		if _, err := conn.ExecContext(ctx, `DELETE FROM main.`+t); err != nil {
-			return fmt.Errorf("db: history %s: %w", t, err)
-		}
-		where := ""
-		if kept := historyKept[t]; kept != "" {
-			where = ` WHERE ` + kept
-		}
-		if _, err := conn.ExecContext(ctx, `INSERT INTO main.`+t+` SELECT * FROM old.`+t+where); err != nil {
-			return fmt.Errorf("db: history %s: %w", t, err)
-		}
+	if err := copyHistory(ctx, tx); err != nil {
+		return errors.Join(err, tx.Rollback())
 	}
-	if err := keepIDMarks(ctx, conn); err != nil {
-		return err
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("db: commit: %w", err)
 	}
 	if _, err := conn.ExecContext(ctx, `DETACH DATABASE old`); err != nil {
 		return fmt.Errorf("db: detach: %w", err)
@@ -211,11 +205,123 @@ func CopyHistory(ctx context.Context, dst, src string) error {
 	return nil
 }
 
+func copyHistory(ctx context.Context, tx *sql.Tx) error {
+	for _, t := range transientTables {
+		ok, err := hasTable(ctx, tx, "main", t)
+		if err != nil {
+			return fmt.Errorf("db: history %s: %w", t, err)
+		}
+		if ok {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM main.`+t); err != nil {
+				return fmt.Errorf("db: history %s: %w", t, err)
+			}
+		}
+	}
+	for _, t := range HistoryTables {
+		inMain, err := hasTable(ctx, tx, "main", t)
+		if err != nil {
+			return fmt.Errorf("db: history %s: %w", t, err)
+		}
+		inOld, err := hasTable(ctx, tx, "old", t)
+		if err != nil {
+			return fmt.Errorf("db: history %s: %w", t, err)
+		}
+		if !inMain || !inOld {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM main.`+t); err != nil {
+			return fmt.Errorf("db: history %s: %w", t, err)
+		}
+		cols, err := sharedColumns(ctx, tx, t)
+		if err != nil {
+			return fmt.Errorf("db: history %s: %w", t, err)
+		}
+		where := ""
+		if kept, ok := historyKept[t]; ok {
+			// An installation whose schema predates the column has nothing the filter would leave out.
+			theirs, err := columnNames(ctx, tx, t, "old")
+			if err != nil {
+				return fmt.Errorf("db: history %s: %w", t, err)
+			}
+			if slices.Contains(theirs, kept.column) {
+				where = ` WHERE ` + kept.where
+			}
+		}
+		list := strings.Join(cols, ", ")
+		if _, err := tx.ExecContext(ctx, `INSERT INTO main.`+t+` (`+list+`) SELECT `+list+` FROM old.`+t+where); err != nil {
+			return fmt.Errorf("db: history %s: %w", t, err)
+		}
+	}
+	return keepIDMarks(ctx, tx)
+}
+
+// sharedColumns lists the columns of table both main and old have, in main's order, quoted.
+func sharedColumns(ctx context.Context, q queryer, table string) ([]string, error) {
+	mine, err := columnNames(ctx, q, table, "main")
+	if err != nil {
+		return nil, err
+	}
+	theirs, err := columnNames(ctx, q, table, "old")
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, n := range mine {
+		if slices.Contains(theirs, n) {
+			out = append(out, `"`+strings.ReplaceAll(n, `"`, `""`)+`"`)
+		}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("no column in common")
+	}
+	return out, nil
+}
+
+// columnNames lists the columns of table in schema (main or an attached name), in order.
+func columnNames(ctx context.Context, q queryer, table, schema string) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT name FROM pragma_table_info(?, ?)`, table, schema)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
+// hasTable is has with its error: a copy that cannot tell whether a table is there stops, rather
+// than skipping it (#363).
+func hasTable(ctx context.Context, q queryer, schema, table string) (bool, error) {
+	var n int
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+schema+`.sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&n); err != nil {
+		return false, err
+	}
+	return n == 1, nil
+}
+
+// queryer is what reads a database: a pool, a connection or a transaction.
+type queryer interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+// execer runs statements: a pool, a connection or a transaction.
+type execer interface {
+	queryer
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
 // keepIDMarks keeps the highest check and alert rule ids ever given when configuration goes back
 // to an older backup and history stays (spec 002, FR-037; spec 062, FR-007): that history names
 // objects the backup never knew. A backup from before schemas 40 and 41 has no mark; their
 // migrations find it in the history just copied.
-func keepIDMarks(ctx context.Context, conn *sql.DB) error {
+func keepIDMarks(ctx context.Context, conn execer) error {
 	if !has(ctx, conn, "main", "sqlite_sequence") || !has(ctx, conn, "old", "sqlite_sequence") {
 		return nil
 	}
@@ -228,7 +334,7 @@ func keepIDMarks(ctx context.Context, conn *sql.DB) error {
 }
 
 // has reports whether schema (main or an attached name) has the table.
-func has(ctx context.Context, conn *sql.DB, schema, table string) bool {
+func has(ctx context.Context, conn queryer, schema, table string) bool {
 	var n int
 	err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+schema+`.sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&n)
 	return err == nil && n == 1

@@ -72,7 +72,9 @@ func TestOnceKeepsSoundForecastsOnly(t *testing.T) {
 	}
 	q := &fakeQuery{series: []query.Series{rising, noisy}}
 	f := newForecaster(q, clk)
-	f.Eligible = func(_ context.Context, _, host string) bool { return host != "off" }
+	f.Eligible = func(context.Context) func(string, string) bool {
+		return func(_, host string) bool { return host != "off" }
+	}
 	f.Once(context.Background())
 
 	got := f.List("")
@@ -96,7 +98,9 @@ func TestEligibilityAndQueryErrorDropForecasts(t *testing.T) {
 	clk := clock.NewFake(now)
 	q := &fakeQuery{series: []query.Series{risingSeries(now, map[string]string{"host": "off", "mountpoint": "/"})}}
 	f := newForecaster(q, clk)
-	f.Eligible = func(_ context.Context, _, host string) bool { return host != "off" }
+	f.Eligible = func(context.Context) func(string, string) bool {
+		return func(_, host string) bool { return host != "off" }
+	}
 	f.Once(context.Background())
 	if n := len(f.List("")); n != 0 {
 		t.Fatalf("disabled host forecast: %d", n)

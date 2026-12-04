@@ -5,6 +5,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"strconv"
@@ -286,11 +287,16 @@ func (a *API) deleteCoolify(w http.ResponseWriter, r *http.Request, p auth.Princ
 	if c.Version != version {
 		return coolify.ErrVersionConflict
 	}
-	ch, err := a.Inventory.SyncCoolify(r.Context(), name, nil)
+	// One change: an instance that cannot be removed keeps the hosts it created (#388).
+	var ch inventory.CoolifyChanges
+	err = a.DB.Write(r.Context(), func(tx *sql.Tx) error {
+		var err error
+		if ch, err = a.Inventory.SyncCoolifyTx(r.Context(), tx, name, nil); err != nil {
+			return err
+		}
+		return a.Coolify.DeleteTx(r.Context(), tx, name, version)
+	})
 	if err != nil {
-		return err
-	}
-	if err := a.Coolify.Delete(r.Context(), name, version); err != nil {
 		return err
 	}
 	a.record(r.Context(), r, p, "coolify.delete", "coolify:"+name,

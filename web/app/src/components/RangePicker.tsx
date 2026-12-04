@@ -29,11 +29,19 @@ const lengths: RangePreset[] = ["1h", "1d", "7d", "30d", "90d"];
 export type Range = { preset: RangePreset } | { from: Date; to: Date | null };
 
 // bounds turns a period into its start and end at the given moment.
-export function bounds(r: Range, now: number): [Date, Date] {
+export function bounds(r: Range, now: number, timeZone?: string): [Date, Date] {
   if ("preset" in r) {
     const d = new Date(now);
-    if (r.preset === "this_month") return [new Date(d.getFullYear(), d.getMonth(), 1), d];
-    if (r.preset === "last_month") return [new Date(d.getFullYear(), d.getMonth() - 1, 1), new Date(d.getFullYear(), d.getMonth(), 1)];
+    if (r.preset === "this_month") {
+      const start = timeZone === "UTC" ? new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)) : new Date(d.getFullYear(), d.getMonth(), 1);
+      return [start, d];
+    }
+    if (r.preset === "last_month") {
+      if (timeZone === "UTC") {
+        return [new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)), new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1))];
+      }
+      return [new Date(d.getFullYear(), d.getMonth() - 1, 1), new Date(d.getFullYear(), d.getMonth(), 1)];
+    }
     const p = rangePresets.find((x) => x.id === r.preset) ?? rangePresets[2];
     return [new Date(now - p.s * 1000), d];
   }
@@ -71,7 +79,7 @@ export function RangePicker({ value, onChange, presets = lengths }: { value: Ran
   const tz = useTimeZone();
   // The preset in force and the one under the pointer or the arrow keys slide between the lines (DESIGN.md §10).
   const glide = useGlide<HTMLDivElement>({ items: "button", current: '[aria-pressed="true"]', follow: true });
-  const [from, to] = bounds(value, Date.now());
+  const [from, to] = bounds(value, Date.now(), tz);
   const seed = () => ({ from: localInput(from, tz), to: "preset" in value ? "" : localInput(to, tz) });
   const [draft, setDraft] = useState(seed);
   const [error, setError] = useState(false);

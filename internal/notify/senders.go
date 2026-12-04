@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -130,7 +131,7 @@ func (s *Service) sendWebhook(ctx context.Context, ch Resolved, d *Delivery) err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ch.URL, bytes.NewReader(raw))
 	if err != nil {
-		return err
+		return withoutAddress(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "Epiak/"+version.Version)
@@ -141,7 +142,7 @@ func (s *Service) sendWebhook(ctx context.Context, ch Resolved, d *Delivery) err
 	defer cancel()
 	resp, err := s.HTTP.Do(req.WithContext(ctx))
 	if err != nil {
-		return err
+		return withoutAddress(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
@@ -149,6 +150,17 @@ func (s *Service) sendWebhook(ctx context.Context, ch Resolved, d *Delivery) err
 		return failure(fmt.Sprintf("webhook answered HTTP %d", resp.StatusCode), "webhook_http", strconv.Itoa(resp.StatusCode))
 	}
 	return nil
+}
+
+// withoutAddress drops the address from a request's error: a webhook's address may be its secret,
+// and the error is shown on screen and sent to the other channels when the channel keeps failing
+// (#378). The other senders do the same in sendJSON.
+func withoutAddress(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return failure("webhook: request failed: "+ue.Err.Error(), "channel_request", "webhook")
+	}
+	return err
 }
 
 // telegram calls the Bot API with one bot's token.

@@ -325,6 +325,7 @@ export default function Incident() {
           <div className={s.side}>
             {host && (
               <Chart
+                key={inc.id}
                 title={t("incident.chart_ping", { name: inc.root_name })}
                 queries={[{ expr: pingOf(host), label: "ping" }]}
                 unit="seconds"

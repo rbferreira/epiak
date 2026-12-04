@@ -58,6 +58,21 @@ func (s *Service) enrolled(ctx context.Context) ([]string, error) {
 // 65 seconds later, within the 90 s of SC-004 with the notification.
 const livenessEvery = 5 * time.Second
 
+// reportIfCurrent reports host's state to the engine unless a contact has changed it since it was
+// decided: reports are made one at a time, and each only while reported still says what it says, so
+// the engine's last word is always the service's.
+func (s *Service) reportIfCurrent(host string, failing bool, reason string, at time.Time) {
+	s.repMu.Lock()
+	defer s.repMu.Unlock()
+	s.mu.Lock()
+	v, known := s.reported[host]
+	current := known && v == failing // a host renamed or gone meanwhile is reported by no one
+	s.mu.Unlock()
+	if current {
+		s.cfg.Report(Key(host), failing, reason, at)
+	}
+}
+
 // checkLiveness reports to the engine each agent whose state changed: failing after
 // LivenessTimeout without a heartbeat or a write, recovered at the next contact. An agent the
 // server has not heard from since it started counts from the start.
@@ -97,6 +112,6 @@ func (s *Service) checkLiveness(ctx context.Context) {
 			reason = "@agent_silent"
 			at = c.since.Add(agentproto.LivenessTimeout)
 		}
-		s.cfg.Report(Key(c.host), c.failing, reason, at)
+		s.reportIfCurrent(c.host, c.failing, reason, at)
 	}
 }

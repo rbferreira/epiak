@@ -49,6 +49,7 @@ type Service struct {
 
 // Run ticks every minute until ctx ends and builds what is due.
 func (s *Service) Run(ctx context.Context) {
+	s.Resume(ctx)
 	t := s.Clock.NewTicker(time.Minute)
 	defer t.Stop()
 	for {
@@ -157,22 +158,7 @@ func (s *Service) generate(ctx context.Context, kind string, r row, from, to, no
 	if !send || channel == 0 {
 		return id, nil
 	}
-	deliver := func(ctx context.Context, summary string) {
-		texts := map[string]string{}
-		for _, l := range languages {
-			texts[l] = s.Writer.Text(c, l, id, summary, loc)
-		}
-		queued, err := s.Notify.EnqueueText(ctx, channel, kind, texts)
-		if err != nil {
-			s.Log.Error("health report: the message could not be queued", "report", id, "err", err)
-			return
-		}
-		if queued {
-			if err := s.Store.SetSentTo(ctx, id, channelName(ctx, s.Store.DB.Read(), channel)); err != nil {
-				s.Log.Error("health report: noting the channel failed", "report", id, "err", err)
-			}
-		}
-	}
+	deliver := func(ctx context.Context, summary string) { s.send(ctx, channel, kind, id, c, summary, loc) }
 	if kind != KindReport || !s.modelOn(ctx) {
 		deliver(ctx, "")
 		return id, nil
@@ -200,6 +186,62 @@ func (s *Service) generate(ctx context.Context, kind string, r row, from, to, no
 		finish(bg, "", "")
 	}()
 	return id, nil
+}
+
+// send queues page id's message, in every language, to channel, and notes the channel on the page.
+func (s *Service) send(ctx context.Context, channel int64, kind string, id int64, c Content, summary string, loc *time.Location) {
+	texts := map[string]string{}
+	for _, l := range languages {
+		texts[l] = s.Writer.Text(c, l, id, summary, loc)
+	}
+	queued, err := s.Notify.EnqueueText(ctx, channel, kind, texts)
+	if err != nil {
+		s.Log.Error("health report: the message could not be queued", "report", id, "err", err)
+		return
+	}
+	if queued {
+		if err := s.Store.SetSentTo(ctx, id, channelName(ctx, s.Store.DB.Read(), channel)); err != nil {
+			s.Log.Error("health report: noting the channel failed", "report", id, "err", err)
+		}
+	}
+}
+
+// Resume sends the scheduled pages that were built but whose message never left: Epiak stopped
+// while a report waited for the model's summary, which lives only in memory (#387). The slot is
+// marked before the build, so the schedule alone would never build it again. It sends the page of
+// the latest slot of each kind, with the summary when the model wrote it before the stop, and only
+// while that kind is on and its slot is still the latest: a page whose time has passed stays unsent.
+func (s *Service) Resume(ctx context.Context) {
+	r, err := s.Store.read(ctx, s.Store.DB.Read())
+	if err != nil {
+		s.Log.Error("health report: resuming", "err", err)
+		return
+	}
+	loc := s.Store.location(ctx, s.Store.DB.Read())
+	now := s.Clock.Now()
+	for _, k := range []struct {
+		kind    string
+		on      bool
+		latest  time.Time
+		slot    time.Time
+		channel int64
+	}{
+		{KindReport, r.Report.Enabled, LatestReport(now, r.Report, loc), r.reportSlot, r.reportChannel},
+		{KindCheckup, r.Checkup.Enabled, LatestCheckup(now, r.Checkup.Time, loc), r.checkupSlot, r.checkupChannel},
+	} {
+		if !k.on || k.slot.IsZero() || !k.slot.Equal(k.latest) || k.channel == 0 {
+			continue
+		}
+		p, ok, err := s.Store.unsent(ctx, k.kind, k.slot)
+		if err != nil {
+			s.Log.Error("health report: resuming", "kind", k.kind, "err", err)
+			continue
+		}
+		if ok {
+			s.Log.Info("health report: sending a page built before a restart", "report", p.ID, "kind", k.kind)
+			s.send(ctx, k.channel, k.kind, p.ID, p.Content, p.Summary, loc)
+		}
+	}
 }
 
 // modelOn says whether the summary will be asked of a model: a provider is set and the feature is on.

@@ -254,12 +254,25 @@ func (e *Engine) report(out []Snapshot) SettleReport {
 // had, none with a message of its own, and queues the summary (FR-006).
 func (e *Engine) endSettling(w *writer, now time.Time) error {
 	st := e.settle
+	// A write that fails leaves the settling as it was, so the next tick ends it again with its one
+	// summary, instead of an incident and a message for each failure it held (#386).
+	var released []string
+	opened := len(st.opened)
+	w.undo = append(w.undo, func() {
+		e.settle, st.ending, st.opened = st, false, st.opened[:opened]
+		for _, key := range released {
+			if s := e.state[key]; s != nil {
+				s.settleHeld = true
+			}
+		}
+	})
 	var due []string
 	for key, s := range e.state {
 		if !s.settleHeld {
 			continue
 		}
 		s.settleHeld = false
+		released = append(released, key)
 		if _, ok := e.nodes[key]; ok && s.failing && s.confirmed && e.byRoot[key] == nil && e.impactOf[key] == nil {
 			due = append(due, key)
 		}

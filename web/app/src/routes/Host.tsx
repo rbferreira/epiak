@@ -125,6 +125,8 @@ interface Run {
 }
 
 // Host is a host's page (US3): how it is, what checks it, its agent, its incidents and its charts.
+const noneEmpty = new Set<string>();
+
 export default function Host() {
   const { name = "" } = useParams();
   const { t, i18n } = useTranslation();
@@ -139,7 +141,11 @@ export default function Host() {
   const periodS = periods.find((p) => p.id === period)?.s ?? 86400;
   // "charts" (the package's, in sections) or "all": every metric the host has (spec 031).
   const view = params.get("view") === "all" ? "all" : "charts";
-  const [empty, setEmpty] = useState<Set<string>>(new Set());
+  // The charts with nothing to show are left out; a new period may have something, so they start over.
+  const [emptyIn, setEmptyIn] = useState<{ period: string; ids: Set<string> }>({ period, ids: new Set() });
+  // Another period starts with no chart known empty: one that had nothing an hour ago may have now.
+  if (emptyIn.period !== period) setEmptyIn({ period, ids: new Set() });
+  const empty = emptyIn.period === period ? emptyIn.ids : noneEmpty;
   const enc = encodeURIComponent(name);
   const every = refetchEvery(live);
 
@@ -189,7 +195,10 @@ export default function Host() {
       },
       { replace: true },
     );
-  const markEmpty = useCallback((id: string) => setEmpty((prev) => (prev.has(id) ? prev : new Set(prev).add(id))), []);
+  const markEmpty = useCallback(
+    (id: string) => setEmptyIn((prev) => (prev.period === period && prev.ids.has(id) ? prev : { period, ids: new Set(prev.period === period ? prev.ids : []).add(id) })),
+    [period],
+  );
 
   if (host.isPending) return <p role="status" data-motion="wait">{t("common.loading")}</p>;
   if (host.isError || !host.data) {

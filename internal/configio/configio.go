@@ -299,7 +299,7 @@ func (s *Service) current(ctx context.Context) (*File, error) {
 	}
 	f := &File{APIVersion: APIVersion, Kind: Kind, Targets: map[string]*Target{}, Settings: &FileSettings{
 		RawRetentionDays: &set.RawRetentionDays, TotalRetentionDays: &set.TotalRetentionDays,
-		HistoryRetentionDays: set.HistoryRetentionDays, DefaultSeriesLimit: &set.DefaultSeriesLimit,
+		HistoryRetentionDays: historyDays(set.HistoryRetentionDays), DefaultSeriesLimit: &set.DefaultSeriesLimit,
 		QueryTimeoutS: &set.QueryTimeoutS, QueryMaxSamples: &set.QueryMaxSamples, QueryConcurrency: &set.QueryConcurrency,
 		BackupEnabled: &set.BackupEnabled, BackupFrequency: &set.BackupFrequency, BackupKeep: &set.BackupKeep,
 		PublicURL: &set.PublicURL, AgentURL: &set.AgentURL, Timezone: &set.Timezone, CheckRetryS: &set.CheckRetryS, FlapChanges: &set.FlapChanges,
@@ -608,6 +608,16 @@ func toTarget(name string, ft *Target, old targets.Target, exists bool) targets.
 	return t
 }
 
+// historyDays is the history retention as the file writes it: 0 for "follow the total retention",
+// so an export always says it and an import tells it from a file that leaves it out (#371).
+func historyDays(v *int64) *int64 {
+	if v == nil {
+		zero := int64(0)
+		return &zero
+	}
+	return v
+}
+
 func applySettings(cur settings.Settings, f FileSettings) (settings.Settings, []string) {
 	var fields []string
 	setInt := func(name string, dst *int64, src *int64) {
@@ -659,9 +669,16 @@ func applySettings(cur settings.Settings, f FileSettings) (settings.Settings, []
 		cur.VantageHosts = *f.VantageHosts
 		fields = append(fields, "vantage_hosts")
 	}
-	if !reflect.DeepEqual(cur.HistoryRetentionDays, f.HistoryRetentionDays) {
-		cur.HistoryRetentionDays = f.HistoryRetentionDays
-		fields = append(fields, "history_retention_days")
+	// Missing changes nothing, as every other setting; 0 is "follow the total retention" (#371).
+	if f.HistoryRetentionDays != nil {
+		var next *int64
+		if v := *f.HistoryRetentionDays; v != 0 {
+			next = &v
+		}
+		if !reflect.DeepEqual(cur.HistoryRetentionDays, next) {
+			cur.HistoryRetentionDays = next
+			fields = append(fields, "history_retention_days")
+		}
 	}
 	if f.BackupEnabled != nil && *f.BackupEnabled != cur.BackupEnabled {
 		cur.BackupEnabled = *f.BackupEnabled

@@ -91,9 +91,14 @@ func (s *Service) UpdateBehind(ctx context.Context) ([]AgentUpdate, error) {
 	if err != nil {
 		return nil, err
 	}
+	waiting, err := s.hostsWithPendingUpdate(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var behind []Agent
 	for _, a := range as {
-		if a.Behind && a.Connected && (a.Update == nil || isFailure(*a.Update)) {
+		// A host already planned, waiting for its wave, is not planned again.
+		if a.Behind && a.Connected && !waiting[a.Host] && (a.Update == nil || isFailure(*a.Update)) {
 			behind = append(behind, a)
 		}
 	}
@@ -220,13 +225,22 @@ func (s *Service) setUpdateState(ctx context.Context, host, state string) {
 }
 
 func (s *Service) failUpdate(ctx context.Context, id int64, host, reason string) {
+	changed := false
 	err := s.cfg.DB.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE agent_updates SET state = ?, error = ?, finished_at = ? WHERE id = ? AND state = ?`,
+		res, err := tx.ExecContext(ctx, `UPDATE agent_updates SET state = ?, error = ?, finished_at = ? WHERE id = ? AND state = ?`,
 			UpdateFailed, reason, db.FormatTime(s.cfg.Clock.Now()), id, UpdatePending)
-		return err
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		changed = n > 0
+		return nil
 	})
 	if err != nil {
 		s.cfg.Log.ErrorContext(ctx, "saving a failed update failed", "host", host, "err", err)
+	}
+	if err == nil && !changed {
+		return // the update had already settled: its state stands
 	}
 	s.setUpdateState(ctx, host, "failed: "+reason)
 	s.cfg.Log.WarnContext(ctx, "agent update failed", "host", host, "update", id, "reason", reason)
@@ -384,17 +398,15 @@ func (s *Service) autoPlan(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	tried, err := s.hostsUpdatedTo(ctx, s.cfg.Version)
+	if err != nil {
+		return
+	}
 	var behind []Agent
 	for _, a := range as {
-		if !a.Behind || !a.Connected {
-			continue
+		if a.Behind && a.Connected && !tried[a.Host] {
+			behind = append(behind, a)
 		}
-		var n int
-		if s.cfg.DB.Read().QueryRowContext(ctx, `SELECT COUNT(*) FROM agent_updates WHERE host = ? AND to_version = ?`,
-			a.Host, s.cfg.Version).Scan(&n) != nil || n > 0 {
-			continue
-		}
-		behind = append(behind, a)
 	}
 	if len(behind) == 0 {
 		return
@@ -402,6 +414,33 @@ func (s *Service) autoPlan(ctx context.Context) {
 	if _, err := s.plan(ctx, behind, len(as)); err != nil {
 		s.cfg.Log.ErrorContext(ctx, "planning automatic agent updates failed", "err", err)
 	}
+}
+
+// hostsWithPendingUpdate is the hosts that have an update planned and not yet settled.
+func (s *Service) hostsWithPendingUpdate(ctx context.Context) (map[string]bool, error) {
+	return s.hostSet(ctx, `SELECT DISTINCT host FROM agent_updates WHERE state = ?`, UpdatePending)
+}
+
+// hostsUpdatedTo is the hosts that were ever tried on a version.
+func (s *Service) hostsUpdatedTo(ctx context.Context, version string) (map[string]bool, error) {
+	return s.hostSet(ctx, `SELECT DISTINCT host FROM agent_updates WHERE to_version = ?`, version)
+}
+
+func (s *Service) hostSet(ctx context.Context, query string, arg any) (map[string]bool, error) {
+	rows, err := s.cfg.DB.Read().QueryContext(ctx, query, arg)
+	if err != nil {
+		return nil, fmt.Errorf("agentsrv: updates: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]bool{}
+	for rows.Next() {
+		var h string
+		if err := rows.Scan(&h); err != nil {
+			return nil, err
+		}
+		out[h] = true
+	}
+	return out, rows.Err()
 }
 
 const updateColumns = `id, host, from_version, to_version, wave, state, started_at, finished_at, error`

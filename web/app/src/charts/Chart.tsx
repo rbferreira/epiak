@@ -120,6 +120,24 @@ export function yRange(unit: Unit, min: number, max: number): [number, number] {
   return [Math.min(0, min), max > 0 ? max * 1.1 : 1];
 }
 
+export interface ZoomScope {
+  subject: string;
+  periodS: number;
+  range?: [number, number];
+}
+
+// shouldResetZoom tells whether a zoom no longer belongs to what the chart shows: a different
+// subject, switching between a fixed range and a rolling period, a new period when rolling, or a
+// range that jumped to another window (rather than advancing or widening as live time passes).
+export function shouldResetZoom(prev: ZoomScope, next: ZoomScope): boolean {
+  if (prev.subject !== next.subject) return true;
+  if (Boolean(prev.range) !== Boolean(next.range)) return true;
+  if (next.range && prev.range) {
+    return next.range[0] > prev.range[0] || next.range[1] < prev.range[1];
+  }
+  return !Object.is(prev.periodS, next.periodS);
+}
+
 export function Chart({ title, queries, unit, periodS, actions, height = 140, onEmpty, table = false, nameHref, limit, range, band, events, baseline }: ChartProps) {
   const { t, i18n } = useTranslation();
   const tz = useTimeZone();
@@ -137,11 +155,12 @@ export function Chart({ title, queries, unit, periodS, actions, height = 140, on
   const [tip, setTip] = useState<{ i: number; left: number; top: number } | null>(null);
   const [eventsOn, setEventsOn] = useEventsPref();
   const [baselineOn, setBaselineOn] = useState(false);
-  // A zoom belongs to the period it was made in: a new period or range takes the chart back to it.
-  const periodKey = `${periodS}|${range?.[0] ?? ""}|${range?.[1] ?? ""}`;
-  const [zoomPeriod, setZoomPeriod] = useState(periodKey);
-  if (zoomPeriod !== periodKey) {
-    setZoomPeriod(periodKey);
+  // A zoom belongs to the chart's subject and period; a fixed range advancing with time keeps it.
+  const exprs = queries.map((x) => x.expr).join("|");
+  const scope: ZoomScope = { subject: exprs, periodS, range };
+  const [zoomScope, setZoomScope] = useState<ZoomScope>(scope);
+  if (shouldResetZoom(zoomScope, scope)) {
+    setZoomScope(scope);
     setZoom(null);
   }
   // The live edge moves on purpose, once a minute, so the window (and the query key) does not
@@ -173,7 +192,6 @@ export function Chart({ title, queries, unit, periodS, actions, height = 140, on
   const [from, to] = zoom ?? range ?? [now - periodS, now];
   const step = stepFor(to - from, width || 600);
   const start = startFor(from, to, step); // the last point is at the live edge, so a new check has one
-  const exprs = queries.map((x) => x.expr).join("|");
   const q = useQuery({
     queryKey: ["chart", exprs, start, to, step],
     queryFn: ({ signal }) =>

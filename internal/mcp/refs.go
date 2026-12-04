@@ -67,7 +67,7 @@ func Refs(body []byte) (found []Found, count int) {
 	case []any:
 		count = len(x)
 	case map[string]any:
-		for _, k := range []string{"incidents", "hosts", "entries", "checks", "items", "containers"} {
+		for _, k := range []string{"incidents", "hosts", "entries", "checks", "items", "containers", "sections"} {
 			if l, ok := x[k].([]any); ok {
 				count = len(l)
 				break

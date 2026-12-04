@@ -6,8 +6,9 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { del, get, put } from "../api/client";
 import { ChoiceRow } from "../forms/ChoiceRow";
+import { Conflict } from "../forms/Conflict";
 import { NumberField } from "../forms/fields";
-import { placeError } from "../forms/useForm";
+import { useForm } from "../forms/useForm";
 import f from "./Form.module.css";
 import s from "./Host.module.css";
 
@@ -96,57 +97,84 @@ export function HostThresholds({ host, pkg, admin }: { host: string; pkg: string
   );
 }
 
+interface OverrideDraft {
+  value: number | null;
+  enabled: boolean;
+  version: number;
+}
+
+const toOverrideDraft = (o: Override): OverrideDraft => ({
+  value: o.value,
+  enabled: o.enabled,
+  version: o.own ? o.version : 0,
+});
+
 function OverrideForm({ host, threshold, current, onDone }: { host: string; threshold: Threshold; current: Override; onDone: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [value, setValue] = useState<number | null>(current.value);
-  const [enabled, setEnabled] = useState(current.enabled);
-  const [error, setError] = useState<string | null>(null);
   const path = `/thresholds/${threshold.id}/hosts/${encodeURIComponent(host)}`;
+  const [own, setOwn] = useState(current.own);
+  const reload = async () => {
+    const fresh = await get<Override>(path);
+    setOwn(fresh.own);
+    return toOverrideDraft(fresh);
+  };
+  const form = useForm(toOverrideDraft(current), reload, t("common.network_error"));
+  const d = form.draft;
   const done = async () => {
     await qc.invalidateQueries({ queryKey: ["host", host, "threshold", threshold.id] });
     onDone();
   };
   const save = async (ev: FormEvent) => {
     ev.preventDefault();
-    try {
-      await put(path, { value, enabled }, { ifMatch: current.own ? current.version : 0 });
-      await done();
-    } catch (err) {
-      const p = placeError(err, t("common.network_error"));
-      setError(Object.values(p.fields)[0] ?? p.form ?? t("form.conflict_title"));
-    }
+    const ok = await form.submit(async (draft) => {
+      const out = await put<Override>(path, { value: draft.value, enabled: draft.enabled }, { ifMatch: draft.version });
+      return out && typeof out.version === "number" ? toOverrideDraft(out) : draft;
+    });
+    if (ok) await done();
   };
   const backToPackage = async () => {
-    try {
-      await del(path, { ifMatch: current.version });
-      await done();
-    } catch (err) {
-      setError(placeError(err, t("common.network_error")).form);
-    }
+    const ok = await form.submit(async (draft) => {
+      await del(path, { ifMatch: draft.version });
+      return draft;
+    });
+    if (ok) await done();
   };
+  const formError = form.formError ?? form.errors.enabled ?? null;
   return (
     <form className={f.form} onSubmit={save}>
+      {form.conflict && (
+        <Conflict
+          mine={d}
+          theirs={form.conflict}
+          label={(k) => t("hostthresholds." + k)}
+          onReload={form.takeTheirs}
+          onOverwrite={form.keepMine}
+        />
+      )}
       <NumberField
         label={t("hostthresholds.value")}
         hint={t("hostthresholds.package_value", { value: threshold.value, unit: unitText(threshold.unit) })}
         unit={unitText(threshold.unit)}
-        value={value}
-        onChange={setValue}
+        value={d.value}
+        onChange={(v) => form.set("value", v)}
+        error={form.errors.value}
       />
-      <ChoiceRow label={t("hostthresholds.enabled")} hint={t("hostthresholds.enabled_hint")} checked={enabled} onChange={setEnabled} />
-      {error && (
+      <ChoiceRow label={t("hostthresholds.enabled")} hint={t("hostthresholds.enabled_hint")} checked={d.enabled} onChange={(v) => form.set("enabled", v)} />
+      {formError && (
         <p className={f.error} role="alert">
-          {error}
+          {formError}
         </p>
       )}
       <div className={f.buttons}>
-        <button className={f.primary}>{t("form.save")}</button>
+        <button className={f.primary} aria-busy={form.saving} disabled={form.saving}>
+          {t("form.save")}
+        </button>
         <button type="button" className={f.secondary} onClick={onDone}>
           {t("form.discard")}
         </button>
-        {current.own && (
-          <button type="button" className={f.secondary} onClick={backToPackage}>
+        {own && (
+          <button type="button" className={f.secondary} aria-busy={form.saving} disabled={form.saving} onClick={() => void backToPackage()}>
             {t("hostthresholds.back_to_package")}
           </button>
         )}

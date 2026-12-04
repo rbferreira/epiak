@@ -58,6 +58,9 @@ type Config struct {
 	Retention func(context.Context) (Retention, error)
 	// Kind tells a counter from a gauge by metric name; KindFromName when nil.
 	Kind func(name string) Kind
+	// MaxLoaded is the most samples one read of rolled-up data may hold in memory: the query
+	// limit of the settings (#377). Nil or 0: no limit.
+	MaxLoaded func() int
 }
 
 // Store owns the raw TSDB and the rollup archive.
@@ -67,6 +70,8 @@ type Store struct {
 	log   *slog.Logger
 	clock clock.Clock
 	kind  func(string) Kind
+	// maxLoaded is Config.MaxLoaded.
+	maxLoaded func() int
 
 	retention func(context.Context) (Retention, error)
 	current   atomic.Pointer[Retention] // last retention read, used by the raw deletion hook
@@ -130,7 +135,7 @@ func Open(cfg Config) (*Store, error) {
 	if cfg.Retention == nil {
 		cfg.Retention = func(context.Context) (Retention, error) { return Retention{RawDays: 15, TotalDays: 1825}, nil }
 	}
-	s := &Store{log: cfg.Log, clock: cfg.Clock, kind: cfg.Kind, retention: cfg.Retention, failed: map[windowKey]*FailingWindow{}}
+	s := &Store{log: cfg.Log, clock: cfg.Clock, kind: cfg.Kind, retention: cfg.Retention, maxLoaded: cfg.MaxLoaded, failed: map[windowKey]*FailingWindow{}}
 	ret, err := cfg.Retention(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("store: retention: %w", err)

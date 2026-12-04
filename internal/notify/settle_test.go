@@ -4,8 +4,10 @@
 package notify
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -73,6 +75,12 @@ func outageNodes() []inventory.Node {
 
 func newOutage(t *testing.T, stopClean bool, away time.Duration) *outage {
 	t.Helper()
+	return newOutageWith(t, stopClean, away, nil)
+}
+
+// newOutageWith is newOutage with the engine's notifier wrapped, when wrap is given.
+func newOutageWith(t *testing.T, stopClean bool, away time.Duration, wrap func(*Service) incident.Notifier) *outage {
+	t.Helper()
 	s, clk := newService(t)
 	s.Renderer.BaseURL = func() string { return "" } // the summary's lines as the spec writes them
 	bot := &fakeBot{}
@@ -88,7 +96,11 @@ func newOutage(t *testing.T, stopClean bool, away time.Duration) *outage {
 	}
 	start := time.Date(2026, 12, 2, 16, 6, 0, 0, time.UTC)
 	clk.Advance(start.Sub(clk.Now()))
-	eng := incident.New(s.DB, clk, slog.New(slog.NewTextHandler(io.Discard, nil)), s, nil)
+	var n incident.Notifier = s
+	if wrap != nil {
+		n = wrap(s)
+	}
+	eng := incident.New(s.DB, clk, slog.New(slog.NewTextHandler(io.Discard, nil)), n, nil)
 	s.Renderer.HostOf = eng.HostOf
 	if err := eng.Load(ctx); err != nil {
 		t.Fatal(err)
@@ -533,5 +545,42 @@ func TestSettledSentences(t *testing.T) {
 		if got := Render(r.Template(Channel{Language: tc.lang}, incident.EventSettled), vars); got != tc.want {
 			t.Errorf("%s:\n%s\nwant\n%s", tc.name, got, tc.want)
 		}
+	}
+}
+
+// failSettledOnce fails the first write of the settling's end, as a full disk would.
+type failSettledOnce struct {
+	*Service
+	failed bool
+}
+
+func (f *failSettledOnce) EnqueueSettle(ctx context.Context, tx *sql.Tx, kind string, r incident.SettleReport) error {
+	if kind == incident.EventSettled && !f.failed {
+		f.failed = true
+		return errors.New("the disk is full")
+	}
+	return f.Service.EnqueueSettle(ctx, tx, kind, r)
+}
+
+// TestTheSettlingSurvivesAFailedWrite: the write that ends the settling fails once; the next tick
+// ends it again, with its one summary, instead of an alert for each failure it held (#386).
+func TestTheSettlingSurvivesAFailedWrite(t *testing.T) {
+	var f *failSettledOnce
+	o := newOutageWith(t, false, 379*time.Second, func(s *Service) incident.Notifier {
+		f = &failSettledOnce{Service: s}
+		return f
+	})
+	o.eng.LeftOff("lab1")
+	o.eng.LeftOff("notes")
+	o.run(10*time.Minute+30*time.Second, theCase)
+	if !f.failed {
+		t.Fatal("the end of the settling was never written")
+	}
+	en, _ := o.texts()
+	if len(en) != 3 || !strings.HasPrefix(en[2], "After the stop at 15:59") {
+		t.Errorf("messages after a failed end: %d\n%s", len(en), strings.Join(en, "\n---\n"))
+	}
+	if open := o.eng.Open(); len(open) != 7 {
+		t.Errorf("open after a failed end: %d, want 7", len(open))
 	}
 }

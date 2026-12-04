@@ -4,6 +4,7 @@
 package incident
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -41,6 +42,29 @@ func TestRecoveryWindowClosesOnceAfterTheTime(t *testing.T) {
 		t.Errorf("after the window: %v", e.eng.Open())
 	}
 	if d := e.resolvedDetail(); d != `{"recovery_s":120,"resolution":"recovered"}` {
+		t.Errorf("resolved detail: %s", d)
+	}
+}
+
+// An incident closed at once because its object is stopped on purpose served no recovery window,
+// whatever passes came before it: its closing says no "after N s of passing" (#386).
+func TestASilencedCloseSaysNoRecoveryTime(t *testing.T) {
+	e := newEnv(t, recSvc(120))
+	m := &fakeMuter{muted: map[string]bool{}}
+	e.eng.SetMuter(m)
+	e.advance(30*time.Second, 10*time.Second, false, "check:1") // passing as usual
+	e.clk.Advance(10 * time.Second)
+	e.report(true, "check:1")
+	e.expect("opened:web1/svc1")
+	m.mu.Lock()
+	m.muted["check:1"] = true
+	m.mu.Unlock()
+	e.clk.Advance(10 * time.Second)
+	e.report(true, "check:1")
+	if len(e.eng.Open()) != 0 {
+		t.Fatalf("still open after the stop on purpose: %v", e.eng.Open())
+	}
+	if d := e.resolvedDetail(); strings.Contains(d, "recovery_s") {
 		t.Errorf("resolved detail: %s", d)
 	}
 }

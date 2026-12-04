@@ -66,6 +66,16 @@ type reader struct {
 	prev   map[string][]string // the series the last read wrote, by key
 }
 
+// ended reports whether the reader's run is over.
+func (r *reader) ended() bool {
+	select {
+	case <-r.done:
+		return true
+	default:
+		return false
+	}
+}
+
 func (r *reader) stop() {
 	r.cancel()
 	<-r.done
@@ -164,12 +174,14 @@ func (r *reader) read(ctx context.Context) {
 		return
 	}
 	var series SeriesResult
+	syncFailed := false
 	if err == nil {
 		var hosts map[string]string
 		if h := r.m.hooks.Sync; h != nil {
 			var serr error
 			if hosts, serr = h(ctx, r.cfg.Name, &Snapshot{At: start, Objects: objs}); serr != nil {
 				r.m.log.Error("plugin: keeping the inventory in step failed", "plugin", r.cfg.Name, "err", serr)
+				syncFailed = true
 			}
 		}
 		series = SeriesOf(r.cfg.Name, objs, hosts, MaxSeries)
@@ -182,6 +194,9 @@ func (r *reader) read(ctx context.Context) {
 		Series: len(series.Samples), SeriesDropped: series.Dropped}
 	if err != nil {
 		r.status.Health, r.status.LastError, r.status.Objects = "down", FailureReason(err), 0
+	} else if syncFailed {
+		// Its series go without their hosts: working is not what the screens may say.
+		r.status.Health, r.status.LastError = "down", i18n.Coded("plugin_sync_failed")
 	}
 	r.mu.Unlock()
 	if err != nil {
@@ -191,8 +206,10 @@ func (r *reader) read(ctx context.Context) {
 		reason := ""
 		if err != nil {
 			reason = FailureReason(err)
+		} else if syncFailed {
+			reason = i18n.Coded("plugin_sync_failed")
 		}
-		rep(Key(r.cfg.Name), err != nil, reason, start)
+		rep(Key(r.cfg.Name), err != nil || syncFailed, reason, start)
 	}
 }
 
@@ -220,6 +237,11 @@ type Manager struct {
 	log   *slog.Logger
 	hooks Hooks
 
+	// life lets one Reload or Stop run at a time: a reader one of them took out is stopped before
+	// the other looks, so Stop never returns while a reader still runs, and a new reader never
+	// overlaps the one it replaces.
+	life sync.Mutex
+
 	mu      sync.Mutex
 	base    context.Context
 	readers map[string]*reader
@@ -241,6 +263,8 @@ func (m *Manager) Start(ctx context.Context) error {
 // Reload starts, restarts or stops readers to match the stored plugins. Before Start it does
 // nothing.
 func (m *Manager) Reload(ctx context.Context) error {
+	m.life.Lock()
+	defer m.life.Unlock()
 	m.mu.Lock()
 	started := m.base != nil
 	m.mu.Unlock()
@@ -255,13 +279,24 @@ func (m *Manager) Reload(ctx context.Context) error {
 	for _, c := range cs {
 		want[c.Name] = c
 	}
+	// Readers that no longer match, or whose run ended, are taken out under the lock and stopped
+	// outside it, so that Status is not held up by a read that is ending.
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	var stale []*reader
 	for name, r := range m.readers {
-		if c, ok := want[name]; !ok || resolvedKey(c) != r.key {
-			r.stop()
+		if c, ok := want[name]; !ok || resolvedKey(c) != r.key || r.ended() {
+			stale = append(stale, r)
 			delete(m.readers, name)
 		}
+	}
+	m.mu.Unlock()
+	for _, r := range stale {
+		r.stop()
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.base == nil || m.base.Err() != nil {
+		return nil // stopped meanwhile, or the context the readers run under has ended
 	}
 	for name, c := range want {
 		if _, running := m.readers[name]; running {
@@ -291,11 +326,18 @@ func resolvedKey(c Resolved) string {
 
 // Stop ends every reader.
 func (m *Manager) Stop() {
+	m.life.Lock()
+	defer m.life.Unlock()
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	m.base = nil // sticky: a Reload after Stop starts nothing, as before Start
+	stale := make([]*reader, 0, len(m.readers))
 	for name, r := range m.readers {
-		r.stop()
+		stale = append(stale, r)
 		delete(m.readers, name)
+	}
+	m.mu.Unlock()
+	for _, r := range stale {
+		r.stop()
 	}
 }
 

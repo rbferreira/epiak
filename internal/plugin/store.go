@@ -181,6 +181,10 @@ type Store struct {
 	dir    string // <data-dir>/plugins
 	log    *slog.Logger
 
+	// installMu lets one install or delete at a time check a name and write or remove its files, so
+	// neither writes, or removes, a module another one just took.
+	installMu sync.Mutex
+
 	scanMu  sync.Mutex
 	seen    map[string]stamp // folder files already inspected
 	refused []Refused
@@ -221,11 +225,21 @@ func (s *Store) readSignature(name string) []byte {
 }
 
 func writeFile(path string, b []byte) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	_, err = f.Write(b)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), path)
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+	}
+	return err
 }
 
 // Install inspects wasm and stores it under name ("" for the name it describes), inactive. sig is
@@ -242,6 +256,8 @@ func (s *Store) Install(ctx context.Context, wasm, sig []byte, name, source stri
 	if !ValidName(name) {
 		return Config{}, &FieldError{Field: "name", Code: "invalid_name"}
 	}
+	s.installMu.Lock()
+	defer s.installMu.Unlock()
 	var exists int
 	if err := s.db.Read().QueryRowContext(ctx, `SELECT COUNT(*) FROM plugins WHERE name = ?`, name).Scan(&exists); err != nil {
 		return Config{}, fmt.Errorf("plugin: %w", err)
@@ -277,11 +293,13 @@ func (s *Store) Install(ctx context.Context, wasm, sig []byte, name, source stri
 		return err
 	})
 	if err != nil {
-		_ = os.Remove(s.modulePath(name))
-		_ = os.Remove(sigPath)
+		// A name taken meanwhile (a scan found the file first) leaves the files alone: they are
+		// the owner's now, not ours to remove.
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return Config{}, ErrNameTaken
 		}
+		_ = os.Remove(s.modulePath(name))
+		_ = os.Remove(sigPath)
 		return Config{}, fmt.Errorf("plugin: install: %w", err)
 	}
 	return s.Get(ctx, name)
@@ -328,11 +346,23 @@ func (s *Store) scan(ctx context.Context, row interface{ Scan(...any) error }) (
 		if err := json.Unmarshal(plain, &m); err != nil {
 			return c, nil, fmt.Errorf("plugin %s secrets: %w", c.Name, err)
 		}
+		// As with the plain settings above: a replaced module gets only the secrets its own
+		// description declares, never one an earlier module was given (#390).
+		for k := range m {
+			if def, ok := c.Describe.Setting(k); !ok || def.Type != TypeSecret {
+				delete(m, k)
+			}
+		}
 		for k := range m {
 			c.SecretsSet = append(c.SecretsSet, k)
 		}
 		slices.Sort(c.SecretsSet)
-		return c, plain, nil
+		kept, err := json.Marshal(m)
+		if err != nil {
+			return c, nil, fmt.Errorf("plugin %s secrets: %w", c.Name, err)
+		}
+		clear(plain)
+		return c, kept, nil
 	}
 	return c, nil, nil
 }
@@ -538,7 +568,7 @@ func normalizeValue(def SettingDef, v any) (any, error) {
 				return nil, nil
 			}
 			i, err := strconv.ParseInt(strings.TrimSpace(n), 10, 64)
-			if err != nil {
+			if err != nil || i > 1e12 || i < -1e12 {
 				return nil, errors.New("plugin_invalid_value")
 			}
 			return i, nil
@@ -647,6 +677,8 @@ func otherActiveAgent(ctx context.Context, tx *sql.Tx, name string) (string, err
 // Delete removes a plugin whose version is still version, and its module. The caller has already
 // let the inventory forget the hosts it read.
 func (s *Store) Delete(ctx context.Context, name string, version int64) error {
+	s.installMu.Lock()
+	defer s.installMu.Unlock()
 	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		if _, _, err := s.get(ctx, tx, name); err != nil {
 			return err
@@ -663,11 +695,21 @@ func (s *Store) Delete(ctx context.Context, name string, version int64) error {
 	if err != nil {
 		return err
 	}
-	_ = os.Remove(s.modulePath(name))
-	_ = os.Remove(s.modulePath(name) + pluginsign.SignatureSuffix)
+	// A module that cannot be removed would be found again at the next scan, after a restart: say so.
+	rmErr := errors.Join(removeFile(s.modulePath(name)), removeFile(s.modulePath(name)+pluginsign.SignatureSuffix))
 	s.scanMu.Lock()
 	delete(s.seen, name+".wasm")
 	s.scanMu.Unlock()
+	if rmErr != nil {
+		return fmt.Errorf("plugin: the plugin is deleted but its file was not removed: %w", rmErr)
+	}
+	return nil
+}
+
+func removeFile(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	return nil
 }
 

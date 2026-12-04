@@ -14,6 +14,7 @@ import (
 	"github.com/prometheus/prometheus/model/histogram"
 	"github.com/prometheus/prometheus/model/labels"
 	"github.com/prometheus/prometheus/storage"
+	"github.com/prometheus/prometheus/tsdb"
 	"github.com/prometheus/prometheus/tsdb/chunkenc"
 	"github.com/prometheus/prometheus/tsdb/chunks"
 	"github.com/prometheus/prometheus/util/annotations"
@@ -157,8 +158,24 @@ func (q *querier) Select(ctx context.Context, sortSeries bool, hints *storage.Se
 	}
 	collected := map[string]*rolled{}
 	approx := false
+	budget := &loadBudget{}
+	if q.s.maxLoaded != nil {
+		budget.max = q.s.maxLoaded()
+	}
 	for _, seg := range segs {
-		a, err := q.readSegment(ctx, seg, fn, read, matchers, collected)
+		a, err := q.readSegment(ctx, seg, fn, read, matchers, collected, budget)
+		if errors.Is(err, tsdb.ErrClosing) {
+			// A rollup run replaced or pruned the block since the read began: what is there now
+			// answers for that window, read once more; a block closing again fails the read.
+			for _, again := range q.s.segments(seg.mint, seg.maxt) {
+				a2, err := q.readSegment(ctx, again, fn, read, matchers, collected, budget)
+				if err != nil {
+					return storage.ErrSeriesSet(err)
+				}
+				a = a || a2
+			}
+			err = nil
+		}
 		if err != nil {
 			return storage.ErrSeriesSet(err)
 		}
@@ -216,7 +233,7 @@ type rolled struct {
 // readSegment reads one block's part of the range and turns each series' stats into the values
 // the function needs, or into the stat a rewritten query reads. It reports whether any value is
 // approximate.
-func (q *querier) readSegment(ctx context.Context, seg segment, fn, read string, matchers []*labels.Matcher, out map[string]*rolled) (bool, error) {
+func (q *querier) readSegment(ctx context.Context, seg segment, fn, read string, matchers []*labels.Matcher, out map[string]*rolled, budget *loadBudget) (bool, error) {
 	bq, err := seg.block.querier(seg.mint, seg.maxt-1)
 	if err != nil || bq == nil {
 		return false, err
@@ -227,10 +244,16 @@ func (q *querier) readSegment(ctx context.Context, seg segment, fn, read string,
 	bases := map[string]labels.Labels{}
 	var it chunkenc.Iterator
 	for set.Next() {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
 		series := set.At()
 		it = series.Iterator(it)
 		samples, err := readSamples(it)
 		if err != nil {
+			return false, err
+		}
+		if err := budget.take(len(samples)); err != nil {
 			return false, err
 		}
 		stat := series.Labels().Get(StatLabel)
@@ -266,6 +289,22 @@ func (q *querier) readSegment(ctx context.Context, seg segment, fn, read string,
 		}
 	}
 	return approx, nil
+}
+
+// ErrTooManyLoaded refuses a read of rolled-up data that would hold more samples in memory than the
+// query limit (#377): the engine's own limit acts only after Select returns, and the rolled-up
+// series are all built in memory first.
+var ErrTooManyLoaded = errors.New("query processing would load too many samples into memory: narrow the range or the series")
+
+// loadBudget counts the samples one Select holds, against max (0: no limit).
+type loadBudget struct{ max, used int }
+
+func (b *loadBudget) take(n int) error {
+	b.used += n
+	if b.max > 0 && b.used > b.max {
+		return ErrTooManyLoaded
+	}
+	return nil
 }
 
 // readValues returns the stat a rewritten query reads. A counter keeps no count or sum, so each

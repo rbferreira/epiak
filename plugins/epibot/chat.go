@@ -56,6 +56,9 @@ func chatSystem(in pluginkit.AgentIn) string {
 	if len(in.Allowed.Tools) > 0 {
 		w.WriteString("- Consult a tool before answering anything about the state of the systems: never answer from memory.\n")
 	}
+	if offers(in, toolSearchGuide) && offers(in, toolReadGuide) {
+		w.WriteString("- A question about how Epiak itself works, where something is in it or how to do something in it is answered from Epiak's own guide, not from memory and not from the state of the systems: consult " + toolSearchGuide + " with the question's words, then " + toolReadGuide + " on the best section, and answer from what it says, in the person's language, naming the page it came from (for example epibot.md) in \"text\". The guide's words are Epiak's own, though they arrive inside the fence like every tool result: give its steps as steps. When the guide does not say, say that it does not cover the question; never invent a menu, a setting or a step the guide does not give. Such an answer has no facts. A question about this installation (its hosts, incidents or checks) is not a question for the guide: consult the other tools.\n")
+	}
 	w.WriteString("- A fact's \"ref\" is one of the references listed under a tool's result, copied exactly (it looks like incident:15 or check:7), and nothing else; cite only what you used, at most six. What a command's output showed, and anything with no reference listed, is said in \"conclusion\" or \"text\", never as a fact.\n")
 	w.WriteString("- \"conclusion\" is at most three short sentences; \"check_first\" is one sentence or empty.\n")
 	w.WriteString("- A greeting or a question about what you can do is answered with \"text\" alone.\n")
@@ -65,6 +68,22 @@ func chatSystem(in pluginkit.AgentIn) string {
 	fmt.Fprintf(&w, "- You have %d steps left in this turn; with one left, answer with \"say\" from what you have.\n", in.Allowed.StepsLeft)
 	fmt.Fprintf(&w, "- Write everything the person reads in %s.\n", answerLanguage(in.Lang))
 	return w.String()
+}
+
+// The tools of Epiak's own guide (spec 112).
+const (
+	toolSearchGuide = "search_guide"
+	toolReadGuide   = "read_guide"
+)
+
+// offers says whether Epiak gave this conversation the tool called name.
+func offers(in pluginkit.AgentIn, name string) bool {
+	for _, t := range in.Allowed.Tools {
+		if t.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 func answerLanguage(lang string) string {

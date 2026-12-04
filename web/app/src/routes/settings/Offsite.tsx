@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, get, post, put } from "../../api/client";
 import { formatTime, useTimeZone } from "../../components/Time";
 import { ChoiceRow } from "../../forms/ChoiceRow";
+import { Conflict } from "../../forms/Conflict";
 import { NumberField, Select, TextField } from "../../forms/fields";
 import { changedLabels, placeError, useForm } from "../../forms/useForm";
 import f from "../Form.module.css";
@@ -26,6 +27,7 @@ export interface OffsiteState {
   saving: boolean;
   changes: string[];
   msg: { ok: boolean; text: string } | null;
+  conflict: Draft | null;
   hostKey: { fingerprint: string; type: string } | null;
   busy: boolean;
   edit: (next: Partial<Draft>) => void;
@@ -35,6 +37,8 @@ export interface OffsiteState {
   test: () => Promise<void>;
   save: () => Promise<boolean>;
   revert: () => void;
+  takeTheirs: () => void;
+  keepMine: () => void;
 }
 
 const emptyOffsite: Offsite = { kind: "none", secret_set: false, version: 0 };
@@ -45,17 +49,21 @@ export function useOffsite(): OffsiteState {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["backup-offsite"], queryFn: () => get<Offsite>("/settings/backup-offsite") });
-  const reload = async () => toDraft(await get<Offsite>("/settings/backup-offsite"));
+  const reload = async () => {
+    const fresh = await get<Offsite>("/settings/backup-offsite");
+    qc.setQueryData<Offsite>(["backup-offsite"], fresh);
+    return toDraft(fresh);
+  };
   const form = useForm(toDraft(q.data ?? emptyOffsite), reload, t("common.network_error"));
   const [testing, setTesting] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [hostKey, setHostKey] = useState<{ fingerprint: string; type: string } | null>(null);
 
   const saved = q.data;
-  const { dirty, reset } = form;
+  const { dirty, conflict, reset } = form;
   useEffect(() => {
-    if (saved && !dirty) reset(toDraft(saved));
-  }, [saved, dirty, reset]);
+    if (saved && !dirty && !conflict) reset(toDraft(saved));
+  }, [saved, dirty, conflict, reset]);
 
   const d = form.draft;
   const failure = (e: unknown) => {
@@ -112,13 +120,14 @@ export function useOffsite(): OffsiteState {
     let saveError: string | null = null;
     const ok = await form.submit(async (draft) => {
       try {
-        const out = await put<Offsite>("/settings/backup-offsite", body(draft), saved.version > 0 ? { ifMatch: saved.version } : undefined);
+        const out = await put<Offsite>("/settings/backup-offsite", body(draft), draft.version > 0 ? { ifMatch: draft.version } : undefined);
         const fresh = out && typeof out.version === "number" ? out : await get<Offsite>("/settings/backup-offsite");
         qc.setQueryData<Offsite>(["backup-offsite"], fresh);
         void qc.invalidateQueries({ queryKey: ["backup-offsite"] });
         return toDraft(fresh);
       } catch (e) {
-        saveError = failure(e);
+        const p = placeError(e, t("common.network_error"));
+        if (!p.conflict) saveError = Object.values(p.fields)[0] ?? p.form ?? t("common.network_error");
         throw e;
       }
     });
@@ -159,6 +168,7 @@ export function useOffsite(): OffsiteState {
     saving: form.saving,
     changes,
     msg,
+    conflict: form.conflict,
     hostKey,
     busy: form.saving || testing,
     edit,
@@ -168,6 +178,8 @@ export function useOffsite(): OffsiteState {
     test,
     save,
     revert,
+    takeTheirs: form.takeTheirs,
+    keepMine: form.keepMine,
   };
 }
 
@@ -210,6 +222,23 @@ export function OffsiteSection({
         <p>{t("offsite.explain")}</p>
       </div>
       <div className={`${f.form} ${f.box}`}>
+        {state.conflict && (
+          <Conflict
+            mine={d}
+            theirs={state.conflict}
+            label={(k) => {
+              const labels: Record<string, string> = {
+                kind: t("offsite.kind"),
+                s3: t("offsite.kind_s3"),
+                sftp: t("offsite.kind_sftp"),
+                secret: d.kind === "s3" ? t("offsite.secret_access_key") : d.sftp.auth === "password" ? t("offsite.password") : t("offsite.private_key"),
+              };
+              return labels[k] ?? k;
+            }}
+            onReload={state.takeTheirs}
+            onOverwrite={state.keepMine}
+          />
+        )}
         <Select
           label={t("offsite.kind")}
           value={d.kind}

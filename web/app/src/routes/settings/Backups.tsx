@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useState, type FormEvent, type MouseEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, ensureReauth, get, patch, post, PREFIX, put } from "../../api/client";
 import { Empty } from "../../components/Empty";
@@ -10,6 +10,7 @@ import { SettingsFrame } from "../../components/SettingsFrame";
 import { formatTime, useTimeZone } from "../../components/Time";
 import { ChoiceRow } from "../../forms/ChoiceRow";
 import { Confirm } from "../../forms/Confirm";
+import { Conflict } from "../../forms/Conflict";
 import { NumberField, Select, TextField } from "../../forms/fields";
 import { SaveBar } from "../../forms/SaveBar";
 import { placeError, useForm } from "../../forms/useForm";
@@ -40,7 +41,8 @@ interface Schedule {
   version: number;
 }
 
-interface ScheduleDraft extends Schedule {
+interface ScheduleDraft extends Omit<Schedule, "backup_keep"> {
+  backup_keep: number | null;
   password: string;
 }
 
@@ -145,19 +147,24 @@ function BackupSettings() {
   const qc = useQueryClient();
   const autoId = useId();
   const q = useQuery({ queryKey: ["settings"], queryFn: () => get<Schedule>("/settings") });
-  const reloadAuto = async () => toScheduleDraft(await get<Schedule>("/settings"));
+  const reloadAuto = async () => {
+    const fresh = await get<Schedule>("/settings");
+    qc.setQueryData<Schedule>(["settings"], (old) => (old ? { ...old, ...fresh } : fresh));
+    return toScheduleDraft(fresh);
+  };
   const auto = useForm(toScheduleDraft(q.data ?? emptySchedule), reloadAuto, t("common.network_error"));
   const offsite = useOffsite();
-  const [autoError, setAutoError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
   const loadedAuto = q.data;
-  const { dirty: autoDirtyRaw, reset: resetAuto } = auto;
+  const { dirty: autoDirtyRaw, conflict: autoConflict, reset: resetAuto } = auto;
   useEffect(() => {
-    if (loadedAuto && !autoDirtyRaw) resetAuto(toScheduleDraft(loadedAuto));
-  }, [loadedAuto, autoDirtyRaw, resetAuto]);
+    if (loadedAuto && !autoDirtyRaw && !autoConflict) resetAuto(toScheduleDraft(loadedAuto));
+  }, [loadedAuto, autoDirtyRaw, autoConflict, resetAuto]);
 
   const autoDirty = !!loadedAuto && auto.dirty;
+  const d = auto.draft;
+  const canSaveAuto = !autoDirty || d.backup_keep !== null;
   const dirty = autoDirty || offsite.dirty;
   const saving = auto.saving || offsite.saving;
   const leave = useUnsaved(dirty);
@@ -175,19 +182,16 @@ function BackupSettings() {
 
   const editAuto = <K extends keyof ScheduleDraft>(k: K, v: ScheduleDraft[K]) => {
     setSaved(false);
-    setAutoError(null);
     auto.set(k, v);
   };
 
   const saveAuto = async (): Promise<boolean> => {
     if (!loadedAuto || !autoDirty) return true;
-    setAutoError(null);
-    let errText: string | null = null;
     const ok = await auto.submit(async (draft) => {
       const body: Partial<Schedule> = {};
       if (draft.backup_enabled !== loadedAuto.backup_enabled) body.backup_enabled = draft.backup_enabled;
       if (draft.backup_frequency !== loadedAuto.backup_frequency) body.backup_frequency = draft.backup_frequency;
-      if (draft.backup_keep !== loadedAuto.backup_keep) body.backup_keep = draft.backup_keep;
+      if (draft.backup_keep !== null && draft.backup_keep !== loadedAuto.backup_keep) body.backup_keep = draft.backup_keep;
       if (draft.backup_dir !== loadedAuto.backup_dir) body.backup_dir = draft.backup_dir;
       let nextSchedule = loadedAuto;
       try {
@@ -202,7 +206,6 @@ function BackupSettings() {
         void qc.invalidateQueries({ queryKey: ["settings"] });
         return toScheduleDraft(nextSchedule);
       } catch (e) {
-        errText = e instanceof ApiError ? e.message : t("common.network_error");
         // If the schedule patch already succeeded before password failed, keep the new version so a
         // retry sends only the password.
         if (nextSchedule !== loadedAuto) {
@@ -212,12 +215,12 @@ function BackupSettings() {
         throw e;
       }
     });
-    if (!ok && errText) setAutoError(errText);
     return ok;
   };
 
   const save = async (ev: FormEvent) => {
     ev.preventDefault();
+    if (!canSaveAuto || !offsite.canSave) return;
     setSaved(false);
     const autoOk = autoDirty ? await saveAuto() : true;
     const offsiteOk = offsite.dirty ? await offsite.save() : true;
@@ -226,12 +229,12 @@ function BackupSettings() {
 
   const discard = () => {
     setSaved(false);
-    setAutoError(null);
     auto.revert();
     offsite.revert();
   };
 
-  const d = auto.draft;
+  const autoFieldKeys = new Set(["backup_frequency", "backup_keep", "backup_dir", "password"]);
+  const autoExtraError = auto.formError ?? Object.entries(auto.errors).find(([k]) => !autoFieldKeys.has(k))?.[1] ?? null;
   return (
     <form onSubmit={(ev) => void save(ev)} aria-label={t("settings.area.backups.title")}>
       <fieldset className={f.sections} disabled={saving}>
@@ -242,11 +245,30 @@ function BackupSettings() {
               <p>{t("backups.auto_explain")}</p>
             </div>
             <div className={`${f.form} ${f.box}`}>
+              {auto.conflict && (
+                <Conflict
+                  mine={d}
+                  theirs={auto.conflict}
+                  label={(k) => {
+                    const labels: Record<string, string> = {
+                      backup_enabled: t("backups.auto"),
+                      backup_frequency: t("backups.frequency"),
+                      backup_keep: t("backups.keep"),
+                      backup_dir: t("backups.dir"),
+                      password: t("backups.auto_password"),
+                    };
+                    return labels[k] ?? k;
+                  }}
+                  onReload={auto.takeTheirs}
+                  onOverwrite={auto.keepMine}
+                />
+              )}
               <ChoiceRow label={t("backups.auto")} checked={d.backup_enabled} onChange={(v) => editAuto("backup_enabled", v)} />
               <Select
                 label={t("backups.frequency")}
                 value={d.backup_frequency}
                 onChange={(v) => editAuto("backup_frequency", v)}
+                error={auto.errors.backup_frequency}
                 options={["hourly", "daily", "weekly"].map((x) => ({ value: x, label: t("backups.frequency_" + x) }))}
               />
               <NumberField
@@ -255,20 +277,22 @@ function BackupSettings() {
                 min={1}
                 max={365}
                 value={d.backup_keep}
-                onChange={(v) => editAuto("backup_keep", v ?? 1)}
+                onChange={(v) => editAuto("backup_keep", v)}
+                error={auto.errors.backup_keep}
               />
-              <TextField label={t("backups.dir")} hint={t("backups.dir_hint")} value={d.backup_dir} onChange={(v) => editAuto("backup_dir", v)} spellCheck={false} />
+              <TextField label={t("backups.dir")} hint={t("backups.dir_hint")} value={d.backup_dir} onChange={(v) => editAuto("backup_dir", v)} error={auto.errors.backup_dir} spellCheck={false} />
               <TextField
                 label={t("backups.auto_password")}
                 hint={t("backups.auto_password_hint")}
                 type="password"
                 value={d.password}
                 onChange={(v) => editAuto("password", v)}
+                error={auto.errors.password}
                 autoComplete="new-password"
               />
-              {autoError && (
+              {autoExtraError && (
                 <p className={f.error} role="alert">
-                  {autoError}
+                  {autoExtraError}
                 </p>
               )}
             </div>
@@ -276,7 +300,7 @@ function BackupSettings() {
         )}
         <OffsiteSection state={offsite} formatSize={size} onEdit={() => setSaved(false)} />
       </fieldset>
-      <SaveBar dirty={dirty} saving={saving} saved={saved} canSave={offsite.canSave} changes={changes} onDiscard={discard} />
+      <SaveBar dirty={dirty} saving={saving} saved={saved} canSave={canSaveAuto && offsite.canSave} changes={changes} onDiscard={discard} />
       {leave}
     </form>
   );
@@ -288,6 +312,8 @@ function BackUpNow() {
   const id = useId();
   const [chosen, setChosen] = useState<string[]>(["config", "history"]);
   const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const estimate = useQuery({
     queryKey: ["backups", "estimate", chosen.join(",")],
@@ -296,6 +322,9 @@ function BackUpNow() {
   });
   const start = async (ev: FormEvent) => {
     ev.preventDefault();
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
     setError(null);
     try {
       await post("/backups", { parts: chosen, password });
@@ -304,6 +333,9 @@ function BackUpNow() {
     } catch (e) {
       const p = placeError(e, t("common.network_error"));
       setError(Object.values(p.fields)[0] ?? p.form);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
   };
   return (
@@ -332,7 +364,9 @@ function BackUpNow() {
           </p>
         )}
         <div className={f.buttons}>
-          <button className={f.secondary}>{t("backups.start")}</button>
+          <button className={f.secondary} aria-busy={busy} disabled={busy}>
+            {t("backups.start")}
+          </button>
         </div>
       </form>
     </section>
@@ -348,9 +382,13 @@ function RestoreDialog({ from, onClose }: { from: Job | "upload"; onClose: () =>
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [done, setDone] = useState(false);
   const restore = async () => {
-    setAsking(false);
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
     setError(null);
     const body = new FormData();
     body.append("password", password);
@@ -359,9 +397,14 @@ function RestoreDialog({ from, onClose }: { from: Job | "upload"; onClose: () =>
     else if (from !== "upload") body.append("backup_id", String(from.id));
     try {
       await post("/restore", body);
+      setAsking(false);
       setDone(true);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t("common.network_error"));
+      setAsking(false);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
   };
   return (
@@ -376,7 +419,7 @@ function RestoreDialog({ from, onClose }: { from: Job | "upload"; onClose: () =>
           className={f.form}
           onSubmit={(ev) => {
             ev.preventDefault();
-            setAsking(true);
+            if (!busyRef.current) setAsking(true);
           }}
         >
           {from === "upload" && (
@@ -392,8 +435,10 @@ function RestoreDialog({ from, onClose }: { from: Job | "upload"; onClose: () =>
             </p>
           )}
           <div className={f.buttons}>
-            <button className={`${f.secondary} ${s.danger}`}>{t("backups.restore")}</button>
-            <button type="button" className={f.secondary} onClick={onClose}>
+            <button className={`${f.secondary} ${s.danger}`} aria-busy={busy} disabled={busy}>
+              {t("backups.restore")}
+            </button>
+            <button type="button" className={f.secondary} disabled={busy} onClick={onClose}>
               {t("common.cancel")}
             </button>
           </div>
@@ -405,8 +450,11 @@ function RestoreDialog({ from, onClose }: { from: Job | "upload"; onClose: () =>
         consequences={[t("backups.restore_replaces"), t("backups.restore_first"), t("tls.sessions_end")]}
         action={t("backups.restore")}
         danger
+        busy={busy}
         onConfirm={() => void restore()}
-        onCancel={() => setAsking(false)}
+        onCancel={() => {
+          if (!busyRef.current) setAsking(false);
+        }}
       />
     </div>
   );
