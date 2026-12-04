@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { objectLink, openOn, phaseGroups, phaseOf, until, viewCounts, type Listed } from "./maintenanceModel";
+import { calendarDays, dayKey, objectLink, openOn, phaseGroups, phaseOf, until, viewCounts, type Listed } from "./maintenanceModel";
 
 const now: Listed = { id: 1, object: "host:b", kind: "switch", active_now: true };
 const soon: Listed = { id: 2, object: "host:a", kind: "weekly", next_start: "2026-12-01T02:00:00Z" };
@@ -34,5 +34,28 @@ describe("maintenance views", () => {
     const t0 = Date.parse("2026-11-28T00:00:00Z");
     expect(until("2026-12-01T02:00:00Z", t0, "en")).toMatch(/^in 3 /);
     expect(until("2026-11-28T02:00:00Z", t0, "en")).toMatch(/^in 2 h/);
+  });
+});
+
+describe("maintenance calendar days", () => {
+  it("builds 30 consecutive UTC calendar days and keys runs in UTC", () => {
+    const start = new Date("2026-11-01T00:30:00Z");
+    const days = calendarDays(start, 30, "UTC");
+    expect(days).toHaveLength(30);
+    expect(days[0]?.key).toBe("2026-11-01");
+    expect(days[0]?.day).toBe(1);
+    expect(days[29]?.key).toBe("2026-11-30");
+    expect(days[29]?.day).toBe(30);
+    expect(new Set(days.map((d) => d.key)).size).toBe(30);
+    expect(dayKey(new Date("2026-11-01T00:30:00Z"), "UTC")).toBe("2026-11-01");
+    expect(dayKey(new Date("2026-10-31T23:30:00Z"), "UTC")).toBe("2026-10-31");
+  });
+
+  it("produces 30 unique consecutive local days across month and DST boundaries", () => {
+    const days = calendarDays(new Date(2026, 9, 20), 30);
+    expect(days).toHaveLength(30);
+    expect(new Set(days.map((d) => d.key)).size).toBe(30);
+    expect(days[0]?.key).toBe("2026-10-20");
+    expect(days[29]?.key).toBe("2026-11-18");
   });
 });

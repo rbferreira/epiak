@@ -49,7 +49,8 @@ export default function Insights() {
   const [params, setParams] = useSearchParams();
   const state = readState(params);
   const set = (next: Partial<State>) => setParams(writeState({ ...state, ...next }), { replace: true });
-  const utc = useTimeZone() === "UTC";
+  const timeZone = useTimeZone();
+  const utc = timeZone === "UTC";
   const tz = utc ? "utc" : Intl.DateTimeFormat().resolvedOptions().timeZone || "local";
   const now = useNow();
   const path = request(state, now, tz);
@@ -90,7 +91,7 @@ export default function Insights() {
 
       {r?.range.filtered && <p className={s.note}>{t("insights.filtered")}</p>}
       {r && !r.range.previous_from && <p className={s.note}>{t("insights.no_comparison_note")}</p>}
-      {r?.range.clamped_from && <p className={s.note}>{t("insights.clamped", { date: new Date(r.range.from).toLocaleDateString(lang) })}</p>}
+      {r?.range.clamped_from && <p className={s.note}>{t("insights.clamped", { date: new Date(r.range.from).toLocaleDateString(lang, { timeZone }) })}</p>}
 
       <div className={s.tabs}>
         <Segmented<Tab>

@@ -116,6 +116,17 @@ func (s *Store) Page(ctx context.Context, id int64) (Page, error) {
 	return p, err
 }
 
+// unsent is the scheduled page of kind built for slot whose message was never queued, false when
+// there is none (#387).
+func (s *Store) unsent(ctx context.Context, kind string, slot time.Time) (Page, bool, error) {
+	p, err := scanPage(s.DB.Read().QueryRowContext(ctx, `SELECT `+pageColumns+` FROM health_reports
+		WHERE kind = ? AND period_to = ? AND manual = 0 AND sent_to = '' ORDER BY id DESC LIMIT 1`, kind, db.FormatTime(slot)))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Page{}, false, nil
+	}
+	return p, err == nil, err
+}
+
 // Latest is the most recent report (of the kind, or of any when kind is ""), false when there is none.
 func (s *Store) Latest(ctx context.Context, kind string) (Page, bool, error) {
 	q := `SELECT ` + pageColumns + ` FROM health_reports`

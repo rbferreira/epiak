@@ -113,6 +113,8 @@ token GET /api/v1/forecasts
 token GET /api/v1/health-reports
 token POST /api/v1/health-reports
 token GET /api/v1/health-reports/{id}
+token GET /api/v1/guide/search
+token GET /api/v1/guide/sections/{id}
 token GET /api/v1/health-score
 token GET /api/v1/host-matches
 token POST /api/v1/host-matches/confirm

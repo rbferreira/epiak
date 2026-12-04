@@ -35,7 +35,7 @@ type Counts struct {
 	Knowledge     int  `json:"knowledge"`      // knowledge entries about the host
 	PinnedCharts  int  `json:"pinned_charts"`  // pinned host charts
 	PanelCharts   int  `json:"panel_charts"`   // host charts of panels
-	History       int  `json:"history"`        // action runs, agent gaps and updates
+	History       int  `json:"history"`        // action runs, agent gaps and updates, the AI's sessions, repair proposals and conversations
 	Agent         bool `json:"agent"`          // the host has an agent: it keeps its certificate
 	Vantage       bool `json:"vantage"`        // the host is one of Epiak's paths to the network
 }
@@ -193,11 +193,16 @@ func (s *Store) survey(ctx context.Context, q querier, h inventory.Host, checkID
 	if c.PanelCharts, err = count(ctx, q, `SELECT COUNT(*) FROM panel_charts WHERE kind = 'host' AND host = ?`, name); err != nil {
 		return c, nil, err
 	}
-	for _, t := range []string{"action_runs", "agent_gaps", "agent_updates"} {
+	for _, t := range []string{"action_runs", "agent_gaps", "agent_updates", "investigations", "repair_proposals"} {
 		n, err := count(ctx, q, `SELECT COUNT(*) FROM `+t+` WHERE host = ?`, name)
 		if err != nil {
 			return c, nil, err
 		}
+		c.History += n
+	}
+	if n, err := count(ctx, q, `SELECT COUNT(*) FROM conversations WHERE subject_host = ?`, name); err != nil {
+		return c, nil, err
+	} else {
 		c.History += n
 	}
 	if n, err := count(ctx, q, `SELECT COUNT(*) FROM agents WHERE host_id = ?`, h.ID); err != nil {
@@ -301,10 +306,15 @@ func move(ctx context.Context, tx *sql.Tx, from, to string, checkIDs []int64) er
 			return err
 		}
 	}
-	for _, t := range []string{"action_runs", "agent_gaps", "agent_updates"} {
+	// The AI's sessions and repair proposals follow the host too: a proposal waiting for approval
+	// reaches the host by its name (#381).
+	for _, t := range []string{"action_runs", "agent_gaps", "agent_updates", "investigations", "repair_proposals"} {
 		if err := exec(`UPDATE `+t+` SET host = ? WHERE host = ?`, to, from); err != nil {
 			return err
 		}
+	}
+	if err := exec(`UPDATE conversations SET subject_host = ? WHERE subject_host = ?`, to, from); err != nil {
+		return err
 	}
 	return vantage(ctx, tx, from, to)
 }

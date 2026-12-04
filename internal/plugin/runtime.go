@@ -324,6 +324,10 @@ func (m *Module) call(ctx context.Context, fn string, input []byte, env Env) ([]
 	if err == nil && st.failure != nil {
 		err = st.failure
 	}
+	if len(st.refused) > 0 && err == nil {
+		// The plugin ignored the refusal, so the call succeeded: the attempt is still told.
+		m.log.Warn("plugin: a request to a host that is not approved was refused", "plugin", m.name, "call", fn, "hosts", first(st.refused, 3))
+	}
 	if err != nil {
 		if len(st.refused) > 0 && !errors.Is(err, ErrTimeout) {
 			err = fmt.Errorf("%w (refused requests: %s)", err, strings.Join(first(st.refused, 3), "; "))

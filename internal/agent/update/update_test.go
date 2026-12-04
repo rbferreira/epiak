@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -127,5 +128,47 @@ func TestReasonIsCodedForTheServer(t *testing.T) {
 	}
 	if got := Reason(fail("update_download", errors.New("downloading: a|b"), "a|b")); got != "@update_download|a/b" {
 		t.Errorf("a parameter with a bar: %q", got)
+	}
+}
+
+// A previous binary left by an earlier update is replaced, and the one that ran stays as .prev.
+func TestPreviousBinaryIsReplacedByTheOneThatRan(t *testing.T) {
+	u := setup(t)
+	next := []byte("#!/bin/sh\necho connected >&3\n")
+	if err := os.WriteFile(u.Binary+".prev", []byte("older"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Apply(context.Background(), bytesDL(next), sum(next), func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	if got := content(t, u.Binary+".prev"); got != "#!/bin/sh\necho old\n" {
+		t.Errorf(".prev holds %q", got)
+	}
+	if got := content(t, u.Binary); got != string(next) {
+		t.Errorf("binary holds %q", got)
+	}
+}
+
+// When the running binary cannot be kept, the update stops before anything moves, and the .prev
+// already there stays as it was.
+func TestAFailedKeepLeavesThePreviousBinary(t *testing.T) {
+	u := setup(t)
+	next := []byte("#!/bin/sh\necho connected >&3\n")
+	if err := os.WriteFile(u.Binary+".prev", []byte("older"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A folder that is not empty where the copy is made: neither a link nor a copy can go there.
+	if err := os.MkdirAll(filepath.Join(u.Binary+".prev.tmp", "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	err := u.Apply(context.Background(), bytesDL(next), sum(next), func(string) {})
+	if Reason(err) == "" || !strings.HasPrefix(Reason(err), "@update_keep") {
+		t.Fatalf("err %v (%q)", err, Reason(err))
+	}
+	if got := content(t, u.Binary+".prev"); got != "older" {
+		t.Errorf(".prev holds %q", got)
+	}
+	if got := content(t, u.Binary); got != "#!/bin/sh\necho old\n" {
+		t.Errorf("binary holds %q", got)
 	}
 }

@@ -280,3 +280,11 @@ describe("Settings › Server SaveBar", () => {
     await waitFor(() => expect(screen.getByRole("dialog")).toHaveTextContent("form.leave_title"));
   });
 });
+
+describe("Server when the settings cannot be read", () => {
+  it("says so instead of waiting for ever", async () => {
+    getMock.mockImplementation(() => Promise.reject(new ApiError(500, "internal", "boom")));
+    mount();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+});

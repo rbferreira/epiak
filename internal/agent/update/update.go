@@ -91,17 +91,54 @@ func (u *Updater) Apply(ctx context.Context, dl Downloader, sha string, progress
 		_ = os.Remove(next)
 		return err
 	}
-	// The current binary is kept as .prev, for a person to go back by hand if they want.
-	if err := os.Rename(u.Binary, u.Binary+".prev"); err != nil {
+	// The current binary is kept as .prev, for a person to go back by hand if they want, without
+	// moving it; then one rename puts the new binary in its place: at no moment is there no binary
+	// at the path the service starts.
+	if err := keepCopy(u.Binary, u.Binary+".prev"); err != nil {
 		_ = os.Remove(next)
 		return fail("update_keep", fmt.Errorf("keeping the current agent: %w", err), err.Error())
 	}
 	if err := os.Rename(next, u.Binary); err != nil {
-		_ = os.Rename(u.Binary+".prev", u.Binary)
 		_ = os.Remove(next)
 		return fail("update_install", fmt.Errorf("installing the new agent: %w", err), err.Error())
 	}
 	return nil
+}
+
+// keepCopy makes prev a copy of bin: a hard link where the file system allows one, else a copy of
+// its bytes. The .prev already there is replaced only once the new one is complete, so a failure
+// leaves it as it was.
+func keepCopy(bin, prev string) error {
+	tmp := prev + ".tmp"
+	_ = os.Remove(tmp)
+	if err := os.Link(bin, tmp); err != nil {
+		if err := copyFile(bin, tmp); err != nil {
+			_ = os.Remove(tmp)
+			return err
+		}
+	}
+	if err := os.Rename(tmp, prev); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+func copyFile(from, to string) error {
+	in, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = in.Close() }()
+	out, err := os.OpenFile(to, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 // download writes the binary to path and checks it against sha (hex SHA-256).

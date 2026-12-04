@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { clampSeries, midTruncate, summarize, varies, withAlpha, yRange } from "./Chart";
+import { clampSeries, midTruncate, shouldResetZoom, summarize, varies, withAlpha, yRange } from "./Chart";
 import { format } from "./query";
 
 describe("withAlpha", () => {
@@ -69,5 +69,21 @@ describe("summarize", () => {
   it("marks a reference line, which gets a value and no statistics", () => {
     const [x] = summarize([{ label: "total", values: [8, 8], reference: true }], () => "--s1");
     expect(x?.reference).toBe(true);
+  });
+});
+
+describe("shouldResetZoom", () => {
+  const expr = 'epiak_check_latency_seconds{host="web1",type="ping"}';
+  it("keeps zoom when a fixed range only advances or widens with live time", () => {
+    expect(shouldResetZoom({ subject: expr, periodS: 3600, range: [1000, 4600] }, { subject: expr, periodS: 3630, range: [1000, 4630] })).toBe(false);
+    expect(shouldResetZoom({ subject: expr, periodS: 7200, range: [1000, 8200] }, { subject: expr, periodS: 7245, range: [985, 8230] })).toBe(false);
+  });
+  it("resets zoom when the subject, period, mode, or fixed window changes", () => {
+    expect(shouldResetZoom({ subject: expr, periodS: 3600, range: [1000, 4600] }, { subject: 'epiak_check_latency_seconds{host="pve1",type="ping"}', periodS: 3600, range: [1000, 4600] })).toBe(true);
+    expect(shouldResetZoom({ subject: expr, periodS: 3600 }, { subject: expr, periodS: 86400 })).toBe(true);
+    expect(shouldResetZoom({ subject: expr, periodS: 3600 }, { subject: expr, periodS: 3600 })).toBe(false);
+    expect(shouldResetZoom({ subject: expr, periodS: 3600, range: [1000, 4600] }, { subject: expr, periodS: 3600 })).toBe(true);
+    expect(shouldResetZoom({ subject: expr, periodS: 3600, range: [1000, 4600] }, { subject: expr, periodS: 3600, range: [2000, 5600] })).toBe(true);
+    expect(shouldResetZoom({ subject: expr, periodS: 3600, range: [2000, 5600] }, { subject: expr, periodS: 3600, range: [1000, 4600] })).toBe(true);
   });
 });

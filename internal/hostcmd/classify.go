@@ -255,7 +255,9 @@ func classifyArgv(argv []word, ln *line, unseen bool) Verdict {
 	}
 	// A program Epiak does not know may be one that runs another (taskset, chronic, a wrapper of the
 	// distribution): what could be a command inside its arguments is read too, and one that never
-	// runs is never, whoever carries it.
+	// runs is never, whoever carries it. A power command inside keeps its rule that it runs alone,
+	// and sudo inside is sudo (#380).
+	out := verdict(NeedsPerson, RuleUnknownProgram, "")
 	for i := 1; i < len(argv); i++ {
 		if strings.HasPrefix(argv[i].text, "-") {
 			continue
@@ -263,11 +265,14 @@ func classifyArgv(argv []word, ln *line, unseen bool) Verdict {
 		if !knownProgram(path.Base(argv[i].text)) {
 			continue
 		}
-		if v := classifyArgv(argv[i:], ln, unseen); v.Class == Never {
+		v := classifyArgv(argv[i:], ln, unseen)
+		if v.Class == Never {
 			return v
 		}
+		out.Alone = out.Alone || v.Alone
+		out.Sudo = out.Sudo || v.Sudo
 	}
-	return verdict(NeedsPerson, RuleUnknownProgram, "")
+	return out
 }
 
 // knownProgram says whether name is a program the rules know, by its name or by a pattern.

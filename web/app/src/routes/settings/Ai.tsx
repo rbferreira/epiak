@@ -12,6 +12,7 @@ import { dayTime, stamp, useTimeZone } from "../../components/Time";
 import { useNow } from "../../components/useNow";
 import { ChoiceRow } from "../../forms/ChoiceRow";
 import { Confirm } from "../../forms/Confirm";
+import { Conflict } from "../../forms/Conflict";
 import { NumberField, Select, TextField } from "../../forms/fields";
 import { SaveBar } from "../../forms/SaveBar";
 import { SecretField } from "../../forms/SecretField";
@@ -121,13 +122,16 @@ function AiForm({
   const ids = { provider: useId(), features: useId(), hosts: useId(), cap: useId(), mcp: useId() };
 
   // Provider draft
-  const reloadProvider = async () =>
-    toProviderDraft(await get<Provider>("/ai/provider").catch((e: unknown) => (e instanceof ApiError && e.status === 404 ? null : Promise.reject(e))));
+  const reloadProvider = async () => {
+    const fresh = await get<Provider>("/ai/provider").catch((e: unknown) => (e instanceof ApiError && e.status === 404 ? null : Promise.reject(e)));
+    qc.setQueryData<Provider | null>(["ai", "provider"], fresh);
+    return toProviderDraft(fresh);
+  };
   const provForm = useForm(toProviderDraft(provider), reloadProvider, t("common.network_error"));
-  const { dirty: provDirty, reset: resetProv } = provForm;
+  const { dirty: provDirty, conflict: provConflict, reset: resetProv } = provForm;
   useEffect(() => {
-    if (!provDirty) resetProv(toProviderDraft(provider));
-  }, [provider, provDirty, resetProv]);
+    if (!provDirty && !provConflict) resetProv(toProviderDraft(provider));
+  }, [provider, provDirty, provConflict, resetProv]);
   const [tested, setTested] = useState<TestResult | null>(null);
   const [provActionBusy, setProvActionBusy] = useState(false);
   const [provActionError, setProvActionError] = useState<string | null>(null);
@@ -139,20 +143,28 @@ function AiForm({
   const [savingFeatures, setSavingFeatures] = useState(false);
 
   // Monthly cap draft
-  const reloadCap = async () => toCapDraft(await get<CapStatus>("/ai/cap"));
+  const reloadCap = async () => {
+    const fresh = await get<CapStatus>("/ai/cap");
+    qc.setQueryData<CapStatus>(["ai", "cap"], fresh);
+    return toCapDraft(fresh);
+  };
   const capForm = useForm(toCapDraft(cap), reloadCap, t("common.network_error"));
-  const { dirty: capDirtyRaw, reset: resetCap } = capForm;
+  const { dirty: capDirtyRaw, conflict: capConflict, reset: resetCap } = capForm;
   useEffect(() => {
-    if (cap && !capDirtyRaw) resetCap(toCapDraft(cap));
-  }, [cap, capDirtyRaw, resetCap]);
+    if (cap && !capDirtyRaw && !capConflict) resetCap(toCapDraft(cap));
+  }, [cap, capDirtyRaw, capConflict, resetCap]);
 
   // MCP server draft
-  const reloadMcp = async () => toMcpDraft(await get<McpSettings>("/settings"));
+  const reloadMcp = async () => {
+    const fresh = await get<McpSettings>("/settings");
+    qc.setQueryData<McpSettings>(["settings"], (old) => (old ? { ...old, ...fresh } : fresh));
+    return toMcpDraft(fresh);
+  };
   const mcpForm = useForm(toMcpDraft(settings), reloadMcp, t("common.network_error"));
-  const { dirty: mcpDirtyRaw, reset: resetMcp } = mcpForm;
+  const { dirty: mcpDirtyRaw, conflict: mcpConflict, reset: resetMcp } = mcpForm;
   useEffect(() => {
-    if (settings && !mcpDirtyRaw) resetMcp(toMcpDraft(settings));
-  }, [settings, mcpDirtyRaw, resetMcp]);
+    if (settings && !mcpDirtyRaw && !mcpConflict) resetMcp(toMcpDraft(settings));
+  }, [settings, mcpDirtyRaw, mcpConflict, resetMcp]);
 
   const [saved, setSaved] = useState(false);
 
@@ -246,7 +258,7 @@ function AiForm({
 
     if (provForm.dirty) {
       const ok = await provForm.submit(async (draft) => {
-        const out = await put<Provider>("/ai/provider", providerBody(draft), provider ? { ifMatch: provider.version } : {});
+        const out = await put<Provider>("/ai/provider", providerBody(draft), draft.version > 0 ? { ifMatch: draft.version } : {});
         qc.setQueryData<Provider | null>(["ai", "provider"], out);
         void qc.invalidateQueries({ queryKey: ["ai"] });
         return toProviderDraft(out);
@@ -330,6 +342,18 @@ function AiForm({
             <p>{t("ai.provider_explain")}</p>
           </div>
           <div className={`${f.form} ${f.box}`}>
+            {provForm.conflict && (
+              <Conflict
+                mine={pd}
+                theirs={provForm.conflict}
+                label={(k) => {
+                  const labels: Record<string, string> = { kind: t("ai.kind"), base_url: t("ai.base_url"), model: t("ai.model"), key: t("ai.key") };
+                  return labels[k] ?? k;
+                }}
+                onReload={provForm.takeTheirs}
+                onOverwrite={provForm.keepMine}
+              />
+            )}
             <Select
               label={t("ai.kind")}
               value={pd.kind}
@@ -417,6 +441,15 @@ function AiForm({
               <p>{t("ai.cap_explain")}</p>
             </div>
             <div className={`${f.form} ${f.box}`}>
+              {capForm.conflict && (
+                <Conflict
+                  mine={capForm.draft}
+                  theirs={capForm.conflict}
+                  label={(k) => (k === "monthly_tokens" ? t("ai.cap_field") : k)}
+                  onReload={capForm.takeTheirs}
+                  onOverwrite={capForm.keepMine}
+                />
+              )}
               <div className={c.capBlock} data-state={cap.state}>
                 <p className={c.capValue}>
                   {cap.monthly_tokens > 0
@@ -476,6 +509,15 @@ function AiForm({
             <p>{t("ai.mcp_explain")}</p>
           </div>
           <div className={`${f.form} ${f.box}`}>
+            {mcpForm.conflict && (
+              <Conflict
+                mine={mcpForm.draft}
+                theirs={mcpForm.conflict}
+                label={(k) => (k === "mcp_enabled" ? t("ai.mcp_on") : k)}
+                onReload={mcpForm.takeTheirs}
+                onOverwrite={mcpForm.keepMine}
+              />
+            )}
             <ChoiceRow
               label={t("ai.mcp_on")}
               hint={t("ai.mcp_on_hint")}

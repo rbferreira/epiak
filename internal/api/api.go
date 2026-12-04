@@ -229,6 +229,7 @@ func (a *API) Register() {
 	a.registerAvailability()
 	a.registerHeartbeats()
 	a.registerInsights()
+	a.registerGuide() // spec 112
 	a.registerHealthScore()
 	a.registerHealth() // spec 087
 	a.registerPorts()  // spec 087, part 2

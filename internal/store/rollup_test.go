@@ -4,6 +4,7 @@
 package store
 
 import (
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
@@ -215,9 +216,17 @@ func TestInterruptedWritesAreDiscarded(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(f.archiveDir, "01ABC.tmp-for-creation"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	// A power cut that left a side file empty (#369): the block is put aside, Epiak starts.
+	damaged := f.s.arch.List(0)[1]
+	if err := os.WriteFile(filepath.Join(damaged.dir, sidecarName), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	f.open(t)
-	if got := len(f.s.arch.List(-1)); got != n-1 {
-		t.Fatalf("after reopen: %d blocks, want %d", got, n-1)
+	if got := len(f.s.arch.List(-1)); got != n-2 {
+		t.Fatalf("after reopen: %d blocks, want %d", got, n-2)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(f.archiveDir), damagedDir, filepath.Base(damaged.dir))); err != nil {
+		t.Errorf("the damaged block was not kept aside: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(f.archiveDir, "01ABC.tmp-for-creation")); !os.IsNotExist(err) {
 		t.Error("temporary directory not removed")
@@ -226,7 +235,7 @@ func TestInterruptedWritesAreDiscarded(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := len(f.s.arch.List(-1)); got != n {
-		t.Fatalf("after the next run: %d blocks, want %d (the lost window rebuilt)", got, n)
+		t.Fatalf("after the next run: %d blocks, want %d (the lost windows rebuilt)", got, n)
 	}
 }
 
@@ -402,5 +411,71 @@ func TestReadCountAndSum(t *testing.T) {
 		if gotN != wantN || gotSum != wantSum {
 			t.Errorf("%s: count %v sum %v, want %v and %v", c.name, gotN, gotSum, wantN, wantSum)
 		}
+	}
+}
+
+// TestRolledUpReadsAreBounded: a read of rolled-up data that would hold more samples than the query
+// limit is refused before it fills the memory (#377); within the limit it answers as before.
+func TestRolledUpReadsAreBounded(t *testing.T) {
+	f := newFixture(t)
+	f.rollAndReopen(t)
+	from := f.now.Add(-35 * day)
+	mint, maxt := from.UnixMilli(), from.Add(day).UnixMilli()-1
+	count := func() (int, error) {
+		q, err := f.s.Queryable().Querier(mint, maxt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = q.Close() }()
+		set := q.Select(ctx, true, &storage.SelectHints{Start: mint, End: maxt, Func: "avg_over_time"},
+			labels.MustNewMatcher(labels.MatchEqual, "__name__", "temp"))
+		n := 0
+		for set.Next() {
+			samples, err := readSamples(set.At().Iterator(nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			n += len(samples)
+		}
+		return n, set.Err()
+	}
+	n, err := count()
+	if err != nil || n == 0 {
+		t.Fatalf("without a limit: %d samples, %v", n, err)
+	}
+	f.s.maxLoaded = func() int { return 10 }
+	if _, err := count(); !errors.Is(err, ErrTooManyLoaded) {
+		t.Errorf("over the limit: %v, want ErrTooManyLoaded", err)
+	}
+	f.s.maxLoaded = func() int { return 10_000_000 }
+	if m, err := count(); err != nil || m != n {
+		t.Errorf("within the limit: %d samples, %v; want %d", m, err, n)
+	}
+}
+
+// TestADamagedBlockIsNeverDeleted: a damaged block that cannot be moved aside (here, a file stands
+// where the folder for damaged blocks would go) is left in place and not read; nothing is deleted.
+func TestADamagedBlockIsNeverDeleted(t *testing.T) {
+	base := t.TempDir()
+	archive := filepath.Join(base, "rollups")
+	block := filepath.Join(archive, "01DAMAGED")
+	if err := os.MkdirAll(block, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(block, sidecarName), []byte("{half"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(base, damagedDir), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a, err := OpenArchive(archive, quiet())
+	if err != nil {
+		t.Fatalf("a damaged block stopped the start: %v", err)
+	}
+	if got := len(a.List(-1)); got != 0 {
+		t.Errorf("the damaged block was read: %d blocks", got)
+	}
+	if _, err := os.Stat(filepath.Join(block, sidecarName)); err != nil {
+		t.Errorf("the damaged block was deleted: %v", err)
 	}
 }

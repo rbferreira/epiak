@@ -137,7 +137,7 @@ export default function Availability() {
 
   const run = async () => {
     const job = gate.current.begin();
-    const [from, to] = bounds(range, Date.now());
+    const [from, to] = bounds(range, Date.now(), tz);
     const list = all.filter((o) => picked.has(o.key));
     if (list.length === 0) {
       setRows(null);
@@ -177,7 +177,7 @@ export default function Availability() {
   useEffect(() => {
     latest.current = run;
   });
-  const key = [JSON.stringify(range), withMaintenance, [...picked].sort().join(",")].join("|");
+  const key = [JSON.stringify(range), withMaintenance, [...picked].sort().join(","), tz ?? ""].join("|");
   useEffect(() => {
     if (!objects.isSuccess) return;
     const id = setTimeout(() => void latest.current(), 250);

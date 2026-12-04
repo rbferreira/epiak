@@ -14,6 +14,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rbferreira/epiak/internal/agent/collect"
 	"github.com/rbferreira/epiak/internal/agent/runner"
@@ -97,33 +98,28 @@ func (r *Runner) Run(ctx context.Context, runID int64, name, param string) {
 	r.log.Info("running a diagnostic", "diagnostic", name, "run", runID)
 	r.report(ctx, agentproto.ActionResult{RunID: runID, State: agentproto.ActionRunning})
 	res := r.run(ctx, Timeout, prog, args...)
-	out := agentproto.ActionResult{RunID: runID, State: agentproto.ActionDone, Output: res.Output}
-	switch {
-	case res.TimedOut:
-		out.State = agentproto.ActionTimedOut
-	case res.Err != nil:
-		out.Output = res.Err.Error()
-		fallthrough
-	default:
-		code := res.ExitCode
-		out.ExitCode = &code
-	}
+	out := res.ActionResult(runID)
 	if name == agentproto.DiagProcesses {
 		out.Output = firstLines(out.Output, processLines)
 	}
-	if len(out.Output) > agentproto.DiagnosticOutputMax {
-		out.Output = out.Output[:agentproto.DiagnosticOutputMax]
-	}
+	out.Output = cutUTF8(out.Output, agentproto.DiagnosticOutputMax)
 	r.log.Info("diagnostic finished", "diagnostic", name, "run", runID, "state", out.State, "exit_code", res.ExitCode)
 	r.report(ctx, out)
 }
 
 func (r *Runner) report(ctx context.Context, res agentproto.ActionResult) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	if err := r.send.Results(ctx, agentproto.Results{Actions: []agentproto.ActionResult{res}}); err != nil {
-		r.log.Warn("reporting a diagnostic failed", "run", res.RunID, "err", err)
+	runner.Report(ctx, r.send, r.log, "a diagnostic", res)
+}
+
+// cutUTF8 keeps at most max bytes of s, ending on a whole character.
+func cutUTF8(s string, max int) string {
+	if len(s) <= max {
+		return s
 	}
+	for max > 0 && !utf8.RuneStart(s[max]) {
+		max--
+	}
+	return s[:max]
 }
 
 // firstLines keeps the first n lines of s.

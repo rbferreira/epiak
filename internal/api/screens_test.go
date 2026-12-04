@@ -57,10 +57,19 @@ func TestEveryWriteHasAScreen(t *testing.T) {
 			t.Errorf("%s: listed in screens.json but not a write route", w)
 			continue
 		}
-		src, err := os.ReadFile(filepath.Join(filepath.Dir(screensFile), "..", file))
-		if err != nil {
-			t.Errorf("%s: %v", w, err)
-			continue
+		// "screen.tsx + shared.tsx": the screen names the route and hands it to a component it
+		// shares with another screen, which sends it.
+		files := strings.Split(file, " + ")
+		var src, screen []byte
+		for i, f := range files {
+			b, err := os.ReadFile(filepath.Join(filepath.Dir(screensFile), "..", f))
+			if err != nil {
+				t.Errorf("%s: %v", w, err)
+			}
+			if i == 0 {
+				screen = b
+			}
+			src = append(src, b...)
 		}
 		method, path, _ := strings.Cut(w, " ")
 		if !callOf[method].Match(src) {
@@ -70,6 +79,9 @@ func TestEveryWriteHasAScreen(t *testing.T) {
 			if part != "" && !strings.HasPrefix(part, "{") && !strings.Contains(string(src), part) {
 				t.Errorf("%s: %s does not name %q", w, file, part)
 			}
+		}
+		if len(files) > 1 && !strings.Contains(string(screen), strings.Split(strings.TrimPrefix(path, "/"), "/")[0]) {
+			t.Errorf("%s: %s, the screen, does not name the route", w, files[0])
 		}
 	}
 	if len(missing) > 0 {

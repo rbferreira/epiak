@@ -184,8 +184,10 @@ func (s *Store) renameHostTx(ctx context.Context, tx *sql.Tx, from, to string, v
 	if _, err := tx.ExecContext(ctx, `UPDATE maintenance SET object = ? WHERE object = ?`, "host:"+to, "host:"+from); err != nil {
 		return nil, fmt.Errorf("inventory: rename windows: %w", err)
 	}
+	// A name the host had before keeps the time it was first left: the oldest is the host's first
+	// name, which what follows it across renames is keyed by (#388).
 	if _, err := tx.ExecContext(ctx, `INSERT INTO host_aliases (alias, host_id, renamed_at) VALUES (?, ?, ?)
-		ON CONFLICT (alias) DO UPDATE SET renamed_at = excluded.renamed_at`, from, cur.ID, now); err != nil {
+		ON CONFLICT (alias) DO NOTHING`, from, cur.ID, now); err != nil {
 		return nil, fmt.Errorf("inventory: rename alias: %w", err)
 	}
 	return changed, nil

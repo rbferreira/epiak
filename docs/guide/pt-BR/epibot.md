@@ -44,6 +44,13 @@ quantos ficaram. Quando nada do que ele pode consultar responde à pergunta, ele
 O que ele pode consultar é o que **você** pode ler: ele trabalha com o seu papel, nunca com mais.
 O Epibot de um observador lê e não roda comando nenhum.
 
+Uma pergunta sobre o próprio Epiak ("como eu te dou acesso a um host?", "onde eu mudo a
+retenção?") é respondida por este guia, que vai dentro do binário e por isso é sempre o da versão
+que você usa. O Epibot procura nele, lê a seção, responde na sua língua e diz de que página veio.
+Quando o guia não cobre a pergunta, ele diz isso em vez de adivinhar um menu ou um ajuste. As
+mesmas duas leituras, `search_guide` e `read_guide`, são oferecidas a um cliente MCP (veja
+[A causa provável e a IA](ai.md)).
+
 Um passo, da sua mensagem até a resposta, tem limites: no máximo 8 consultas, 6 comandos e
 3 minutos. Quando um limite encerra um passo, a conversa diz qual.
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, del, get, patch, post } from "../api/client";
 import { changePassword, meKey, useMe } from "../api/session";
@@ -65,6 +65,8 @@ export default function MySettings() {
   const ownBars = lookHasOwnBars(look.look);
   const [prefSaved, setPrefSaved] = useState(false);
   const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pwBusy, setPwBusy] = useState(false);
+  const pwBusyRef = useRef(false);
 
   const prefs = useMutation({
     mutationFn: (body: { language?: string; utc?: boolean }) => patch(`/users/${me?.id}`, body, { ifMatch: me?.version }),
@@ -95,12 +97,16 @@ export default function MySettings() {
 
   const submitPassword = async (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
+    if (pwBusyRef.current) return;
     const form = ev.currentTarget;
     const d = new FormData(form);
     if (d.get("next") !== d.get("confirm")) {
       setPwMsg({ ok: false, text: t("password.mismatch") });
       return;
     }
+    pwBusyRef.current = true;
+    setPwBusy(true);
+    setPwMsg(null);
     try {
       await changePassword(String(d.get("current")), String(d.get("next")), revokeTokens);
       form.reset();
@@ -108,6 +114,9 @@ export default function MySettings() {
       setPwMsg({ ok: true, text: t("settings.password_changed") });
     } catch (e) {
       setPwMsg({ ok: false, text: e instanceof ApiError ? e.message : t("common.network_error") });
+    } finally {
+      pwBusyRef.current = false;
+      setPwBusy(false);
     }
   };
 
@@ -305,7 +314,9 @@ export default function MySettings() {
               </p>
             )}
             <div className={f.buttons}>
-              <button className={f.secondary}>{t("password.submit")}</button>
+              <button className={f.secondary} aria-busy={pwBusy} disabled={pwBusy}>
+                {t("password.submit")}
+              </button>
             </div>
           </form>
         </section>

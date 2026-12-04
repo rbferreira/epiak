@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -208,9 +209,14 @@ type TestResult struct {
 }
 
 // probe is the Test's fixed command (Epiak's own text, not a model's): who the user is, whether
-// sudo works without a password, and the system.
-const probe = `id -un; id -u; if sudo -n true >/dev/null 2>&1; then echo yes; else echo no; fi; uname -srm; ` +
+// sudo works without a password, and the system. Its errors are dropped: the answer is read line by
+// line, and a warning on standard error would move the lines (#383).
+const probe = `exec 2>/dev/null; id -un; id -u; if sudo -n true >/dev/null 2>&1; then echo yes; else echo no; fi; uname -srm; ` +
 	`sed -n 's/^PRETTY_NAME=//p' /etc/os-release | tr -d '"'`
+
+// uidLine is the second line of the probe's answer, the user's number: anything else is not read as
+// "not root".
+var uidLine = regexp.MustCompile(`^[0-9]+$`)
 
 // ErrRootUser is a Test that found the user to be root: root cannot be held to "only diagnose".
 var ErrRootUser = errors.New("hostaccess: the user is root")
@@ -259,7 +265,7 @@ func (s *Store) Test(ctx context.Context, id int64, host string) (TestResult, er
 		return TestResult{}, err
 	}
 	lines := strings.Split(strings.TrimSpace(o.Text), "\n")
-	if len(lines) < 4 {
+	if len(lines) < 4 || !uidLine.MatchString(strings.TrimSpace(lines[1])) {
 		return TestResult{}, fmt.Errorf("the host answered the test with %q", clip(o.Text, 200))
 	}
 	if strings.TrimSpace(lines[1]) == "0" {

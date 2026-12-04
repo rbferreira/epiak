@@ -233,6 +233,16 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		return err
 	}
 	defer func() { _ = database.Close() }()
+	// The loops that write to the database run on bgCtx and are waited for before it closes, on a
+	// stop and on the restart after a restore alike, so none writes to a closed database (#389).
+	bgCtx, stopBackground := context.WithCancel(context.WithoutCancel(ctx))
+	var background sync.WaitGroup
+	// Every way out of run, an early error too, waits for the loops before the database closes.
+	defer func() { stopBackground(); background.Wait() }()
+	goBackground := func(fn func(context.Context)) {
+		background.Add(1)
+		go func() { defer background.Done(); fn(bgCtx) }()
+	}
 	// Spec 111: the time since the run before ended is an absence of Epiak's, kept as history.
 	if a, ok := absence.FromStart(previous, clk.Now()); ok {
 		if err := absence.Record(ctx, database, a); err != nil {
@@ -274,12 +284,41 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		return err
 	}
 	auditLog := audit.New(database, clk)
-	go auditLog.RunPruner(ctx, historyRetention(store), func(err error) { log.Error("audit pruning failed", "err", err) })
+	goBackground(func(ctx context.Context) {
+		auditLog.RunPruner(ctx, historyRetention(store), func(err error) { log.Error("audit pruning failed", "err", err) })
+	})
+
+	// Settings change only through the API and a configuration import, and both end in mon.apply:
+	// they are read there, not on every check run (the benchmark of ADR-0011 found a query per run),
+	// every query or every heartbeat tick (#386). Filled below, before anything reads them.
+	var cached atomic.Pointer[settings.Settings]
+	// The zone is loaded from disk by Location, so it is cached with the settings (improvement 1).
+	var cachedZone atomic.Pointer[time.Location]
 
 	metrics := selfmon.New()
+	// The collector is made after the storage it writes to; the rollups ask it what an exporter
+	// declared a metric to be, a counter without _total included (#386).
+	var collectorFor atomic.Pointer[collect.Manager]
 	series, err := tsstore.Open(tsstore.Config{
+		Kind: func(name string) tsstore.Kind {
+			if c := collectorFor.Load(); c != nil {
+				switch c.Type(name) {
+				case "counter", "histogram":
+					return tsstore.Counter
+				case "gauge":
+					return tsstore.Gauge
+				}
+			}
+			return tsstore.KindFromName(name)
+		},
 		RawDir: filepath.Join(cfg.dataDir, "tsdb"), ArchiveDir: filepath.Join(cfg.dataDir, "rollups"),
 		Log: log, Registerer: metrics.Registry, Clock: clk, Retention: storeRetention(store),
+		MaxLoaded: func() int {
+			if s := cached.Load(); s != nil {
+				return int(s.QueryMaxSamples)
+			}
+			return 0
+		},
 	})
 	if err != nil {
 		return err
@@ -293,6 +332,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		}
 		return int(s.DefaultSeriesLimit)
 	})
+	collectorFor.Store(collector)
 	collector.AddBuiltin(metrics.Registry, time.Minute)
 	collectCtx, stopCollect := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopCollect()
@@ -308,20 +348,16 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 			_ = auditLog.Record(ctx, audit.Entry{ActorKind: audit.ActorSystem, ActorName: "discovery", Action: action, Object: object, Detail: detail})
 		}}
 	backups := &backup.Service{DataDir: cfg.dataDir, DB: database, Metrics: series, Settings: store, Clock: clk, Log: log,
-		Offsite: &offsite.Copier{Store: offsiteStore, Log: log}}
+		Offsite: &offsite.Copier{Store: offsiteStore, Log: log}, Stop: collectCtx.Done()}
+	backups.CleanInterrupted(ctx) // before the server can start a backup
 	automaticDone := make(chan struct{})
 	go func() { backups.RunAutomatic(collectCtx); close(automaticDone) }()
 	restart := make(chan struct{}, 1)
 	aliases := &hostalias.Map{} // the names renamed hosts had (spec 036), filled once the inventory is open
-	engine := query.New(query.WithAliases(series.Queryable(), aliases), queryLimits(store), log)
+	engine := query.New(query.WithAliases(series.Queryable(), aliases), queryLimits(store, &cached), log)
 	engine.Observe = metrics.ObserveQuery
 
 	// Spec 002: checks, incidents and notifications.
-	// Settings change only through the API and a configuration import, and both end in mon.apply:
-	// they are read there, not on every check run (the benchmark of ADR-0011 found a query per run).
-	var cached atomic.Pointer[settings.Settings]
-	// The zone is loaded from disk by Location, so it is cached with the settings (improvement 1).
-	var cachedZone atomic.Pointer[time.Location]
 	refresh := func(ctx context.Context) error {
 		s, err := store.Get(ctx)
 		if err != nil {
@@ -671,7 +707,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	var monitors sync.WaitGroup
 	evaluator.Resume(incidents.OpenRootNames(incident.SelfAppearing)) // open threshold incidents carry on after a restart
 	// Spec 046: the external heartbeat pings only while the engine loop runs; it is off by default.
-	heartbeats := &heartbeat.Sender{Store: store, Alive: incidents.Alive, Clock: clk, Log: log}
+	heartbeats := &heartbeat.Sender{Store: store, Current: current, Alive: incidents.Alive, Clock: clk, Log: log}
 	// Spec 056: predicted filesystem thresholds, in memory, read by the panel only.
 	forecaster := &forecast.Forecaster{Query: engine, Clock: clk, Log: log,
 		Watches: func(ctx context.Context) ([]forecast.Watch, error) {
@@ -696,23 +732,25 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 			}
 			return out, nil
 		},
-		Eligible: func(ctx context.Context, pkg, host string) bool {
-			if aliases.Current(host) != host {
-				return false
-			}
-			if disabled, err := inv.DisabledHosts(ctx); err != nil || disabled[host] {
-				return false
+		Eligible: func(ctx context.Context) func(pkg, host string) bool {
+			none := func(string, string) bool { return false }
+			disabled, err := inv.DisabledHosts(ctx)
+			if err != nil {
+				return none
 			}
 			hs, err := inv.ListHosts(ctx)
 			if err != nil {
-				return false
+				return none
 			}
+			pkgOf := make(map[string]string, len(hs))
 			for _, h := range hs {
-				if h.Name == host {
-					return h.Package != nil && *h.Package == pkg
+				if h.Package != nil {
+					pkgOf[h.Name] = *h.Package
 				}
 			}
-			return false
+			return func(pkg, host string) bool {
+				return aliases.Current(host) == host && !disabled[host] && pkgOf[host] == pkg && pkg != ""
+			}
 		},
 		HostOf: func(ctx context.Context) map[string]string {
 			out := map[string]string{}
@@ -796,12 +834,15 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		}
 	}()
 	if cfg.demo == nil { // spec 111: once, the absences of before this version, from the check series
-		go lookBack(ctx, &absence.LookBack{DB: database, Samples: engine, Oldest: func() (time.Time, bool) {
-			if o := series.Overview().RawOldest; o != nil {
-				return *o, true
-			}
-			return time.Time{}, false
-		}}, clk.Now(), log)
+		started := clk.Now()
+		goBackground(func(ctx context.Context) {
+			lookBack(ctx, &absence.LookBack{DB: database, Samples: engine, Oldest: func() (time.Time, bool) {
+				if o := series.Overview().RawOldest; o != nil {
+					return *o, true
+				}
+				return time.Time{}, false
+			}}, started, log)
+		})
 	}
 
 	srv := server.New(log, catalog)
@@ -913,7 +954,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	} else if n > 0 {
 		log.Info("conversations a restart left working were put back to idle", "count", n)
 	}
-	go func() { // conversations are kept 30 days after their last entry
+	goBackground(func(ctx context.Context) { // conversations are kept 30 days after their last entry
 		t := clk.NewTicker(24 * time.Hour)
 		defer t.Stop()
 		for {
@@ -926,20 +967,22 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 			case <-t.C():
 			}
 		}
-	}()
+	})
 	if err := investigations.Interrupted(ctx); err != nil {
 		log.Error("closing the AI's interrupted sessions failed", "err", err)
 	}
-	go investigations.RunAuto(ctx, 15*time.Second, func(ctx context.Context, id int64, host string) bool {
-		if incidents.FromSettling(id) {
-			return false
-		}
-		h, err := inv.GetHost(ctx, host)
-		return err == nil && !h.Disabled && !h.StoppedNormal
+	goBackground(func(ctx context.Context) {
+		investigations.RunAuto(ctx, 15*time.Second, func(ctx context.Context, id int64, host string) bool {
+			if incidents.FromSettling(id) {
+				return false
+			}
+			h, err := inv.GetHost(ctx, host)
+			return err == nil && !h.Disabled && !h.StoppedNormal
+		})
 	})
-	go finder.run(ctx)
-	go aiRunner.Run(ctx)
-	go assist.RunSummaries(ctx)
+	goBackground(finder.run)
+	goBackground(aiRunner.Run)
+	goBackground(assist.RunSummaries)
 	// Spec 044: the health report and the weekly check-up; both are off until an administrator
 	// switches them on in Settings.
 	healthStore := &healthreport.Store{DB: database, Clock: clk}
@@ -953,8 +996,8 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 			return keep
 		}}
 	assist.HealthUser = healthReports.LatestMarkdown
-	go healthReports.Run(ctx)
-	go func() { // call records follow the incidents' history (ADR-0007)
+	goBackground(healthReports.Run)
+	goBackground(func(ctx context.Context) { // call records follow the incidents' history (ADR-0007)
 		t := clk.NewTicker(24 * time.Hour)
 		defer t.Stop()
 		for {
@@ -975,13 +1018,13 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 			case <-t.C():
 			}
 		}
-	}()
+	})
 	drafter = &knowledge.Drafter{Store: kstore, Catalog: catalog, Graph: incidents.Graph, Threshold: draftThreshold,
 		Reason: renderer.Reason, Name: renderer.Name, Audit: auditLog, Log: log, Held: watches.HeldLine,
 		Changed: func(id int64) { hub.Publish(events.Event{Type: events.Knowledge, Data: map[string]int64{"id": id}}) }}
 	// The watches tell the drafter when a fix held: they start once it exists (review of spec 090,
 	// finding 8).
-	go watches.Run(ctx)
+	goBackground(watches.Run)
 	incidents.Observe(func(ev events.Event) {
 		hub.Publish(ev)
 		finder.observe(ev)
@@ -991,17 +1034,17 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 			assist.Nudge()
 		}
 	})
-	go func() { // draft titles written before names were worded (once, then nothing left to do)
+	goBackground(func(ctx context.Context) { // draft titles written before names were worded (once, then nothing left to do)
 		if n, err := drafter.WordTitles(ctx); err != nil && ctx.Err() == nil {
 			log.Error("wording knowledge draft titles failed", "err", err)
 		} else if n > 0 {
 			log.Info("knowledge draft titles reworded", "count", n)
 		}
-	}()
-	go drafter.Run(ctx)
+	})
+	goBackground(drafter.Run)
 	panelStore := panels.New(database, clk)
 	statusStore := statuspages.New(database, clk)
-	go func() { // revoked panel accesses are kept 90 days for the audit, then deleted
+	goBackground(func(ctx context.Context) { // revoked panel accesses are kept 90 days for the audit, then deleted
 		t := clk.NewTicker(24 * time.Hour)
 		defer t.Stop()
 		for {
@@ -1020,7 +1063,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 			case <-t.C():
 			}
 		}
-	}()
+	})
 	restAPI := &api.API{Server: srv, Auth: authn, Audit: auditLog, Settings: store, Certs: certs, TrustedProxies: cfg.trustedProxies,
 		Targets: targetStore, Collect: collector, Backups: backups, Clock: clk, Log: log,
 		DB: database, Inventory: inv, Windows: windows, Checks: scheduler, Engine: incidents, Channels: channels,
@@ -1105,6 +1148,8 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	plugReaders.Stop()
 	stopCollect()
 	<-rollupsDone // a rollup block being written is finished or abandoned before closing
+	stopBackground()
+	background.Wait()
 	<-automaticDone
 	backups.Wait()
 	if err := series.Close(); err != nil {
@@ -1154,12 +1199,18 @@ func storeRetention(store *settings.Store) func(context.Context) (tsstore.Retent
 	}
 }
 
-// queryLimits reads the query limits from the settings at each query (ADR-0010).
-func queryLimits(store *settings.Store) func(context.Context) (query.Limits, error) {
+// queryLimits gives the query limits of the settings at each query (ADR-0010): those kept in
+// memory once loaded (#386), read from the store before.
+func queryLimits(store *settings.Store, cached *atomic.Pointer[settings.Settings]) func(context.Context) (query.Limits, error) {
 	return func(ctx context.Context) (query.Limits, error) {
-		s, err := store.Get(ctx)
-		if err != nil {
-			return query.Limits{}, err
+		var s settings.Settings
+		if c := cached.Load(); c != nil {
+			s = *c
+		} else {
+			var err error
+			if s, err = store.Get(ctx); err != nil {
+				return query.Limits{}, err
+			}
 		}
 		return query.Limits{
 			Timeout:     time.Duration(s.QueryTimeoutS) * time.Second,

@@ -9,6 +9,18 @@ export function useTimeZone(enabled = true): string | undefined {
   return useMe(enabled).data?.utc ? "UTC" : undefined;
 }
 
+// usableZone is the time zone when the browser knows it, and undefined (the browser's own) when it
+// does not, as while a zone name is being typed.
+export function usableZone(timeZone?: string): string | undefined {
+  if (!timeZone) return undefined;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone });
+    return timeZone;
+  } catch {
+    return undefined;
+  }
+}
+
 // formatTime is a full date and time, as a tooltip or a timeline shows it.
 export function formatTime(iso: string, lang: string, timeZone?: string): string {
   return new Intl.DateTimeFormat(lang, {
@@ -16,6 +28,11 @@ export function formatTime(iso: string, lang: string, timeZone?: string): string
     timeStyle: "medium",
     timeZone,
   }).format(new Date(iso)) + (timeZone === "UTC" ? " UTC" : "");
+}
+
+// formatDay is the date alone, "Dec 15, 2026", in the zone the screen shows times in.
+export function formatDay(iso: string, lang: string, timeZone?: string): string {
+  return new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeZone }).format(new Date(iso));
 }
 
 // stamp is a full date and time with the zone it is in, "13 Nov 2026, 05:54:10 GMT-3" or "… UTC":

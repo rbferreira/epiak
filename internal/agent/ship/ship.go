@@ -45,6 +45,10 @@ func (s *Shipper) Send(ctx context.Context, rec buffer.Record) {
 	if s.Buffer.Empty() {
 		err := s.Client.Write(ctx, rec.Batch)
 		if s.done(err) {
+			if err == nil {
+				// The buffer is empty and the data went live: nothing says it is unavailable now.
+				s.Buffer.ClearFailed()
+			}
 			return
 		}
 	}
@@ -132,14 +136,14 @@ func (s *Shipper) drain(ctx context.Context) bool {
 
 // reportGaps tells the server what the buffer had to drop.
 func (s *Shipper) reportGaps(ctx context.Context) {
-	gaps := s.Buffer.TakeGaps()
+	gaps := s.Buffer.Gaps()
 	if len(gaps) == 0 {
 		return
 	}
 	if err := s.Client.Results(ctx, agentproto.Results{Gaps: gaps}); err != nil {
-		s.Buffer.ReturnGaps(gaps)
 		return
 	}
+	s.Buffer.GapsReported(gaps)
 	for _, g := range gaps {
 		s.Log.Warn("buffered metrics were dropped: the server was unreachable for longer than the buffer holds",
 			"from", g.From, "to", g.To, "samples", g.Samples)

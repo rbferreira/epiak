@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"regexp"
 	"slices"
@@ -176,6 +177,9 @@ func ParseDescribe(raw []byte) (*Describe, error) {
 	dec := json.NewDecoder(strings.NewReader(string(raw)))
 	if err := dec.Decode(&d); err != nil {
 		return nil, refuse(CodeBadDescribe, "describe did not answer JSON of the right shape: %v", err)
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, refuse(CodeBadDescribe, "describe answered more than one JSON document")
 	}
 	if err := d.Validate(); err != nil {
 		return nil, err

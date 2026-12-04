@@ -935,6 +935,9 @@ func (e *Engine) Report(key string, failing bool, reason string, at time.Time) {
 		if strings.HasPrefix(reason, "@threshold|") {
 			s.passWhy = reason // what came back, with its value, for the closing sentence (spec 099)
 		}
+		// Only a window actually served is said in the closing sentence: an ordinary pass, or a
+		// silenced end, says no "after N s of passing" (#386).
+		s.recoveredS = 0
 		if n.RecoverS > 0 && !silenced {
 			// Silenced, it ends at once: stopped is normal, there is no recovery to wait out.
 			// The failure ends only after the object has passed for the whole recovery time. After a
@@ -944,6 +947,7 @@ func (e *Engine) Report(key string, failing bool, reason string, at time.Time) {
 				if at.Sub(s.passSince) < recoverAfter(n) {
 					return nil
 				}
+				s.recoveredS = n.RecoverS
 			case wasConfirmed:
 				s.recovering, s.passSince = true, at
 				return nil
@@ -951,7 +955,6 @@ func (e *Engine) Report(key string, failing bool, reason string, at time.Time) {
 				s.failing, s.confirmed, s.recovering, s.passSince = true, true, true, at
 				return nil
 			}
-			s.recoveredS = n.RecoverS
 		}
 		s.failing, s.confirmed, s.waiting, s.released, s.recovering, s.waited = false, false, false, false, false, false
 		if wasFailing && !wasConfirmed && n.MicroOutages {

@@ -31,6 +31,16 @@ type writer struct {
 
 	touched map[int64]*incident // incidents written in t, announced to the observer after the commit
 	held    map[string]bool     // objects that joined or left an incident's impacts in t
+	// undo puts back what fn changed in memory beyond the incidents (which restore reloads) when
+	// the write fails: the settling, for one (#386).
+	undo []func()
+}
+
+// rollBack runs the undo steps, the last first.
+func (w *writer) rollBack() {
+	for i := len(w.undo) - 1; i >= 0; i-- {
+		w.undo[i]()
+	}
 }
 
 // hold records that key's impacted state may have changed: an object becomes impacted when its
@@ -91,10 +101,12 @@ func (e *Engine) write(ctx context.Context, fn func(*writer) error) error {
 		if w.t != nil {
 			err = errors.Join(err, w.t.Rollback())
 		}
+		w.rollBack()
 		e.restore(ctx)
 		return err
 	}
 	if err := w.t.Commit(); err != nil {
+		w.rollBack()
 		e.restore(ctx)
 		return fmt.Errorf("incident: commit: %w", err)
 	}

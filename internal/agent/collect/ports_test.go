@@ -89,3 +89,31 @@ func TestPortsCollectorsAreSkippedWhereNotKnown(t *testing.T) {
 		t.Fatalf("collectors that were not given are refused instead of skipped: %v", err)
 	}
 }
+
+// A package may name updates without system: epiak_system_source is described only by the system
+// collector, so updates alone must still gather, source line included.
+func TestUpdatesWithoutSystemStillGathers(t *testing.T) {
+	c, err := New(slog.New(slog.DiscardHandler), Paths{Proc: "testdata/proc", Sys: "testdata/sys", Root: "testdata", Textfile: "testdata/textfile"}, fakeUnits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sys := system.New(system.Options{Root: t.TempDir(), Kmsg: "-"})
+	c.SetSystem(sys.System(), sys.Updates())
+	if err := c.Apply(agentproto.Package{ID: "p", Version: 1, Collectors: []string{Updates}}); err != nil {
+		t.Fatal(err)
+	}
+	c.mu.Lock()
+	reg := c.reg
+	c.mu.Unlock()
+	mfs, err := reg.Gather()
+	if err != nil {
+		t.Fatalf("gathering updates without system: %v", err)
+	}
+	found := false
+	for _, mf := range mfs {
+		found = found || mf.GetName() == "epiak_system_source"
+	}
+	if !found {
+		t.Error("no epiak_system_source for updates")
+	}
+}

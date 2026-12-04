@@ -277,3 +277,25 @@ func TestBufferSurvivesARestart(t *testing.T) {
 		t.Errorf("after restart: %d records", len(left))
 	}
 }
+
+// TestBufferAvailableAgainAfterLiveDataFlows: a write that failed once does not keep the buffer
+// unavailable for ever when it is empty and the server takes the live data.
+func TestBufferAvailableAgainAfterLiveDataFlows(t *testing.T) {
+	r := newRig(t, buffer.Options{})
+	if err := os.RemoveAll(r.dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(r.dir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.srv.set(false)
+	r.collect(0, 1)
+	if st, _ := r.buf.State(); st != agentproto.BufferUnavailable {
+		t.Fatalf("state with no disk: %s", st)
+	}
+	r.srv.set(true)
+	r.collect(1, 1)
+	if st, _ := r.buf.State(); st != agentproto.BufferOK {
+		t.Errorf("state after live data flowed: %s", st)
+	}
+}

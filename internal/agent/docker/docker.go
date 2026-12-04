@@ -16,6 +16,8 @@ package docker
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -29,6 +31,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/rbferreira/epiak/internal/agent/report"
 	"github.com/rbferreira/epiak/internal/agentproto"
 )
 
@@ -85,10 +88,10 @@ type Collector struct {
 	track  map[string]*tracked
 	saved  savedState
 	dirty  bool
-	report *agentproto.ContainerReport // the last round's list
-	sent   *agentproto.ContainerReport
 
-	sendMu sync.Mutex // one report in flight at a time
+	// Latest holds the last round's list until the server has taken it: Pending, MarkSent,
+	// Report, Reconnected and Resend are its.
+	report.Latest[agentproto.ContainerReport]
 }
 
 // conn is one engine socket: its client, its version and whether its last failure was logged.
@@ -176,56 +179,6 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	for _, m := range c.round() {
 		ch <- m
 	}
-}
-
-// Pending is the container list when it changed since it was last marked sent, nil otherwise.
-func (c *Collector) Pending() *agentproto.ContainerReport {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.report == nil || c.report == c.sent {
-		return nil
-	}
-	return c.report
-}
-
-// MarkSent records that r reached the server. A list that is no longer the current one is not
-// recorded: the newer one is still to be sent.
-func (c *Collector) MarkSent(r *agentproto.ContainerReport) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if r == c.report {
-		c.sent = r
-	}
-}
-
-// Report sends the pending list with send and marks it sent when that succeeds. Reports do not
-// overlap: one called while another is in flight returns at once, the next round sends what is
-// pending then, so a slow server never piles up senders or lets an older list land after a newer.
-func (c *Collector) Report(ctx context.Context, send func(context.Context, *agentproto.ContainerReport) error) {
-	if !c.sendMu.TryLock() {
-		return
-	}
-	defer c.sendMu.Unlock()
-	if r := c.Pending(); r != nil && send(ctx, r) == nil {
-		c.MarkSent(r)
-	}
-}
-
-// Reconnected sends the list again after a connection: the server may not have it. It waits for a
-// report in flight first, which would otherwise mark the list sent after the request to resend.
-func (c *Collector) Reconnected(ctx context.Context, send func(context.Context, *agentproto.ContainerReport) error) {
-	c.sendMu.Lock()
-	c.Resend()
-	c.sendMu.Unlock()
-	c.Report(ctx, send)
-}
-
-// Resend makes the next Pending return the list again: after a connection, the server may not
-// have it.
-func (c *Collector) Resend() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.sent = nil
 }
 
 // round reads the engine once. No socket: no series at all, the collector is off on this host.
@@ -560,9 +513,7 @@ func (c *Collector) read(ctx context.Context, now time.Time) ([]prometheus.Metri
 	}
 	rep := &agentproto.ContainerReport{Version: agentproto.ContainerReportVersion, Engine: engine,
 		EngineVersion: c.sel.engine.Version, At: now, CgroupV2: v2, Containers: out, Omitted: omitted}
-	if !sameReport(c.report, rep) {
-		c.report = rep
-	}
+	c.Set(rep, reportFingerprint(rep))
 	if !eventsOK && !first {
 		c.o.Log.Debug("the engine's events could not be read; exits are inferred from start times", "socket", c.sel.socket)
 	}
@@ -918,14 +869,13 @@ func project(v view) agentproto.Container {
 	return out
 }
 
-// sameReport compares two lists, not the time they were read.
-func sameReport(a, b *agentproto.ContainerReport) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	x, y := *a, *b
-	x.At, y.At = time.Time{}, time.Time{}
-	return reflect.DeepEqual(x, y)
+// reportFingerprint says what a list says, not the time it was read.
+func reportFingerprint(r *agentproto.ContainerReport) string {
+	x := *r
+	x.At = time.Time{}
+	body, _ := json.Marshal(x)
+	sum := sha256.Sum256(body)
+	return hex.EncodeToString(sum[:8])
 }
 
 // savedFor is the state file's entry of a container, created when new.

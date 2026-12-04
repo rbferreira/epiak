@@ -18,7 +18,9 @@ import { onUnauthorized } from "./api/client";
 import { LiveProvider, useLive } from "./api/live";
 import { useMe } from "./api/session";
 import { languages, pickLanguage, setLanguage } from "./i18n";
+import { Crashed, ErrorBoundary } from "./components/ErrorBoundary";
 import { Layout } from "./components/Layout";
+import { PerPage } from "./components/PerPage";
 import { Reauth } from "./components/Reauth";
 import { LiveBadge } from "./components/Status";
 import Login from "./routes/Login";
@@ -126,13 +128,17 @@ function RequireAdmin({ children }: { children: ReactNode }) {
 // Shell is the frame of the signed-in screens. It stays mounted across them, so the event stream
 // is opened once, not at every navigation.
 function Shell() {
+  const { pathname, key } = useLocation();
   return (
     <RequireUser>
       <LiveProvider onBye={onBye}>
         <Layout status={<LiveNow />}>
-          <Suspense fallback={<Loading />}>
-            <Outlet />
-          </Suspense>
+          {/* A screen that fails to draw keeps the menu; another screen starts over (#372). */}
+          <ErrorBoundary key={pathname} resetKey={key}>
+            <Suspense fallback={<Loading />}>
+              <Outlet />
+            </Suspense>
+          </ErrorBoundary>
         </Layout>
       </LiveProvider>
     </RequireUser>
@@ -196,7 +202,7 @@ function Root() {
 // A data router, so that a form with unsaved changes can hold a navigation (spec 006, R4).
 const router = createBrowserRouter(
   createRoutesFromElements(
-    <Route element={<Root />}>
+    <Route element={<Root />} errorElement={<Crashed />}>
       <Route path="/login" element={<Login />} />
       <Route path="/panel" element={<Panel />} />
       <Route path="/status" element={<StatusPage />} />
@@ -206,7 +212,7 @@ const router = createBrowserRouter(
       <Route element={<Shell />}>
         <Route path="/" element={<Overview />} />
         <Route path="/incidents" element={<Incidents />} />
-        <Route path="/incidents/:id" element={<Incident />} />
+        <Route path="/incidents/:id" element={<PerPage param="id"><Incident /></PerPage>} />
         <Route path="/conversations" element={<Agent />} />
         <Route path="/conversations/:id" element={<Agent />} />
         <Route path="/knowledge" element={<Knowledge />} />
@@ -257,7 +263,7 @@ const router = createBrowserRouter(
         <Route path="/network-map" element={<NetworkMap />} />
         <Route path="/settings/status-pages" element={<Moved to={statusPagesAddress} />} />
         <Route path="/settings/routing" element={<SettingsRouting />} />
-        <Route path="/hosts/:name" element={<Host />} />
+        <Route path="/hosts/:name" element={<PerPage param="name"><Host /></PerPage>} />
         <Route path="/hosts/:name/containers/:container" element={<Container />} />
         <Route path="/checks/:id" element={<Check />} />
         <Route path="*" element={<NotFound />} />
@@ -268,8 +274,10 @@ const router = createBrowserRouter(
 
 export function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }

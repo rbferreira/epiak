@@ -332,3 +332,75 @@ func TestTheReferencesOfAResultAreListed(t *testing.T) {
 		t.Errorf("a result with no reference does not say so:\n%s", user)
 	}
 }
+
+// guideIn is a person asking how Epiak works, with the two guide tools given (spec 112).
+func guideIn() pluginkit.AgentIn {
+	in := chatIn(pluginkit.LangPTBR, pluginkit.RoleOperator)
+	in.Subject = pluginkit.AgentSubject{}
+	in.Allowed.Tools = []pluginkit.AgentTool{
+		{Name: "search_guide", What: "Search Epiak's own guide.", Args: json.RawMessage(`{"type":"object","properties":{"q":{"type":"string"}}}`)},
+		{Name: "read_guide", What: "One section of Epiak's own guide, whole.", Args: json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"}}}`)},
+		{Name: "list_incidents", What: "the incidents of a host"}}
+	in.History = []pluginkit.AgentTurn{{Role: pluginkit.TurnPerson, Text: "como eu te dou acesso a um host?"}}
+	return in
+}
+
+// SC-003: a question about Epiak leads to search_guide, then read_guide, then an answer that names
+// the page. The model is scripted: the test checks what the plugin asks and what it hands on.
+func TestAGuideQuestionGoesThroughSearchThenReadThenAnAnswerNamingThePage(t *testing.T) {
+	in := guideIn()
+	first := turn(in)
+	if first.AskModel == nil {
+		t.Fatalf("%+v", first)
+	}
+	for _, want := range []string{"search_guide", "read_guide", "Epiak's own guide", "naming the page", "never invent a menu, a setting or a step",
+		"Brazilian Portuguese"} {
+		if !strings.Contains(first.AskModel.System, want) {
+			t.Errorf("the instructions do not carry %q:\n%s", want, first.AskModel.System)
+		}
+	}
+
+	// The model searches.
+	out := turn(answered(in, `{"consult":{"tool":"search_guide","args":{"q":"acesso a um host"}}}`, 1))
+	if kindOf(out) != "consult" || out.Consult.Tool != "search_guide" {
+		t.Fatalf("step 1: %+v", out)
+	}
+	in.History = append(in.History, pluginkit.AgentTurn{Role: pluginkit.TurnTool, Name: "search_guide",
+		Args:   out.Consult.Args,
+		Result: fenced(`{"sections":[{"id":"pt-BR/epibot.md#olhar-dentro-de-um-host","page":"epibot.md","heading":"Olhar dentro de um host"}],"total":1}`)})
+
+	// It reads the best section.
+	step2 := turn(in)
+	if step2.AskModel == nil || !strings.Contains(step2.AskModel.User, "pt-BR/epibot.md#olhar-dentro-de-um-host") {
+		t.Fatalf("the search result did not reach the model: %+v", step2)
+	}
+	out = turn(answered(in, `{"consult":{"tool":"read_guide","args":{"id":"pt-BR/epibot.md#olhar-dentro-de-um-host"}}}`, 1))
+	if kindOf(out) != "consult" || out.Consult.Tool != "read_guide" || !strings.Contains(string(out.Consult.Args), "olhar-dentro-de-um-host") {
+		t.Fatalf("step 2: %+v", out)
+	}
+	in.History = append(in.History, pluginkit.AgentTurn{Role: pluginkit.TurnTool, Name: "read_guide", Args: out.Consult.Args,
+		Result: fenced(`{"id":"pt-BR/epibot.md#olhar-dentro-de-um-host","text":"Ajustes > IA > Acesso a hosts"}`)})
+
+	// It answers, naming the page.
+	answer := `{"say":{"text":"Em Ajustes > IA > Acesso a hosts você cria um acesso. Fonte: epibot.md, \"Olhar dentro de um host\"."}}`
+	out = turn(answered(in, answer, 1))
+	if kindOf(out) != "say" || !strings.Contains(out.Say.Text, "epibot.md") || len(out.Say.Facts) != 0 {
+		t.Fatalf("step 3: %+v", out)
+	}
+	if u := turn(in).AskModel.User; !strings.Contains(u, "Ajustes > IA > Acesso a hosts") {
+		t.Errorf("the section did not reach the model:\n%s", u)
+	}
+}
+
+// The rule is given only where the tools are: nobody is told to consult a tool they were not given.
+func TestTheGuideRuleIsOnlyWhereTheGuideToolsAre(t *testing.T) {
+	in := guideIn()
+	in.Allowed.Tools = in.Allowed.Tools[2:]
+	if s := turn(in).AskModel.System; strings.Contains(s, "search_guide") || strings.Contains(s, "Epiak's own guide") {
+		t.Errorf("the guide is named where its tools are not given:\n%s", s)
+	}
+	in.Allowed.Tools = guideIn().Allowed.Tools[:1] // search without read
+	if s := turn(in).AskModel.System; strings.Contains(s, "naming the page") {
+		t.Errorf("the rule is given with one of the two tools:\n%s", s)
+	}
+}

@@ -221,6 +221,75 @@ func TestRestoreWithoutHistoryKeepsCurrentHistory(t *testing.T) {
 	}
 }
 
+// TestRestoreFinishesWhatAStartLeftHalfway: a start that stopped after swapping the database (a
+// power cut, a failed history copy) is finished by the next one, which never puts the restored
+// database aside and still carries the history of the one it replaced (#363).
+func TestRestoreFinishesWhatAStartLeftHalfway(t *testing.T) {
+	src := newInstall(t)
+	src.audit(t, "source-history")
+	if err := src.db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE settings SET public_url = 'https://web1.example.com' WHERE id = 1`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	j := src.backupNow(t, KindManual, PartConfig)
+
+	dst := newInstall(t)
+	dst.audit(t, "local-history")
+	dst.close()
+	f, _ := os.Open(j.File)
+	defer func() { _ = f.Close() }()
+	if _, err := Stage(dst.dir, f, password); err != nil {
+		t.Fatal(err)
+	}
+	// What the first start did before it stopped: the aside folder chosen, the database swapped.
+	staging := filepath.Join(dst.dir, stagingDir)
+	if _, err := asideDir(dst.dir, staging, time.Now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(staging, asideNote))
+	aside := filepath.Join(dst.dir, string(raw))
+	for _, n := range []string{"epiak.db", "epiak.db-wal", "epiak.db-shm"} {
+		if err := moveIfExists(filepath.Join(dst.dir, n), filepath.Join(aside, n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Rename(filepath.Join(staging, "epiak.db"), filepath.Join(dst.dir, "epiak.db")); err != nil {
+		t.Fatal(err)
+	}
+
+	if applied, err := ApplyPending(ctx, dst.dir, time.Now(), slog.New(slog.DiscardHandler)); err != nil || !applied {
+		t.Fatalf("the second start: %v %v", applied, err)
+	}
+	conn, err := db.OpenFile(filepath.Join(dst.dir, "epiak.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	var action string
+	if err := conn.QueryRow(`SELECT action FROM audit_log`).Scan(&action); err != nil || action != "local-history" {
+		t.Errorf("history after the finished restore: %q %v", action, err)
+	}
+	var url string
+	if err := conn.QueryRow(`SELECT public_url FROM settings WHERE id = 1`).Scan(&url); err != nil || url != "https://web1.example.com" {
+		t.Errorf("the configuration in place is not the restored one: %q %v", url, err)
+	}
+	entries, _ := os.ReadDir(dst.dir)
+	n := 0
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "pre-restore-") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d aside folders, want the one the first start chose", n)
+	}
+	if _, err := os.Stat(filepath.Join(aside, "secret.key")); err != nil {
+		t.Errorf("the previous key was not put aside: %v", err)
+	}
+}
+
 func TestRestoreRefusesBadFiles(t *testing.T) {
 	src := newInstall(t)
 	j := src.backupNow(t, KindManual, PartConfig)
@@ -329,6 +398,63 @@ func TestAutomaticBackups(t *testing.T) {
 	in.svc.Wait()
 	if st, _ := in.svc.Automatic(ctx); !st.Failing || st.LastError == "" {
 		t.Errorf("failure not visible: %+v", st)
+	}
+
+	// A failed backup is tried again an hour later, not a whole period later (#370).
+	_ = in.svc.automaticOnce(ctx)
+	s, _ = in.sets.Get(ctx)
+	s.BackupDir = filepath.Join(in.dir, "backups")
+	if _, err := in.sets.Update(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if err := in.svc.automaticOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := in.db.Read().QueryRowContext(ctx, `SELECT COUNT(*) FROM backup_jobs WHERE kind = 'automatic'`).Scan(&ran); err != nil || ran != 4 {
+		t.Fatalf("automatic jobs right after the failure: %d, want 4 (no retry within the hour) %v", ran, err)
+	}
+	in.clk.Advance(retryAfter + time.Second)
+	if err := in.svc.automaticOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := in.svc.Automatic(ctx); st.Failing {
+		t.Errorf("the retry an hour later did not run: %+v", st)
+	}
+}
+
+// TestInterruptedBackupIsCleaned: what a process that stopped during a backup left is ended and
+// removed at the next start (#370).
+func TestInterruptedBackupIsCleaned(t *testing.T) {
+	in := newInstall(t)
+	if err := in.db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO backup_jobs (kind, parts, state, estimated_bytes, started_at) VALUES ('manual', '["config"]', 'running', 1, ?)`,
+			db.FormatTime(in.clk.Now()))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	stage := filepath.Join(in.dir, ".backup-stage-123")
+	if err := os.MkdirAll(stage, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stage, "epiak.db"), []byte("copy"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(in.dir, "backups")
+	_ = os.MkdirAll(dir, 0o700)
+	tmp := filepath.Join(dir, "epiak-manual-20261204T010203Z"+Extension+".tmp")
+	if err := os.WriteFile(tmp, []byte("half"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	in.svc.CleanInterrupted(ctx)
+	var state, msg string
+	if err := in.db.Read().QueryRowContext(ctx, `SELECT state, IFNULL(error, '') FROM backup_jobs`).Scan(&state, &msg); err != nil || state != "failed" || msg == "" {
+		t.Errorf("the interrupted job: %q %q %v", state, msg, err)
+	}
+	for _, p := range []string{stage, tmp} {
+		if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s was left: %v", filepath.Base(p), err)
+		}
 	}
 }
 

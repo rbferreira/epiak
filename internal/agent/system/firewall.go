@@ -353,9 +353,6 @@ func (f *Firewall) readDir(dir string, names []string, suffix string, seen map[s
 	var enabled *bool
 	for _, n := range want {
 		path := dir + "/" + n
-		if dir == "/etc" {
-			path = "/etc/" + n
-		}
 		cf, ok, err := f.readFile(filepath.Join(real, n), path)
 		if err != nil {
 			return nil, nil, false, err

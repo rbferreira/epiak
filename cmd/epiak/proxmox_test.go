@@ -104,6 +104,51 @@ func TestStoppedGuestsOnPurposeAreInMaintenance(t *testing.T) {
 	if stopped.Active("host:win11", at) || reports["host:win11"] != "@proxmox_stopped_ran" {
 		t.Errorf("win11 ran and stopped: maintenance %v, reported %q", stopped.Active("host:win11", at), reports["host:win11"])
 	}
+
+	// A token that lost its rights reads the node and no guest: nothing is deleted (#364).
+	empty := *snap
+	empty.Guests = nil
+	if err := sync(ctx, "lab", &empty); err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []string{"win11", "dns", "web"} {
+		if _, err := inv.GetHost(ctx, h); err != nil {
+			t.Errorf("%s after a read without guests: %v", h, err)
+		}
+	}
+	// A token that lost its rights on the nodes reads guests and no node: the node stays too.
+	noNodes := *snap
+	noNodes.Nodes = nil
+	if err := sync(ctx, "lab", &noNodes); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inv.GetHost(ctx, "pve1"); err != nil {
+		t.Errorf("the node after a read without nodes: %v", err)
+	}
+	// A read that has guests again but not one of them removes that one, as before.
+	fewer := *snap
+	fewer.Guests = snap.Guests[1:]
+	if err := sync(ctx, "lab", &fewer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inv.GetHost(ctx, "win11"); err == nil {
+		t.Error("a guest gone from a full read was kept")
+	}
+}
+
+func TestEmptied(t *testing.T) {
+	known := map[string]string{"node/pve1": "pve1", "qemu/102": "win11"}
+	for _, c := range []struct {
+		machines, others int
+		want             bool
+	}{{1, 1, false}, {1, 0, true}, {0, 1, true}, {2, 3, false}} {
+		if got := emptied(known, "node/", c.machines, c.others); got != c.want {
+			t.Errorf("emptied(%d nodes, %d guests) = %v", c.machines, c.others, got)
+		}
+	}
+	if emptied(map[string]string{"node/pve1": "pve1"}, "node/", 1, 0) {
+		t.Error("a cluster with no guest yet reads no guest: that is not a loss")
+	}
 }
 
 // A guest whose state comes from the cluster waits two reads after its node is back; a guest with

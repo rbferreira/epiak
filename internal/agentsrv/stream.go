@@ -83,7 +83,9 @@ func (s *Service) stream(w http.ResponseWriter, r *http.Request, host string) {
 	// The host's package follows the hello (spec 005, research R4): an agent that restarted, or a
 	// server that did, agree again on what is collected.
 	if req, ok := s.packageRequest(r.Context(), host, st.collectors); ok {
-		st.send <- req // the channel is new and buffered: this never waits
+		if s.sendOn(st, req) != nil {
+			return // the stream is stuck or was replaced; the agent will connect again
+		}
 	}
 	s.cfg.Log.InfoContext(r.Context(), "agent connected", "host", host, "version", version, "arch", arch)
 	for {
@@ -221,7 +223,6 @@ func (s *Service) heartbeat(w http.ResponseWriter, r *http.Request, host string)
 		case agentproto.BufferOK, agentproto.BufferBuffering, agentproto.BufferUnavailable:
 			l.buffer = hb.Buffer
 		}
-		l.bufferedBytes = hb.BufferedBytes
 		// The report of services and diagnostics comes together; a host that runs none of the known
 		// services sends an empty list, which the encoding leaves out, so the diagnostics decide.
 		if hb.Services != nil || hb.Diagnostics != nil {

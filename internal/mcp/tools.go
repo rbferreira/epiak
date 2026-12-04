@@ -240,6 +240,23 @@ var Tools = []Tool{
 			}
 			return c.get(ctx, "/insights", q)
 		}},
+	{Name: "search_guide", Method: "GET", Path: "/guide/search",
+		Description: "Search Epiak's own guide: how Epiak works, where something is in its screens, how to set something up. It reads the documentation, not the installation: use it for a question about Epiak itself. q is words, in either language; lang is en or pt-BR (the reader's by default). Returns at most 5 sections, best first, each with its page, heading and a start of its text; then read_guide for one whole.",
+		Args: []Arg{{Name: "q", Type: "string", Required: true, Description: "words to look for in the guide"},
+			{Name: "lang", Type: "string", Enum: []string{"en", "pt-BR"}, Description: "the language of the guide; the reader's by default"}},
+		Run: func(ctx context.Context, c *caller, a map[string]any) ([]byte, error) {
+			return c.get(ctx, "/guide/search", values(a, "q", "lang"))
+		}},
+	{Name: "read_guide", Method: "GET", Path: "/guide/sections/{id}",
+		Description: "One section of Epiak's own guide, whole, by the id search_guide gave (for example en/epibot.md#a-conversation). It reads the documentation, not the installation.",
+		Args:        []Arg{{Name: "id", Type: "string", Required: true, Description: "the section's id, as search_guide gave it"}},
+		Run: func(ctx context.Context, c *caller, a map[string]any) ([]byte, error) {
+			id := str(a, "id")
+			if id == "" {
+				return nil, errors.New("id must be a section's id, as search_guide gave it")
+			}
+			return c.get(ctx, "/guide/sections/"+url.PathEscape(id), nil)
+		}},
 	{Name: "search_knowledge", Method: "GET", Path: "/knowledge",
 		Description: "Search what the team knows: resolutions, runbooks, known issues, postmortems and notes. q is words; subject narrows to an object key.",
 		Args: []Arg{{Name: "q", Type: "string", Description: "words to look for"},

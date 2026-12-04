@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,6 +18,7 @@ import NetworkMap from "./NetworkMap";
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  vi.restoreAllMocks();
 });
 
 beforeEach(() => {
@@ -160,5 +161,42 @@ describe("NetworkMap hybrid screen", () => {
     // The colour segmented control sits inside its own scroll container so narrow viewports never clip labels.
     const colorGroup = screen.getByRole("radiogroup", { name: "netmap.color" });
     expect(colorGroup.parentElement?.className).toMatch(/segScroll/);
+  });
+
+  it("applies each center request once so zooming after panning does not jump back to the centered node", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
+    const user = userEvent.setup();
+    const { container } = mount();
+
+    await waitFor(() => expect(container.querySelector('a[href="/hosts/vm1"]')).not.toBeNull());
+
+    const canvas = screen.getByRole("region", { name: "netmap.canvas" });
+    const readTransform = () => {
+      const g = canvas.querySelector("svg > g");
+      const raw = g?.getAttribute("transform") ?? "";
+      const m = /^translate\(([-\d.]+),([-\d.]+)\) scale\(([-\d.]+)\)$/.exec(raw);
+      return m ? { x: Number(m[1]), y: Number(m[2]), scale: Number(m[3]) } : null;
+    };
+
+    // Center on vm1 from the alerts list.
+    const summarySide = screen.getByRole("complementary", { name: "netmap.side_summary" });
+    await user.click(summarySide.querySelector("button[data-alert='critical']") as HTMLElement);
+    const centered = readTransform();
+    expect(centered).not.toBeNull();
+
+    // Pan away with the keyboard, then zoom in: the viewport must stay around the panned center.
+    for (let i = 0; i < 5; i++) fireEvent.keyDown(canvas, { key: "ArrowRight" });
+    const panned = readTransform();
+    expect(panned?.x).toBeCloseTo((centered?.x ?? 0) - 240, 1);
+
+    await user.click(screen.getByRole("button", { name: "netmap.zoom_in" }));
+    const zoomed = readTransform();
+    expect(zoomed).not.toBeNull();
+    const s0 = panned?.scale ?? 1;
+    const s1 = zoomed?.scale ?? 1;
+    expect(s1).toBeGreaterThan(s0);
+    const expectedX = 400 - ((400 - (panned?.x ?? 0)) / s0) * s1;
+    expect(zoomed?.x).toBeCloseTo(expectedX, 1);
   });
 });

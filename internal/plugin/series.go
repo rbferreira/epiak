@@ -43,7 +43,9 @@ type SeriesResult struct {
 // host.
 func SeriesOf(plugin string, objs []Object, hostOf map[string]string, max int) SeriesResult {
 	var res SeriesResult
-	prefix := plugin + "_"
+	// A metric name has only letters, digits and "_": a plugin named with "-" or "." writes under
+	// its name with "_" in their place.
+	prefix := strings.NewReplacer("-", "_", ".", "_").Replace(plugin) + "_"
 	seen := map[string]bool{}
 	for _, o := range objs {
 		if o.Metrics == "" {

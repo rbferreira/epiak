@@ -1,7 +1,7 @@
 // Copyright The Epiak Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import { useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import f from "../routes/Form.module.css";
 import { ChoiceRow } from "./ChoiceRow";
@@ -175,21 +175,43 @@ export function parseDuration(text: string): number | null {
 
 type DurationProps = Shell & { value: number; onChange: (v: number) => void };
 
+// parseDurationInput reads what a person typed in DurationField: empty or an em dash means 0.
+function parseDurationInput(text: string): number | null {
+  const t = text.trim();
+  if (t === "" || t === "—") return 0;
+  return parseDuration(t);
+}
+
 // DurationField keeps seconds and shows them as 1m 30s; a value it cannot read is not sent.
 export function DurationField({ label, hint, example, error, value, onChange }: DurationProps) {
   const id = useId();
   const { t } = useTranslation();
+  const [text, setText] = useState(() => formatDuration(value));
+  const [prevValue, setPrevValue] = useState(value);
+  if (prevValue !== value) {
+    setPrevValue(value);
+    if (parseDurationInput(text) !== value) {
+      setText(formatDuration(value));
+    }
+  }
+  const ex = example ?? t("form.duration_example");
   return (
-    <FieldShell {...{ label, hint, example: example ?? t("form.duration_example"), error, id }}>
+    <FieldShell {...{ label, hint, example: ex, error, id }}>
       <input
         id={id}
-        defaultValue={formatDuration(value)}
-        onBlur={(e) => {
-          const v = parseDuration(e.target.value);
+        value={text}
+        onChange={(e) => {
+          const next = e.target.value;
+          setText(next);
+          const v = parseDurationInput(next);
           if (v !== null) onChange(v);
-          e.target.value = formatDuration(v ?? value);
         }}
-        {...described(id, { label, hint, example, error })}
+        onBlur={() => {
+          const v = parseDurationInput(text);
+          if (v !== null && v !== value) onChange(v);
+          setText(formatDuration(v ?? value));
+        }}
+        {...described(id, { label, hint, example: ex, error })}
       />
     </FieldShell>
   );

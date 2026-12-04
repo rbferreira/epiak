@@ -10,7 +10,7 @@ import type { PinnedInput } from "../charts/Pin";
 import { ShowOnPanel } from "../charts/ShowOnPanel";
 import { periods, toQueries, type PackageChart } from "../charts/host";
 import type { SeriesQuery, Unit } from "../charts/query";
-import { call, del, get, patch } from "../api/client";
+import { ApiError, call, del, get, patch } from "../api/client";
 import { Empty } from "../components/Empty";
 import h from "./Host.module.css";
 import s from "./MyCharts.module.css";
@@ -116,6 +116,10 @@ export default function MyCharts() {
           {items.map((p, i) => {
             const def = definition(p, charts);
             const periodS = periods.find((x) => x.id === p.period)?.s ?? 86400;
+            const hostQ = p.kind === "host" && p.host ? hostQueries[hosts.indexOf(p.host)] : undefined;
+            const waiting = !!hostQ?.isPending;
+            // A host that could not be read is not a host that is gone: only a 404 says that.
+            const failed = !!hostQ?.isError && !(hostQ.error instanceof ApiError && hostQ.error.status === 404);
             return (
               <li
                 key={p.id}
@@ -162,8 +166,21 @@ export default function MyCharts() {
                       </span>
                     }
                   />
+                ) : waiting ? (
+                  <p className={h.muted} role="status">
+                    {t("common.loading")}
+                  </p>
+                ) : failed ? (
+                  <p className={h.muted} role="alert">
+                    {t("common.load_failed")}
+                  </p>
                 ) : (
-                  <p className={h.muted}>{t("mycharts.gone", { title: p.title })}</p>
+                  <>
+                    <p className={h.muted}>{t("mycharts.gone", { title: p.title })}</p>
+                    <button type="button" onClick={() => remove.mutate(p)} aria-label={t("mycharts.remove", { title: p.title })}>
+                      {t("mycharts.unpin")}
+                    </button>
+                  </>
                 )}
                 {renaming?.id === p.id && (
                   <form

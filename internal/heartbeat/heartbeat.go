@@ -53,11 +53,14 @@ type Status struct {
 // Sender pings the saved address. It has no reference to the incident engine: a failure cannot
 // open or change an incident (spec 046, FR-003).
 type Sender struct {
-	Store  *settings.Store
-	Alive  func(now time.Time) bool // the engine loop is running (incident.Engine.Alive)
-	Clock  clock.Clock
-	Log    *slog.Logger
-	Client *http.Client // nil: a client with the 10 s timeout
+	Store *settings.Store
+	// Current gives the settings kept in memory, so a tick every few seconds reads (and decrypts)
+	// nothing (#386); nil reads them from Store.
+	Current func() settings.Settings
+	Alive   func(now time.Time) bool // the engine loop is running (incident.Engine.Alive)
+	Clock   clock.Clock
+	Log     *slog.Logger
+	Client  *http.Client // nil: a client with the 10 s timeout
 
 	mu     sync.Mutex
 	sentAt time.Time // when the last ping started; zero until the first
@@ -82,10 +85,15 @@ func (s *Sender) Run(ctx context.Context) {
 // ping, and the engine is alive. When the engine is not alive nothing is sent: the silence is the
 // signal the external service waits for.
 func (s *Sender) Tick(ctx context.Context) {
-	cur, err := s.Store.Get(ctx)
-	if err != nil {
-		s.Log.Error("heartbeat: reading the settings failed", "err", err)
-		return
+	var cur settings.Settings
+	if s.Current != nil {
+		cur = s.Current()
+	} else {
+		var err error
+		if cur, err = s.Store.Get(ctx); err != nil {
+			s.Log.Error("heartbeat: reading the settings failed", "err", err)
+			return
+		}
 	}
 	if !cur.HeartbeatEnabled || cur.HeartbeatURL == "" {
 		return

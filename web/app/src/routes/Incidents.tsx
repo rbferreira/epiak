@@ -72,7 +72,7 @@ export default function Incidents() {
   const choose = (v: IncidentsView) => setParams(writeIncidentsState({ ...state, view: v }));
   const viewsGlide = useGlide<HTMLDivElement>({ items: "button", current: '[aria-pressed="true"]' });
   // A minute's precision keeps the query key, and so the cache, stable between renders.
-  const [from, to] = bounds(range, Math.floor(now / 60_000) * 60_000);
+  const [from, to] = bounds(range, Math.floor(now / 60_000) * 60_000, tz);
   const since = from.toISOString();
   const until = "preset" in range || !range.to ? "" : to.toISOString();
   const open = useQuery({
@@ -139,6 +139,10 @@ export default function Incidents() {
       <p className={s.calm} role="status">
         {t("common.loading")}
       </p>
+    ) : open.isError && !open.data ? (
+      <p className={s.error} role="alert">
+        {t("common.load_failed")}
+      </p>
     ) : rows.length > 0 ? (
       <ol className={s.alerts}>
         {rows.map((x) => (
@@ -155,6 +159,10 @@ export default function Incidents() {
     recent.isPending ? (
       <p className={s.calm} role="status">
         {t("common.loading")}
+      </p>
+    ) : recent.isError && !recent.data ? (
+      <p className={s.error} role="alert">
+        {t("common.load_failed")}
       </p>
     ) : !recent.data?.length ? (
       <Empty inPanel>{t("incidents.none_recent")}</Empty>
@@ -250,6 +258,10 @@ export default function Incidents() {
           {touched.isPending ? (
             <p className={s.calm} role="status">
               {t("common.loading")}
+            </p>
+          ) : touched.isError && !touched.data ? (
+            <p className={s.error} role="alert">
+              {t("common.load_failed")}
             </p>
           ) : events.length === 0 ? (
             <p className={s.calm}>{search || severity ? t("overview.no_match") : t("incidents.none_events")}</p>

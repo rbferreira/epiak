@@ -20,7 +20,7 @@ import s from "../../forms/Forms.module.css";
 import { GroupHead, RowMenu, useView, ViewCounters } from "./ListParts";
 import c from "./Lists.module.css";
 import k from "./Settings.module.css";
-import { maintenanceViews, objectLink, openOn, phaseGroups, phaseOf, until, viewCounts, type MaintenanceView } from "./maintenanceModel";
+import { calendarDays, dayKey, maintenanceViews, objectLink, openOn, phaseGroups, phaseOf, until, viewCounts, type MaintenanceView } from "./maintenanceModel";
 
 export type Kind = "switch" | "once" | "weekly" | "monthly" | "cron";
 export const weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -496,6 +496,7 @@ function WindowForm({ initial, objects, onDone }: { initial: Window; objects: { 
 // Calendar shows the next 30 days, one row per window, a mark on each day it runs (story 3).
 function Calendar({ windows, name }: { windows: Window[]; name: (k: string) => string }) {
   const { t, i18n } = useTranslation();
+  const tz = useTimeZone();
   const runs = useQueries({
     queries: windows.map((w) => ({
       queryKey: ["maintenance", "preview", w.id, w.version],
@@ -503,10 +504,8 @@ function Calendar({ windows, name }: { windows: Window[]; name: (k: string) => s
       retry: false,
     })),
   });
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const days = Array.from({ length: 30 }, (_, i) => new Date(today.getTime() + i * 86400000));
-  const key = (d: Date) => d.toDateString();
+  const days = calendarDays(new Date(), 30, tz);
+  const fmt = (d: Date) => d.toLocaleDateString(i18n.language, { timeZone: tz });
   return (
     <div className={k.calendarWrap} tabIndex={0} role="region" aria-label={t("maintenance.calendar")}>
       <table className={k.calendar} aria-label={t("maintenance.calendar")}>
@@ -514,23 +513,23 @@ function Calendar({ windows, name }: { windows: Window[]; name: (k: string) => s
           <tr>
             <th scope="col">{t("maintenance.object")}</th>
             {days.map((d) => (
-              <th key={d.getTime()} scope="col" title={d.toLocaleDateString(i18n.language)}>
-                {d.getDate()}
+              <th key={d.key} scope="col" title={fmt(d.date)}>
+                {d.day}
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
           {windows.map((w, i) => {
-            const on = new Set((runs[i]?.data?.runs ?? []).map((r) => key(new Date(r.starts_at))));
-            if (w.active_now) on.add(key(today));
+            const on = new Set((runs[i]?.data?.runs ?? []).map((r) => dayKey(new Date(r.starts_at), tz)));
+            if (w.active_now && days[0]) on.add(days[0].key);
             return (
               <tr key={w.id}>
                 <th scope="row" className={h.mono}>
                   {name(w.object)}
                 </th>
                 {days.map((d) => (
-                  <td key={d.getTime()}>{on.has(key(d)) ? <span className={k.mark} role="img" aria-label={t("maintenance.runs_on", { day: d.toLocaleDateString(i18n.language) })} /> : null}</td>
+                  <td key={d.key}>{on.has(d.key) ? <span className={k.mark} role="img" aria-label={t("maintenance.runs_on", { day: fmt(d.date) })} /> : null}</td>
                 ))}
               </tr>
             );

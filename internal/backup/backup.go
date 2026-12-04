@@ -37,6 +37,8 @@ var (
 	ErrNotFound    = errors.New("backup: not found")
 	ErrNotFinished = errors.New("backup: the backup has not finished")
 	ErrNoConfig    = errors.New("backup: a backup always includes the configuration")
+	// ErrInterrupted is the error of a backup Epiak stopped during.
+	ErrInterrupted = errors.New("backup: interrupted, Epiak stopped during the backup")
 )
 
 // Job is one backup, running or done.
@@ -76,6 +78,9 @@ type Service struct {
 	Clock    clock.Clock
 	Log      *slog.Logger
 	Offsite  Offsite // nil: backups stay on this machine
+	// Stop is closed when Epiak stops: an off-site copy still going ends with it, so a stop never
+	// waits for an upload (#370). nil: never.
+	Stop <-chan struct{}
 
 	wg sync.WaitGroup // running jobs, so a shutdown can wait for them
 }
@@ -164,7 +169,18 @@ func (s *Service) run(ctx context.Context, id int64, kind string, parts []string
 	}
 	s.setState(ctx, id, "done", "", file, size)
 	s.Log.Info("backup done", "id", id, "kind", kind, "file", filepath.Base(file), "bytes", size)
-	s.copyOffsite(ctx, kind, file)
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	if s.Stop != nil {
+		go func() {
+			select {
+			case <-s.Stop:
+				cancel()
+			case <-cctx.Done():
+			}
+		}()
+	}
+	s.copyOffsite(cctx, kind, file)
 }
 
 // copyOffsite sends a finished automatic or manual backup to the off-site target. The copy after
@@ -425,22 +441,35 @@ func (s *Service) RunAutomatic(ctx context.Context) {
 	}
 }
 
+// retryAfter is how long a failed automatic backup waits before the next try, whatever the
+// frequency: a weekly backup that failed once is not a week without one (#370).
+const retryAfter = time.Hour
+
 func (s *Service) automaticOnce(ctx context.Context) error {
 	set, err := s.Settings.Get(ctx)
 	if err != nil || !set.BackupEnabled {
 		return err
 	}
-	var last sql.NullString
-	err = s.DB.Read().QueryRowContext(ctx, `SELECT MAX(started_at) FROM backup_jobs WHERE kind = 'automatic'`).Scan(&last)
+	var lastDone, lastTry sql.NullString
+	err = s.DB.Read().QueryRowContext(ctx, `SELECT
+		(SELECT MAX(started_at) FROM backup_jobs WHERE kind = 'automatic' AND state = 'done'),
+		(SELECT MAX(started_at) FROM backup_jobs WHERE kind = 'automatic')`).Scan(&lastDone, &lastTry)
 	if err != nil {
 		return fmt.Errorf("backup: %w", err)
 	}
-	if last.Valid {
-		t, err := db.ParseTime(last.String)
+	now := s.Clock.Now()
+	for _, w := range []struct {
+		at   sql.NullString
+		wait time.Duration
+	}{{lastDone, frequencies[set.BackupFrequency]}, {lastTry, retryAfter}} {
+		if !w.at.Valid {
+			continue
+		}
+		t, err := db.ParseTime(w.at.String)
 		if err != nil {
 			return err
 		}
-		if s.Clock.Now().Before(t.Add(frequencies[set.BackupFrequency])) {
+		if now.Before(t.Add(w.wait)) {
 			return nil
 		}
 	}
@@ -457,6 +486,36 @@ func (s *Service) automaticOnce(ctx context.Context) error {
 		return s.pruneAutomatic(ctx, set.BackupDir, int(set.BackupKeep))
 	}
 	return err
+}
+
+// CleanInterrupted ends what a process that stopped during a backup left (#370): its job, still
+// queued or running, is failed, and its staging folders (a copy of the database and of the key) and
+// unfinished files are removed. Call it at start, before anything can begin a backup.
+func (s *Service) CleanInterrupted(ctx context.Context) {
+	err := s.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE backup_jobs SET state = 'failed', error = ?, finished_at = ?
+			WHERE state IN ('queued', 'running')`, ErrInterrupted.Error(), db.FormatTime(s.Clock.Now()))
+		return err
+	})
+	if err != nil {
+		s.Log.Error("ending interrupted backups", "err", err)
+	}
+	var left []string
+	if m, err := filepath.Glob(filepath.Join(s.DataDir, ".backup-stage-*")); err == nil {
+		left = append(left, m...)
+	}
+	if set, err := s.Settings.Get(ctx); err == nil && set.BackupDir != "" {
+		if m, err := filepath.Glob(filepath.Join(set.BackupDir, "epiak-*"+Extension+".tmp")); err == nil {
+			left = append(left, m...)
+		}
+	}
+	for _, p := range left {
+		if err := os.RemoveAll(p); err != nil {
+			s.Log.Error("removing what an interrupted backup left", "path", p, "err", err)
+			continue
+		}
+		s.Log.Info("removed what an interrupted backup left", "path", filepath.Base(p))
+	}
 }
 
 // pruneAutomatic deletes automatic backup files beyond the newest keep.

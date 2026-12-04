@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/rbferreira/epiak/internal/db"
@@ -75,21 +76,29 @@ func ApplyPending(ctx context.Context, dataDir string, now time.Time, log *slog.
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return false, fmt.Errorf("backup: restore: %w", err)
 	}
-	aside := filepath.Join(dataDir, "pre-restore-"+now.UTC().Format("20060102T150405Z"))
-	if err := os.MkdirAll(aside, 0o700); err != nil {
-		return false, fmt.Errorf("backup: restore: %w", err)
+	// A start that stops halfway (a power cut, a history copy that failed) is finished by the next
+	// one: the folder the current files go to is chosen once, and a part already swapped is left as
+	// it is, so the restored files are never put aside in their turn (#363).
+	aside, err := asideDir(dataDir, dir, now)
+	if err != nil {
+		return false, err
 	}
-	names := []string{"epiak.db", "epiak.db-wal", "epiak.db-shm", "secret.key"}
+	parts := []swapPart{{"epiak.db", []string{"epiak.db", "epiak.db-wal", "epiak.db-shm"}}, {"secret.key", []string{"secret.key"}}}
 	if m.Has(PartMetrics) {
-		names = append(names, "tsdb", "rollups")
+		parts = append(parts, swapPart{"tsdb", []string{"tsdb"}}, swapPart{"rollups", []string{"rollups"}})
 	}
-	for _, n := range names {
-		if err := moveIfExists(filepath.Join(dataDir, n), filepath.Join(aside, n)); err != nil {
-			return false, err
+	for _, p := range parts {
+		if _, err := os.Stat(filepath.Join(dir, p.staged)); errors.Is(err, os.ErrNotExist) {
+			continue // swapped by a start that stopped halfway
+		} else if err != nil {
+			return false, fmt.Errorf("backup: restore: %w", err)
 		}
-	}
-	for _, n := range []string{"epiak.db", "secret.key", "tsdb", "rollups"} {
-		if err := moveIfExists(filepath.Join(dir, n), filepath.Join(dataDir, n)); err != nil {
+		for _, n := range p.current {
+			if err := moveIfExists(filepath.Join(dataDir, n), filepath.Join(aside, n)); err != nil {
+				return false, err
+			}
+		}
+		if err := moveIfExists(filepath.Join(dir, p.staged), filepath.Join(dataDir, p.staged)); err != nil {
 			return false, err
 		}
 	}
@@ -105,6 +114,38 @@ func ApplyPending(ctx context.Context, dataDir string, now time.Time, log *slog.
 	}
 	log.Info("restore applied", "backup_created_at", m.CreatedAt, "parts", m.Parts, "previous_files", filepath.Base(aside))
 	return true, nil
+}
+
+// swapPart is a staged file or folder and the current ones it replaces.
+type swapPart struct {
+	staged  string
+	current []string
+}
+
+// asideNote, in the staging directory, names the folder the current files went to.
+const asideNote = ".aside"
+
+// asideDir is the folder the current files go to: the one a start that stopped halfway chose, or a
+// new one named by now.
+func asideDir(dataDir, staging string, now time.Time) (string, error) {
+	note := filepath.Join(staging, asideNote)
+	name := ""
+	if raw, err := os.ReadFile(note); err == nil {
+		name = strings.TrimSpace(string(raw))
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("backup: restore: %w", err)
+	}
+	if !strings.HasPrefix(name, "pre-restore-") || strings.ContainsAny(name, `/\`) {
+		name = "pre-restore-" + now.UTC().Format("20060102T150405Z")
+		if err := os.WriteFile(note, []byte(name), 0o600); err != nil {
+			return "", fmt.Errorf("backup: restore: %w", err)
+		}
+	}
+	aside := filepath.Join(dataDir, name)
+	if err := os.MkdirAll(aside, 0o700); err != nil {
+		return "", fmt.Errorf("backup: restore: %w", err)
+	}
+	return aside, nil
 }
 
 func moveIfExists(src, dst string) error {
