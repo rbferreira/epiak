@@ -58,6 +58,7 @@ interface Plugin {
   active: boolean;
   version_etag: number;
   status?: { health: string; last_read_at: string | null; last_error: string; objects: number };
+  provides?: "agent"; // the agent plugin: it answers questions and reads no hosts
 }
 
 interface Refused {
@@ -222,16 +223,22 @@ export default function Plugins() {
                         <span className={c.meta}>
                           <span>{p.version}</span>
                           <span>{p.official ? t("plugins.maker_official") : t("plugins.maker_other")}</span>
-                          {p.active && <span>{t("plugins.objects", { count: p.status?.objects ?? 0 })}</span>}
-                          <span>
-                            {p.status?.last_read_at ? (
-                              <>
-                                {t("plugins.last_read")} <When at={p.status.last_read_at} inline align="left" />
-                              </>
-                            ) : (
-                              t("plugins.not_read")
-                            )}
-                          </span>
+                          {p.provides === "agent" ? (
+                            <span>{t("plugins.agent_row")}</span>
+                          ) : (
+                            <>
+                              {p.active && <span>{t("plugins.objects", { count: p.status?.objects ?? 0 })}</span>}
+                              <span>
+                                {p.status?.last_read_at ? (
+                                  <>
+                                    {t("plugins.last_read")} <When at={p.status.last_read_at} inline align="left" />
+                                  </>
+                                ) : (
+                                  t("plugins.not_read")
+                                )}
+                              </span>
+                            </>
+                          )}
                         </span>
                         {state === "failing" && p.status?.last_error && (
                           <span className={`${c.sub} ${f.error}`} title={p.status.last_error}>
@@ -498,7 +505,7 @@ function PluginForm({ plugin, onDone }: { plugin: Plugin; onDone: () => void }) 
           {testError}
         </p>
       )}
-      {found && <Found found={found} />}
+      {found && <Found found={found} agent={plugin.provides === "agent"} />}
       <div className={f.buttons}>
         <button className={f.primary} aria-busy={form.saving} disabled={form.saving || !form.dirty}>
           {t("form.save")}
@@ -528,8 +535,9 @@ function PluginForm({ plugin, onDone }: { plugin: Plugin; onDone: () => void }) 
   );
 }
 
-// Found shows what a test returned: the objects the plugin found, or why it did not work.
-function Found({ found }: { found: PluginTest }) {
+// Found shows what a test returned: the objects the plugin found, or why it did not work. The agent
+// plugin finds no objects: that it loaded and answered is the whole result (#413).
+export function Found({ found, agent = false }: { found: PluginTest; agent?: boolean }) {
   const { t } = useTranslation();
   if (!found.ok && found.error) {
     return (
@@ -538,6 +546,7 @@ function Found({ found }: { found: PluginTest }) {
       </p>
     );
   }
+  if (agent) return <p role="status">{t("plugins.agent_test_ok")}</p>;
   return (
     <div role="status">
       <p>{t("plugins.found", { count: found.objects_total })}</p>

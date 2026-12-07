@@ -2366,6 +2366,8 @@
   "plugins.field_signature": "Assinatura (opcional)",
   "plugins.field_timeout_s": "Limite de tempo por chamada",
   "plugins.field_values": "Configurações",
+  "plugins.agent_row": "um assistente: responde perguntas e não lê hosts",
+  "plugins.agent_test_ok": "O módulo carregou e respondeu. Para ver como ele pensa, faça uma pergunta na página dele.",
   "plugins.found_one": "O plugin respondeu e encontrou {{count}} objeto.",
   "plugins.found_other": "O plugin respondeu e encontrou {{count}} objetos.",
   "plugins.found_zero": "O plugin respondeu e encontrou {{count}} objetos.",

@@ -80,11 +80,13 @@ type pluginView struct {
 	// project did not review. No setting turns it off.
 	DisclaimerRequired bool          `json:"disclaimer_required"`
 	Status             plugin.Status `json:"status"`
+	// Provides is "agent" for the agent plugin, which finds no objects; "" for a discovery one.
+	Provides string `json:"provides,omitempty"`
 }
 
 func (a *API) pluginView(r *http.Request, c plugin.Config) pluginView {
 	v := pluginView{Config: c, DisclaimerRequired: !c.Official, Credentials: nonNil(c.Credentials()),
-		Settings: []pluginSettingView{}, Hosts: []pluginHostView{}}
+		Settings: []pluginSettingView{}, Hosts: []pluginHostView{}, Provides: c.Describe.Provides}
 	for _, def := range c.Describe.Settings {
 		s := pluginSettingView{Key: def.Key, Type: def.Type, Label: def.Label, Required: def.Required}
 		if def.Type == plugin.TypeSecret {
@@ -345,10 +347,24 @@ func (a *API) deletePlugin(w http.ResponseWriter, r *http.Request, p auth.Princi
 	return nil
 }
 
-// pluginTest is what a Test found.
+// pluginTest is what a Test found. Objects is always a list, empty too: the result's own field
+// is omitted when empty, and an agent plugin never finds any (#413).
 type pluginTest struct {
 	plugin.TestResult
-	ObjectsTotal int `json:"objects_total"`
+	Objects      []plugin.Object `json:"objects"`
+	ObjectsTotal int             `json:"objects_total"`
+}
+
+// testAnswer is the answer to a Test: at most maxTestObjects of the objects, and how many there were.
+func testAnswer(res plugin.TestResult) pluginTest {
+	out := pluginTest{TestResult: res, Objects: res.Objects, ObjectsTotal: len(res.Objects)}
+	if len(out.Objects) > maxTestObjects {
+		out.Objects = out.Objects[:maxTestObjects]
+	}
+	if out.Objects == nil {
+		out.Objects = []plugin.Object{}
+	}
+	return out
 }
 
 // testPlugin runs the plugin's `test`, or `discover` when it has none, with the stored settings
@@ -374,13 +390,7 @@ func (a *API) testPlugin(w http.ResponseWriter, r *http.Request, p auth.Principa
 			return err
 		}
 	}
-	out := pluginTest{TestResult: res, ObjectsTotal: len(res.Objects)}
-	if len(out.Objects) > maxTestObjects {
-		out.Objects = out.Objects[:maxTestObjects]
-	}
-	if out.Objects == nil {
-		out.Objects = []plugin.Object{}
-	}
+	out := testAnswer(res)
 	a.record(r.Context(), r, p, "plugin.test", "plugin:"+name, map[string]any{"ok": res.OK, "used_discover": res.UsedDiscover})
 	server.WriteJSON(w, http.StatusOK, out)
 	return nil
