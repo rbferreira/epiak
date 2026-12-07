@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The ports and firewall block of a host's page (spec 087, part 2): the ports in words, what the
-// server could reach, the one that needs someone, accepting a port (an operator's write, then the
-// row says accepted), UDP said plainly, and no sideways scroll on a phone.
+// server could reach, the one that needs someone, disabling any port and enabling it again (an
+// operator's write, then the row says disabled; #418), UDP said plainly, and no sideways scroll on a
+// phone.
 import AxeBuilder from "@axe-core/playwright";
 import { settle } from "./settle";
 import { expect, test, type Page } from "@playwright/test";
@@ -30,7 +31,9 @@ const listener = (o: Record<string, unknown>) => ({
   reachable: "yes", accepted: false, new: false, exposed: false, ...o,
 });
 
-function answer(accepted: boolean) {
+// off holds the ports an operator disabled ("accepted" on the wire), as "tcp/8080".
+function answer(off: Set<string>) {
+  const accepted = off.has("tcp/8080");
   return {
     probe: true,
     has_report: true,
@@ -40,7 +43,7 @@ function answer(accepted: boolean) {
       listener({ port: 8080, process: "python3", first_seen: ago(3), new: !accepted, exposed: !accepted, accepted }),
       listener({ port: 8088, process: "docker-proxy", docker: true, container: "shop", first_seen: ago(400) }),
       listener({ proto: "udp", port: 5353, reachable: "unknown" }),
-      listener({ port: 6379, addr: "127.0.0.1", scope: "loopback", reachable: "unknown" }),
+      listener({ port: 6379, addr: "127.0.0.1", scope: "loopback", reachable: "unknown", accepted: off.has("tcp/6379") }),
     ],
     firewall: {
       report: { services: [{ name: "ufw", state: "active" }], files: [{ path: "/etc/ufw/user.rules", hash: "0123456789abcdef", rules: 3 }] },
@@ -49,13 +52,16 @@ function answer(accepted: boolean) {
   };
 }
 
-test("a new reachable port needs someone and an operator accepts it", async ({ page }) => {
-  let accepted = false;
+test("a new reachable port needs someone, and an operator disables any port and enables it again", async ({ page }) => {
+  const off = new Set<string>();
   const puts: string[] = [];
-  await page.route("**/api/v1/hosts/web1/ports", (route) => route.fulfill({ json: answer(accepted) }));
+  await page.route("**/api/v1/hosts/web1/ports", (route) => route.fulfill({ json: answer(off) }));
   await page.route("**/api/v1/hosts/web1/ports/*/*/accepted", async (route) => {
-    puts.push(route.request().method() + " " + new URL(route.request().url()).pathname + " " + route.request().postData());
-    accepted = JSON.parse(route.request().postData() ?? "{}").accepted === true;
+    const path = new URL(route.request().url()).pathname;
+    puts.push(route.request().method() + " " + path + " " + route.request().postData());
+    const id = path.split("/").slice(-3, -1).join("/");
+    if (JSON.parse(route.request().postData() ?? "{}").accepted === true) off.add(id);
+    else off.delete(id);
     await route.fulfill({ status: 204 });
   });
   await login(page, "/hosts/web1");
@@ -75,14 +81,22 @@ test("a new reachable port needs someone and an operator accepts it", async ({ p
   await expect(block.locator('li[data-id="tcp/8088"]')).toContainText("container shop");
   await expect(block.locator('li[data-id="tcp/6379"]')).toContainText("This machine only");
   await expect(block).toContainText("Running (ufw)");
-  // One action per row: only the new port can be accepted.
-  await expect(block.getByRole("button")).toHaveCount(1);
-  await block.getByRole("button", { name: "Accept tcp/8080: it will not raise an alert" }).click();
-  await expect(block.locator('li[data-id="tcp/8080"]')).toContainText("Accepted");
-  expect(puts).toEqual(["PUT /api/v1/hosts/web1/ports/tcp/8080/accepted {\"accepted\":true}"]);
+  // One action on every row, the old, the UDP and the local ones too.
+  await expect(block.getByRole("button", { name: /^Disable / })).toHaveCount(5);
+  await block.getByRole("button", { name: "Disable tcp/8080: it will not raise an alert and the server will not connect to it" }).click();
+  await expect(block.locator('li[data-id="tcp/8080"]')).toContainText("Disabled");
   await expect(block.locator('li[data-state="exposed"]')).toHaveCount(0);
-  await block.getByRole("button", { name: "Stop accepting tcp/8080" }).click();
+  // A port only this machine reaches can be disabled, and is still not counted as open.
+  await block.getByRole("button", { name: /^Disable tcp\/6379/ }).click();
+  await expect(block.locator('li[data-id="tcp/6379"]')).toContainText("Disabled");
+  await expect(block).toContainText("4 ports open to other machines");
+  expect(puts).toEqual([
+    "PUT /api/v1/hosts/web1/ports/tcp/8080/accepted {\"accepted\":true}",
+    "PUT /api/v1/hosts/web1/ports/tcp/6379/accepted {\"accepted\":true}",
+  ]);
+  await block.getByRole("button", { name: "Enable tcp/8080 again" }).click();
   await expect(block.locator('li[data-id="tcp/8080"]')).toContainText("New and reachable");
+  await expect(block.getByRole("button", { name: /^Enable / })).toHaveCount(1);
   // No sideways scroll on a phone or at desktop width, and nothing serious for a screen reader.
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 });

@@ -7,6 +7,17 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-07
+
+### Changed
+
+- **Every listening port can be disabled and enabled.** On a host's page, each row of *Ports and
+  firewall* has one button, *Disable* or *Enable*, not only a new port. A disabled port never
+  raises the "new port reachable" alert and the server never connects to it. It stays disabled by
+  protocol and port, also when the port closes and comes back. A port only the host itself reaches
+  can be disabled too, so it stays quiet if it later opens to other machines. This was *Accept*
+  and *Undo*, offered only on a new port; the API is the same.
+
 ## [0.2.4] - 2026-12-07
 
 ### Fixed
@@ -607,7 +618,8 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
 - Apache License 2.0. Built from specifications and architecture decision records kept in the
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
-[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/rbferreira/epiak/releases/tag/v0.2.5
 [0.2.4]: https://github.com/rbferreira/epiak/releases/tag/v0.2.4
 [0.2.3]: https://github.com/rbferreira/epiak/releases/tag/v0.2.3
 [0.2.2]: https://github.com/rbferreira/epiak/releases/tag/v0.2.2

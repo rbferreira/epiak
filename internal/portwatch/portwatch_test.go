@@ -363,9 +363,30 @@ func TestLoopbackUDPAndEphemeralAreSilent(t *testing.T) {
 	if l := e.find("udp", 5353); l == nil || l.Reachable != Unknown || l.Exposed {
 		t.Errorf("udp: %+v", l)
 	}
-	// UDP can be accepted (it is listed, so an administrator may want it quiet), loopback cannot.
-	if _, err := e.store.SetAccepted(ctx, "web1", "tcp", 6379, "alex", true); err == nil {
-		t.Error("a loopback port was accepted")
+	// A port only this machine reaches can be accepted too (#418): when it later opens to other
+	// machines it is not new, does not alert and is never tried.
+	if changed, err := e.store.SetAccepted(ctx, "web1", "tcp", 6379, "alex", true); err != nil || !changed {
+		t.Fatalf("accepting a loopback port: %v %v", changed, err)
+	}
+	e.clk.Advance(time.Minute)
+	e.send(tcp(22, "0.0.0.0"), tcp(6379, "127.0.0.1"), tcp(6379, "0.0.0.0"), tcp(6380, "::1"), agentproto.Listener{Proto: agentproto.ProtoUDP, Addr: "0.0.0.0", Port: 5353}, eph)
+	e.w.probeDue(ctx)
+	for _, d := range e.dialed() {
+		if d == "192.0.2.10:6379" {
+			t.Errorf("connects %v: an accepted port must not be tried", e.dialed())
+		}
+	}
+	n := 0
+	for _, l := range e.view().Listeners {
+		if l.Port == 6379 {
+			n++
+			if !l.Accepted || l.New || l.Exposed {
+				t.Errorf("6379 on %s after accepting: %+v", l.Addr, l)
+			}
+		}
+	}
+	if n != 2 {
+		t.Errorf("%d listeners of 6379, want the loopback one and the one on every address", n)
 	}
 }
 

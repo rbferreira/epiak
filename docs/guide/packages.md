@@ -165,25 +165,28 @@ loss ends as soon as the files and rule counts are back to what they were, not o
 port missing from a report stops alerting after 15 minutes, so a port you close recovers then, and a
 service that rebinds within them changes nothing. It is kept for a day: if it comes back, it is the
 same port (nothing is said, its first sighting stays) but the server connects to it again, and it
-alerts again only if it answers and nobody accepted it; accept a port that comes and goes to silence
+alerts again only if it answers and nobody disabled it; disable a port that comes and goes to silence
 it. *Port closed* is recorded, dated when the port went, when the day is over. A Proxmox guest's `.fw` file
 going with its guest is a change, not a loss. Past 64 files the report keeps the host's own files whole
 and cuts the guests' ones, and a file of a cut directory is never counted as gone.
 
 The **server** observes whether a new port can be reached: one TCP connection, from the server, to the
 address Epiak already has for the host, once when the port is new, again when the host's firewall
-changes, and once a day; never once you accept the port. It never connects to UDP ports (a connection
+changes, and once a day; never once you disable the port. It never connects to UDP ports (a connection
 cannot prove them reachable), to ports only this machine can reach, or to any address the agent names.
 The answer counts for the port's wildcard binds (`0.0.0.0`, `::`) and for that address only: a port
 bound to another specific address of the host is listed as not checked.
 Switch it off under Settings > Server (*Check from this server whether a new port can be reached*);
 off, no port raises an alert as reachable. On a host's page, **Ports and firewall** lists the ports
 (a port Docker publishes is marked: the host's firewall rules do not apply to it), and an operator
-can **Accept** a new port so it stops raising the alert.
+can **Disable** any of them, new or not, one only this machine reaches too: a disabled port never
+raises the alert and the server never connects to it, until someone **Enables** it again. It is kept
+by protocol and port and does not expire, so it stays disabled when the port closes and comes back,
+or when a port only this machine reached opens to other machines.
 
 | Threshold | Opens an incident when | For | Severity |
 |---|---|---|---|
-| New port reachable from other machines | a TCP port that opened in the last week answered the server's connection and nobody accepted it; closes when accepted, or 15 minutes after the port closed | none | medium |
+| New port reachable from other machines | a TCP port that opened in the last week answered the server's connection and nobody disabled it; closes when disabled, or 15 minutes after the port closed | none | medium |
 | Firewall protection reduced | the firewall's service stopped or was removed (or ufw was switched off), or for a day after rules or a configuration file were lost, until they are back | none | medium |
 | Firewall configuration changed | a firewall file changed in some other way; for an hour | none | info |
 
