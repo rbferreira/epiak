@@ -45,7 +45,7 @@ export interface PortsAnswer {
   firewall: FirewallView | null;
 }
 
-export type PortState = "exposed" | "new" | "accepted" | "plain" | "local";
+export type PortState = "exposed" | "new" | "disabled" | "plain" | "local";
 
 // PortRow is one port as the screen draws it: every address it is bound on is one row.
 export interface PortRow {
@@ -60,10 +60,13 @@ export interface PortRow {
   seen: string;
   reach: string;
   state: PortState;
-  action: "accept" | "undo" | null;
+  // disabled: an operator switched it off (the server's "accepted"): no alert, never connected to,
+  // for good. Every row can be switched off and on, one only this machine reaches too (#418).
+  disabled: boolean;
+  action: "disable" | "enable";
 }
 
-const order: Record<PortState, number> = { exposed: 0, new: 1, plain: 2, accepted: 3, local: 4 };
+const order: Record<PortState, number> = { exposed: 0, new: 1, plain: 2, disabled: 3, local: 4 };
 
 // portRows merges the sockets of one protocol and port (0.0.0.0 and ::) into a row and puts what
 // needs someone first, then what is new, then the rest, and what only this machine can reach last.
@@ -82,7 +85,7 @@ export function portRows(a: PortsAnswer, t: TFunction, now: number): PortRow[] {
     const any = ls.some((l) => l.exposed);
     const fresh = ls.some((l) => l.new);
     const accepted = ls.some((l) => l.accepted);
-    const state: PortState = local ? "local" : any ? "exposed" : fresh ? "new" : accepted ? "accepted" : "plain";
+    const state: PortState = local ? "local" : any ? "exposed" : fresh ? "new" : accepted ? "disabled" : "plain";
     const ephemeral = ls.every((l) => l.ephemeral);
     const process = ls.map((l) => l.process).find((p) => p) ?? "";
     const oldest = Math.min(...ls.map((l) => Date.parse(l.first_seen)));
@@ -96,9 +99,9 @@ export function portRows(a: PortsAnswer, t: TFunction, now: number): PortRow[] {
     else where = [...new Set(open.map((l) => l.addr))].join(", ");
     let reach: string;
     if (local) reach = t("ports.reach_local");
+    else if (accepted) reach = t("ports.reach_disabled");
     else if (first.proto === "udp") reach = t("ports.reach_udp");
     else if (ephemeral) reach = t("ports.reach_ephemeral");
-    else if (accepted) reach = t("ports.reach_accepted");
     else if (reachable === "yes") reach = t("ports.reach_yes");
     else if (reachable === "no") reach = t("ports.reach_no");
     else if (!a.probe) reach = t("ports.reach_off");
@@ -124,7 +127,8 @@ export function portRows(a: PortsAnswer, t: TFunction, now: number): PortRow[] {
               : "",
       reach,
       state,
-      action: local ? null : accepted ? "undo" : fresh ? "accept" : null,
+      disabled: accepted,
+      action: accepted ? "enable" : "disable",
     });
   }
   return out.sort((x, y) => order[x.state] - order[y.state] || x.proto.localeCompare(y.proto) || x.port - y.port);

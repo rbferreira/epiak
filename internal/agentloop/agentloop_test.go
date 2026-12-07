@@ -446,9 +446,13 @@ func TestReadingCommandRuns(t *testing.T) {
 
 // A conversation deleted while its step runs ends the step: nothing more is consulted or run for it.
 func TestDeletedConversationEndsItsStep(t *testing.T) {
+	// Start reads the conversation back after launching the step, so the step deletes it only once
+	// Start has returned; otherwise Start rightly answers not found (#420).
+	started := make(chan struct{})
 	var f *fixture
 	f = newFixture(t, func(n int, _ agentapi.In) (agentapi.Out, error) {
 		if n == 1 {
+			<-started
 			list, err := f.store.List(context.Background(), ana)
 			if err != nil || len(list) != 1 {
 				t.Errorf("the conversation of the running step: %v %v", list, err)
@@ -462,6 +466,7 @@ func TestDeletedConversationEndsItsStep(t *testing.T) {
 		return run("web1", "df -h"), nil
 	})
 	c, err := f.svc.Start(context.Background(), person(ana), "what is open?", chat.Subject{})
+	close(started)
 	if err != nil {
 		t.Fatal(err)
 	}

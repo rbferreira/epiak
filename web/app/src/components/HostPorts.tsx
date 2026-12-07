@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The ports and firewall of a host (spec 087, part 2): which ports it listens on, which of them the
-// server could connect to, the ones that are new and the firewall's state. An operator accepts a
-// new port so it stops raising an alert; that is the only write here.
+// server could connect to, the ones that are new and the firewall's state. An operator disables any
+// port so it never raises an alert, or enables it again (#418); that is the only write here.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ApiError, get, put } from "../api/client";
@@ -73,17 +73,17 @@ export function HostPorts({ host, operator }: { host: string; operator: boolean 
                     {t("ports.state_" + r.state)}
                   </Mark>
                 )}
-                {r.state === "accepted" && <span className={s.word}>{t("ports.state_accepted")}</span>}
-                {operator && r.action && (
+                {r.disabled && <span className={s.word}>{t("ports.state_disabled")}</span>}
+                {operator && (
                   <button
                     type="button"
                     className={f.secondary}
                     aria-busy={accept.isPending && accept.variables?.port === r.port && accept.variables?.proto === r.proto}
                     disabled={accept.isPending}
-                    aria-label={t(r.action === "accept" ? "ports.accept_aria" : "ports.undo_aria", { port: r.name })}
-                    onClick={() => accept.mutate({ proto: r.proto, port: r.port, accepted: r.action === "accept" })}
+                    aria-label={t(r.action === "disable" ? "ports.disable_aria" : "ports.enable_aria", { port: r.name })}
+                    onClick={() => accept.mutate({ proto: r.proto, port: r.port, accepted: r.action === "disable" })}
                   >
-                    {t(r.action === "accept" ? "ports.accept" : "ports.undo")}
+                    {t(r.action === "disable" ? "ports.disable" : "ports.enable")}
                   </button>
                 )}
               </span>

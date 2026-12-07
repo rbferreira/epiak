@@ -303,8 +303,10 @@ and when the firewall turned off or changed. See part 2.
   once when that stops, so the incident closes by itself when the port is accepted, closed for 15
   minutes, or stops being new. **Accepting** a port
   (`PUT /hosts/{name}/ports/{proto}/{port}/accepted`, role operator, audited as
-  `host.port_accept` or `host.port_unaccept`, button in the Ports block of the host page) is kept by
-  protocol and port, so it survives the listener closing and coming back.
+  `host.port_accept` or `host.port_unaccept`, the *Disable* and *Enable* button in the Ports block of
+  the host page) is kept by protocol and port, so it survives the listener closing and coming back,
+  and never expires. Since #418 any listed port can be accepted, one bound to loopback only too, so
+  it stays quiet if it later opens to other machines.
 - **The rules *Firewall protection reduced*** (`linux_firewall_reduced`, medium, label `reason`):
   `epiak_firewall_reduced{host,reason}`: `service_stopped` while a service has been seen running
   and none is now (or ufw's `ENABLED` is `no`, or the service's unit is gone while systemd answers:
@@ -327,7 +329,8 @@ and when the firewall turned off or changed. See part 2.
   page (`GET /hosts/{name}/ports`): one row per protocol and port (all addresses bound merged),
   what needs someone first, the owner and "published by Docker: the host's firewall rules do not
   apply" with the container's name when the container list names the published port, how the
-  server observed it, and one action per row: *Accept* for a new port, *Undo* for an accepted one.
+  server observed it, and one action on every row (#418): *Disable* (the server's accepting) or
+  *Enable*, for any port, new or not, one only this machine reaches too.
 
 ### Part 3: the health list
 

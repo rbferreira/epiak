@@ -60,8 +60,8 @@ below is produced by the product itself from the generated data, not drawn for t
   memory four days ago: a mark on the charts, and the probable cause of an incident that resolved).
 - **A host's page** (`docker1`): **Health checks** with updates pending (some security), a reboot
   waiting, swap and the clock; **Ports and firewall** with the ports the host listened on from the
-  start, a firewall that is on, a port accepted by `admin`, one bound to loopback only, and a new
-  port that a container published (`8080`), reachable from the server and not accepted, with its
+  start, a firewall that is on, a port disabled by `admin`, one bound to loopback only, and a new
+  port that a container published (`8080`), reachable from the server and not disabled, with its
   incident open.
 - **From several places**: the check `web1/http` runs from the server and from the agent of
   `offsite1`; one night the agent saw the site fail for nine minutes and the server did not, so

@@ -50,16 +50,32 @@ describe("portRows", () => {
     expect(at(rows, 0).reach).toContain("reachable from other machines");
     expect(at(rows, 1).reach).toContain("could not");
     expect(at(rows, 3).where).toBe("This machine only");
-    expect(at(rows, 3).action).toBeNull();
   });
 
-  it("offers to accept a new port and to undo an accepted one, nothing else", () => {
-    const rows = portRows(answer([l({ port: 8080, new: true }), l({ port: 8081, accepted: true }), l({ port: 22 })]), t, now);
+  it("offers every port to be disabled, and a disabled one to be enabled (#418)", () => {
+    const rows = portRows(
+      answer([
+        l({ port: 8080, new: true }),
+        l({ port: 8081, accepted: true }),
+        l({ port: 22 }),
+        l({ port: 6379, addr: "127.0.0.1", scope: "loopback", reachable: "unknown" }),
+        l({ port: 6380, addr: "127.0.0.1", scope: "loopback", reachable: "unknown", accepted: true }),
+        l({ proto: "udp", port: 5353, reachable: "unknown", accepted: true }),
+      ]),
+      t,
+      now,
+    );
     const by = Object.fromEntries(rows.map((r) => [r.name, r]));
-    expect(at2(by, "tcp/8080").action).toBe("accept");
-    expect(at2(by, "tcp/8081").action).toBe("undo");
-    expect(at2(by, "tcp/8081").state).toBe("accepted");
-    expect(at2(by, "tcp/22").action).toBeNull();
+    for (const name of ["tcp/8080", "tcp/22", "tcp/6379"]) {
+      expect([name, at2(by, name).action, at2(by, name).disabled]).toEqual([name, "disable", false]);
+    }
+    for (const name of ["tcp/8081", "tcp/6380", "udp/5353"]) {
+      expect([name, at2(by, name).action, at2(by, name).disabled]).toEqual([name, "enable", true]);
+    }
+    expect(at2(by, "tcp/8081").state).toBe("disabled");
+    // A port only this machine reaches stays among the local ones, and counts as nothing open.
+    expect(at2(by, "tcp/6380").state).toBe("local");
+    expect(at2(by, "udp/5353").reach).toBe("Raises no alert and the server does not connect to it");
   });
 
   it("says why UDP, a short-lived port and an unchecked port are not reachable-or-not", () => {
@@ -74,7 +90,7 @@ describe("portRows", () => {
     expect(at2(by, "tcp/3000").reach).toContain("switched off");
   });
 
-  it("words each address's own answer, an accepted port, and a port that went", () => {
+  it("words each address's own answer, a disabled port, and a port that went", () => {
     const rows = portRows(
       answer([
         l({ port: 8080, addr: "198.51.100.7", scope: "specific", reachable: "unknown" }),
@@ -91,7 +107,7 @@ describe("portRows", () => {
     const by = Object.fromEntries(rows.map((r) => [r.name, r]));
     expect(at2(by, "tcp/8080").reach).toContain("reachable from other machines");
     expect(at2(by, "tcp/9090").reach).toContain("address other than");
-    expect(at2(by, "tcp/8081").reach).toContain("does not connect");
+    expect(at2(by, "tcp/8081").reach).toBe("Raises no alert and the server does not connect to it");
     expect(at2(by, "tcp/7000").seen).toBe("not listening for 3 hours; kept for a day in case it comes back");
     expect(at2(by, "tcp/7001").seen).not.toContain("not listening");
   });

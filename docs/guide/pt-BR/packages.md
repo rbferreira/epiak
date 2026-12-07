@@ -97,7 +97,7 @@ dia depois. Uma porta que some de um relatório para de gerar alerta depois de 1
 que você fecha se recupera nesse prazo, e um serviço que volta a escutar dentro dele não muda nada. Ela é
 guardada por um dia: se voltar, é a mesma porta (nada é dito, a primeira vez em que foi vista se mantém),
 mas o servidor conecta a ela de novo, e ela só volta a gerar alerta se responder e ninguém a tiver
-aceitado; aceite uma porta que vai e volta para silenciá-la. *Porta fechada* é registrada, com a hora em
+desativado; desative uma porta que vai e volta para silenciá-la. *Porta fechada* é registrada, com a hora em
 que a porta sumiu, quando o dia acaba. O arquivo `.fw` de um
 convidado do Proxmox que some junto com o convidado é uma mudança, não uma perda. Passando de 64
 arquivos, o relatório guarda inteiros os arquivos do próprio host e corta os dos convidados, e um arquivo
@@ -105,18 +105,21 @@ de um diretório cortado nunca conta como sumido.
 
 O **servidor** observa se uma porta nova é alcançável: uma conexão TCP, a partir do servidor, ao
 endereço que o Epiak já tem do host, uma vez quando a porta é nova, de novo quando o firewall do host
-muda, e uma vez por dia; nunca depois que você aceita a porta. Nunca conecta a portas UDP (uma conexão
+muda, e uma vez por dia; nunca depois que você desativa a porta. Nunca conecta a portas UDP (uma conexão
 não as prova alcançáveis), a portas que só a própria máquina alcança, nem a endereço que o agente
 indique. A resposta vale para as escutas curinga da porta (`0.0.0.0`, `::`) e para aquele endereço só:
 uma porta presa a outro endereço específico do host aparece como não verificada. Desligue
 em Configurações > Servidor (*Verificar a partir deste servidor se uma porta nova é alcançável*);
 desligada, nenhuma porta gera alerta como alcançável. Na página do host, **Portas e firewall** lista as
 portas (uma porta publicada pelo Docker é marcada: as regras do firewall do host não valem para ela), e um
-operador pode **Aceitar** uma porta nova para que ela pare de gerar alerta.
+operador pode **Desativar** qualquer uma delas, nova ou não, inclusive uma que só esta máquina alcança:
+uma porta desativada nunca gera o alerta e o servidor nunca conecta a ela, até alguém **Ativar** de
+novo. Vale por protocolo e porta e não expira, então ela continua desativada quando a porta fecha e
+volta, ou quando uma porta que só esta máquina alcançava abre para outras máquinas.
 
 | Limite | Abre um incidente quando | Por | Gravidade |
 |---|---|---|---|
-| Porta nova alcançável por outras máquinas | uma porta TCP aberta na última semana respondeu à conexão do servidor e ninguém a aceitou; fecha ao ser aceita, ou 15 minutos depois de a porta fechar | nenhum | média |
+| Porta nova alcançável por outras máquinas | uma porta TCP aberta na última semana respondeu à conexão do servidor e ninguém a desativou; fecha ao ser desativada, ou 15 minutos depois de a porta fechar | nenhum | média |
 | Proteção do firewall reduzida | o serviço do firewall parou ou foi removido (ou o ufw foi desligado), ou por um dia depois de regras ou de um arquivo de configuração se perderem, até voltarem | nenhum | média |
 | Configuração do firewall mudou | um arquivo do firewall mudou de outra forma; por uma hora | nenhum | informação |
 

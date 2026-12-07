@@ -63,7 +63,8 @@ func TestHostPortsAndAccepting(t *testing.T) {
 		t.Errorf("docker %d, new %d in %v", docker, newPorts, ls)
 	}
 
-	// Accepting: an operator, audited; a viewer may not; loopback and unknown ports are refused.
+	// Accepting: an operator, audited; a viewer may not; an unknown port is refused, and a port only
+	// the host itself reaches can be accepted (#418).
 	path := "/hosts/web1/ports/tcp/8080/accepted"
 	e.expect(admin.do("PUT", path, map[string]any{"accepted": true}), 204, "")
 	var accepted int
@@ -75,7 +76,8 @@ func TestHostPortsAndAccepting(t *testing.T) {
 	if accepted != 2 {
 		t.Errorf("accepted rows %d, want both addresses of the port", accepted)
 	}
-	e.expect(admin.do("PUT", "/hosts/web1/ports/tcp/6379/accepted", map[string]any{"accepted": true}), 404, "")
+	e.expect(admin.do("PUT", "/hosts/web1/ports/tcp/6379/accepted", map[string]any{"accepted": true}), 204, "")
+	e.expect(admin.do("PUT", "/hosts/web1/ports/tcp/6379/accepted", map[string]any{"accepted": false}), 204, "")
 	e.expect(admin.do("PUT", "/hosts/web1/ports/tcp/9999/accepted", map[string]any{"accepted": true}), 404, "")
 	e.expect(admin.do("PUT", "/hosts/web1/ports/sctp/8080/accepted", map[string]any{"accepted": true}), 400, "")
 	e.expect(admin.do("PUT", path, map[string]any{}), 400, "")
@@ -84,11 +86,12 @@ func TestHostPortsAndAccepting(t *testing.T) {
 	e.expect(admin.do("PUT", path, map[string]any{"accepted": false}), 204, "") // already so: no second entry
 	entries := admin.do("GET", "/audit?action=host.port_accept", nil)
 	e.expect(entries, 200, "")
-	if n := len(entries.list); n != 1 {
-		t.Errorf("%d audit entries for accepting, want 1: %v", n, entries.list)
+	// tcp/8080 and tcp/6379, once each.
+	if n := len(entries.list); n != 2 {
+		t.Errorf("%d audit entries for accepting, want 2: %v", n, entries.list)
 	}
-	if n := len(admin.do("GET", "/audit?action=host.port_unaccept", nil).list); n != 1 {
-		t.Errorf("%d audit entries for undoing, want 1", n)
+	if n := len(admin.do("GET", "/audit?action=host.port_unaccept", nil).list); n != 2 {
+		t.Errorf("%d audit entries for undoing, want 2", n)
 	}
 }
 

@@ -566,9 +566,11 @@ func (s *Store) Ports(ctx context.Context, host string) (View, error) {
 	return v, rows.Err()
 }
 
-// SetAccepted accepts a port of a host, or takes the acceptance back: an accepted port stops
-// alerting and is never connected to. Only a port the host listens on (or did, less than GoneFor
-// ago), other than on loopback, can be accepted. It returns whether anything changed.
+// SetAccepted accepts a port of a host, or takes the acceptance back; the screen calls it disabling
+// and enabling the port (#418). An accepted port stops alerting and is never connected to, and it
+// stays so by protocol and port for good. Only a port the host listens on (or did, less than
+// GoneFor ago) can be accepted, one only this machine reaches too: it stays quiet if it later opens
+// to other machines. It returns whether anything changed.
 func (s *Store) SetAccepted(ctx context.Context, host, proto string, port int, by string, accepted bool) (bool, error) {
 	if proto != agentproto.ProtoTCP && proto != agentproto.ProtoUDP || port < 1 || port > 65535 {
 		return false, ErrNoPort
@@ -581,7 +583,7 @@ func (s *Store) SetAccepted(ctx context.Context, host, proto string, port int, b
 		}
 		if accepted {
 			var n int
-			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM host_listeners WHERE host_id = ? AND proto = ? AND port = ? AND scope != 'loopback'`,
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM host_listeners WHERE host_id = ? AND proto = ? AND port = ?`,
 				id, proto, port).Scan(&n); err != nil {
 				return err
 			}
