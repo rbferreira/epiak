@@ -2366,6 +2366,8 @@
   "plugins.field_signature": "Signature (optional)",
   "plugins.field_timeout_s": "Time limit per call",
   "plugins.field_values": "Settings",
+  "plugins.agent_row": "an assistant: it answers questions and reads no hosts",
+  "plugins.agent_test_ok": "The module loaded and answered. To see how it thinks, ask it something on its own page.",
   "plugins.found_one": "The plugin answered and found {{count}} object.",
   "plugins.found_other": "The plugin answered and found {{count}} objects.",
   "plugins.found_zero": "The plugin answered and found {{count}} objects.",

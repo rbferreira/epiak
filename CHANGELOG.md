@@ -7,6 +7,16 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-07
+
+### Fixed
+
+- **Testing the Epibot plugin no longer breaks the Plugins screen.** A test that found nothing
+  answered without its list of objects, and the screen failed with "Something went wrong". The
+  agent plugin never finds objects, so its test always did. Its test now says the module loaded
+  and answered, and its row says it is an assistant that reads no hosts, instead of counting
+  objects it never reads.
+
 ## [0.2.3] - 2026-12-04
 
 ### Changed: dependencies suggested by a host's traffic say what they are
@@ -597,7 +607,8 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
 - Apache License 2.0. Built from specifications and architecture decision records kept in the
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
-[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/rbferreira/epiak/releases/tag/v0.2.4
 [0.2.3]: https://github.com/rbferreira/epiak/releases/tag/v0.2.3
 [0.2.2]: https://github.com/rbferreira/epiak/releases/tag/v0.2.2
 [0.2.1]: https://github.com/rbferreira/epiak/releases/tag/v0.2.1

@@ -56,3 +56,17 @@ test("on a plain server there is no Epibot, no Access to hosts, and its address 
   await page.goto(`${plain.url}/settings/ai/hosts`);
   await expect(page.getByRole("heading", { name: "There is nothing at this address" })).toBeVisible();
 });
+
+// #413: Test of the agent plugin threw the screen away ("Something went wrong"): it finds no
+// objects, and the answer had no list. Against the real module.
+test("Test of the agent plugin says it loaded and answered, and the screen stays", async ({ page }) => {
+  await login(page, withPlugin.url, "/settings/plugins");
+  const row = page.locator('[data-plugin="epibot"]');
+  await expect(row).toContainText("an assistant: it answers questions and reads no hosts");
+  await expect(row).not.toContainText(/objects|not read yet/i);
+  await row.getByRole("button", { name: "Open" }).click();
+  await page.getByRole("button", { name: "Test", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "The module loaded and answered." })).toBeVisible();
+  await expect(page.getByText("Something went wrong while showing this screen.")).toHaveCount(0);
+  await expect(row).toBeVisible();
+});

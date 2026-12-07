@@ -244,3 +244,23 @@ func TestPluginsAreAdminOnly(t *testing.T) {
 		}
 	}
 }
+
+// A test that found nothing (an agent plugin always) answers an empty list of objects, not none:
+// the screen counts them (#413). A long list is cut and its length kept.
+func TestATestAnswerAlwaysHasItsObjects(t *testing.T) {
+	raw, _ := json.Marshal(testAnswer(plugin.TestResult{OK: true, UsedDiscover: true}))
+	if !strings.Contains(string(raw), `"objects":[]`) || !strings.Contains(string(raw), `"objects_total":0`) {
+		t.Fatalf("an empty test answered %s", raw)
+	}
+	many := make([]plugin.Object, maxTestObjects+5)
+	got := testAnswer(plugin.TestResult{OK: true, Objects: many})
+	if len(got.Objects) != maxTestObjects || got.ObjectsTotal != maxTestObjects+5 {
+		t.Fatalf("a long test answered %d objects of %d", len(got.Objects), got.ObjectsTotal)
+	}
+	var back map[string]any
+	raw, _ = json.Marshal(got)
+	_ = json.Unmarshal(raw, &back)
+	if n := len(back["objects"].([]any)); n != maxTestObjects {
+		t.Fatalf("the JSON carries %d objects", n)
+	}
+}
