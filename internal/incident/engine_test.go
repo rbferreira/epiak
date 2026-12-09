@@ -498,6 +498,20 @@ func TestRestart(t *testing.T) {
 	}
 }
 
+// A machine still booting when the server comes back fails its first result, then passes before its
+// confirmation time: that pass is the recovery, for an incident's root and for what it impacts (#427).
+func TestRestartFirstResultFailsThenPasses(t *testing.T) {
+	e := newEnv(t, host("web1"), svc(1, "web1"), host("ucg"), svc(2, "ucg"))
+	e.report(false, "host:ucg")
+	e.advance(70*time.Second, 10*time.Second, true, "host:web1", "check:1", "check:2")
+	e.expect("opened:web1", "opened:ucg/svc2")
+	e.start()
+	e.report(false, "host:ucg")
+	e.report(true, "host:web1", "check:1", "check:2")
+	e.advance(20*time.Second, 10*time.Second, false, "host:web1", "check:1", "check:2")
+	e.expect("opened:web1", "opened:ucg/svc2", "resolved:web1", "resolved:ucg/svc2")
+}
+
 // A threshold's series is known again only when its evaluator runs; a restart keeps its open
 // incident instead of closing it as removed and opening a new one a minute later.
 func TestRestartKeepsSelfAppearingIncidents(t *testing.T) {

@@ -7,6 +7,17 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-09
+
+### Fixed
+
+- **An incident closes when its machine comes back right after Epiak restarts.** When the server
+  and the machines it watches restart together (a power outage, say), a machine still booting
+  fails its first check, then passes a few seconds later. That pass was not seen as a recovery: the
+  incident stayed open and kept sending reminders until the next restart. A failure right after a
+  restart, of something whose incident is still open, is now taken as the same outage, so the next
+  pass closes it.
+
 ## [0.2.6] - 2026-12-08
 
 ### Added
@@ -646,7 +657,8 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
 - Apache License 2.0. Built from specifications and architecture decision records kept in the
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
-[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.6...HEAD
+[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.7...HEAD
+[0.2.7]: https://github.com/rbferreira/epiak/releases/tag/v0.2.7
 [0.2.6]: https://github.com/rbferreira/epiak/releases/tag/v0.2.6
 [0.2.5]: https://github.com/rbferreira/epiak/releases/tag/v0.2.5
 [0.2.4]: https://github.com/rbferreira/epiak/releases/tag/v0.2.4

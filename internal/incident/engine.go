@@ -918,7 +918,10 @@ func (e *Engine) Report(key string, failing bool, reason string, at time.Time) {
 			}
 			s.recovering = false // a failure inside the recovery window starts it over
 			s.reason = reason
-			if s.confirmed || at.Sub(s.since) < confirmAfter(n, s) {
+			// After a restart, a failure of an object whose incident is open is that same outage,
+			// confirmed already: waiting for it would leave a quick pass unseen as a recovery (#427).
+			sameOutage := firstReport && (e.byRoot[key] != nil || e.impactOf[key] != nil) && !e.onDemandUnknown(key, at)
+			if s.confirmed || at.Sub(s.since) < confirmAfter(n, s) && !sameOutage {
 				return nil // nothing decided: objects waiting on this one keep waiting
 			}
 			s.confirmed = true
