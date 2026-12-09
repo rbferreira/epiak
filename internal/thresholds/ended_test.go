@@ -71,6 +71,8 @@ func TestASeriesThatEndsWithItsConditionRecovers(t *testing.T) {
 			[]query.Sample{{Labels: host}}, []query.Sample{{Labels: host}}, incident.Recovered},
 		{"the same, gone from the look-back too", both, false,
 			[]query.Sample{{Labels: host}}, []query.Sample{{Labels: host}}, incident.Recovered},
+		{"back after an outage longer than the look-back: no remnant left, and the host reports", both, false,
+			nil, []query.Sample{{Labels: host}}, incident.Recovered},
 		{"the host is silent: only the wait, then no data", both, false, nil, nil, incident.NoData},
 		{"another host reports: it says nothing of this one", both, false,
 			[]query.Sample{{Labels: other}}, []query.Sample{{Labels: other}}, incident.NoData},

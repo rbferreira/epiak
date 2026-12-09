@@ -90,7 +90,7 @@ func TestCodesInWords(t *testing.T) {
 		{"pt-BR", "@threshold|137|||0|linux_container_exited", "foi encerrado à força, geralmente por falta de memória ou uma parada forçada (código 137); ninguém pediu que parasse"},
 		{"en", "@threshold|42|||0|linux_container_exited", "stopped with an error (code 42); nobody asked it to stop"},
 		{"pt-BR", "@coolify_status|exited", "o Coolify informa o estado parado depois de ter rodado; se foi de propósito, marque o host como Sob demanda ou coloque-o em manutenção"},
-		{"pt-BR", "@coolify_status|running:unhealthy", "o Coolify informa o estado rodando, com a verificação de saúde falhando depois de ter rodado; se foi de propósito, marque o host como Sob demanda ou coloque-o em manutenção"},
+		{"pt-BR", "@coolify_status|running:unhealthy", "o Coolify informa o estado rodando, com o healthcheck falhando depois de ter rodado; se foi de propósito, marque o host como Sob demanda ou coloque-o em manutenção"},
 		{"en", "@threshold|4.2", "now 4.2 · limit {4}"}, // a short coded reason: no "<nil>"
 	} {
 		if got := r.Reason(c.lang, c.coded); got != c.want {
@@ -192,6 +192,28 @@ func TestNoSentenceIsGluedWithADot(t *testing.T) {
 	}
 }
 
+// #429: a closing names what a limit watches as a person says it, by kind and name, with the
+// contractions Portuguese makes ("do serviço", "das atualizações"); never "this limit".
+func TestClosingNamesWhatTheLimitWatches(t *testing.T) {
+	r := renderer(t, "")
+	at := time.Date(2026, 12, 9, 20, 56, 0, 0, time.UTC)
+	unit := "@linux_unit_failed|nas1|backup-sync.service"
+	for _, c := range []struct{ name, res, lang, want string }{
+		{unit, incident.NoData, "pt-BR", "O Epiak parou de receber os dados do serviço backup-sync no host nas1, mas o host continua respond" + "endo. Sem esses dados, não é possível saber se o problema foi resolvido"},
+		{unit, incident.Removed, "pt-BR", "O Epiak não monitora mais o serviço backup-sync no host nas1"},
+		{unit, incident.Recovered, "pt-BR", "O serviço backup-sync voltou a rodar no host nas1"},
+		{"@linux_security_updates|web1", incident.NoData, "pt-BR", "O Epiak parou de receber os dados das atualizações de segurança do host web1, mas o host continua respond" + "endo. Sem esses dados, não é possível saber se o problema foi resolvido"},
+		{"@linux_filesystem_used|web1|/var", incident.NoData, "en", "Epiak stopped receiving data for the disk /var of the host web1, while the host still answers. Without this data, it is not possible to tell whether the problem was resolved"},
+		{"@some_plugin_limit|web1", incident.Removed, "pt-BR", "O Epiak não monitora mais o alerta “@some_plugin_limit|web1”"},
+	} {
+		res := c.res
+		s := incident.Snapshot{Root: "threshold:6/abc", RootName: c.name, ResolvedAt: &at, Resolution: &res}
+		if got, _ := r.Closing(c.lang, s); got != c.want {
+			t.Errorf("%s %s %s:\n got  %q\n want %q", c.name, c.res, c.lang, got, c.want)
+		}
+	}
+}
+
 // Review of spec 099: a template written before {closing} existed still says why an incident closed
 // without coming back; only a recovery may say resolved.
 func TestOldTemplateSaysWhy(t *testing.T) {
@@ -202,7 +224,7 @@ func TestOldTemplateSaysWhy(t *testing.T) {
 		{incident.Disabled, "alex", "web1: alex disabled the host web1."},
 		{incident.OnDemand, "", "web1: The host web1 is On demand and was switched off."},
 		{incident.Removed, "alex", "web1: alex removed the host web1."},
-		{incident.NoData, "", "web1: The data of this limit no longer arrives from the host web1, which still answers."},
+		{incident.NoData, "", "web1: Epiak stopped receiving data for the host web1, while the host still answers. Without this data, it is not possible to tell whether the problem was resolved."},
 		{incident.InMaintenance, "", "web1: The host web1 went into maintenance."},
 		{incident.Noted, "", "web1: Only an informative record: there is nothing to resolve."},
 		{incident.Recovered, "", "web1:"},

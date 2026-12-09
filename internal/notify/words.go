@@ -223,6 +223,37 @@ func (r *Renderer) codeParams(lang, code, name string) map[string]any {
 	return p
 }
 
+// object names what a package's limit watches by its kind and its name, as a person says it
+// (MESSAGES.md, rule 8): "o serviço nginx no host web1". Anything else is named by its subject.
+func (r *Renderer) object(lang string, s incident.Snapshot) string {
+	if k, _ := r.kind(s); k != "package" {
+		return r.subject(lang, s)
+	}
+	code := strings.TrimPrefix(strings.SplitN(s.RootName, "|", 2)[0], "@")
+	if r.Catalog.Has("notify_object_" + code) {
+		return r.Catalog.Message(lang, "notify_object_"+code, r.codeParams(lang, code, s.RootName))
+	}
+	title := s.RootName // a limit this version has no words for keeps its own name
+	if r.Catalog.Has("notify_name_" + code) {
+		title = r.Name(lang, s.RootName)
+	}
+	return r.Catalog.Message(lang, "notify_object_limit", map[string]any{"title": title})
+}
+
+// of puts "de" before a noun phrase that starts with its article, contracted as Portuguese does
+// ("o serviço" → "do serviço"); English sentences say "of" or "for" themselves.
+func of(lang, phrase string) string {
+	if !strings.HasPrefix(lang, "pt") {
+		return phrase
+	}
+	for _, a := range [][2]string{{"os ", "dos "}, {"as ", "das "}, {"o ", "do "}, {"a ", "da "}} {
+		if rest, ok := strings.CutPrefix(phrase, a[0]); ok {
+			return a[1] + rest
+		}
+	}
+	return "de " + phrase
+}
+
 // Watched is how a watch of a fix (spec 090) names what it watches, in lang (MESSAGES.md): the
 // noun phrase of what a limit measures ("a memória livre do host web1"), and, for a limit that
 // counts events or flags a state, the clause of its good side, with n the most events the watch
@@ -271,6 +302,8 @@ func (r *Renderer) Closing(lang string, s incident.Snapshot) (what, closed strin
 	msg := func(code string, p map[string]any) string { return r.Catalog.Message(lang, code, p) }
 	_, host := r.kind(s)
 	subject := r.subject(lang, s)
+	object := r.object(lang, s) // a limit is named by what it watches, never "this limit" (#429)
+	named := map[string]any{"host": host, "object": object, "of_object": of(lang, object)}
 	closed = msg("notify_closed", nil)
 	switch *s.Resolution {
 	case incident.Noted:
@@ -304,14 +337,14 @@ func (r *Renderer) Closing(lang string, s incident.Snapshot) (what, closed strin
 			return sentence(msg("notify_closing_gone", map[string]any{"subject": subject})), closed
 		}
 		if k == "package" || k == "rule" {
-			return msg("notify_closing_limit_off", map[string]any{"host": host}), closed
+			return msg("notify_closing_limit_off", named), closed
 		}
 		return msg("notify_closing_removed", map[string]any{"subject": subject}), closed
 	case incident.NoData:
 		if host != "" {
-			return msg("notify_closing_no_data", map[string]any{"host": host}), closed
+			return msg("notify_closing_no_data", named), closed
 		}
-		return msg("notify_closing_no_data_plain", nil), closed
+		return msg("notify_closing_no_data_plain", named), closed
 	}
 	// Recovered: what came back, with its value when the closing result carried one.
 	if s.EndRecoveryS > 0 {
@@ -332,7 +365,8 @@ func (r *Renderer) back(lang string, s incident.Snapshot, subject, host string) 
 		return sentence(r.Catalog.Message(lang, code, map[string]any{"subject": subject}))
 	}
 	code := strings.TrimPrefix(strings.SplitN(s.RootName, "|", 2)[0], "@")
-	p := map[string]any{"host": host, "label": codedPart(s.RootName, 1), "subject": subject}
+	object := r.object(lang, s)
+	p := map[string]any{"host": host, "label": codedPart(s.RootName, 1), "subject": subject, "object": object, "of_object": of(lang, object)}
 	if code == "linux_unit_failed" {
 		p["label"] = strings.TrimSuffix(codedPart(s.RootName, 1), ".service")
 	}

@@ -7,6 +7,29 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.2.8] - 2026-12-09
+
+### Changed
+
+- **The Brazilian Portuguese of every screen and message was reviewed.** About 620 sentences now
+  read as a Brazilian would write them, not as a translation: a thing is named by its kind and its
+  name ("o serviço nginx no host web1"), Epiak is the subject when it is Epiak that stopped seeing
+  something, and words follow one glossary (checagem, rótulo, convidado, afetado). The rules are in
+  `docs/design/MESSAGES.md`. The English text did not change, except where new sentences needed it.
+
+### Fixed
+
+- **A service that comes back after a long outage closes as back, not as "no data".** A failed
+  systemd service closes when the agent lists the units again without it, but only while its last
+  failed reading was still in the 5-minute look-back. A host down for longer came back with the
+  service running, and the incident closed as "the data no longer arrives". It now says
+  *The service … is running again on the host …*. The same holds for the other limits that end
+  with their condition: kernel taint, reboot required, and security updates.
+- **A closing names what the limit watches.** Three closings said "this limit" with nothing else:
+  the data stopped arriving, the limit is no longer monitored, and the limit is no longer crossed.
+  They now name the thing (*the service nginx on the host web1*, *the disk /var of the host web1*),
+  and the first one says that without the data Epiak cannot tell whether the problem was resolved.
+
 ## [0.2.7] - 2026-12-09
 
 ### Fixed
@@ -657,7 +680,8 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
 - Apache License 2.0. Built from specifications and architecture decision records kept in the
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
-[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.7...HEAD
+[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.8...HEAD
+[0.2.8]: https://github.com/rbferreira/epiak/releases/tag/v0.2.8
 [0.2.7]: https://github.com/rbferreira/epiak/releases/tag/v0.2.7
 [0.2.6]: https://github.com/rbferreira/epiak/releases/tag/v0.2.6
 [0.2.5]: https://github.com/rbferreira/epiak/releases/tag/v0.2.5
