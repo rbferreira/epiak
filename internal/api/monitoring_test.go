@@ -4,6 +4,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -358,5 +359,28 @@ func TestDependenciesOnAnyObjectAPI(t *testing.T) {
 	}
 	if c, _ := r.list[0].(map[string]any); c["ref"] != sql || c["kind"] != "check" || c["label"] != "db1/sql" {
 		t.Errorf("candidate: %v", r.list[0])
+	}
+}
+
+// TestEveryIncidentNamesItsHost (#424): whatever its object, an incident's answer says the host it
+// is about, so its page always leads there.
+func TestEveryIncidentNamesItsHost(t *testing.T) {
+	e := newEnv(t, newPassword)
+	a := adminClient(e)
+	id := openIncident(t, e, a) // about host:pve1
+	if r := a.do("GET", fmt.Sprintf("/incidents/%d", id), nil); r.body["host"] != "pve1" {
+		t.Errorf("a host's incident names %v", r.body["host"])
+	}
+	ctx := context.Background()
+	for _, c := range []struct{ root, name, want string }{
+		{"host:pve1", "pve1", "pve1"},
+		{"container:docker1/db", "@container|docker1|db", "docker1"}, // gone, its key says where it ran
+		{"threshold:9/0123456789abcdef", "@linux_port_exposed|pve1|tcp|2049", "pve1"},
+		{"threshold:9/0123456789abcdef", "@linux_port_exposed|nope|tcp|2049", ""}, // no such host: no link
+		{"threshold:9/0123456789abcdef", "a name", ""},
+	} {
+		if got := e.api.hostOfIncident(ctx, c.root, c.name); got != c.want {
+			t.Errorf("%s %q: %q, want %q", c.root, c.name, got, c.want)
+		}
 	}
 }

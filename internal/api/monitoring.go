@@ -684,7 +684,7 @@ func (a *API) getIncident(w http.ResponseWriter, r *http.Request, p auth.Princip
 			d.Impacted[i].Name = a.Renderer.Name(lang, d.Impacted[i].Name)
 		}
 	}
-	out := incidentView{Detail: d, Notifications: []notify.Delivery{}}
+	out := incidentView{Detail: d, Notifications: []notify.Delivery{}, Host: a.hostOfIncident(r.Context(), d.Root, d.RootName)}
 	if d.MergedInto != nil { // the incident it became part of, by its title (spec 099)
 		if into, err := incident.Get(r.Context(), a.DB, *d.MergedInto); err == nil {
 			a.translateReason(r, &into.Snapshot)
@@ -726,6 +726,33 @@ type incidentView struct {
 	Watch         *watch.View       `json:"watch"`         // spec 090; null without the watcher
 	// MergedIntoTitle is the title of the incident this one became part of (spec 099).
 	MergedIntoTitle string `json:"merged_into_title,omitempty"`
+	// Host is the host the incident is about, whatever its object (#424); empty only when none can
+	// be told.
+	Host string `json:"host,omitempty"`
+}
+
+// hostOfIncident is the host an incident is about (#424): every object belongs to one. The object
+// graph says it for what Epiak still watches, as for the probable cause; a key that names its host
+// ("container:web1/db") says it for what is gone; and a limit on a series that is gone says it in
+// its coded name ("@linux_port_exposed|web1|tcp|22"), taken only when that host exists.
+func (a *API) hostOfIncident(ctx context.Context, root, rootName string) string {
+	if a.Engine != nil {
+		nodes := a.Engine.Graph()
+		if h := cause.HostOf(nodes, root); h != "" {
+			return h
+		}
+		for _, n := range nodes { // a series that depends on nothing still knows whose it is
+			if n.Key == root && n.Host != "" {
+				return n.Host
+			}
+		}
+	}
+	if parts := strings.Split(rootName, "|"); strings.HasPrefix(rootName, "@") && len(parts) > 1 && a.Inventory != nil {
+		if h, err := a.Inventory.GetHost(ctx, parts[1]); err == nil {
+			return h.Name
+		}
+	}
+	return ""
 }
 
 func (a *API) ackIncident(w http.ResponseWriter, r *http.Request, p auth.Principal) error {

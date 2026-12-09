@@ -16,7 +16,8 @@ func stub() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if strings.HasSuffix(r.URL.Path, "/maintenance") && r.Method == http.MethodGet {
-			_, _ = w.Write([]byte(`[{"id": 3, "kind": "weekly", "version": 2}, {"id": 4, "kind": "once", "version": 5}]`))
+			_, _ = w.Write([]byte(`[{"id": 3, "kind": "weekly", "version": 2}, {"id": 4, "kind": "once", "version": 5, "active_now": true},
+				{"id": 6, "kind": "once", "version": 1, "active_now": false}]`))
 			return
 		}
 		if r.Header.Get("Authorization") != "Bearer t" {
@@ -76,8 +77,13 @@ func TestEndMaintenance(t *testing.T) {
 		t.Errorf("recurring: %v", out)
 	}
 	_, out = post(t, s, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"end_maintenance","arguments":{"id":4}}}`, true)
-	if got := text(out); !strings.Contains(got, `"method":"DELETE"`) || !strings.Contains(got, `"if_match":"5"`) {
+	if got := text(out); !strings.Contains(got, `"method":"PATCH"`) || !strings.Contains(got, `"if_match":"5"`) {
 		t.Errorf("once: %s", got)
+	}
+	// One that is over is not ended again: that would stretch its record to now.
+	_, out = post(t, s, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"end_maintenance","arguments":{"id":6}}}`, true)
+	if res := out["result"].(map[string]any); res["isError"] != true || !strings.Contains(text(out), "maintenance_not_running") {
+		t.Errorf("over: %v", out)
 	}
 }
 
@@ -92,7 +98,7 @@ func TestToolsAreDescribed(t *testing.T) {
 			t.Errorf("%s: schema %v", tool.Name, s)
 		}
 	}
-	if n := len(list(false)); n != 20 {
+	if n := len(list(false)); n != 21 {
 		t.Errorf("read tools: %d", n)
 	}
 }

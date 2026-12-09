@@ -6,7 +6,10 @@ import type { Conversation, Entry } from "../api/agent";
 import {
   askLink,
   canDecide,
+  canDecideChange,
   canSend,
+  changeNote,
+  changeTone,
   consulted,
   doingText,
   factKind,
@@ -165,5 +168,49 @@ describe("what the screen offers", () => {
     expect(subjectOf("")).toEqual({});
     expect(askLink({ incident: 15 })).toBe("/conversations?incident=15");
     expect(askLink({ host: "git1" })).toBe("/conversations?host=git1");
+  });
+});
+
+// Spec 113: a change to Epiak the agent asked for closes its step like a proposal, and waits for
+// the person.
+describe("a change to Epiak", () => {
+  const change: Entry[] = [
+    { seq: 1, at: at(0), role: "person", body: { text: "mark gpu1 on demand" } },
+    { seq: 2, at: at(2), role: "tool", body: { name: "get_host", what: "the host gpu1", ok: true, summary: "Read." } },
+    { seq: 3, at: at(4), role: "tool", body: { name: "set_on_demand", what: "Mark gpu1 On demand", ok: false, change: "waiting" } },
+    { seq: 4, at: at(9), role: "agent", body: { text: "gpu1 is On demand now" } },
+  ];
+  it("closes the step with the card, after what was consulted, and the answer after it is a turn of its own", () => {
+    const turns = turnsOf(change);
+    expect(turns.map((t) => t.kind)).toEqual(["person", "agent", "agent"]);
+    const card = agentOf(turns[1]);
+    expect(card.steps.map((s) => s.seq)).toEqual([2]);
+    expect(card.change?.seq).toBe(3);
+    expect(card.change?.body.what).toBe("Mark gpu1 On demand");
+    expect(card.closedAt).toBe(at(4));
+    expect(agentOf(turns[2]).answer?.text).toBe("gpu1 is On demand now");
+  });
+  it("a tool without a change stays a folded step", () => {
+    expect(agentOf(turnsOf(change.slice(0, 2))[1]).change).toBeUndefined();
+  });
+  it("offers Approve and Reject only while it waits and only to who may run", () => {
+    expect(canDecideChange({ change: "waiting" }, true)).toBe(true);
+    expect(canDecideChange({ change: "waiting" }, false)).toBe(false);
+    for (const st of ["approved", "done", "failed", "declined", "expired"] as const) expect(canDecideChange({ change: st }, true)).toBe(false);
+  });
+  it("marks what waits and what failed", () => {
+    expect(changeTone("waiting")).toBe("medium");
+    expect(changeTone("failed")).toBe("high");
+    expect(changeTone("done")).toBe("plain");
+  });
+  it("says the server's sentence once it failed, was rejected or expired, and its state's line otherwise", () => {
+    expect(changeNote({ change: "failed", summary: "It could not be done: forbidden" })).toEqual({ text: "It could not be done: forbidden" });
+    expect(changeNote({ change: "declined", summary: "You rejected it. Nothing changed." })).toEqual({ text: "You rejected it. Nothing changed." });
+    expect(changeNote({ change: "failed" })).toEqual({ key: "agent.change_note.failed" });
+    expect(changeNote({ change: "done", summary: "Done." })).toEqual({ key: "agent.change_note.done" });
+    expect(changeNote({ change: "waiting" })).toEqual({ key: "agent.change_note.waiting" });
+  });
+  it("the line while the change is made", () => {
+    expect(doingText({ kind: "act", what: "Mark gpu1 On demand" }).key).toBe("agent.doing_act");
   });
 });

@@ -7,6 +7,34 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-08
+
+### Added
+
+- **Epibot can change Epiak for you, after your yes.** Ask it to put a host or a check in
+  maintenance, to end a running maintenance, to take an incident, or (administrators) to mark a
+  host On demand or take the mark away. The conversation shows the change in Epiak's own words with
+  *Approve* and *Reject*; nothing changes before the click, so a line planted in a log can never
+  silence an alert. Approved, the change is made in your name through the same route as its
+  screen, and the audit log names you and the agent. A card unanswered for an hour expires. The
+  Epibot plugin does not change: these arrive as tools marked `changes` in the agent contract.
+- **MCP:** `list_maintenance` lists the maintenance windows, and `set_on_demand` marks a host On
+  demand (administrators).
+
+### Fixed
+
+- **Every incident's page leads to its host.** An incident about a limit on a series (a new
+  reachable port, a container, a disk) had no link to anything, since its object has no screen of
+  its own. The incident now names the host it is about, and its page always offers *Open the host*,
+  beside the check's own page for a check's incident. The new-port alert says to *disable* the port
+  on the host's page, as the button is called since 0.2.5.
+
+### Changed
+
+- **MCP:** `end_maintenance` ends the window as the screens do, keeping it on record so the time it
+  covered still counts as maintenance; it deleted it before. It also ends a switch (maintenance
+  with no end).
+
 ## [0.2.5] - 2026-12-07
 
 ### Changed
@@ -618,7 +646,8 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
 - Apache License 2.0. Built from specifications and architecture decision records kept in the
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
-[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.5...HEAD
+[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.6...HEAD
+[0.2.6]: https://github.com/rbferreira/epiak/releases/tag/v0.2.6
 [0.2.5]: https://github.com/rbferreira/epiak/releases/tag/v0.2.5
 [0.2.4]: https://github.com/rbferreira/epiak/releases/tag/v0.2.4
 [0.2.3]: https://github.com/rbferreira/epiak/releases/tag/v0.2.3

@@ -390,7 +390,7 @@ referências que o resultado deu e as únicas que um fato pode citar) e, na segu
 |---|---|
 | `ask_model` | o Epiak chama o modelo do administrador uma vez (registrado, contado, com limite) e chama você de novo com `model` preenchido |
 | `say` | texto para a pessoa; com `conclusion`, `check_first` e `facts` ele é desenhado como a tela desenha; numa investigação, `evidence` diz em que passos o achado se apoia |
-| `consult` | uma consulta, rodada como a pessoa que está perguntando (os argumentos têm no máximo 8 KiB) |
+| `consult` | uma consulta, rodada como a pessoa que está perguntando (os argumentos têm no máximo 8 KiB). Uma ferramenta marcada `"changes": true` muda o Epiak (manutenção, Sob demanda…): não roda pela sua palavra, é mostrada à pessoa, que aprova ou rejeita, e o passo termina; o histórico do passo seguinte diz como foi |
 | `run` | um comando num host; o Epiak classifica e recusa o que não for leitura |
 | `propose` | um conserto: os comandos, o que deve valer depois, o risco; vindo de uma conversa, sempre espera o sim da pessoa |
 | `end` | o passo termina, com um motivo para o registro |

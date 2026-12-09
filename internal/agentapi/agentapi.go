@@ -109,12 +109,14 @@ type Allowed struct {
 	StepsLeft int    `json:"steps_left"`
 }
 
-// Tool is one read tool the person may consult, with what it does and the schema of its
-// arguments.
+// Tool is one tool the person may use, with what it does and the schema of its arguments. A tool
+// that Changes Epiak (spec 113) is never run on the plugin's word: consulting it shows the change to
+// the person, who approves or declines it, and the step ends.
 type Tool struct {
-	Name string          `json:"name"`
-	What string          `json:"what"`
-	Args json.RawMessage `json:"args,omitempty"`
+	Name    string          `json:"name"`
+	What    string          `json:"what"`
+	Args    json.RawMessage `json:"args,omitempty"`
+	Changes bool            `json:"changes,omitempty"`
 }
 
 // Host is one host the person may reach and what its access allows (spec 104).

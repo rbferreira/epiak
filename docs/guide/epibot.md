@@ -3,7 +3,9 @@
 Epibot is an agent you talk to inside Epiak. You ask in your own words ("Check the web1 alert",
 "What happened to pve1 this week?") and it answers from what Epiak knows, with a link to each
 thing it leans on. Where an administrator gave it an access, it can also look into a host by
-running commands that only read, and propose a repair that waits for your yes.
+running commands that only read, and propose a repair that waits for your yes. It can also change
+Epiak for you, such as putting a host in maintenance or marking it On demand, and that waits for
+your yes too.
 
 Epibot is a plugin. Without it, Epiak has the probable cause (see
 [The probable cause and AI](ai.md)) and nothing else: no conversation, no investigation on a host,
@@ -106,6 +108,31 @@ incident's check again, says whether it stopped failing, writes on the incident'
 ran and who approved it, and leaves a draft in the knowledge base with the finding and the
 commands, for a person to confirm.
 
+## A change to Epiak
+
+Ask in your own words ("put gpu1 in maintenance for two hours", "mark gpu1 On demand",
+"I'm on incident 15") and Epibot asks Epiak for the change. Nothing changes yet: the conversation
+shows a card, **Change to Epiak**, with what will happen in Epiak's own words ("Mark gpu1 On
+demand: when it stops answering no incident opens, and the incident open about it closes"), and
+**Approve** and **Reject**.
+
+| Change | Who may ask for it |
+|---|---|
+| Put a host or a check in maintenance for up to 7 days, from now | operator, administrator |
+| End a running maintenance now; it stays on record, as when the screen ends it (a recurring window is changed on the Maintenance screen) | operator, administrator |
+| Take an open incident ("I'm on it"), which stops its reminders | operator, administrator |
+| Mark a host On demand, or take the mark away | administrator, as on the host's page |
+
+- **Nothing happens on Epibot's word.** Epibot reads logs and command output that anyone could
+  have written; a line planted there must never be able to silence an alert. So every change waits
+  for your click, whoever asked for it.
+- **Approved, it is made in your name**, through the same route as the screen, with the role you
+  have at that moment. The audit log names you and Epibot ("ana (Epibot)").
+- A change Epiak cannot make as asked (a host that does not exist, more than 7 days, an incident
+  already resolved, a host already On demand) is not shown: Epibot is told why and says so.
+- Only the person who owns the conversation, being an operator or an administrator, can approve.
+  A card unanswered for an hour expires and can no longer be approved: ask again.
+
 ## What is kept, and who sees it
 
 - **Your conversations are yours.** Nobody else reads them, an administrator included. They are
@@ -131,5 +158,7 @@ computed by Epiak from who is asking and from the access, never from the convers
 
 Epibot is one agent plugin; another can take its place. The plugin only thinks: it receives the
 conversation and answers with one thing it wants (ask the model, consult, run, propose, say), and
-Epiak does it or refuses. It has no network while it thinks. The contract is in the
+Epiak does it or refuses. A tool marked `changes` is consulted like any other but never runs on
+the plugin's word: Epiak shows the change to the person, and the next step's history says how it
+went. It has no network while it thinks. The contract is in the
 [plugin guide](../plugins/guide.md).

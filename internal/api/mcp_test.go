@@ -95,11 +95,11 @@ func TestMCP(t *testing.T) {
 	}
 
 	_, out = reader.rpc("tools/list", nil)
-	if names := toolNames(t, out); len(names) != 20 || slices.Contains(names, "acknowledge_incident") {
+	if names := toolNames(t, out); len(names) != 21 || slices.Contains(names, "acknowledge_incident") || !slices.Contains(names, "list_maintenance") {
 		t.Errorf("a read token lists %v", names)
 	}
 	_, out = writer.rpc("tools/list", nil)
-	if names := toolNames(t, out); len(names) != 24 {
+	if names := toolNames(t, out); len(names) != 26 || !slices.Contains(names, "set_on_demand") {
 		t.Errorf("an operator's read-write token lists %v", names)
 	}
 
@@ -150,9 +150,36 @@ func TestMCP(t *testing.T) {
 	}
 	var w map[string]any
 	_ = json.Unmarshal([]byte(out["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)), &w)
+	_, out = reader.rpc("tools/call", map[string]any{"name": "list_maintenance", "arguments": map[string]any{"object": "host:pve1"}})
+	if text := out["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string); !strings.Contains(text, fmt.Sprintf(`"id":%v`, w["id"])) {
+		t.Errorf("list_maintenance: %s", text)
+	}
+	_, out = reader.rpc("tools/call", map[string]any{"name": "list_maintenance", "arguments": map[string]any{"object": "host:nope"}})
+	if text := out["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string); text != "[]" {
+		t.Errorf("list_maintenance of another object: %s", text)
+	}
 	_, out = writer.rpc("tools/call", map[string]any{"name": "end_maintenance", "arguments": map[string]any{"id": w["id"]}})
 	if res := out["result"].(map[string]any); res["isError"] == true {
 		t.Errorf("end maintenance: %v", out)
+	}
+	// On demand is the host's page's, which only an administrator changes (spec 113).
+	_, out = writer.rpc("tools/call", map[string]any{"name": "set_on_demand", "arguments": map[string]any{"host": "pve1", "on": true}})
+	if res := out["result"].(map[string]any); res["isError"] != true || !strings.Contains(fmt.Sprint(res["content"]), "forbidden") {
+		t.Errorf("an operator's token marked a host On demand: %v", out)
+	}
+	owner := tokenClient(t, e, a, "read-write")
+	for _, on := range []bool{true, false} {
+		_, out = owner.rpc("tools/call", map[string]any{"name": "set_on_demand", "arguments": map[string]any{"host": "pve1", "on": on}})
+		if res := out["result"].(map[string]any); res["isError"] == true {
+			t.Fatalf("on demand %v: %v", on, out)
+		}
+		if r := a.do("GET", "/hosts/pve1", nil); r.body["stopped_normal"] != on {
+			t.Errorf("on demand %v: the host says %v", on, r.body["stopped_normal"])
+		}
+	}
+	_, out = owner.rpc("tools/call", map[string]any{"name": "set_on_demand", "arguments": map[string]any{"host": "pve1"}})
+	if res := out["result"].(map[string]any); res["isError"] != true {
+		t.Errorf("on demand without on: %v", out)
 	}
 	_, out = writer.rpc("tools/call", map[string]any{"name": "create_knowledge_draft", "arguments": map[string]any{
 		"type": "note", "title": "pve1 flaps after backups", "subjects": []string{"host:pve1"}, "model": "claude"}})

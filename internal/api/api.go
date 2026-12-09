@@ -775,7 +775,10 @@ func (a *API) record(ctx context.Context, r *http.Request, p auth.Principal, act
 		ActorKind: audit.ActorUser, ActorID: p.User.ID, ActorName: p.User.Username,
 		Action: action, Object: object, Detail: detail, Source: a.source(r),
 	}
-	if p.TokenID != 0 {
+	switch {
+	case p.TokenID == agentPrincipalID: // a change the person approved in a conversation (spec 113)
+		e.ActorName = fmt.Sprintf("%s (%s)", p.User.Username, p.TokenName)
+	case p.TokenID != 0:
 		e.ActorKind, e.ActorID = audit.ActorToken, p.TokenID
 		e.ActorName = fmt.Sprintf("%s (token %d)", p.User.Username, p.TokenID)
 	}

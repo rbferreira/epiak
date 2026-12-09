@@ -39,6 +39,7 @@ API's permission, limits, validation and audit apply unchanged. "Needs" is the A
 | `list_hosts` | — | `GET /hosts` | read |
 | `get_host` | `name` | `GET /hosts/{name}` | read |
 | `list_checks` | `host?` | `GET /checks` | read |
+| `list_maintenance` | `object?` | `GET /maintenance`, narrowed to one object (spec 113) | read |
 | `query_metrics` | `query`, `time?` or `start`+`end`+`step` | `GET /query` or `GET /query_range` (Prometheus API, ADR-0010 limits) | read |
 | `get_insights` | `from?`, `to?`, `label?` | `GET /insights` | read |
 | `search_knowledge` | `q`, `type?`, `subject?`, `limit?` (≤50) | `GET /knowledge` | read |
@@ -46,9 +47,10 @@ API's permission, limits, validation and audit apply unchanged. "Needs" is the A
 | `create_knowledge_draft` | `type`, `title`, `body?`, `fields?`, `subjects`, `incidents?`, `model?` | `POST /knowledge` (always a draft for a token) | operate, read-write token |
 | `acknowledge_incident` | `id` | `POST /incidents/{id}/ack` | operate, read-write token |
 | `start_maintenance` | `object`, `minutes` (1 to 10080), `reason?` | `POST /maintenance` (once, now until now + minutes) | operate, read-write token |
-| `end_maintenance` | `id` | `DELETE /maintenance/{id}` for a window running now; refuses a recurring window with `maintenance_recurring` | operate, read-write token |
+| `end_maintenance` | `id` | `PATCH /maintenance/{id}` with `active: false` for a one-time window or a switch, which ends it now and keeps it on record as the screens do (spec 113; it was a `DELETE` before); refuses a recurring window with `maintenance_recurring` | operate, read-write token |
+| `set_on_demand` | `host`, `on` | `PATCH /hosts/{name}` with `stopped_normal` (spec 113) | admin, read-write token |
 
-`tools/list` leaves out the last four for a read token or an owner who may not operate (FR-030).
+`tools/list` leaves out the last five for a read token or an owner who may not operate (FR-030).
 Tool descriptions are in English; the API answers in the token owner's language.
 
 ## Tests

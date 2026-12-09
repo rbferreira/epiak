@@ -49,6 +49,8 @@ export interface IncidentDetail {
   id: number;
   root: string;
   root_name: string;
+  // The host the incident is about, whatever its object (#424).
+  host?: string;
   severity: string;
   state: string;
   reason: string;
@@ -83,6 +85,14 @@ export function objectLink(key: string): string | null {
   if (key.startsWith("check:")) return "/checks/" + key.slice(6);
   if (key.startsWith("agent:")) return "/hosts/" + encodeURIComponent(key.slice(6));
   return null;
+}
+
+// incidentLinks are the incident page's ways out (#424): its object's own screen when that is not
+// its host's, and always the host it is about.
+export function incidentLinks(root: string, host: string | undefined): { object: string | null; host: string | null } {
+  const hostPage = host ? "/hosts/" + encodeURIComponent(host) : null;
+  const object = objectLink(root);
+  return { object: object === hostPage ? null : object, host: hostPage };
 }
 
 // hostOf is the host behind an incident's object, when it is one, for the chart of its pings.
@@ -160,7 +170,7 @@ export default function Incident() {
   const inc = q.data;
   const resolved = inc.state === "resolved";
   const operator = can(me, "operator");
-  const link = objectLink(inc.root);
+  const links = incidentLinks(inc.root, inc.host);
   const host = hostOf(inc.root);
   const reached = affected(inc.impacted, inc.root_name);
   // Open: what is still failing; resolved: everything it reached.
@@ -220,9 +230,14 @@ export default function Incident() {
               </div>
             </div>
           )}
-          {link && (
-            <Link className={s.objectLink} to={link}>
+          {links.object && (
+            <Link className={s.objectLink} to={links.object}>
               {t("incident.go_object", { name: inc.root_name })}
+            </Link>
+          )}
+          {links.host && (
+            <Link className={s.objectLink} to={links.host}>
+              {t("incident.go_host", { name: inc.host })}
             </Link>
           )}
           <AskAgent incident={inc.id} />

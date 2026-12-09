@@ -383,7 +383,7 @@ answered to your `ask_model`).
 |---|---|
 | `ask_model` | Epiak calls the administrator's model once (recorded, counted, capped) and calls you again with `model` set |
 | `say` | text for the person; with `conclusion`, `check_first` and `facts` it is drawn as the screen does; in an investigation, `evidence` names the steps a finding rests on |
-| `consult` | one read tool, run as the person who is asking (its arguments at most 8 KiB) |
+| `consult` | one read tool, run as the person who is asking (its arguments at most 8 KiB). A tool marked `"changes": true` changes Epiak (maintenance, On demand…): it is not run on your word but shown to the person, who approves or rejects it, and the step ends; the next step's history says how it went |
 | `run` | one command on one host; Epiak classifies it and refuses what is not reading |
 | `propose` | a repair: the commands, what should be true after, the risk; from a conversation it always waits for the person's yes |
 | `end` | the step ends, with a reason for the record |

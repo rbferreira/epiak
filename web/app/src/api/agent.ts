@@ -41,11 +41,17 @@ export interface AgentBody {
   dropped?: number;
 }
 
+// ChangeState is where a change to Epiak the agent asked for stands (spec 113).
+export type ChangeState = "waiting" | "approved" | "done" | "failed" | "declined" | "expired";
+
+// ToolBody is what the agent consulted, or, with change set, a change to Epiak it asked for: what
+// is then the change in Epiak's own words, as the person approves it.
 export interface ToolBody {
   name: string;
   what: string;
   ok: boolean;
   summary?: string;
+  change?: ChangeState;
 }
 
 export interface CommandBody {
@@ -108,7 +114,7 @@ export type Entry =
   | (Base & { role: "note"; body: NoteBody });
 
 export interface Doing {
-  kind: "model" | "consult" | "run" | "repair";
+  kind: "model" | "consult" | "run" | "repair" | "act";
   what?: string;
 }
 

@@ -299,6 +299,32 @@ func (s *Store) ClearStale(ctx context.Context, olderThan time.Duration) (int, e
 	return int(n), nil
 }
 
+// Replace writes body over the entry seq of userID's conversation, when that entry has role: how
+// a change the agent asked for was decided is written on the entry that shows it (spec 113). It
+// does not move updated_at: nothing new was said.
+func (s *Store) Replace(ctx context.Context, userID, id int64, seq int, role string, body any) error {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return fmt.Errorf("chat: body: %w", err)
+	}
+	if len(raw) > maxBody {
+		return ErrTooLarge
+	}
+	return s.db.Write(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE conversation_entries SET body = ?
+			WHERE conversation_id = ? AND seq = ? AND role = ?
+			AND conversation_id IN (SELECT id FROM conversations WHERE id = ? AND user_id = ?)`,
+			string(raw), id, seq, role, id, userID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return ErrNotFound
+		}
+		return nil
+	})
+}
+
 // Delete removes one of userID's conversations and its entries. Another person's is not found.
 func (s *Store) Delete(ctx context.Context, userID, id int64) error {
 	return s.db.Write(ctx, func(tx *sql.Tx) error {

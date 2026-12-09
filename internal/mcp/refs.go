@@ -41,6 +41,23 @@ func (s *Server) RunRead(ctx context.Context, name string, args map[string]any) 
 	return t.Run(ctx, &caller{s: s}, args)
 }
 
+// ErrNotActing is a tool that changes nothing, or does not exist.
+var ErrNotActing = errors.New("mcp: not an acting tool")
+
+// RunActing runs one acting tool in process, as the context's principal, exactly as RunRead runs a
+// read tool: the route checks the principal's role and scope again. It is for an agent's change the
+// person has just approved (spec 113); nothing else in process calls it.
+func (s *Server) RunActing(ctx context.Context, name string, args map[string]any) ([]byte, error) {
+	t, ok := Find(name)
+	if !ok || !t.Writes {
+		return nil, ErrNotActing
+	}
+	if args == nil {
+		args = map[string]any{}
+	}
+	return t.Run(ctx, &caller{s: s}, args)
+}
+
 // Found is something a tool's result named that a fact may cite, and where it opens.
 type Found struct {
 	Ref string

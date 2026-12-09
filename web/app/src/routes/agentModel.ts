@@ -4,7 +4,7 @@
 // The agent's conversation (spec 109): what the screen decides without a browser. The server keeps
 // one entry per thing that happened; the screen reads them as turns (a person's message, an
 // agent's answer with what it consulted behind a folded line) and says what the agent is doing.
-import type { AgentBody, AgentInfo, CommandBody, Conversation, Doing, Entry, NoteBody, ProposalBody, ProposalState, ToolBody, CommandClass } from "../api/agent";
+import type { AgentBody, AgentInfo, ChangeState, CommandBody, Conversation, Doing, Entry, NoteBody, ProposalBody, ProposalState, ToolBody, CommandClass } from "../api/agent";
 import type { MarkTone } from "../components/Mark";
 
 export type Group = "today" | "week" | "older";
@@ -45,6 +45,8 @@ export type Turn =
       steps: StepItem[];
       answer?: AgentBody;
       proposal?: { seq: number; at: string; body: ProposalBody };
+      // A change to Epiak the agent asked for, which ends the step like a proposal (spec 113).
+      change?: { seq: number; at: string; body: ToolBody };
       note?: { seq: number; at: string; body: NoteBody };
     };
 
@@ -69,6 +71,10 @@ export function turnsOf(entries: Entry[]): Turn[] {
       case "tool":
       case "command":
         if (pending.length === 0) startedAt = prevAt || e.at;
+        if (e.role === "tool" && e.body.change) {
+          close(e.seq, e.at, { change: { seq: e.seq, at: e.at, body: e.body } });
+          break;
+        }
         pending.push({ kind: e.role, seq: e.seq, at: e.at, body: e.body } as StepItem);
         break;
       case "agent":
@@ -140,10 +146,29 @@ export function stateTone(s: ProposalState): MarkTone {
   return "plain";
 }
 
+export function changeTone(s: ChangeState): MarkTone {
+  if (s === "waiting") return "medium";
+  if (s === "failed") return "high";
+  return "plain";
+}
+
+// changeNote is the line under a change: what its state means, or, once it failed or expired, the
+// server's own sentence (with why it failed).
+export function changeNote(b: Pick<ToolBody, "change" | "summary">): { key: string } | { text: string } {
+  const state = b.change ?? "waiting";
+  if ((state === "failed" || state === "expired" || state === "declined") && b.summary) return { text: b.summary };
+  return { key: "agent.change_note." + state };
+}
+
 // canDecide: Approve and Reject are shown only while the proposal waits, and only to a person who
 // may have commands run.
 export function canDecide(p: Pick<ProposalBody, "state">, canRun: boolean): boolean {
   return p.state === "waiting" && canRun;
+}
+
+// canDecideChange: the same for a change to Epiak.
+export function canDecideChange(b: Pick<ToolBody, "change">, canRun: boolean): boolean {
+  return b.change === "waiting" && canRun;
 }
 
 // canSend: the field sends a text that says something, and not while a step runs.
