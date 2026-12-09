@@ -28,7 +28,9 @@ type agentBody struct {
 }
 
 // toolBody keeps what a consultation gave: Args and Result are for the next steps' history and the
-// screen never reads them; Refs are what a fact of an answer may cite.
+// screen never reads them; Refs are what a fact of an answer may cite. A change to Epiak the agent
+// asked for (spec 113) is a tool's entry too: Change is its state, What the change in Epiak's
+// words as the person approves it, and the decision is written over the same entry.
 type toolBody struct {
 	Name    string          `json:"name"`
 	What    string          `json:"what" i18n:"translated"`
@@ -37,6 +39,7 @@ type toolBody struct {
 	Args    json.RawMessage `json:"args,omitempty"`
 	Result  string          `json:"result,omitempty" i18n:"external"`
 	Refs    []Ref           `json:"refs,omitempty"`
+	Change  string          `json:"change,omitempty"`
 }
 
 // commandBody keeps one command asked for, run or refused. Rule is the rule that refused it.

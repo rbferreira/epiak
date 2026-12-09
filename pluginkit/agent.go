@@ -101,12 +101,15 @@ type AgentAllowed struct {
 	StepsLeft int         `json:"steps_left"`
 }
 
-// AgentTool is one read tool the person may consult, with what it does and the schema of its
-// arguments.
+// AgentTool is one tool the person may use, with what it does and the schema of its arguments. A
+// tool that Changes Epiak is consulted like any other, but Epiak does not run it on the plugin's
+// word: it shows the change to the person, who approves or declines it, and the step ends. The next
+// step's history says how it went.
 type AgentTool struct {
-	Name string          `json:"name"`
-	What string          `json:"what"`
-	Args json.RawMessage `json:"args,omitempty"`
+	Name    string          `json:"name"`
+	What    string          `json:"what"`
+	Args    json.RawMessage `json:"args,omitempty"`
+	Changes bool            `json:"changes,omitempty"`
 }
 
 // AgentHost is one host the person may reach and what its access allows.

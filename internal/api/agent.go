@@ -245,12 +245,17 @@ func agentError(err error) (error, bool) {
 		return fieldError("text", "conversation_message_too_long", map[string]any{"max": agentloop.MaxMessage}), true
 	case errors.Is(err, agentloop.ErrForbidden):
 		return server.Errorf(http.StatusForbidden, "forbidden", nil), true
+	case errors.Is(err, agentloop.ErrChangeNotWaiting):
+		return server.Errorf(http.StatusConflict, "change_not_waiting", nil), true
+	case errors.Is(err, agentloop.ErrChangeExpired):
+		return server.Errorf(http.StatusConflict, "change_expired", nil), true
 	}
 	return nil, false
 }
 
-// agentPrincipalID marks the principal of an agent's read tool: not a session (so no route reserved
-// for sessions is reached) and no real token (so nothing is looked up or recorded as one).
+// agentPrincipalID marks the principal of an agent's tool: not a session (so no route reserved for
+// sessions is reached) and no real token (so nothing is looked up or recorded as one). A change the
+// person approved runs under it read-write, with the agent's name in TokenName (spec 113).
 const agentPrincipalID = -1
 
 type principalKey struct{}
@@ -279,14 +284,15 @@ func NewAgentTools(a *API, words agentloop.Messages) *AgentTools {
 	return &AgentTools{API: a, MCP: &mcp.Server{API: a.Server.Handler}, Words: words}
 }
 
-// List offers every tool that does not write.
-func (t *AgentTools) List(agentloop.Person) []agentapi.Tool {
+// List offers every tool that does not write, then the changes this person's role may make
+// (spec 113), which the loop never runs before the person approves them.
+func (t *AgentTools) List(p agentloop.Person) []agentapi.Tool {
 	var out []agentapi.Tool
 	for _, tool := range mcp.ReadTools() {
 		schema, _ := json.Marshal(tool.Schema())
 		out = append(out, agentapi.Tool{Name: tool.Name, What: tool.Description, Args: schema})
 	}
-	return out
+	return append(out, changeTools(p)...)
 }
 
 func roleFor(role string) auth.Role {

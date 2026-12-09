@@ -138,7 +138,9 @@ func (st *stepper) run(ctx context.Context) string {
 				return NoteBoundSteps
 			}
 			st.consults++
-			st.consult(ctx, allowed, out.Consult)
+			if waiting := st.consult(ctx, allowed, out.Consult); waiting {
+				return ""
+			}
 		case out.Run != nil:
 			if st.commands >= MaxCommands {
 				return NoteBoundSteps
@@ -238,16 +240,21 @@ func (st *stepper) askModel(ctx context.Context, a *agentapi.AskModel) (*agentap
 	return nil, NoteModelFailed
 }
 
-// consult runs one read tool as the person, if the tool is among those allowed now.
-func (st *stepper) consult(ctx context.Context, allowed agentapi.Allowed, c *agentapi.Consult) {
+// consult runs one read tool as the person, if the tool is among those allowed now. A tool that
+// changes Epiak is not run: it is shown to the person, and the step ends (true) waiting for them.
+func (st *stepper) consult(ctx context.Context, allowed agentapi.Allowed, c *agentapi.Consult) bool {
 	what := st.s.what(st.p.Language, c.Tool, c.Args, nil)
 	body := toolBody{Name: c.Tool, What: what, Args: c.Args}
 	turn := agentapi.Turn{Role: agentapi.TurnTool, Name: c.Tool, Args: c.Args}
-	if !slices.ContainsFunc(allowed.Tools, func(t agentapi.Tool) bool { return t.Name == c.Tool }) {
+	i := slices.IndexFunc(allowed.Tools, func(t agentapi.Tool) bool { return t.Name == c.Tool })
+	if i < 0 {
 		body.Summary = st.say("agent_tool_not_allowed", nil)
 		turn.Result = "refused: this tool is not among those allowed to this person here."
 		st.keep(ctx, body, turn)
-		return
+		return false
+	}
+	if allowed.Tools[i].Changes {
+		return st.ask(ctx, body, turn)
 	}
 	st.s.setDoing(st.id, Doing{Kind: "consult", What: what})
 	result, summary, refs, err := st.s.Tools.Run(ctx, st.p, c.Tool, c.Args)
@@ -255,7 +262,7 @@ func (st *stepper) consult(ctx context.Context, allowed agentapi.Allowed, c *age
 		body.Summary = st.say("agent_tool_failed", nil)
 		turn.Result, _ = agentapi.Cut("error: "+err.Error(), maxResult)
 		st.keep(ctx, body, turn)
-		return
+		return false
 	}
 	body.OK, body.Summary = true, summary
 	body.Refs = refs
@@ -266,6 +273,29 @@ func (st *stepper) consult(ctx context.Context, allowed agentapi.Allowed, c *age
 	turn.Result, _ = agentapi.Cut(result, maxResult)
 	body.Result, _ = agentapi.Cut(result, maxStored)
 	st.keep(ctx, body, turn)
+	return false
+}
+
+// ask shows the person a change to Epiak the agent asked for, in Epiak's words, and ends the step
+// (true): nothing changes until the person approves it (spec 113). A change Epiak cannot show (an
+// argument that is wrong, a host that is not there) is refused and the plugin, told why, goes on.
+func (st *stepper) ask(ctx context.Context, body toolBody, turn agentapi.Turn) bool {
+	if !st.p.MayRun() { // never offered to an observer; refused again should a list ever say otherwise
+		body.Summary = st.say("agent_tool_not_allowed", nil)
+		turn.Result = "refused: this person is an observer and may not change Epiak."
+		st.keep(ctx, body, turn)
+		return false
+	}
+	sentence, err := st.s.Tools.Describe(ctx, st.p, body.Name, body.Args)
+	if err != nil {
+		body.Summary = st.say("agent_change_refused", nil)
+		turn.Result, _ = agentapi.Cut("refused, so it was not shown to the person: "+err.Error(), maxResult)
+		st.keep(ctx, body, turn)
+		return false
+	}
+	body.What, body.Change = sentence, ChangeWaiting
+	st.append(ctx, "tool", body)
+	return true
 }
 
 // keep writes a tool's entry and adds its turn to what the plugin sees.

@@ -56,6 +56,10 @@ test("a viewer reads the incident and is offered no action", async ({ page }) =>
   await expect(page.getByRole("heading", { level: 1 })).toContainText("closed");
   await expect(page.getByRole("button", { name: /i'm on it|tô nessa/i })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /put in maintenance|manutenção/i })).toHaveCount(0);
+  // Every incident is about a host (#424): its check's own page, and the host's.
+  await expect(page.getByRole("link", { name: /^(Open|Abrir) web1\/closed/ })).toBeVisible();
+  await page.getByRole("link", { name: /^(Open the host|Abrir o host) web1/ }).click();
+  await expect(page).toHaveURL(/\/hosts\/web1$/);
 });
 
 test("the incident flow by keyboard alone", async ({ page }) => {

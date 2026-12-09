@@ -6,7 +6,7 @@ import { Link } from "react-router";
 import type { AgentBody, CommandBody, Fact, ProposalBody, ToolBody } from "../api/agent";
 import { Mark } from "../components/Mark";
 import { When } from "../components/When";
-import { canDecide, classTone, consulted, factKind, span, stateTone, type Turn } from "./agentModel";
+import { canDecide, canDecideChange, changeNote, changeTone, classTone, consulted, factKind, span, stateTone, type Turn } from "./agentModel";
 import s from "./Agent.module.css";
 
 // A fact's link is a place of this site; anything else is only text.
@@ -56,6 +56,7 @@ export function Turns({
             {turn.steps.length > 0 && <Steps turn={turn} />}
             {turn.answer && <Answer a={turn.answer} />}
             {turn.proposal && <Proposal seq={turn.proposal.seq} p={turn.proposal.body} canRun={canRun} onDecide={onDecide} deciding={deciding} />}
+            {turn.change && <Change seq={turn.change.seq} b={turn.change.body} canRun={canRun} onDecide={onDecide} deciding={deciding} />}
             {turn.note && (
               <p className={s.note} role="note">
                 {turn.note.body.text}
@@ -259,3 +260,51 @@ function Proposal({
   );
 }
 
+
+// Change: a change to Epiak the agent asked for (spec 113), in Epiak's own words, with Approve and
+// Reject while it waits; afterwards its state and what came of it.
+function Change({
+  seq,
+  b,
+  canRun,
+  onDecide,
+  deciding,
+}: {
+  seq: number;
+  b: ToolBody;
+  canRun: boolean;
+  onDecide: (seq: number, what: "approve" | "reject") => void;
+  deciding: Deciding;
+}) {
+  const { t } = useTranslation();
+  const state = b.change ?? "waiting";
+  const note = changeNote(b);
+  return (
+    <section className={s.proposal} aria-label={t("agent.change_title")} data-state={state}>
+      <div className={s.proposalHead}>
+        <h3>{t("agent.change_title")}</h3>
+        <Mark tone={changeTone(state)} dot>
+          {t("agent.change_state." + state)}
+        </Mark>
+      </div>
+      <p>{b.what}</p>
+      <p className={s.quietLine}>{"text" in note ? note.text : t(note.key)}</p>
+      {canDecideChange(b, canRun) && (
+        <div className={s.buttons}>
+          <button type="button" className={s.secondary} disabled={deciding.pending} aria-busy={deciding.pending} onClick={() => onDecide(seq, "approve")}>
+            {t("agent.approve")}
+          </button>
+          <button type="button" className={s.secondary} disabled={deciding.pending} onClick={() => onDecide(seq, "reject")}>
+            {t("agent.reject")}
+          </button>
+        </div>
+      )}
+      {state === "waiting" && !canRun && <p className={s.quietLine}>{t("agent.only_operator")}</p>}
+      {deciding.error && (
+        <p className={s.error} role="alert">
+          {deciding.error}
+        </p>
+      )}
+    </section>
+  );
+}

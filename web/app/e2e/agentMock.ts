@@ -53,6 +53,20 @@ export const proposal = (state: string, extra: Record<string, unknown> = {}): En
   },
 });
 
+// change is a change to Epiak the agent asked for (spec 113): a tool's entry with its state.
+export const change = (state: string, extra: Record<string, unknown> = {}): Entry => ({
+  seq: 2,
+  at: at(3),
+  role: "tool",
+  body: {
+    name: "set_on_demand",
+    what: "Mark gpu1 On demand: when it stops answering no incident opens, and the incident open about it closes.",
+    ok: state === "done",
+    change: state,
+    ...extra,
+  },
+});
+
 // agentApi answers the routes of the conversation. A conversation started here is `working` for
 // two reads, then idle with the answer.
 export async function agentApi(page: Page, opts: { on?: boolean; canRun?: boolean } = {}): Promise<Mock> {
@@ -90,9 +104,13 @@ export async function agentApi(page: Page, opts: { on?: boolean; canRun?: boolea
         return route.fulfill({ status: 204 });
       }
       if (parts[1] === "proposals") {
-        m.entries[id] = (m.entries[id] ?? []).map((e) =>
-          e.role === "proposal" ? proposal("ran", { outcome: [{ command: "journalctl --vacuum-time=7d", exit: 0, output: "Vacuuming done" }], recovered: true }) : e,
-        );
+        const approve = parts[3] === "approve";
+        m.entries[id] = (m.entries[id] ?? []).map((e) => {
+          if (e.role === "proposal") return proposal("ran", { outcome: [{ command: "journalctl --vacuum-time=7d", exit: 0, output: "Vacuuming done" }], recovered: true });
+          if (e.role === "tool" && e.seq === Number(parts[2]) && e.body.change === "waiting")
+            return approve ? change("done", { summary: "Done." }) : change("declined", { summary: "You rejected it. Nothing changed." });
+          return e;
+        });
         c.state = "idle";
         return route.fulfill({ status: 202 });
       }

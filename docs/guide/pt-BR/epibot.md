@@ -4,7 +4,8 @@ O Epibot é um agente com quem você conversa dentro do Epiak. Você pergunta co
 ("Veja o alerta de web1", "O que houve com pve1 esta semana?") e ele responde a partir do que o
 Epiak sabe, com um link para cada coisa em que se apoia. Onde um administrador deu um acesso, ele
 também pode olhar dentro de um host, rodando comandos que só leem, e propor um conserto que espera
-o seu sim.
+o seu sim. Ele também muda o Epiak para você, como colocar um host em manutenção ou marcá-lo Sob
+demanda, e isso também espera o seu sim.
 
 O Epibot é um plugin. Sem ele, o Epiak tem a causa provável (veja
 [A causa provável e a IA](ai.md)) e mais nada: nem conversa, nem investigação num host, nem tela
@@ -110,6 +111,32 @@ do incidente de novo, diz se ela parou de falhar, escreve na linha do tempo do i
 rodou e quem aprovou, e deixa um rascunho na base de conhecimento com o achado e os comandos, para
 uma pessoa confirmar.
 
+## Uma mudança no Epiak
+
+Peça com as suas palavras ("coloca o gpu1 em manutenção por duas horas", "marca o gpu1 como
+Sob demanda", "assume o incidente 15") e o Epibot pede a mudança ao Epiak. Nada muda ainda: a
+conversa mostra um cartão, **Mudança no Epiak**, com o que vai acontecer nas palavras do próprio
+Epiak ("Marcar gpu1 como Sob demanda: quando parar de responder, não abre incidente, e o
+incidente aberto sobre ele fecha"), e **Aprovar** e **Rejeitar**.
+
+| Mudança | Quem pode pedir |
+|---|---|
+| Colocar um host ou uma verificação em manutenção por até 7 dias, a partir de agora | operador, administrador |
+| Encerrar agora uma manutenção em curso; ela fica registrada, como quando a tela a encerra (uma janela recorrente se muda na tela Manutenção) | operador, administrador |
+| Assumir um incidente aberto ("estou vendo"), o que para os lembretes | operador, administrador |
+| Marcar um host como Sob demanda, ou tirar a marca | administrador, como na página do host |
+
+- **Nada acontece pela palavra do Epibot.** Ele lê logs e saídas de comando que qualquer um pode
+  ter escrito; uma linha plantada ali nunca pode conseguir silenciar um alerta. Por isso toda
+  mudança espera o seu clique, seja quem for que pediu.
+- **Aprovada, ela é feita em seu nome**, pelo mesmo caminho da tela, com o papel que você tem
+  naquele momento. O registro de auditoria nomeia você e o Epibot ("ana (Epibot)").
+- Uma mudança que o Epiak não consegue fazer como pedida (um host que não existe, mais de 7 dias,
+  um incidente já resolvido, um host que já está Sob demanda) não aparece: o Epibot fica sabendo
+  o motivo e diz.
+- Só a pessoa dona da conversa, sendo operador ou administrador, pode aprovar. Um cartão sem
+  resposta por uma hora expira e não pode mais ser aprovado: peça de novo.
+
 ## O que fica guardado, e quem vê
 
 - **As suas conversas são suas.** Ninguém mais lê, nem um administrador. Elas ficam listadas em
@@ -135,5 +162,7 @@ Epiak a partir de quem está perguntando e do acesso, nunca da conversa.
 
 O Epibot é um plugin de agente; outro pode ocupar o lugar dele. O plugin só pensa: recebe a
 conversa e responde com uma coisa que quer (perguntar ao modelo, consultar, rodar, propor, dizer),
-e o Epiak faz ou recusa. Enquanto pensa, ele não tem rede. O contrato está no
+e o Epiak faz ou recusa. Uma ferramenta marcada `changes` é consultada como qualquer outra, mas
+nunca roda pela palavra do plugin: o Epiak mostra a mudança à pessoa, e o histórico do passo
+seguinte diz como foi. Enquanto pensa, ele não tem rede. O contrato está no
 [guia de plugins](../../plugins/pt-BR/guide.md).

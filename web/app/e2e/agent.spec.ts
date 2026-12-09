@@ -7,7 +7,7 @@
 // real, to see the "Ask Epibot" button open the conversation about them.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { agentApi, answer, at, now, proposal } from "./agentMock";
+import { agentApi, answer, at, change, now, proposal } from "./agentMock";
 import { ADMIN, PASSWORD, session, start, waitFor, type Server } from "./server";
 import { settle } from "./settle";
 
@@ -84,7 +84,7 @@ test("ask, see what it is doing, then the answer with its links and the folded s
 
   // The foot says what this conversation counts for and what the agent may do for this person.
   await expect(page.getByText(/counts for the monthly limit in Settings › AI/)).toBeVisible();
-  await expect(page.getByText(/can look inside 2 hosts and proposes repairs/)).toBeVisible();
+  await expect(page.getByText(/can look inside 2 hosts and proposes repairs and changes to Epiak/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeDisabled(); // nothing typed
   expect(await overflow(page)).toBeLessThanOrEqual(0);
   await noSeriousViolations(page, "conversation");
@@ -125,6 +125,41 @@ test("a proposal waits for Approve and Reject, and afterwards says what ran and 
   await page.getByText("What 1 command did").click();
   await expect(page.getByText("Vacuuming done")).toBeVisible();
   expect(m.posted.at(-1)).toMatchObject({ method: "POST", path: "/8/proposals/3/approve" });
+});
+
+// Spec 113: a change to Epiak the agent asked for is a card in Epiak's words, and nothing changes
+// before Approve.
+test("a change to Epiak waits for Approve and Reject, and afterwards says it was made", async ({ page }) => {
+  test.skip(test.info().project.name === "phone", "the desk's layout");
+  const m = await agentApi(page);
+  m.conversations.push({ id: 9, title: "Mark gpu1 on demand", agent: "Epibot", state: "idle", created_at: now(), updated_at: now() });
+  m.entries[9] = [{ seq: 1, at: at(0), role: "person", body: { text: "Mark gpu1 on demand" } }, change("waiting")];
+  await login(page, "/conversations/9");
+
+  await expect(page.getByRole("heading", { name: "Change to Epiak" })).toBeVisible();
+  await expect(page.getByText(/^Mark gpu1 On demand: when it stops answering/)).toBeVisible();
+  await expect(page.getByText("Nothing changes until you approve it.")).toBeVisible();
+  await expect(page.getByText("Waiting", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reject" })).toBeVisible();
+  await noSeriousViolations(page, "change");
+
+  await page.getByRole("button", { name: "Approve" }).click();
+  await expect(page.getByText("Made in your name, as from its own screen; the audit log has it.")).toBeVisible();
+  await expect(page.getByText("Done", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  expect(m.posted.at(-1)).toMatchObject({ method: "POST", path: "/9/proposals/2/approve" });
+});
+
+test("a rejected change says nothing changed", async ({ page }) => {
+  test.skip(test.info().project.name === "phone", "the desk's layout");
+  const m = await agentApi(page);
+  m.conversations.push({ id: 9, title: "Mark gpu1 on demand", agent: "Epibot", state: "idle", created_at: now(), updated_at: now() });
+  m.entries[9] = [{ seq: 1, at: at(0), role: "person", body: { text: "Mark gpu1 on demand" } }, change("waiting")];
+  await login(page, "/conversations/9");
+  await page.getByRole("button", { name: "Reject" }).click();
+  await expect(page.getByText("You rejected it. Nothing changed.")).toBeVisible();
+  await expect(page.getByText("Rejected", { exact: true })).toBeVisible();
+  expect(m.posted.at(-1)).toMatchObject({ method: "POST", path: "/9/proposals/2/reject" });
 });
 
 test("a person who may not run commands is not offered Approve or Reject", async ({ page }) => {

@@ -64,12 +64,15 @@ func (m *fakeModels) Ask(_ context.Context, feature, _, user string, _ json.RawM
 }
 
 type fakeTools struct {
-	mu     sync.Mutex
-	list   []agentapi.Tool
-	ran    []string
-	result string
-	refs   []Ref
-	err    error
+	mu          sync.Mutex
+	list        []agentapi.Tool
+	ran         []string
+	result      string
+	refs        []Ref
+	err         error
+	acted       []string // name by person (role)
+	describeErr error
+	actErr      error
 }
 
 func (t *fakeTools) List(Person) []agentapi.Tool { return t.list }
@@ -78,6 +81,29 @@ func (t *fakeTools) Run(_ context.Context, _ Person, name string, _ json.RawMess
 	defer t.mu.Unlock()
 	t.ran = append(t.ran, name)
 	return t.result, "1 found", t.refs, t.err
+}
+
+func (t *fakeTools) Describe(_ context.Context, _ Person, name string, args json.RawMessage) (string, error) {
+	if t.describeErr != nil {
+		return "", t.describeErr
+	}
+	return "describe " + name + " " + string(args), nil
+}
+
+func (t *fakeTools) Act(_ context.Context, p Person, name string, _ json.RawMessage) (string, string, []Ref, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.acted = append(t.acted, name+" by "+p.Name+" ("+p.Role+")")
+	if t.actErr != nil {
+		return "", "", nil, t.actErr
+	}
+	return `{"name":"web1","stopped_normal":true}`, "agent_change_done", []Ref{{Ref: "host:web1", To: "/hosts/web1"}}, nil
+}
+
+func (t *fakeTools) actions() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return append([]string(nil), t.acted...)
 }
 
 type fakeHosts struct {

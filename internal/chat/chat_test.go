@@ -552,3 +552,47 @@ func TestTitleIsCutOnARuneBoundary(t *testing.T) {
 		})
 	}
 }
+
+// Replace writes over one entry of the owner's conversation, of the role named, and nothing else
+// (spec 113): another person's conversation, another seq or another role is not found.
+func TestReplaceRewritesOneEntryOfTheOwner(t *testing.T) {
+	s, clk, _ := newStore(t)
+	c, err := s.Create(ctx, 1, "mark web1 on demand", Subject{}, "Epibot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Append(ctx, 1, c.ID, "person", map[string]string{"text": "mark web1 on demand"}, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	e, err := s.Append(ctx, 1, c.ID, "tool", map[string]string{"change": "waiting"}, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(time.Minute)
+	for _, bad := range []struct {
+		user int64
+		seq  int
+		role string
+	}{{2, e.Seq, "tool"}, {1, e.Seq + 1, "tool"}, {1, e.Seq, "proposal"}, {1, 1, "tool"}} {
+		if err := s.Replace(ctx, bad.user, c.ID, bad.seq, bad.role, map[string]string{"change": "done"}); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%+v: %v", bad, err)
+		}
+	}
+	if err := s.Replace(ctx, 1, c.ID, e.Seq, "tool", map[string]string{"change": "done"}); err != nil {
+		t.Fatal(err)
+	}
+	got, entries, err := s.Get(ctx, 1, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 || string(entries[1].Body) != `{"change":"done"}` || string(entries[0].Body) != `{"text":"mark web1 on demand"}` {
+		t.Errorf("entries: %v", entries)
+	}
+	if !got.UpdatedAt.Equal(c.UpdatedAt) {
+		t.Errorf("updated_at moved: %v → %v", c.UpdatedAt, got.UpdatedAt)
+	}
+	lower(t, &maxBody, 8)
+	if err := s.Replace(ctx, 1, c.ID, e.Seq, "tool", map[string]string{"change": "done"}); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("too large: %v", err)
+	}
+}

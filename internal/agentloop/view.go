@@ -45,6 +45,16 @@ func (s *Service) View(ctx context.Context, p Person, id int64) (View, error) {
 			var b toolBody
 			if json.Unmarshal(body, &b) == nil {
 				b.Args, b.Result, b.Refs = nil, "", nil
+				switch {
+				case b.Change == ChangeWaiting && s.now().Sub(e.At) >= ChangeExpiry:
+					b.Change = ChangeExpired // as a decision now would find it
+					b.Summary = s.Words.Message(p.Language, "agent_change_expired", nil)
+				case b.Change == ChangeApproved && c.State != "working":
+					// The decision holds the conversation working until the outcome is written: an
+					// approved change in an idle one was cut short by a restart.
+					b.Change = ChangeFailed
+					b.Summary = s.Words.Message(p.Language, "agent_change_interrupted", nil)
+				}
 				body, _ = json.Marshal(b)
 			}
 		case "proposal":
@@ -136,8 +146,14 @@ func (st *stepper) load(ctx context.Context, entries []chat.Entry) {
 				st.refs[r.Ref] = r.To
 				given = append(given, r.Ref)
 			}
+			if b.Change == ChangeWaiting && st.s.now().Sub(e.At) >= ChangeExpiry {
+				b.Change = ChangeExpired
+			}
 			result := b.Result
-			if !b.OK {
+			switch {
+			case b.Change != "":
+				result = changeResult(b)
+			case !b.OK:
 				result = "refused or failed: " + b.Summary
 			}
 			result, _ = agentapi.Cut(result, maxResult)
@@ -178,6 +194,26 @@ func (st *stepper) load(ctx context.Context, entries []chat.Entry) {
 		}
 	}
 	st.history = cutHistory(turns)
+}
+
+// changeResult is where a change the agent asked for stands, in the plugin's English: what the
+// next step reads instead of a tool's result.
+func changeResult(b toolBody) string {
+	switch b.Change {
+	case ChangeWaiting:
+		return "not made yet: Epiak showed this change to the person, who has not approved it."
+	case ChangeApproved: // a step reads it only when the outcome was never written: a restart cut it short
+		return "the person approved this change, but Epiak stopped before it could tell whether it was made: tell the person to check it on its screen before asking again."
+	case ChangeDone:
+		return "the person approved this change and Epiak made it. The answer of the change: " + b.Result
+	case ChangeFailed:
+		return "the person approved this change, but Epiak could not make it: " + b.Summary
+	case ChangeDeclined:
+		return "the person declined this change: nothing was changed."
+	case ChangeExpired:
+		return "the person did not answer within an hour, so the change expired: nothing was changed."
+	}
+	return "nothing was changed."
 }
 
 // refusalForBrain says why a command did not run, in the plugin's English: the rule's own words

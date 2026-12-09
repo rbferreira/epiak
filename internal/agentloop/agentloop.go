@@ -63,6 +63,10 @@ var (
 	// be asked.
 	ErrCapReached = errors.New("agentloop: the monthly token cap is reached")
 	ErrFeatureOff = errors.New("agentloop: the agent feature is off")
+	// ErrChangeNotWaiting and ErrChangeExpired answer a decision on a change that was already
+	// decided, or that waited longer than ChangeExpiry.
+	ErrChangeNotWaiting = errors.New("agentloop: the change is not waiting for a decision")
+	ErrChangeExpired    = errors.New("agentloop: the change waited too long and expired")
 )
 
 // Person is who asks. Role is an agentapi role; Language is en or pt-BR.
@@ -87,6 +91,7 @@ type Conversations interface {
 	Create(ctx context.Context, userID int64, title string, subject chat.Subject, agent string) (chat.Conversation, error)
 	Get(ctx context.Context, userID, id int64) (chat.Conversation, []chat.Entry, error)
 	Append(ctx context.Context, userID, id int64, role string, body any, tokensIn, tokensOut int) (chat.Entry, error)
+	Replace(ctx context.Context, userID, id int64, seq int, role string, body any) error
 	SetWorking(ctx context.Context, userID, id int64, working bool) error
 	Delete(ctx context.Context, userID, id int64) error
 	Prune(ctx context.Context, keep time.Duration) (int, error)
@@ -99,14 +104,33 @@ type Models interface {
 	Ask(ctx context.Context, feature, system, user string, schema json.RawMessage, incidentID int64) (text string, tokensIn, tokensOut int, err error)
 }
 
-// Tools are the read tools, run as the person who asks.
+// Tools are the tools an agent may use, run as the person who asks: the read tools, and the
+// changes to Epiak the person's role allows (spec 113), which run only once the person approves.
 type Tools interface {
-	// List is the tools this person may be offered; none of them writes.
+	// List is the tools this person may be offered. Those marked Changes are never run on the
+	// agent's word.
 	List(p Person) []agentapi.Tool
-	// Run runs one as the person, with that person's role. result is the tool's JSON, summary one
-	// plain line in the person's language, refs what a fact may cite.
+	// Run runs one read tool as the person, with that person's role. result is the tool's JSON,
+	// summary one plain line in the person's language, refs what a fact may cite.
 	Run(ctx context.Context, p Person, name string, args json.RawMessage) (result, summary string, refs []Ref, err error)
+	// Describe checks a change the agent asked for and says it in the person's language, as the card
+	// the person approves shows it. Its error says why not, in the plugin's English.
+	Describe(ctx context.Context, p Person, name string, args json.RawMessage) (string, error)
+	// Act makes a change the person approved, as that person, with the role they have now.
+	Act(ctx context.Context, p Person, name string, args json.RawMessage) (result, summary string, refs []Ref, err error)
 }
+
+// The states of a change the agent asked for (spec 113): it waits for the person, who approves or
+// declines it; approved, it is done or it failed; unanswered for ChangeExpiry, it expired.
+const (
+	ChangeWaiting  = "waiting"
+	ChangeApproved = "approved"
+	ChangeDone     = "done"
+	ChangeFailed   = "failed"
+	ChangeDeclined = "declined"
+	ChangeExpired  = "expired"
+	ChangeExpiry   = time.Hour
+)
 
 // CommandResult is one reading command's end. Rule is set, and Ran false, when it was refused.
 type CommandResult struct {
@@ -186,7 +210,7 @@ type Auditor interface {
 
 // Doing is what the running step is doing now, for the screen's line.
 type Doing struct {
-	Kind string `json:"kind"` // model, consult, run, repair
+	Kind string `json:"kind"` // model, consult, run, repair, act
 	What string `json:"what,omitempty" i18n:"translated"`
 }
 
@@ -204,10 +228,19 @@ type Service struct {
 	Context func(ctx context.Context, incidentID int64) (string, error)
 	// Timeout bounds a step; 0: StepTimeout.
 	Timeout time.Duration
+	// Now is the time, for a change's expiry; nil: time.Now.
+	Now func() time.Time
 
 	wg    sync.WaitGroup
 	mu    sync.Mutex
 	doing map[int64]Doing
+}
+
+func (s *Service) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
 }
 
 // Wait waits for the steps running in the background, for a clean stop.
@@ -349,6 +382,9 @@ func (s *Service) Decide(ctx context.Context, p Person, conversationID int64, se
 	}
 	pid := int64(0)
 	for _, e := range entries {
+		if e.Seq == seq && e.Role == "tool" && isChange(e.Body) {
+			return s.decideChange(ctx, p, conversationID, seq, approve)
+		}
 		if e.Seq == seq && e.Role == "proposal" {
 			var b proposalBody
 			if json.Unmarshal(e.Body, &b) == nil {
@@ -385,4 +421,90 @@ func (s *Service) proposalHost(ctx context.Context, conversationID, pid int64) s
 		return ""
 	}
 	return pr.Host
+}
+
+// isChange says whether a tool's entry is a change the agent asked for (spec 113).
+func isChange(raw json.RawMessage) bool {
+	var b toolBody
+	return json.Unmarshal(raw, &b) == nil && b.Change != ""
+}
+
+// decideChange approves or declines a change the agent asked for, the entry numbered seq. The
+// conversation is marked working before the entry is read again, so two decisions cannot both find
+// it waiting; the decision is written on the entry before the change is made, so a change is never
+// made twice, even across a restart. Approved, the change is made as p, with the role p has now;
+// either way the agent is told and goes on.
+func (s *Service) decideChange(ctx context.Context, p Person, conversationID int64, seq int, approve bool) error {
+	if _, ok := s.Agent(ctx); !ok {
+		return ErrNoAgent
+	}
+	if err := s.Store.SetWorking(ctx, p.ID, conversationID, true); err != nil {
+		return err
+	}
+	idle := func() { _ = s.Store.SetWorking(context.WithoutCancel(ctx), p.ID, conversationID, false) }
+	b, at, err := s.change(ctx, p, conversationID, seq)
+	if err != nil {
+		idle()
+		return err
+	}
+	if b.Change != ChangeWaiting {
+		idle()
+		return ErrChangeNotWaiting
+	}
+	if s.now().Sub(at) >= ChangeExpiry {
+		b.Change = ChangeExpired
+		b.Summary = s.Words.Message(p.Language, "agent_change_expired", nil)
+		if err := s.Store.Replace(ctx, p.ID, conversationID, seq, "tool", b); err != nil {
+			s.logf("an expired change could not be marked", "conversation", conversationID, "err", err)
+		}
+		idle()
+		return ErrChangeExpired
+	}
+	b.Change = ChangeDeclined
+	b.Summary = s.Words.Message(p.Language, "agent_change_declined", nil)
+	if approve {
+		b.Change, b.Summary = ChangeApproved, ""
+	}
+	if err := s.Store.Replace(ctx, p.ID, conversationID, seq, "tool", b); err != nil {
+		idle()
+		return err
+	}
+	s.launch(ctx, p, conversationID, func(ctx context.Context) {
+		if !approve {
+			return
+		}
+		s.setDoing(conversationID, Doing{Kind: "act", What: b.What})
+		result, summary, refs, err := s.Tools.Act(ctx, p, b.Name, b.Args)
+		if err != nil {
+			s.logf("an approved change failed", "conversation", conversationID, "tool", b.Name, "err", err)
+			b.Change = ChangeFailed
+			b.Summary = s.Words.Message(p.Language, "agent_change_failed", map[string]any{"reason": err.Error()})
+		} else {
+			b.Change, b.OK, b.Summary, b.Refs = ChangeDone, true, summary, refs
+			b.Result, _ = agentapi.Cut(result, maxStored)
+		}
+		if err := s.Store.Replace(ctx, p.ID, conversationID, seq, "tool", b); err != nil {
+			s.logf("how a change went could not be kept", "conversation", conversationID, "err", err)
+		}
+	})
+	return nil
+}
+
+// change reads the change entry seq of the person's conversation and when it was asked for.
+func (s *Service) change(ctx context.Context, p Person, conversationID int64, seq int) (toolBody, time.Time, error) {
+	_, entries, err := s.Store.Get(ctx, p.ID, conversationID)
+	if err != nil {
+		return toolBody{}, time.Time{}, err
+	}
+	for _, e := range entries {
+		if e.Seq != seq || e.Role != "tool" {
+			continue
+		}
+		var b toolBody
+		if json.Unmarshal(e.Body, &b) != nil || b.Change == "" {
+			break
+		}
+		return b, e.At, nil
+	}
+	return toolBody{}, time.Time{}, ErrNotFound
 }

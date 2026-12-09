@@ -214,6 +214,27 @@ var Tools = []Tool{
 		Run: func(ctx context.Context, c *caller, a map[string]any) ([]byte, error) {
 			return c.get(ctx, "/checks", values(a, "host"))
 		}},
+	{Name: "list_maintenance", Method: "GET", Path: "/maintenance",
+		Description: "Maintenance windows, one-time and recurring, each with its number (id), its object, its kind, when it starts and ends and whether it is active now (active_now); object narrows to one object's, such as host:nas.",
+		Args:        []Arg{{Name: "object", Type: "string", Description: "an object key, such as host:nas or check:12"}},
+		Run: func(ctx context.Context, c *caller, a map[string]any) ([]byte, error) {
+			raw, err := c.get(ctx, "/maintenance", nil)
+			object := str(a, "object")
+			if err != nil || object == "" {
+				return raw, err
+			}
+			var ws []map[string]any
+			if err := json.Unmarshal(raw, &ws); err != nil {
+				return nil, err
+			}
+			out := []map[string]any{}
+			for _, w := range ws {
+				if w["object"] == object {
+					out = append(out, w)
+				}
+			}
+			return json.Marshal(out)
+		}},
 	{Name: "query_metrics", Method: "GET", Path: "/query",
 		Description: "Run PromQL over Epiak's metrics, as the Prometheus API does. With start, end and step it is a range query; otherwise an instant one at time (default now). Times are RFC 3339 or Unix seconds; step is seconds or a duration such as 1m. Series carry a host label.",
 		Args: []Arg{{Name: "query", Type: "string", Required: true, Description: "PromQL"},
@@ -329,9 +350,9 @@ var Tools = []Tool{
 			}
 			return c.call(ctx, http.MethodPost, "/maintenance", nil, body, "")
 		}},
-	{Name: "end_maintenance", Method: "DELETE", Path: "/maintenance/{id}", Writes: true,
-		Description: "End a one-time maintenance window now. A recurring window (weekly, monthly, cron) is changed in Epiak's screens, not here.",
-		Args:        []Arg{{Name: "id", Type: "integer", Required: true, Description: "the window's number, from get_status or the window's creation"}},
+	{Name: "end_maintenance", Method: "PATCH", Path: "/maintenance/{id}", Writes: true,
+		Description: "End a running maintenance now: a one-time window or a switch. It stays on record, ended, as when a screen ends it, so the time it covered still counts as maintenance. A recurring window (weekly, monthly, cron) is changed in Epiak's screens, not here.",
+		Args:        []Arg{{Name: "id", Type: "integer", Required: true, Description: "the window's number, from list_maintenance or the window's creation"}},
 		Run: func(ctx context.Context, c *caller, a map[string]any) ([]byte, error) {
 			id, err := need(a, "id")
 			if err != nil {
@@ -342,9 +363,10 @@ var Tools = []Tool{
 				return nil, err
 			}
 			var ws []struct {
-				ID      int64  `json:"id"`
-				Kind    string `json:"kind"`
-				Version int64  `json:"version"`
+				ID        int64  `json:"id"`
+				Kind      string `json:"kind"`
+				Version   int64  `json:"version"`
+				ActiveNow bool   `json:"active_now"`
 			}
 			if err := json.Unmarshal(raw, &ws); err != nil {
 				return nil, err
@@ -353,11 +375,38 @@ var Tools = []Tool{
 				if w.ID != id {
 					continue
 				}
-				if w.Kind != "once" {
+				if w.Kind != "once" && w.Kind != "switch" {
 					return nil, errors.New("this is a recurring window; change it in Epiak's screens (maintenance_recurring)")
 				}
-				return c.call(ctx, http.MethodDelete, fmt.Sprintf("/maintenance/%d", id), nil, nil, strconv.FormatInt(w.Version, 10))
+				if !w.ActiveNow { // ending one that is over would stretch its record to now
+					return nil, errors.New("this window is not running now, so there is nothing to end (maintenance_not_running)")
+				}
+				// As the screens end it (spec 032): it keeps its start, so the time it covered stays on record.
+				return c.call(ctx, http.MethodPatch, fmt.Sprintf("/maintenance/%d", id), nil, map[string]any{"active": false}, strconv.FormatInt(w.Version, 10))
 			}
 			return nil, errors.New("there is no maintenance window with that number (not_found)")
+		}},
+	{Name: "set_on_demand", Method: "PATCH", Path: "/hosts/{name}", Writes: true,
+		Description: "Mark a host On demand, or take the mark away. A host On demand is off most of the time on purpose: when it stops answering it opens no incident, and an incident open about it closes. Administrators only.",
+		Args: []Arg{{Name: "host", Type: "string", Required: true, Description: "the host's name"},
+			{Name: "on", Type: "boolean", Required: true, Description: "true marks it On demand; false takes the mark away"}},
+		Run: func(ctx context.Context, c *caller, a map[string]any) ([]byte, error) {
+			name := str(a, "host")
+			on, ok := a["on"].(bool)
+			if name == "" || !ok {
+				return nil, errors.New("host and on (true or false) are required")
+			}
+			path := "/hosts/" + url.PathEscape(name)
+			raw, err := c.get(ctx, path, nil)
+			if err != nil {
+				return nil, err
+			}
+			var h struct {
+				Version int64 `json:"version"`
+			}
+			if err := json.Unmarshal(raw, &h); err != nil {
+				return nil, err
+			}
+			return c.call(ctx, http.MethodPatch, path, nil, map[string]any{"stopped_normal": on}, strconv.FormatInt(h.Version, 10))
 		}},
 }
