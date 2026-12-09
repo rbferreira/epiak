@@ -144,7 +144,7 @@ func TestRenderCutsAfterTheTarget(t *testing.T) {
 	removed := incident.Removed
 	snap.State, snap.Resolution = "resolved", &removed
 	text := Render(r.Template(Channel{Language: "en"}, incident.EventResolved), r.Vars("en", snap, opened.Add(time.Minute)))
-	if !strings.Contains(text, "Epiak no longer watches the host pve1") {
+	if !strings.Contains(text, "Epiak no longer monitors the host pve1") {
 		t.Errorf("removed: %q", text)
 	}
 }
@@ -660,9 +660,9 @@ func TestFirstLineAndClosingWords(t *testing.T) {
 		{incident.OnDemand, "", "", 0, "en", "The host web1 is On demand and was switched off", "The incident was closed."},
 		{incident.Disabled, "alex", "", 0, "pt-BR", "alex desativou o host web1", "O incidente foi encerrado."},
 		{incident.Disabled, "", "", 0, "en", "The host web1 was disabled", "The incident was closed."},
-		{incident.InMaintenance, "", "", 0, "pt-BR", "O host web1 entrou em manutenção", "O incidente foi encerrado; se a falha continuar depois da manutenção, um novo abre."},
-		{incident.Removed, "", "", 0, "pt-BR", "Este limite não é mais acompanhado no host web1", "O incidente foi encerrado."},
-		{incident.NoData, "", "", 0, "pt-BR", "Os dados deste limite não chegam mais do host web1, que continua respond" + "endo", "O incidente foi encerrado."},
+		{incident.InMaintenance, "", "", 0, "pt-BR", "O host web1 entrou em manutenção", "O incidente foi encerrado; se a falha continuar depois da manutenção, um novo incidente será aberto."},
+		{incident.Removed, "", "", 0, "pt-BR", "O Epiak não monitora mais a memória do host web1", "O incidente foi encerrado."},
+		{incident.NoData, "", "", 0, "pt-BR", "O Epiak parou de receber os dados da memória do host web1, mas o host continua respond" + "endo. Sem esses dados, não é possível saber se o problema foi resolvido", "O incidente foi encerrado."},
 		{incident.Noted, "", "", 0, "pt-BR", "Apenas um registro inform" + "ativo: não há nada a resolver.", ""},
 	} {
 		s := open

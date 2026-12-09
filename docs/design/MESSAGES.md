@@ -7,7 +7,7 @@ the first rewrite (spec 099): "a frase é melhor de entender do que essa separa�
 message; the catalogs are `locales/*.json` (server, notifications) and `web/app/src/locales/*.json`
 (screens).
 
-## The seven rules
+## The rules
 
 1. **A situation is a sentence.** Whatever tells what is happening names its subject by kind,
    with an article, as a person would say it: "O host web1 está com pouca memória" / "The host
@@ -39,6 +39,29 @@ message; the catalogs are `locales/*.json` (server, notifications) and `web/app/
    incidente continua aberto." When the measured thing itself is gone and its source still
    reports, the incident closes and says that: "O disco /var não aparece mais nos dados de web1.
    O incidente foi encerrado."
+
+## Brazilian Portuguese
+
+pt-BR is composed in Portuguese, the way a Brazilian sysadmin would write it, never translated from
+the English sentence. The maintainer, 2026-12-09: "Vc ta falando um portugues muito estranho na
+hora de escrever as mensagens do epiak, parece q ta fazendo traduçao literal do ingles ou ta usando
+portugues de portugal". His pattern, by example: "O Epiak parou de receber os dados do serviço
+backup-sync no host nas1…" and "O Epiak não monitora mais o serviço … no host nas1." (his
+example, with the names swapped for examples).
+
+8. **Name the thing by its kind and its name, every time.** "o serviço X no host Y", "o disco /var
+   do host Y", "a memória do host Y", "a checagem http de git1". Never "este limite", "deste
+   limite", "a fonte", "o objeto", nor an incident's title in quotes standing for the thing.
+9. **Epiak, or the thing, is the subject, in the active voice.** "O Epiak parou de receber os dados
+   do serviço X…", "O Epiak não monitora mais o serviço X…", not "Os dados pararam de chegar…" when
+   it is Epiak that stopped seeing them.
+10. **The words a Brazilian uses.** "o problema foi resolvido" (not "acabou"), "monitorar" (not
+    "acompanhar" a limit), "não é possível saber" (not "não tem como saber"), "repetidamente"
+    (never "em laço"). Avoid calques of English: "X não acontece mais", "deixou de ser
+    ultrapassado", a relative clause hung on a name ("do host web1, que continua respondendo"),
+    "estar sendo feito", "realizar"/"efetuar" for "fazer", "através de" for "por"/"pelo", "seu"/
+    "sua" where the article does, chains of gerunds. And never European Portuguese: "ecrã",
+    "ficheiro", "utilizador", "registo", "contacto", "facto", "está a fazer".
 
 ## The forms of each message
 

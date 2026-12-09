@@ -486,7 +486,9 @@ func (ev *Evaluator) Once(ctx context.Context) {
 		}
 		remnant := ev.guard(ctx, absent.EndedWhen, now, false)
 		proof := ev.guard(ctx, absent.EndedProof, now, false)
+		present := map[string]bool{} // the series the expression still returns, whatever is done with them below
 		for _, smp := range samples {
+			present[ev.key(t, smp.Labels)] = true
 			// An agent's series carry their host; a target's, their job.
 			host := smp.Labels["host"]
 			if host == "" {
@@ -588,7 +590,9 @@ func (ev *Evaluator) Once(ctx context.Context) {
 				delete(ev.series, key)
 				continue
 			}
-			if absent.EndedWhen != "" && remnant(st.labels) && proof(st.labels) {
+			// Gone from the look-back altogether is ended too: a host down longer than the look-back
+			// comes back without the series, and the remnant query has nothing left to compare (#429).
+			if absent.EndedWhen != "" && (remnant(st.labels) || !present[key]) && proof(st.labels) {
 				// The source reported, and could answer, without it. Twice in a row: one evaluation
 				// is a view that may be half there, and a service still failing must not close.
 				if st.endedRounds++; st.endedRounds >= 2 {
