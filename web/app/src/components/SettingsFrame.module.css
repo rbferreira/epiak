@@ -1,11 +1,13 @@
 /* Copyright The Epiak Authors */
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The frame of a Settings screen (spec 030, spec 105): crumbs, then a head with the title and line
-   on the left and the screen's main action on the right. Content keeps a readable 920 px width
-   (DESIGN.md §5) unless `wide` is requested for a list or table. */
-section.frame { gap: 20px; max-width: 920px; width: 100%; margin-inline: 0; justify-self: start; }
-section.wide { max-width: none; }
+/* The frame of a Settings screen (spec 030, spec 105): crumbs, then a head with the title and line on
+   the left and the screen's main action on the right, then the body. Head and body share one width,
+   so the main action sits beside what it acts on: a readable 920 px for a form (DESIGN.md §5), the
+   full width for a list (`wide`), the same on every list (#433). */
+section.frame { gap: 20px; max-width: 920px; width: 100%; margin-inline: 0; justify-self: start; min-width: 0; }
+section.frame[data-wide] { max-width: none; }
+.body { display: grid; gap: 20px; width: 100%; min-width: 0; }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: -8px; font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
 .crumbs a { color: var(--muted); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; }
 .crumbs a:hover, .crumbs a:focus-visible { color: var(--strong); }

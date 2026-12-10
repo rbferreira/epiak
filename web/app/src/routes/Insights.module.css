@@ -23,6 +23,12 @@
 .note { margin: 0; padding: 10px 14px; border: 1px solid var(--surface-edge); background: var(--surface-ground); font: 400 13px/1.45 var(--font); color: var(--muted); max-width: 72ch; border-radius: var(--r-small); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 /* The four tabs are wider than a phone: they scroll inside their own strip, never the page. */
 .tabs { max-width: 640px; min-width: 0; overflow-x: auto; }
+/* On a phone the strip's right edge fades into a gap kept after the last tab: a tab cut by the edge
+   reads as "more this way", and scrolled to the end the last tab sits whole before the gap. */
+@media (max-width: 640px) {
+  .tabs { max-width: none; padding-right: 28px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+  .tabs > [role="radiogroup"] { width: max-content; }
+}
 .error { margin: 0; color: var(--crit); }
 
 /* Figures, as the overview's counters. */

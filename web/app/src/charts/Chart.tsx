@@ -12,7 +12,7 @@ import "uplot/dist/uPlot.min.css";
 import { useTimeZone } from "../components/Time";
 import { bandAt, eligible, fetchBands, hasBand, historyEnd, type Band } from "./baseline";
 import { eventText, fetchEvents, markToken, nearest, useEventsPref } from "./events";
-import { format, queryRange, startFor, stepFor, type SeriesQuery, type Unit } from "./query";
+import { axisLabels, format, queryRange, startFor, stepFor, type SeriesQuery, type Unit } from "./query";
 import s from "./Chart.module.css";
 
 export interface ChartProps {
@@ -283,6 +283,7 @@ export function Chart({ title, queries, unit, periodS, actions, height = 140, on
       for (const v of b?.lo ?? []) if (v !== null) bandLo = Math.min(bandLo, v);
       for (const v of b?.hi ?? []) if (v !== null) bandHi = Math.max(bandHi, v);
     }
+    const whole = unit === "none" && data.series.every((x) => x.values.every((v) => v === null || Number.isInteger(v)));
     const opts: uPlot.Options = {
       width,
       height: Math.max(height, boxH),
@@ -296,7 +297,8 @@ export function Chart({ title, queries, unit, periodS, actions, height = 140, on
         x: { time: true },
         y: { range: (_u, min, max) => yRange(unit, Math.min(min, bandLo), Math.max(max, bandHi)) },
       },
-      padding: [8, 8, 0, 0] as uPlot.Padding,
+      // The last time label is centred on its tick, so the right edge leaves room for half of it.
+      padding: [8, Math.ceil(fmtTime(to).length * 3.4) + 4, 0, 0] as uPlot.Padding,
       axes: [
         {
           font: `11px ${mono}`,
@@ -319,7 +321,9 @@ export function Chart({ title, queries, unit, periodS, actions, height = 140, on
             const w = Math.max(...values.map((v) => u.ctx.measureText(String(v)).width)) / devicePixelRatio;
             return Math.ceil(w) + 18;
           },
-          values: (_u, ticks) => ticks.map((v) => format(v, unit, i18n.language)),
+          // Counts (incidents per day, agents) get whole-number ticks, never 0,25 or 2,5.
+          ...(whole ? { incrs: [1, 2, 5, 10, 20, 50, 100, 200, 500, 1e3, 2e3, 5e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9] } : {}),
+          values: (_u, ticks) => axisLabels(ticks, unit, i18n.language),
         },
       ],
       series: [
@@ -428,10 +432,20 @@ export function Chart({ title, queries, unit, periodS, actions, height = 140, on
             c.moveTo(u.bbox.left, y);
             c.lineTo(u.bbox.left + u.bbox.width, y);
             c.stroke();
-            c.fillStyle = muted;
+            // The label sits above the line, or below it when a gridline of the top edge is that close;
+            // a card-colored plate keeps a gridline from running through it, and the text is the body
+            // color, not the faint one.
+            const label = format(limit, unit, i18n.language);
             c.font = `${11 * dpr}px ${mono}`;
             c.textAlign = "right";
-            c.fillText(format(limit, unit, i18n.language), u.bbox.left + u.bbox.width - 4 * devicePixelRatio, y - 5 * devicePixelRatio);
+            const w = c.measureText(label).width;
+            const right = u.bbox.left + u.bbox.width - 4 * dpr;
+            const below = y - 18 * dpr < u.bbox.top;
+            const base = below ? y + 15 * dpr : y - 5 * dpr;
+            c.fillStyle = withAlpha(cssVar("--panel"), 0.9);
+            c.fillRect(right - w - 3 * dpr, base - 11 * dpr, w + 6 * dpr, 14 * dpr);
+            c.fillStyle = cssVar("--text");
+            c.fillText(label, right, base);
             c.restore();
           },
         ],
@@ -512,32 +526,36 @@ export function Chart({ title, queries, unit, periodS, actions, height = 140, on
   return (
     <figure className={s.chart}>
       <figcaption className={s.head}>
-        <span className={s.title}>{title}</span>
+        <span className={s.title} title={title}>{title}</span>
         {legend.length > 0 && (
           <span className={s.at} aria-hidden="true">
             {atTime ?? t("chart.latest")}
           </span>
         )}
-        {zoom && (
-          <button type="button" className={s.reset} onClick={() => setZoom(null)}>
-            {t("chart.reset")}
-          </button>
-        )}
-        {(events || offerBaseline) && (
-          <span className={s.toggles}>
-            {events && (
-              <button type="button" className={s.toggle} aria-pressed={eventsOn} title={t("chart.events_hint")} onClick={() => setEventsOn(!eventsOn)}>
-                {t("chart.events")}
+        {(zoom || events || offerBaseline || actions) && (
+          <span className={s.controls}>
+            {zoom && (
+              <button type="button" className={s.reset} onClick={() => setZoom(null)}>
+                {t("chart.reset")}
               </button>
             )}
-            {offerBaseline && (
-              <button type="button" className={s.toggle} aria-pressed={baselineOn} title={t("chart.baseline_hint")} onClick={() => setBaselineOn(!baselineOn)}>
-                {t("chart.baseline")}
-              </button>
+            {(events || offerBaseline) && (
+              <span className={s.toggles}>
+                {events && (
+                  <button type="button" className={s.toggle} aria-pressed={eventsOn} title={t("chart.events_hint")} onClick={() => setEventsOn(!eventsOn)}>
+                    {t("chart.events")}
+                  </button>
+                )}
+                {offerBaseline && (
+                  <button type="button" className={s.toggle} aria-pressed={baselineOn} title={t("chart.baseline_hint")} onClick={() => setBaselineOn(!baselineOn)}>
+                    {t("chart.baseline")}
+                  </button>
+                )}
+              </span>
             )}
+            {actions}
           </span>
         )}
-        {actions}
       </figcaption>
       {legend.length > 0 && data && !table && (
         <ul className={s.legend}>

@@ -137,6 +137,8 @@ export function objectRef(object: string | undefined): { kind: string; name: str
   return { kind, name: id };
 }
 
+const WATCH_KINDS = ["check_passes", "metric_below", "metric_above"];
+
 const shortTime = (iso: string, lang: string, timeZone?: string) =>
   new Intl.DateTimeFormat(lang, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(new Date(iso));
 
@@ -154,6 +156,14 @@ export function detailWords(e: Entry, t: TFunction, lang: string, timeZone?: str
   if (typeof d.from === "string" && typeof d.to === "string") {
     say("from", t("audit.d.from_to", { from: d.from, to: d.to }));
     said.add("to");
+  }
+  // A fix watch says what it waits for, in words, instead of its fields.
+  if (e.action.startsWith("incident.watch_") && typeof d.kind === "string" && WATCH_KINDS.includes(d.kind)) {
+    const ref = objectRef(typeof d.target === "string" ? d.target : "");
+    const name = ref?.kind === "check" ? t("audit.o.check", { id: ref.name }) : (ref?.name ?? "");
+    say("kind", t("audit.d.watch_" + d.kind, { name, times: Number(d.times ?? 0), value: str(d.value ?? "") }));
+    for (const k of ["target", "times", "value", "minutes"]) said.add(k);
+    say("source", d.source === "model" ? t("audit.d.watch_by_model") : "");
   }
   for (const [k, v] of Object.entries(d)) {
     if (said.has(k) || v === null || v === undefined || v === "") continue;

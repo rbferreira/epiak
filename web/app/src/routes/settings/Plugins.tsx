@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
 import { ApiError, del, get, patch, post, upload } from "../../api/client";
@@ -13,7 +13,7 @@ import { When } from "../../components/When";
 import { ChoiceRow, ChoiceRows } from "../../forms/ChoiceRow";
 import { Confirm } from "../../forms/Confirm";
 import { Conflict } from "../../forms/Conflict";
-import { NumberField, TextField } from "../../forms/fields";
+import { FileField, NumberField, TextField } from "../../forms/fields";
 import { SecretField } from "../../forms/SecretField";
 import { useForm } from "../../forms/useForm";
 import { useUnsaved } from "../../forms/useUnsaved";
@@ -155,6 +155,7 @@ export default function Plugins() {
   return (
     <SettingsFrame
       area="plugins"
+      wide
       actions={
         <>
           <button type="button" className={f.secondary} onClick={() => void rescan()}>
@@ -309,7 +310,6 @@ function InstallForm({ onDone }: { onDone: (name?: string) => void | Promise<voi
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const pick = (set: (f: File | null) => void) => (e: ChangeEvent<HTMLInputElement>) => set(e.target.files?.[0] ?? null);
 
   const submit = async (ev: FormEvent) => {
     ev.preventDefault();
@@ -332,15 +332,15 @@ function InstallForm({ onDone }: { onDone: (name?: string) => void | Promise<voi
   return (
     <form className={`${f.form} ${f.box}`} onSubmit={(e) => void submit(e)} aria-label={t("plugins.upload")}>
       <p className={h.muted}>{t("plugins.upload_hint")}</p>
-      <div className={f.field}>
-        <label htmlFor="plugin-module">{t("plugins.field_module")}</label>
-        <input id="plugin-module" type="file" accept=".wasm,application/wasm" onChange={pick(setModule)} />
-      </div>
-      <div className={f.field}>
-        <label htmlFor="plugin-signature">{t("plugins.field_signature")}</label>
-        <input id="plugin-signature" type="file" accept=".sig,text/plain" onChange={pick(setSignature)} />
-        <span className={h.muted}>{t("plugins.signature_hint")}</span>
-      </div>
+      <FileField id="plugin-module" label={t("plugins.field_module")} accept=".wasm,application/wasm" fileName={module?.name ?? null} onChange={setModule} />
+      <FileField
+        id="plugin-signature"
+        label={t("plugins.field_signature")}
+        hint={t("plugins.signature_hint")}
+        accept=".sig,text/plain"
+        fileName={signature?.name ?? null}
+        onChange={setSignature}
+      />
       <TextField label={t("plugins.field_name")} hint={t("plugins.name_hint")} value={name} onChange={setName} spellCheck={false} />
       {error && (
         <p className={f.error} role="alert">

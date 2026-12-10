@@ -97,6 +97,7 @@ export default function Targets() {
   return (
     <SettingsFrame
       area="targets"
+      wide
       actions={
         <button type="button" className={f.primary} disabled={editing !== null} onClick={() => setEditing({ target: blankTarget(), creating: true })}>
           {t("targets.add")}
@@ -104,7 +105,7 @@ export default function Targets() {
       }
     >
       {editing?.creating && <TargetForm initial={editing.target} creating onDone={() => setEditing(null)} />}
-      <ul className={h.list}>
+      <ul className={`${h.list} ${h.stack}`}>
         {(list.data ?? []).map((x) => (
           <li key={x.name}>
             <strong className={h.mono}>{x.name}</strong>

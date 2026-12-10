@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { format, legendOf, merge, startFor, stepFor, windowFor } from "./query";
+import { axisLabels, format, legendOf, merge, startFor, stepFor, windowFor } from "./query";
 
 describe("startFor", () => {
   it("puts the last point of the grid on the live edge, and starts at or before the period", () => {
@@ -70,5 +70,16 @@ describe("format", () => {
     expect(format(3600, "seconds")).toBe("1h 0m");
     expect(format(90, "seconds")).toBe("90 s");
     expect(format(null, "bytes")).toBe("–");
+  });
+});
+
+describe("axisLabels", () => {
+  it("adds precision until no two ticks read the same", () => {
+    expect(axisLabels([0, 0.005, 0.01], "none", "en")).toEqual(["0", "0.005", "0.01"]);
+    expect(axisLabels([0, 50, 100], "percent", "en")).toEqual(["0%", "50%", "100%"]);
+  });
+  it("writes zero bare on an axis of durations", () => {
+    expect(axisLabels([0, 3600, 7200], "seconds", "en")).toEqual(["0", "1h 0m", "2h 0m"]);
+    expect(axisLabels([0, 0.5, 1], "seconds", "en")).toEqual(["0 ms", "500 ms", "1 s"]);
   });
 });

@@ -387,7 +387,7 @@ function RangeRow({
           <span className={c.line1}>
             <span className={c.name}>{r.name}</span>
           </span>
-          <span className={c.sub} title={facts}>
+          <span className={`${c.sub} ${c.subWrap}`} title={facts}>
             {facts}
           </span>
           {r.last_skip_reason && r.last_skip_at && (!r.last_scan_at || r.last_skip_at > r.last_scan_at) && (

@@ -296,11 +296,11 @@ function WindowRow({
         <td className={c.cellActions}>
           <span className={c.actions}>
             {endable ? (
-              <button type="button" className={f.secondary} onClick={endNow}>
+              <button type="button" className={`${f.secondary} ${k.rowAction}`} onClick={endNow}>
                 {t("maintenance.end_now")}
               </button>
             ) : phase === "next" && !editing ? (
-              <button type="button" className={f.secondary} onClick={onEdit}>
+              <button type="button" className={`${f.secondary} ${k.rowAction}`} onClick={onEdit}>
                 {t("checkform.edit")}
               </button>
             ) : null}

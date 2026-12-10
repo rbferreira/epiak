@@ -1051,5 +1051,11 @@
   "notify_object_windows_cpu_busy": "a CPU do host {1}",
   "notify_object_windows_filesystem_used": "a unidade {2} do host {1}",
   "notify_object_windows_memory_available": "a memória do host {1}",
-  "notify_object_windows_service_stopped": "o serviço {2} no host {1}"
+  "notify_object_windows_service_stopped": "o serviço {2} no host {1}",
+  "cause_chart_memory_breakdown": "memória",
+  "cause_series_apps": "dos programas",
+  "cause_series_cache": "em cache",
+  "cause_series_buffers": "em buffers",
+  "cause_series_free": "livre",
+  "cause_series_total": "total"
 }

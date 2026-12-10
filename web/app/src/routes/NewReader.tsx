@@ -6,6 +6,7 @@ import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { ApiError, post } from "../api/client";
+import { Fingerprint } from "../components/Fingerprint";
 import { SettingsFrame } from "../components/SettingsFrame";
 import s from "./Form.module.css";
 
@@ -192,7 +193,9 @@ export function NewReader<TTest>({
             {unknownFP && (
               <div className={s.bad} role="alert">
                 <p>{labels.fingerprintExplain}</p>
-                <code className={s.fingerprint}>{unknownFP}</code>
+                <code className={s.fingerprint}>
+                  <Fingerprint value={unknownFP} />
+                </code>
                 <div className={s.buttons}>
                   <button type="button" className={s.secondary} onClick={confirmCertificate} aria-busy={busy} disabled={busy}>
                     {labels.fingerprintConfirm}

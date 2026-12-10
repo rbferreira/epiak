@@ -163,10 +163,11 @@ function duration(sec: number): string {
   return parts.join(" ");
 }
 
-// format writes a value in its unit, short enough for an axis.
-export function format(v: number | null | undefined, unit: Unit, lang = "en"): string {
+// format writes a value in its unit, short enough for an axis. `more` adds decimals, so an axis whose
+// neighbouring ticks round to the same text can tell them apart (axisLabels).
+export function format(v: number | null | undefined, unit: Unit, lang = "en", more = 0): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "–";
-  const num = (n: number, digits = 1) => new Intl.NumberFormat(lang, { maximumFractionDigits: digits }).format(n);
+  const num = (n: number, digits = 1) => new Intl.NumberFormat(lang, { maximumFractionDigits: digits + more }).format(n);
   switch (unit) {
     case "ratio":
       return num(v * 100) + "%";
@@ -193,4 +194,17 @@ export function format(v: number | null | undefined, unit: Unit, lang = "en"): s
     default:
       return num(v, 2);
   }
+}
+
+// axisLabels writes the ticks of a value axis so that no two read the same: precision is added
+// until they differ ("0 / 0,01 / 0,01" becomes "0 / 0,005 / 0,01"). Zero on an axis of durations
+// is a bare "0", not "0 ms" beside "4d 15h".
+export function axisLabels(ticks: number[], unit: Unit, lang = "en"): string[] {
+  let labels: string[] = [];
+  for (let more = 0; more <= 4; more++) {
+    labels = ticks.map((v) => format(v, unit, lang, more));
+    if (new Set(labels).size === labels.length) break;
+  }
+  if (unit === "seconds" && ticks.some((v) => Math.abs(v) >= 120)) return labels.map((l, i) => (ticks[i] === 0 ? "0" : l));
+  return labels;
 }

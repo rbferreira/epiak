@@ -13,19 +13,19 @@ import s from "./StatusPage.module.css";
 import { blockDay, level, percent, type PublicEntry, type PublicPage } from "./status-pages-data";
 
 function Strip({ entry, generated }: { entry: PublicEntry; generated: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
     <ol className={s.strip} aria-label={t("statuspage.strip")}>
       {entry.days.map((d, i) => {
         const day = blockDay(generated, i, entry.days.length);
-        return <li key={day} data-level={level(d)} title={`${day}: ${d === null ? t("statuspage.no_data") : percent(d)}`} />;
+        return <li key={day} data-level={level(d)} title={`${day}: ${d === null ? t("statuspage.no_data") : percent(d, i18n.language)}`} />;
       })}
     </ol>
   );
 }
 
 function Row({ entry, generated, now }: { entry: PublicEntry; generated: string; now: number }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
     <li className={s.row}>
       <div className={s.rowHead}>
@@ -38,7 +38,7 @@ function Row({ entry, generated, now }: { entry: PublicEntry; generated: string;
       <Strip entry={entry} generated={generated} />
       <p className={s.uptime}>
         <span>{t("statuspage.days_ago", { n: entry.days.length })}</span>
-        <b>{t("statuspage.uptime", { value: percent(entry.uptime_percent) })}</b>
+        <b>{t("statuspage.uptime", { value: percent(entry.uptime_percent, i18n.language) })}</b>
         <span>{t("statuspage.today")}</span>
       </p>
       {entry.incidents.length > 0 && (

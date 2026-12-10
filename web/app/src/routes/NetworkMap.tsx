@@ -66,17 +66,20 @@ import { layoutRadialCluster, layoutTree, layoutTreeDown, type ClusterPlaced, ty
 import s from "./NetworkMap.module.css";
 
 // Vertical tree (left-to-right columns): each node is a card centered in its column.
-const COL_W = 272;
+const COL_W = 300;
 const ROW_H = 50;
-const CARD_W = 220;
+const CARD_W = 248;
 const CARD_H = 40;
 // Horizontal tree (top-to-bottom levels): each node is a card centered in its column slot.
 const LEVEL_H = 108;
-const SLOT_W = 198;
-const DOWN_W = 180;
+const SLOT_W = 216;
+const DOWN_W = 198;
 const DOWN_H = 48;
 const MARK = 6.5;
 const PAD = 16;
+// A canvas narrower than PHONE_W keeps at least PHONE_SCALE, so a card's text stays readable.
+const PHONE_W = 520;
+const PHONE_SCALE = 0.72;
 
 const GROUP_KEY = "epiak.networkmap.group";
 const COLOR_KEY = "epiak.networkmap.color";
@@ -734,7 +737,10 @@ function Mark({ shape, node, r = MARK }: { shape: Shape; node: { monitored: bool
 }
 
 const cut = (text: string, max: number) => (text.length > max ? text.slice(0, max - 1) + "…" : text);
-const fit = (text: string, px: number, mono: boolean) => cut(text, Math.max(4, Math.floor(px / (mono ? 6.6 : 7.1))));
+// Characters a text of the given width holds: the advance of the face at its size (Plex Mono is 0.6 em
+// wide, so 6.3 px at 10.5 px and 7.5 px at 12.5 px; the sans averages about 7 px at 12.5 px semibold).
+const PER_CHAR = { sans: 7, mono: 6.3, monoName: 7.5 };
+const fit = (text: string, px: number, face: keyof typeof PER_CHAR) => cut(text, Math.max(4, Math.floor(px / PER_CHAR[face])));
 
 function arrange<R extends { key: string }>(n: TreeNode<R>): TreeNode<R> {
   const kids = n.children.map(arrange);
@@ -928,14 +934,20 @@ function Panel({
   }, [view, focusKey, fitTick]);
 
   const widthFit = size.w > 0 ? computeFitScale(geo.w, geo.h, size.w, 0, 28) : 1;
+  // On a phone the whole drawing would be a tenth of its size, too small to read: it keeps a readable
+  // scale, starts at its left edge, and the canvas is as tall as the drawing, not as the screen.
+  const phone = size.w > 0 && size.w < PHONE_W && !expanded;
+  const phoneScale = Math.max(widthFit, PHONE_SCALE);
   const multiHeight = Math.min(Math.max(220, Math.ceil(geo.h * widthFit + 44 + HUD_RESERVE)), 580);
   const canvasStyle: CSSProperties = expanded
     ? { height: "calc(100dvh - 140px)" }
-    : singlePanel
-      ? { height: "clamp(460px, calc(100dvh - 205px), 840px)" }
-      : { height: `${multiHeight}px` };
+    : phone
+      ? { height: `${Math.min(Math.max(260, Math.ceil(geo.h * phoneScale + 44 + HUD_RESERVE)), 1400)}px` }
+      : singlePanel
+        ? { height: "clamp(460px, calc(100dvh - 205px), 840px)" }
+        : { height: `${multiHeight}px` };
 
-  const fitScale = computeFitScale(geo.w, geo.h, size.w, size.h, 32, HUD_RESERVE);
+  const fitScale = phone ? phoneScale : computeFitScale(geo.w, geo.h, size.w, size.h, 32, HUD_RESERVE);
   const scale = zoom === "fit" ? fitScale : zoom;
 
   // Center viewport on a specific node when requested from the side panel (alerts list / impact chain).
@@ -951,7 +963,7 @@ function Panel({
     setPan({ x: size.w / 2 - gx * scale, y: size.h / 2 - gy * scale });
   }, [centerReq, geo, size.w, size.h, scale]);
 
-  const defaultTx = size.w > 0 ? (size.w - geo.w * scale) / 2 : 12;
+  const defaultTx = size.w > 0 ? Math.max(8, (size.w - geo.w * scale) / 2) : 12;
   const defaultTy = size.h > 0 ? Math.max(12, (size.h - HUD_RESERVE - geo.h * scale) / 2) : 12;
   const tx = pan ? pan.x : defaultTx;
   const ty = pan ? pan.y : defaultTy;
@@ -1462,11 +1474,11 @@ function TreeDrawing({
                 <Mark shape={n.shape} node={headerCard ? { ...n, kind: "subnet" } : n} r={headerCard ? 5.5 : MARK} />
               </g>
               <text aria-hidden="true" className={s.name} data-subnet={headerCard ? "" : undefined} x={textX} y={nameY}>
-                {fit(n.name, cw - 29 - 8 - (pillW > 0 ? pillW + 4 : 0), headerCard)}
+                {fit(n.name, cw - 29 - 8 - (pillW > 0 ? pillW + 4 : 0), headerCard ? "monoName" : "sans")}
               </text>
               {second && (
                 <text aria-hidden="true" className={s.sub} data-subnet={headerCard ? "" : undefined} data-alert={headerCard ? undefined : n.alert} x={textX} y={subY}>
-                  {fit(second, cw - 29 - 8, true)}
+                  {fit(second, cw - 29 - 8, "mono")}
                 </text>
               )}
             </NodeShell>

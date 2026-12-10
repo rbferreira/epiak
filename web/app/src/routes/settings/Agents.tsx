@@ -118,7 +118,7 @@ export default function Agents() {
                   <tr>
                     <th scope="col">{t("agents.col_agent")}</th>
                     <th scope="col">{t("agents.col_version")}</th>
-                    <th scope="col">{t("agents.col_link")}</th>
+                    <th scope="col" className={c.right}>{t("agents.col_link")}</th>
                     <th scope="col">
                       <span className={c.sr}>{t("lists.col_actions")}</span>
                     </th>

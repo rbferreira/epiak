@@ -22,12 +22,32 @@
 .of { font: 500 16px/1 var(--mono); color: var(--muted); }
 .why { flex: 1 1 320px; min-width: 0; display: grid; gap: 6px; }
 .why h3 { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
-.worst { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.worst li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; }
-.points { font: 500 13.5px/1.4 var(--mono); font-variant-numeric: tabular-nums; color: var(--strong); }
-.host { font: 600 13.5px/1.4 var(--font); color: var(--strong); text-decoration: none; }
+.worst {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: auto auto auto minmax(0, 1fr);
+  gap: 4px 12px;
+}
+.worst li {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  min-width: 0;
+}
+.points { font: 500 13.5px/1.4 var(--mono); font-variant-numeric: tabular-nums; color: var(--strong); text-align: right; white-space: nowrap; }
+.host { font: 600 13.5px/1.4 var(--font); color: var(--strong); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .host:hover { text-decoration: underline; }
+.worstScore { font: 400 13px/1.4 var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
 .detail { font: 400 13px/1.4 var(--font); color: var(--muted); max-width: 72ch; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .worst { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 10px; }
+  .worst li { row-gap: 2px; }
+  .worstScore { justify-self: end; }
+  .detail { grid-column: 1 / -1; }
+}
 .none, .muted { margin: 0; color: var(--muted); font-size: 13.5px; }
 .how { border-top: 1px solid var(--line); padding: 7px 14px; font-size: 13px; color: var(--muted); }
 .how summary { cursor: pointer; font: 500 13px/1.4 var(--font); color: var(--text); }

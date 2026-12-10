@@ -73,7 +73,9 @@
 .tableRow[data-rule="high"] > :first-child,
 .stackRow[data-rule="critical"] > :first-child,
 .stackRow[data-rule="high"] > :first-child {
-  box-shadow: inset var(--glow-r) 0 var(--glow-r) calc(var(--glow-r) * -0.5) color-mix(in srgb, var(--rule-c) var(--glow-a), transparent);
+  /* An offset of 2.25 and a spread of -1.5 glow radii keep the inset glow on the 4 px rule: no band
+     along the first cell's top and bottom, which read as if only the first column were tinted. */
+  box-shadow: inset calc(var(--glow-r) * 2.25) 0 var(--glow-r) calc(var(--glow-r) * -1.5) color-mix(in srgb, var(--rule-c) var(--glow-a), transparent);
 }
 
 /* A table row that turns into a stacked block at <= 760 px: the rule moves to the row itself. */
@@ -106,7 +108,7 @@
 
   .stackRow[data-rule="critical"],
   .stackRow[data-rule="high"] {
-    box-shadow: inset var(--glow-r) 0 var(--glow-r) calc(var(--glow-r) * -0.5) color-mix(in srgb, var(--rule-c) var(--glow-a), transparent);
+    box-shadow: inset calc(var(--glow-r) * 2.25) 0 var(--glow-r) calc(var(--glow-r) * -1.5) color-mix(in srgb, var(--rule-c) var(--glow-a), transparent);
   }
 }
 

@@ -28,6 +28,7 @@ describe("percent", () => {
     expect(percent(null)).toBe("–");
     expect(percent(100)).toBe("100%");
     expect(percent(99.999)).toBe("99.99%");
+    expect(percent(99.396, "pt-BR")).toBe("99,39%");
     expect(percent(95)).toBe("95.00%");
   });
 });

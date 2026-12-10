@@ -1,7 +1,7 @@
 // Copyright The Epiak Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import f from "../routes/Form.module.css";
 import { ChoiceRow } from "./ChoiceRow";
@@ -51,6 +51,61 @@ export function TextField({ label, hint, example, error, value, onChange, ...inp
   return (
     <FieldShell {...{ label, hint, example, error, id }}>
       <input id={id} value={value} onChange={(e) => onChange(e.target.value)} {...described(id, { label, hint, example, error })} {...input} />
+    </FieldShell>
+  );
+}
+
+type FileProps = Shell & {
+  id?: string;
+  accept?: string;
+  required?: boolean;
+  disabled?: boolean;
+  fileName?: string | null;
+  onChange: (file: File | null) => void;
+};
+
+// FileField replaces the browser's native file control (whose text follows the OS language) with
+// a house secondary button and the chosen file's name, keeping the real input labelled and
+// keyboard-reachable.
+export function FileField({ label, hint, example, error, id: givenId, accept, required, disabled, fileName, onChange }: FileProps) {
+  const autoId = useId();
+  const id = givenId ?? autoId;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const { t } = useTranslation();
+  const [pickedName, setPickedName] = useState<string | null>(null);
+  const shownName = fileName !== undefined ? fileName : pickedName;
+  return (
+    <FieldShell {...{ label, hint, example, error, id }}>
+      <div className={s.fileRow}>
+        <input
+          id={id}
+          ref={inputRef}
+          type="file"
+          className={s.fileInput}
+          accept={accept}
+          required={required}
+          disabled={disabled}
+          onChange={(e) => {
+            const picked = e.target.files?.[0] ?? null;
+            setPickedName(picked?.name ?? null);
+            onChange(picked);
+          }}
+          {...described(id, { label, hint, example, error })}
+        />
+        <span
+          className={s.fileButton}
+          aria-hidden="true"
+          aria-disabled={disabled || undefined}
+          onClick={() => {
+            if (!disabled) inputRef.current?.click();
+          }}
+        >
+          {t("form.file_choose")}
+        </span>
+        <span className={shownName ? s.fileName : s.fileEmpty} title={shownName ?? undefined}>
+          {shownName ?? t("form.file_none")}
+        </span>
+      </div>
     </FieldShell>
   );
 }

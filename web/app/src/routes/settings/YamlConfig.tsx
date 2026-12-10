@@ -132,8 +132,8 @@ export default function YamlConfig() {
               />
             </div>
             <ChoiceRow
-              label={t("config.remove_missing")}
-              hint={t("config.remove_missing_hint")}
+              label={t("config.yaml_remove_missing")}
+              hint={t("config.yaml_remove_missing_hint")}
               checked={removeMissing}
               onChange={(checked) => {
                 setRemoveMissing(checked);

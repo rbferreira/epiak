@@ -222,13 +222,13 @@ export default function Availability() {
         </th>
         {r.report ? (
           <>
-            <td className={s.r}>
+            <td className={`${s.r} ${s.cPct}`}>
               <span className={s.pct}>{p == null ? t("availability.no_data") : pct(p, i18n.language)}</span>
             </td>
-            <td>
+            <td className={s.cStrip}>
               <Strip from={rangeSpan[0]} to={rangeSpan[1]} incidents={r.report.incidents} wentOff={downAbsences(r.report)} lang={i18n.language} tz={tz} />
             </td>
-            <td className={s.r}>
+            <td className={`${s.r} ${s.cDown}`} data-label={t("availability.col.down")}>
               <span className={s.num}>
                 <Dur seconds={r.report.down_s} />
               </span>
@@ -238,18 +238,18 @@ export default function Availability() {
                   : t("availability.outages_n", { count: outageCount(r.report) })}
               </span>
             </td>
-            <td className={s.r}>
+            <td className={`${s.r} ${s.cMaint}`} data-label={t("availability.col.maintenance")}>
               <span className={s.num}>
                 <Dur seconds={r.report.maintenance_s} />
               </span>
             </td>
           </>
         ) : r.noHostCheck ? (
-          <td colSpan={4} className={s.noCheck}>
+          <td colSpan={4} className={`${s.noCheck} ${s.cNote}`}>
             — <span>{t("availability.no_host_check")}</span>
           </td>
         ) : (
-          <td colSpan={4} className={s.error}>
+          <td colSpan={4} className={`${s.error} ${s.cNote}`}>
             {r.error}
           </td>
         )}

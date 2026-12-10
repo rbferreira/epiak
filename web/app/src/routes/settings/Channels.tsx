@@ -44,6 +44,7 @@ export default function Channels() {
   return (
     <SettingsFrame
       area="channels"
+      wide
       actions={
         <Link to="/channels/new" className={f.primary}>
           {t("channels.add")}
@@ -53,7 +54,7 @@ export default function Channels() {
       {list.data && list.data.length === 0 ? (
         <Empty>{t("channels.none")}</Empty>
       ) : (
-        <ul className={h.list}>
+        <ul className={`${h.list} ${h.stack}`}>
           {(list.data ?? []).map((c) => (
             <li key={c.id}>
               <Link to={`/settings/channels/${c.id}`} className={h.mono}>

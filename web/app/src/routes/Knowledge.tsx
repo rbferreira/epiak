@@ -15,6 +15,7 @@ import { Mark } from "../components/Mark";
 import { ago, formatTime, useTimeZone } from "../components/Time";
 import { useNow } from "../components/useNow";
 import { Confirm } from "../forms/Confirm";
+import { FileField } from "../forms/fields";
 import s from "../components/Knowledge.module.css";
 import sw from "../components/Switch.module.css";
 import fs from "../forms/Forms.module.css";
@@ -163,7 +164,7 @@ export default function Knowledge() {
 
       <div className={c.tools}>
         <Search key={words} words={words} onSearch={(q) => set({ q })} />
-        <div className={s.field}>
+        <div className={`${s.field} ${s.toolField}`}>
           <label htmlFor={id + "type"}>{t("knowledge.form.type")}</label>
           <select id={id + "type"} value={type} onChange={(e) => set({ type: e.target.value })}>
             <option value="">{t("knowledge.any_type")}</option>
@@ -555,7 +556,6 @@ function EntryRow({
 function Files({ admin }: { admin: boolean }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const id = useId();
   const [drafts, setDrafts] = useState(false);
   const [archived, setArchived] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -595,22 +595,18 @@ function Files({ admin }: { admin: boolean }) {
       </div>
       {admin && (
         <div className={s.form}>
-          <div className={s.field}>
-            <label htmlFor={id + "file"}>{t("knowledge.import")}</label>
-            <input
-              id={id + "file"}
-              type="file"
-              accept=".tar,application/x-tar"
-              onChange={(e) => {
-                const f = e.target.files?.[0] ?? null;
-                setFile(f);
-                setNotice("");
-                preview.reset();
-                if (f) preview.mutate(f);
-              }}
-            />
-            <p className={s.hint}>{t("knowledge.import_lead")}</p>
-          </div>
+          <FileField
+            label={t("knowledge.import")}
+            hint={t("knowledge.import_lead")}
+            accept=".tar,application/x-tar"
+            fileName={file?.name ?? null}
+            onChange={(picked) => {
+              setFile(picked);
+              setNotice("");
+              preview.reset();
+              if (picked) preview.mutate(picked);
+            }}
+          />
           {d && file && (
             <>
               <p>{t("knowledge.import_preview", { added: d.added.length, changed: d.changed.length, unchanged: d.unchanged })}</p>

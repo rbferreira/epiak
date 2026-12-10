@@ -69,7 +69,10 @@ export function Columns({
   const B = 22;
   const H = height;
   const band = Math.max(0, (W - L) / n);
-  const top = nice(Math.max(0, ...series.flatMap((x) => x.values.map((v) => v ?? 0)), ...(previous ?? []).map((v) => v ?? 0)));
+  const all = [...series.flatMap((x) => x.values), ...(previous ?? [])].map((v) => v ?? 0);
+  // Counts get a whole middle gridline: a top of 5 would read 0, 2,5, 5.
+  const top0 = nice(Math.max(0, ...all));
+  const top = top0 % 2 && all.every(Number.isInteger) ? top0 + 1 : top0;
   const y = (v: number) => H - B - (v / top) * (H - B - 8);
   const bars = series.filter((x) => x.kind === "bar");
   const bw = Math.min(24, (band * 0.62) / Math.max(1, bars.length));

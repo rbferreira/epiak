@@ -69,7 +69,7 @@ function MeasureCard({ m, range }: { m: Measure; range: Range }) {
         <span className={s.budget}>{t("inside.no_budget")}</span>
       )}
       <p className={s.hint}>{t("inside.measure." + m.id + ".hint")}</p>
-      <Chart title={t("inside.history", { name })} queries={[{ expr: m.query }]} unit={m.unit} periodS={win.periodS} range={win.range} limit={m.budget ?? undefined} height={160} />
+      <Chart title={t("inside.history", { name })} queries={[{ expr: m.query, label: "inside.measure." + m.id + ".series" }]} unit={m.unit} periodS={win.periodS} range={win.range} limit={m.budget ?? undefined} height={160} />
     </article>
   );
 }

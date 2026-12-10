@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, PREFIX, upload } from "../../api/client";
 import { SettingsFrame } from "../../components/SettingsFrame";
 import { ChoiceRow } from "../../forms/ChoiceRow";
+import { FileField } from "../../forms/fields";
 import f from "../Form.module.css";
 import { type Diff, DiffView, isEmpty } from "./ConfigDiff";
 
@@ -76,19 +77,16 @@ export default function ConfigFile() {
             <p>{t("config.import_explain")}</p>
           </div>
           <div className={`${f.form} ${f.box}`}>
-            <div className={f.field}>
-              <label htmlFor={id + "-file"}>{t("config.file")}</label>
-              <input
-                id={id + "-file"}
-                type="file"
-                accept=".yaml,.yml"
-                onChange={(e) => {
-                  const f0 = e.target.files?.[0] ?? null;
-                  setFile(f0);
-                  void preview(f0);
-                }}
-              />
-            </div>
+            <FileField
+              id={id + "-file"}
+              label={t("config.file")}
+              accept=".yaml,.yml"
+              fileName={file?.name ?? null}
+              onChange={(f0) => {
+                setFile(f0);
+                void preview(f0);
+              }}
+            />
             <ChoiceRow
               label={t("config.remove_missing")}
               hint={t("config.remove_missing_hint")}

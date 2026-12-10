@@ -11,8 +11,8 @@ import s from "./SettingsFrame.module.css";
 // SettingsFrame is the one frame of every Settings screen (spec 030, DESIGN.md §4 "Settings
 // screens", §5): the way back (to Settings by default, or a custom back target such as Hosts, plus
 // the parent list on a detail page), the title, a line on what the screen is for, the screen's main
-// action on the right, and the content below capped at 920 px unless `wide` is requested for a list
-// or table that needs the width.
+// action on the right, and the content below. A form is capped at 920 px, its head included, so the
+// main action stays beside what it acts on; a list (`wide`) takes the full width, head included.
 export function SettingsFrame({
   area,
   title,
@@ -37,7 +37,7 @@ export function SettingsFrame({
   const line = description === undefined ? (area ? t(`settings.area.${area}.explain`) : null) : description;
   const root = back ?? { to: "/settings", label: t("rail.settings") };
   return (
-    <section className={`${f.page} ${s.frame} ${wide ? s.wide : ""}`}>
+    <section className={`${f.page} ${s.frame}`} data-wide={wide ? "" : undefined}>
       <nav className={s.crumbs} aria-label={t("settings.breadcrumb")}>
         <Link to={root.to} className={s.back}>
           <Icon name="arrow" size={14} />
@@ -57,7 +57,7 @@ export function SettingsFrame({
         </div>
         {actions && <div className={s.actions}>{actions}</div>}
       </header>
-      {children}
+      <div className={s.body}>{children}</div>
     </section>
   );
 }
