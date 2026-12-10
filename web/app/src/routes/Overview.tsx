@@ -221,65 +221,65 @@ export function AlertCard({ incident: i, rows = [] }: { incident: IncidentSummar
     : undefined;
   return (
     <li className={s.alert} data-severity={i.severity}>
-      <div className={s.alertTop}>
-        <div className={s.alertMain}>
-          <Mark
-            tone={severityTone(i.severity)}
-            dot
-            upper={i.severity === "critical" || i.severity === "high"}
-            data-severity={i.severity}
-          >
-            {t("severity." + i.severity)}
-          </Mark>
-          <Link to={`/incidents/${i.id}`} className={s.alertName}>
-            {i.title || i.root_name}
-          </Link>
-          {i.reason && <span className={s.reason}>{i.reason}</span>}
-        </div>
-        <div className={s.alertTime}>
-          <span className={s.alertDur}>
-            <Since iso={i.opened_at} now={now} />
+      <span className={s.alertSev}>
+        <Mark
+          tone={severityTone(i.severity)}
+          dot
+          upper={i.severity === "critical" || i.severity === "high"}
+          data-severity={i.severity}
+        >
+          {t("severity." + i.severity)}
+        </Mark>
+      </span>
+      <div className={s.alertWhat}>
+        <Link to={`/incidents/${i.id}`} className={s.alertName}>
+          {i.title || i.root_name}
+        </Link>
+        {i.reason && <span className={s.reason}>{i.reason}</span>}
+        {i.cause && (
+          <p className={s.cause}>
+            <span className={s.causeLabel}>{t("overview.cause")}</span> {i.cause}
+          </p>
+        )}
+        {(i.impacted_count > 0 || i.maintenance) && (
+          <span className={s.alertTags}>
+            {i.impacted_count > 0 && <Mark mono>{t("overview.impacted", { count: i.impacted_count })}</Mark>}
+            {i.maintenance && <Mark>{t("state.maintenance")}</Mark>}
           </span>
-          <span className={s.alertSince}>{t("overview.since_time", { time: hm(i.opened_at) })}</span>
-        </div>
+        )}
       </div>
-      {i.cause && (
-        <p className={s.cause}>
-          <span className={s.causeLabel}>{t("overview.cause")}</span> {i.cause}
-        </p>
-      )}
-      <div className={s.alertFoot}>
-        <div className={s.alertFootLeft}>
-          {i.impacted_count > 0 && <Mark mono>{t("overview.impacted", { count: i.impacted_count })}</Mark>}
-          {i.maintenance && <Mark>{t("state.maintenance")}</Mark>}
-        </div>
-        <div className={s.alertFootRight}>
-          {i.acknowledged_by ? (
-            <Mark mono verbatim title={ownerTitle} aria-label={ownerTitle}>
-              {i.acknowledged_at ? t("overview.owner_since", { name: i.acknowledged_by, time: hm(i.acknowledged_at) }) : t("overview.taken", { name: i.acknowledged_by })}
-            </Mark>
-          ) : (
-            <Mark tone={severityTone(i.severity)} pulse>
-              {t("overview.nobody")}
-            </Mark>
-          )}
-          <div className={s.alertAct}>
-            {!i.acknowledged_by && can(me, "operator") ? (
-              <button type="button" className={s.take} onClick={() => ack.mutate()} aria-busy={ack.isPending} disabled={ack.isPending} title={t("incident.ack_hint")}>
-                {t("incident.ack")}
-              </button>
-            ) : (
-              <Link to={`/incidents/${i.id}`} className={s.openBtn}>
-                {t("overview.open_incident")}
-              </Link>
-            )}
-            {action && (
-              <Link to={action.to} className={s.openBtn}>
-                {t("overview.action_" + action.kind)}
-              </Link>
-            )}
-          </div>
-        </div>
+      <div className={s.alertTime}>
+        <span className={s.alertDur}>
+          <Since iso={i.opened_at} now={now} />
+        </span>
+        <span className={s.alertSince}>{t("overview.since_time", { time: hm(i.opened_at) })}</span>
+      </div>
+      <div className={s.alertOwner}>
+        {i.acknowledged_by ? (
+          <Mark mono verbatim title={ownerTitle} aria-label={ownerTitle}>
+            {i.acknowledged_at ? t("overview.owner_since", { name: i.acknowledged_by, time: hm(i.acknowledged_at) }) : t("overview.taken", { name: i.acknowledged_by })}
+          </Mark>
+        ) : (
+          <Mark tone={severityTone(i.severity)} pulse>
+            {t("overview.nobody")}
+          </Mark>
+        )}
+      </div>
+      <div className={s.alertAct}>
+        {!i.acknowledged_by && can(me, "operator") ? (
+          <button type="button" className={s.take} onClick={() => ack.mutate()} aria-busy={ack.isPending} disabled={ack.isPending} title={t("incident.ack_hint")}>
+            {t("incident.ack")}
+          </button>
+        ) : (
+          <Link to={`/incidents/${i.id}`} className={s.openBtn}>
+            {t("overview.open_incident")}
+          </Link>
+        )}
+        {action && (
+          <Link to={action.to} className={s.openBtn}>
+            {t("overview.action_" + action.kind)}
+          </Link>
+        )}
       </div>
       {ack.isError && (
         <p className={s.error} role="alert">

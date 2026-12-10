@@ -69,17 +69,31 @@
 /* No alert: the line says so and the facts under it take the rest of the panel (spec 083). */
 .pair .calm:has(+ .facts) { flex: none; place-items: start; text-align: left; padding-bottom: 10px; }
 
-.alerts { list-style: none; margin: 0; padding: 0; }
+/* The open-incident list is one grid whose columns every row shares (subgrid), so on a wide list
+   the severity, the title, the time, who is on it and the actions line up from row to row. A
+   narrow list (the overview beside other panels, a phone) stacks each card instead (#432). */
+.alerts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+}
 /* Compact Proposal B open incident card (spec 105, US2): ~20% taller than before for a two-line
    cause, keeping the severity bar and label, right-aligned time, quieter narrower cause, and
    right-aligned ownership where only an untaken alert carries colour. */
 .alert {
   --c: var(--muted);
   position: relative;
-  padding: 8px 14px 8px 18px;
+  grid-column: 1 / -1;
+  padding: 9px 14px 9px 18px;
   border-bottom: 1px solid var(--line);
   display: grid;
-  gap: 4px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "sev time" "what what" "own act";
+  gap: 6px 12px;
+  align-items: center;
   min-width: 0;
 }
 .alert:last-child { border-bottom: 0; }
@@ -92,17 +106,15 @@
 .alert[data-severity="medium"] { --c: var(--med); }
 .alert[data-severity="low"] { --c: var(--low); }
 
-.alertTop {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 3px 12px;
-  align-items: baseline;
-  min-width: 0;
-}
-.alertMain { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; min-width: 0; }
+.alertSev { grid-area: sev; display: flex; }
+.alertWhat { grid-area: what; display: grid; justify-items: start; gap: 3px; min-width: 0; }
+.alertTags { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 3px; }
+.alertOwner { grid-area: own; display: flex; min-width: 0; }
 .alertTime {
+  grid-area: time;
   display: inline-flex;
   align-items: baseline;
+  justify-content: flex-end;
   gap: 6px;
   text-align: right;
   white-space: nowrap;
@@ -125,32 +137,23 @@
 }
 .causeLabel { font: 600 11.5px/1 var(--font); letter-spacing: 0; color: var(--muted); margin-right: 4px; }
 
-.alertFoot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 10px;
-  min-width: 0;
-}
-.alertFootLeft {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  min-width: 0;
-}
-.alertFootRight {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  margin-left: auto;
-  min-width: 0;
-}
 @keyframes pulse { 50% { opacity: 0.25; } }
 
-.alertAct { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.alertAct { grid-area: act; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.alert > .error { grid-column: 1 / -1; }
+@container (min-width: 880px) {
+  .alert {
+    grid-template-columns: subgrid;
+    grid-template-areas: none;
+    column-gap: 20px;
+    align-items: baseline;
+    padding-block: 11px;
+  }
+  .alertSev, .alertWhat, .alertTime, .alertOwner, .alertAct { grid-area: auto; }
+  .alertTime { flex-direction: column; align-items: flex-end; gap: 4px; }
+  .alertOwner { justify-content: flex-end; }
+  .alertAct { flex-wrap: nowrap; justify-content: flex-start; }
+}
 .take, .openBtn, .more { margin-left: auto; min-height: 34px; padding: 0 14px; }
 .take { composes: primary from "../components/Button.module.css"; }
 .openBtn { composes: secondary from "../components/Button.module.css"; }
@@ -241,12 +244,7 @@
   .big { font-size: 26px; }
   .gauges { grid-template-columns: minmax(0, 1fr); }
   .gauges > * + * { border-left: 0; border-top: 1px solid var(--line); }
-  .alert { padding: 9px 12px 9px 16px; gap: 5px; }
-  .alertTop { grid-template-columns: minmax(0, 1fr); gap: 3px; }
-  .alertTime { justify-content: flex-start; text-align: left; }
-  .alertFootRight { margin-left: 0; width: 100%; justify-content: space-between; }
-  .alertAct { justify-content: flex-start; }
-  .alertAct .take, .alertAct .openBtn { margin-left: 0; }
+  .alert { padding: 9px 12px 9px 16px; gap: 5px 10px; }
   .timeline li { grid-template-columns: 42px 16px minmax(0, 1fr); }
   .timeline li::after { left: 61px; }
 }
