@@ -133,9 +133,9 @@ export function ContainerRow({ container: k, usage, incidentSeverity, omitReason
           {at ? <When at={at} now={now} since /> : <span className={c.muted}>—</span>}
         </td>
         <td className={c.cellActions}>
-          <span className={c.actions}>
+          <span className={`${c.actions} ${m.rowActions}`}>
             {a.toggle && (
-              <button type="button" className={f.secondary} aria-busy={expect.isPending} disabled={expect.isPending} title={t("containers.expect_tip")} onClick={() => expect.mutate(a.toggle === "expect")}>
+              <button type="button" className={`${f.secondary} ${m.toggle}`} aria-busy={expect.isPending} disabled={expect.isPending} title={t("containers.expect_tip")} onClick={() => expect.mutate(a.toggle === "expect")}>
                 {t(a.toggle === "expect" ? "containers.expect" : "containers.unexpect")}
               </button>
             )}

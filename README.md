@@ -14,6 +14,8 @@ English | [Português (Brasil)](README.pt-BR.md)
 
 ![Epiak overview: hosts, checks and open incidents on one screen](docs/images/overview.png)
 
+<p align="center"><a href="https://epiak-project.rafalab.dev/#screens">More screens, light and dark</a></p>
+
 Epiak (Old Tupi *epîak*, "to see, to look") watches hosts, services and the network, opens one
 incident per outage instead of one alert per symptom, and remembers how the last one was fixed.
 It looks for the middle ground between the big systems (Zabbix, Prometheus, Checkmk) and the small
@@ -36,7 +38,7 @@ by subnet, dependencies derived automatically (guests depend on their node, serv
 host), and one incident per outage that lists everything the outage took down.
 
 **It remembers.** When an incident resolves, Epiak drafts what happened; a person adds the cause
-and the fix, and the next failure of that object shows "last time, this fixed it". A probable
+and the fix, and the next failure of that host or check shows "last time, this fixed it". A probable
 cause is proposed by rules, with no AI. Optionally, a model of your choice (a local one through
 Ollama works) writes summaries and a second probable cause whose claims each cite the facts they
 rest on, and an MCP server lets assistants read the same context. With the Epibot plugin you can
@@ -44,7 +46,7 @@ also ask in your own words, and let an agent look into a host you gave it access
 what Epiak's own rules call reading, and a repair is a plan that waits for your yes
 ([Epibot](docs/guide/epibot.md)).
 
-**Five years of history in little disk.** Detail fades in steps as data ages; minimums, maximums
+**Five years of history on a small disk.** Detail fades in steps as data ages; minimums, maximums
 and availability counts stay exact. In the benchmark of [ADR-0011](docs/decisions/0011-set-the-resource-budget.md),
 500 hosts with the Essential package take about 16.5 GB for five years. The interface is in
 English and Brazilian Portuguese.
@@ -61,22 +63,24 @@ English and Brazilian Portuguese.
 - **Checks run from the server, and from agents you allow.** A network check can also run from the
   agents of hosts whose `/etc/epiak/vantage.yaml` allows it, combined with a rule (down when all
   fail, or when any fails). There is no fleet of probes around the world: the vantages are your
-  own hosts.
-  (Hosts you name can stand for "the network is fine", so a network outage does not open an
-  incident per service.)
+  own hosts. Hosts you name as the way out to the network (a gateway, a public address) keep a
+  network outage from opening one incident per service.
 - **Not a hosted service.** You run it, on your own machine.
 - **Not high availability.** One server, with backups and a way to restore or move them.
 
 ## Try it in two minutes
 
-`epiak demo` starts the real server on a made-up homelab with months of history. Nothing is
-installed and nothing leaves the machine ([details](docs/guide/demo.md)).
+One command starts the real server on a made-up homelab with months of history (Linux, amd64 or
+arm64):
 
 ```sh
-# Download epiak-linux-amd64 (or -arm64) from the latest release, then:
-chmod +x epiak-linux-amd64
-./epiak-linux-amd64 demo          # prints http://127.0.0.1:8080 and a password, once
+curl -fsSL https://epiak-project.rafalab.dev/demo.sh | sh
 ```
+
+The [script](https://epiak-project.rafalab.dev/demo.sh) downloads the latest release's server,
+checks it against the release's `SHA256SUMS` and runs `epiak demo`, which prints an address and a
+password, once. Nothing is installed: Ctrl+C stops the demo and removes its folder. By hand, it is
+`./epiak-linux-amd64 demo` with the file from the latest release ([details](docs/guide/demo.md)).
 
 ## Install
 
@@ -90,18 +94,18 @@ docker run -d --name epiak --restart unless-stopped -p 8443:8443 \
   -e EPIAK_BACKUP_PASSWORD='another-long-password' \
   -v epiak-data:/var/lib/epiak \
   --sysctl net.ipv4.ping_group_range="0 65534" --cap-drop ALL --cap-add NET_RAW \
-  ghcr.io/rbferreira/epiak:v0.2.6
+  ghcr.io/rbferreira/epiak:latest
 # then open https://<this machine>:8443 and sign in as admin
 ```
 
 ```sh
-# Binary: server and agents for the machine's architecture, from the release v0.2.6
+# Binary: the server and the agents for the machine's architecture, from the latest release
 sudo install -d /var/lib/epiak/agents
 sudo cp epiak-agent-linux-* /var/lib/epiak/agents/
 sudo env EPIAK_ADMIN_PASSWORD='…' EPIAK_BACKUP_PASSWORD='…' ./epiak-linux-amd64 --data-dir /var/lib/epiak
 ```
 
-To build from source (Go 1.27.4 and Node 22): `make ui && make release VERSION=v0.1.0`, or
+To build from source (Go 1.27.4 and Node 22): `make ui && make release VERSION=v0.0.0-local`, or
 `docker compose up -d --build` after `cp .env.example .env`.
 
 The [installation guide](docs/guide/install.md) covers bare metal, VM, LXC, Docker and Coolify,
@@ -119,8 +123,6 @@ channel hold the quieter notices at night. Each incident shows its timeline, the
 and the fix that worked before; taking it starts a watch, with no model, that says whether the
 fix held.
 
-![An open incident with its probable cause and the last fix](docs/images/incident.png)
-
 ### Hosts, with history as long as you keep it
 
 Host pages with charts from a minute to five years, the metrics the packages keep, presence
@@ -130,29 +132,19 @@ PromQL in Explore, or let Epiak turn a question into a query for you to review.
 The agent also reads the host's Docker or Podman containers (state, restarts, exits, usage, with
 their own screen and incidents), a health list (updates and reboot pending, swap, clock, how the
 last shutdown ended, kernel faults) and the listening ports and firewall: a new port that the
-server can reach opens an incident until someone accepts it.
-
-![Containers, a view of Hosts: every container of every host, what needs someone first](docs/images/containers.png)
-
-![A host page: health checks, listening ports and firewall, containers and charts](docs/images/host.png)
+server can reach opens an incident until someone disables it on the host's page.
 
 ### Discovery and the network map
 
 Register a range and Epiak scans it without root (ICMP, TCP, mDNS, NetBIOS, reverse DNS), also
 passively and from agents on other segments. The Found list identifies devices (vendor, type,
-name), suggests checks and a package, and links an object seen by several sources into one. The
+name), suggests checks and a package, and joins a machine seen by several sources into one host. The
 map shows hosts and found devices by subnet, in tree and radial views.
-
-![The network map of a subnet](docs/images/network-map.png)
-
-![The Found list: devices to monitor, with what Epiak suggests](docs/images/discovery.png)
 
 ### One list for everything
 
-Hosts, checks and objects in a list you can search, filter by label, save as a view, and act on
-many at once (disable, remove).
-
-![The hosts list](docs/images/hosts.png)
+Hosts and checks in one list you can search, filter by label and save as a view, acting on many at
+once (disable, enable, remove).
 
 ### Insights
 
@@ -160,33 +152,26 @@ How incidents behaved against the previous period: time to recover, time to take
 did not hold, noise avoided, and tuning suggestions drawn from your own history. A health report
 and a weekly check-up can be sent on a schedule.
 
-![The Insights screen](docs/images/insights.png)
-
 ### A knowledge base tied to what is monitored
 
 Notes, runbooks and links hang from objects, labels and the dependency graph, so a runbook for
 every `role=db` host reaches the right incidents. Drafts are written for you; confirmed knowledge
 is always written by a person.
 
-![The knowledge base](docs/images/knowledge.png)
-
 ### Status pages, the phone and the wall
 
-A public status page shows only the chosen objects under names you typed, with a 90-day strip. The
-incident flow is designed for a phone and installs as an app; a panel mode serves a TV.
-
-![A public status page](docs/images/status-page.png)
-
-![An incident on a phone](docs/images/phone-incident.png)
+A public status page shows only the hosts and checks you choose, under names you type, with a
+90-day strip. The incident flow is designed for a phone and installs as an app; a panel mode
+serves a TV.
 
 ### And also
 
 Ping, TCP, DNS, HTTP(S) (with an expectation on a JSON value), certificate and internet-speed
-checks, tried with **Test** before they are saved and, if you allow it, run from agents too; local checks and actions on hosts
-(with a verify-after-action and read-only diagnostics); alert rules in PromQL and threshold
-backtests; encrypted backups, off-site targets (S3-compatible and SFTP), restore and moving to
-another machine; the whole configuration as YAML; users, roles, API tokens and an audit log;
-remote-write from Prometheus; an external heartbeat.
+checks, tried with **Test** before they are saved and, if you allow it, run from agents too; local
+checks and actions on hosts (with a check after the action and read-only diagnostics); alert rules
+in PromQL and threshold backtests; encrypted backups, off-site targets (S3-compatible and SFTP),
+restore and moving to another machine; the whole configuration as YAML; users, roles, API tokens and
+an audit log; remote-write from Prometheus; an external heartbeat.
 
 ## Architecture
 

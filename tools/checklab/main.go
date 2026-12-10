@@ -9,7 +9,11 @@
 // repository carries only format-level rules (tools/checklab/markers.txt): the real names to keep
 // out are private to each maintainer. They live in a file outside the tree, named by the
 // environment variable EPIAK_LAB_MARKERS, which is read in addition when it is set; a variable that
-// names a missing file is an error. Run it with `make checklab`.
+// names a missing file is an error. A line "allow: <text>" names one exact text that is public on
+// purpose (the project's site on a personal domain): standing alone, with no letter, digit, dot or
+// hyphen glued before it and no letter, digit or hyphen after it, it is taken out of a line before
+// the markers are tried, so the same marker anywhere else on that line, or a longer name that only
+// contains it, still counts. Run it with `make checklab`.
 package main
 
 import (
@@ -73,8 +77,9 @@ func main() {
 }
 
 type marker struct {
-	src string
-	re  *regexp.Regexp
+	src   string
+	re    *regexp.Regexp
+	allow *regexp.Regexp // an "allow:" line: this exact text, standing alone, is public on purpose
 }
 
 // loadAll reads the in-tree markers file and, when extra is not empty, the private one it names.
@@ -108,6 +113,14 @@ func loadMarkers(path string) ([]marker, error) {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
+		if text, ok := strings.CutPrefix(line, "allow:"); ok {
+			if text = strings.TrimSpace(text); text == "" {
+				return nil, fmt.Errorf("%s:%d: allow with no text", path, n)
+			}
+			re := regexp.MustCompile(`(^|[^A-Za-z0-9.-])` + regexp.QuoteMeta(text) + `([^A-Za-z0-9-]|$)`)
+			out = append(out, marker{src: line, allow: re})
+			continue
+		}
 		re, err := regexp.Compile(line)
 		if err != nil {
 			return nil, fmt.Errorf("%s:%d: %w", path, n, err)
@@ -123,6 +136,12 @@ func loadMarkers(path string) ([]marker, error) {
 // scan returns every marker found in the text files under root, in path order.
 func scan(root string, markers []marker) ([]Hit, error) {
 	var hits []Hit
+	var allow []*regexp.Regexp
+	for _, m := range markers {
+		if m.allow != nil {
+			allow = append(allow, m.allow)
+		}
+	}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -153,8 +172,11 @@ func scan(root string, markers []marker) ([]Hit, error) {
 			return nil // binary
 		}
 		for i, line := range strings.Split(string(data), "\n") {
+			for _, a := range allow {
+				line = a.ReplaceAllString(line, "${1}${2}")
+			}
 			for _, m := range markers {
-				if m.re.MatchString(line) {
+				if m.re != nil && m.re.MatchString(line) {
 					hits = append(hits, Hit{File: rel, Line: i + 1, Marker: m.src})
 				}
 			}

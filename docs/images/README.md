@@ -25,28 +25,10 @@ The pictures used by the [README](../../README.md) and [README.pt-BR.md](../../R
 
 ## What to capture
 
+Only the first screen of the overview stays in the READMEs; every other screen, in light and dark,
+is on the landing page (https://epiak-project.rafalab.dev/#screens, repository
+`rbferreira/epiak-site`).
+
 | File | Route and state | What must be visible |
 |---|---|---|
-| `overview.png` | `/` (also dark) | The object list with several hosts and checks, at least one open incident in colour (everything else grey), the summary at the top, the generated-data line. |
-| `incident.png` | `/incidents`, then open the incident that is still open (`/incidents/<id>`) | Its title and severity, the timeline, the **probable cause** with its reason, and the **"last time, this fixed it"** block from an earlier incident of the same object. If the open one has no past fix, open one that does. |
-| `host.png` | `/hosts`, then `docker1` (`/hosts/docker1`), cut at the end of the containers table (2254 CSS pixels, before the charts) | The header with its state and agent, the **Health checks** list (updates and a reboot waiting, one item needing attention), **Ports and firewall** (a new port that is reachable and not accepted, an accepted one, one on loopback, the firewall on) and **Containers** (an unhealthy one and a vanished one with their incidents). The charts below the cut are not pictured. |
-| `containers.png` | `/containers`, the **All** view | The four counters with *Need attention* in colour, the rows grouped by host with state in words, the two containers that need someone marked, CPU and memory. |
-| `network-map.png` | `/network-map`, a subnet with several devices, tree view | Devices drawn by type, one incident in colour, the view switch (tree / radial) and the search field. |
-| `hosts.png` | `/hosts`, the **All** tab | The list grouped by where things run (cluster, Coolify, by hand), with state, collection and the CPU, memory and disk bars; no row selected. |
-| `discovery.png` | `/discovery` (the Found list) | Found devices with vendor, type and name, at least one new device highlighted and one suggestion to link or add. |
-| `insights.png` | `/insights`, period of 30 days, "Overview" view (also dark) | The incident counts with their change from the previous period, the hour-of-day and weekday charts, and the noise avoided. |
-| `knowledge.png` | `/knowledge`, the **All** tab | Drafts and the library, each with the object it applies to. |
-| `status-page.png` | First publish a page in `/settings/status-pages`, then open `/status/<slug>` in a window of its own | Several rows under typed names, the 90-day strips, one open incident. |
-| `phone-incident.png` | 390 wide: `/incidents/<id>` of the open incident | The header with severity, the **I'm on it** action, the timeline and the probable cause, with no sideways scroll. |
-
-## Rules
-
-- Take them from the demo only. Never from a real installation: names and addresses there are
-  not the documentation ranges.
-- Keep the names above: the README links them by name.
-
-## Not pictured yet
-
-The second-factor sign-in has no picture: it needs a sign-in with a code and the demo turns
-two-factor off. Nothing is mocked. The single container's page (`/hosts/docker1/containers/<name>`)
-was looked at and left out: its charts are four small panels, and the kill for memory is a thin spike.
+| `overview.png` | `/`, light, English, the first screen only (1440 x 900 at device scale factor 1.25, about 460 KB) | The object list with several hosts and checks, at least one open incident in colour (everything else grey), the summary at the top, the generated-data line. |

@@ -7,6 +7,28 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.2.9] - 2026-12-10
+
+### Fixed
+
+- **Open incidents line up on a wide screen.** On the incident list each open incident was laid
+  out for a narrow panel: the reason wrapped into a narrow column beside the title, the time sat
+  top right and the owner and buttons dropped to a second line. Now, when the list is wide, every
+  row shares the same columns (severity, what happened with the reason under the title, how long,
+  who is on it, actions), so they line up from one row to the next. A narrow list, such as the
+  overview's panel or a phone, keeps a stacked card. (#432)
+- **Two buttons fit again in Portuguese.** The review of 0.2.8 made the container list's
+  *Esperar* / *Deixar de esperar* and the fix watch's *Acompanhar…* longer, and on the container
+  list the row's menu button was pushed out of the table. They are short again, and the toggle now
+  fills its column, so every row's toggle and menu line up.
+
+### Changed
+
+- **The README is shorter and starts the demo with one command.** `curl -fsSL
+  https://epiak-project.rafalab.dev/demo.sh | sh` downloads the latest release, checks it against
+  the published checksums and starts the demo. Only the overview screenshot stays; the other
+  screens are on the project's site. The text was reviewed in both languages. (#431)
+
 ## [0.2.8] - 2026-12-09
 
 ### Changed
@@ -680,7 +702,8 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
 - Apache License 2.0. Built from specifications and architecture decision records kept in the
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
-[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.8...HEAD
+[Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.9...HEAD
+[0.2.9]: https://github.com/rbferreira/epiak/releases/tag/v0.2.9
 [0.2.8]: https://github.com/rbferreira/epiak/releases/tag/v0.2.8
 [0.2.7]: https://github.com/rbferreira/epiak/releases/tag/v0.2.7
 [0.2.6]: https://github.com/rbferreira/epiak/releases/tag/v0.2.6
