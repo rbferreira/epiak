@@ -59,9 +59,11 @@ export function blockDay(generated: string, i: number, n: number): string {
 }
 
 // percent writes an uptime: two decimals below 100, none at 100, a dash when nothing was observed.
-export function percent(p: number | null): string {
+export function percent(p: number | null, lang = "en"): string {
   if (p === null) return "–";
-  return p >= 100 ? "100%" : `${(Math.floor(p * 100) / 100).toFixed(2)}%`;
+  if (p >= 100) return "100%";
+  const n = new Intl.NumberFormat(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.floor(p * 100) / 100);
+  return `${n}%`;
 }
 
 export const maxEntries = 30;

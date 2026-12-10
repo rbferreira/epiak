@@ -220,7 +220,7 @@ export default function StatusPages() {
         </div>
         <div className={p.headActions}>
           {tabs}
-          <button type="button" className={f.primary} onClick={() => setEditing("new")}>
+          <button type="button" className={f.secondary} onClick={() => setEditing("new")}>
             {t("statuspages.new")}
           </button>
         </div>

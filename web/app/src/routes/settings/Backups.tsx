@@ -11,7 +11,7 @@ import { formatTime, useTimeZone } from "../../components/Time";
 import { ChoiceRow } from "../../forms/ChoiceRow";
 import { Confirm } from "../../forms/Confirm";
 import { Conflict } from "../../forms/Conflict";
-import { NumberField, Select, TextField } from "../../forms/fields";
+import { FileField, NumberField, Select, TextField } from "../../forms/fields";
 import { SaveBar } from "../../forms/SaveBar";
 import { placeError, useForm } from "../../forms/useForm";
 import { useUnsaved } from "../../forms/useUnsaved";
@@ -423,10 +423,7 @@ function RestoreDialog({ from, onClose }: { from: Job | "upload"; onClose: () =>
           }}
         >
           {from === "upload" && (
-            <div className={f.field}>
-              <label htmlFor={id + "-file"}>{t("restore.file")}</label>
-              <input id={id + "-file"} type="file" required onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-            </div>
+            <FileField id={id + "-file"} label={t("restore.file")} required fileName={file?.name ?? null} onChange={setFile} />
           )}
           <TextField label={t("restore.password")} type="password" value={password} onChange={setPassword} required autoComplete="off" />
           {error && (

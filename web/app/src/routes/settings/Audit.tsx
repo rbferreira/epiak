@@ -92,7 +92,7 @@ export default function Audit() {
           <Select label={t("audit.period")} value={String(days)} onChange={(x) => {
               setDays(Number(x));
               setLimit(PAGE);
-            }} options={periods.map((d) => ({ value: String(d), label: t("audit.days", { count: d }) }))} />
+            }} options={periods.map((d) => ({ value: String(d), label: t("audit.period_days", { count: d }) }))} />
         </div>
       </div>
 
@@ -139,7 +139,8 @@ export default function Audit() {
 // entry has it, an incident or an entry by number.
 function objectWords(e: Entry, t: TFunction): { name: string; to?: string } | null {
   const ref = objectRef(e.object);
-  if (!ref) return null;
+  // The configuration is already named by the action ("Configuração exportada").
+  if (!ref || (ref.kind === "" && ref.name === "configuration")) return null;
   switch (ref.kind) {
     case "check":
       return { name: typeof e.detail?.name === "string" ? e.detail.name : t("audit.o.check", { id: ref.name }), to: ref.to };

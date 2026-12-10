@@ -64,6 +64,12 @@ describe("an entry in words", () => {
   });
   it("says the detail as facts, not JSON", () => {
     expect(detailWords(e({ detail: { fields: ["name", "interval_s"] } }), t, "en")).toEqual(["audit.d.fields(list=name, interval_s)"]);
+    const watch = { kind: "check_passes", target: "check:18", value: 0, minutes: 0, times: 15, source: "person" };
+    expect(detailWords(e({ action: "incident.watch_start", detail: watch }), t, "en")).toEqual(["audit.d.watch_check_passes(name=audit.o.check(id=18),times=15,value=0)"]);
+    expect(detailWords(e({ action: "incident.watch_accept", detail: { ...watch, source: "model" } }), t, "en")).toEqual([
+      "audit.d.watch_check_passes(name=audit.o.check(id=18),times=15,value=0)",
+      "audit.d.watch_by_model",
+    ]);
     expect(detailWords(e({ detail: { from: "gateway", to: "core-gw" } }), t, "en")).toEqual(["audit.d.from_to(from=gateway,to=core-gw)"]);
     expect(detailWords(e({ detail: { cidr: "10.100.0.0/23", trigger: "schedule" } }), t, "en")).toEqual(["10.100.0.0/23", "schedule"]);
     expect(detailWords(e({ detail: { id: 9, kind: "once" } }), t, "en")).toEqual(["once"]);

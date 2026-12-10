@@ -409,6 +409,11 @@ func TestWords(t *testing.T) {
 	if got := w.Text("en", m); got != "memory used on db-01 reached 99%, outside its range of the last 7 days (40% to 60%)" {
 		t.Errorf("metric: %q", got)
 	}
+	free := Candidate{Kind: Metric, Params: map[string]string{"chart": "memory_breakdown", "series": "free", "host": "db-01", "unit": "bytes",
+		"value": "66165555", "low": "50541363", "high": "65221836"}}
+	if got := w.Text("pt-BR", free); got != "memória livre em db-01 chegou a 63,1 MiB, fora da faixa dos últimos 7 dias (48,2 MiB a 62,2 MiB)" {
+		t.Errorf("pt-BR metric: %q", got)
+	}
 	c := Candidate{Kind: Change, Params: map[string]string{"who": "alex", "action": "settings.update", "object": "", "minutes": "20"}}
 	if got := w.Text("en", c); got != "Server settings changed by alex, 20 min earlier" {
 		t.Errorf("change: %q", got)

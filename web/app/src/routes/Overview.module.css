@@ -255,24 +255,41 @@
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
 .filters input { width: min(240px, 100%); min-height: var(--control-h); padding: 4px 10px; border: 1px solid var(--line-2); background: var(--raised); font-size: 13.5px; }
 .filters > div[role="radiogroup"] { max-width: 100%; overflow-x: auto; }
-.resolved { list-style: none; margin: 0; padding: 0; }
-.resolvedItem { composes: rule from "../components/ProblemRule.module.css"; border-bottom: 1px solid var(--line); }
-.resolvedItem:last-child { border-bottom: 0; }
-.resolvedRow {
+.resolved {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: 14px;
+}
+.resolvedItem {
+  composes: rule from "../components/ProblemRule.module.css";
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  border-bottom: 1px solid var(--line);
+}
+.resolvedItem:last-child { border-bottom: 0; }
+.resolvedRow {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 4px 14px;
+  row-gap: 4px;
   padding: 10px 18px;
   color: var(--text);
   text-decoration: none;
 }
+.resolvedRow > :last-child { justify-self: end; }
 .resolvedRow:hover { background: var(--raised); }
 .resolvedWhat { display: grid; gap: 2px; min-width: 0; }
 .resolvedHead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
 .resolvedTitle { font: 600 14.5px/1.3 var(--font); color: var(--strong); overflow-wrap: anywhere; }
 .resolvedDetail { font-size: 13px; line-height: 1.35; color: var(--muted); max-width: 72ch; overflow-wrap: anywhere; }
 @media (max-width: 760px) {
+  .resolved { display: block; }
+  .resolvedItem { display: block; }
   .resolvedRow { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 4px 10px; padding: 10px 14px; }
   .resolvedRow > :last-child { justify-self: end; }
   .resolvedWhat { grid-column: 1 / -1; order: 2; }

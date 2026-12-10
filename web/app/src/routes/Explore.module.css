@@ -35,3 +35,9 @@
 .inline { display: inline-flex; align-items: center; gap: 8px; }
 .inline select { min-height: var(--control-h); padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r-small); background: var(--surface); }
 .page label.label, .inline .label { font: 600 12px/1.2 var(--font); letter-spacing: 0; color: var(--muted); }
+
+/* On a phone the unit's select takes what the Run button leaves, to the edge. */
+@media (max-width: 760px) {
+  .inline { flex: 1 1 0; min-width: 0; }
+  .inline select { flex: 1 1 0; min-width: 0; }
+}

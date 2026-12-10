@@ -95,6 +95,14 @@
   .list li > form { grid-column: 1 / -1; min-width: 0; }
 }
 
+/* A settings row of a name, a value and a status, and perhaps one button (clusters, Coolify, targets,
+   tokens, channels): on a phone the lines stack at the left, read from the left, and the button sits
+   at the right of them, as tall as they are. After the phone rules of .list, which it refines. */
+@media (max-width: 640px) {
+  .stack li > :not(button, form, [role="alert"], .full) { grid-column: 1; justify-self: start; min-width: 0; overflow-wrap: anywhere; }
+  .stack li > button { grid-column: 2; grid-row: 1 / span 3; align-self: start; }
+}
+
 /* A host's checks: state, name, type and measures, after a checkbox for who may select (.pick).
    Every row is a grid of its own, so only the name and the measures flex: the columns line up from
    one row to the next. On a phone, two lines. After the phone rules of .list, which it refines. */

@@ -124,7 +124,7 @@ export default function Panels() {
         </div>
         <div className={p.headActions}>
           {tabs}
-          <button type="button" className={f.primary} onClick={() => setCreating(true)}>
+          <button type="button" className={f.secondary} onClick={() => setCreating(true)}>
             {t("panels.new")}
           </button>
         </div>

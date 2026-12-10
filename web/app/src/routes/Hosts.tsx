@@ -407,7 +407,7 @@ function Objects({
           <SavedViews filter={{ search, label }} onApply={(x) => set(x)} />
         </div>
         <div className={c.shape}>
-          <button type="button" className={c.seg} aria-pressed={groupOn} onClick={() => {
+          <button type="button" className={c.groupToggle} aria-pressed={groupOn} onClick={() => {
               setGroupOn(!groupOn);
               writeGrouped(!groupOn);
             }}>
@@ -687,9 +687,13 @@ function HostRow({
               <Mark mono>{`+${extraBadges.length}`}</Mark>
             </Link>
           )}
-          {Object.entries(r.labels ?? {}).map(([k, v]) => (
-            <LabelChip key={k} name={k} value={v} />
-          ))}
+          {Object.keys(r.labels ?? {}).length > 0 && (
+            <span className={c.labels}>
+              {Object.entries(r.labels ?? {}).map(([k, v]) => (
+                <LabelChip key={k} name={k} value={v} />
+              ))}
+            </span>
+          )}
         </span>
         {meta.length > 0 && (
           <span className={c.meta} title={meta.join(" · ")}>

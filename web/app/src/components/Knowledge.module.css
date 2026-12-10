@@ -168,6 +168,9 @@
   .secEntry { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .secEntrySide { text-align: left; }
   .fields, .dl { grid-template-columns: minmax(0, 1fr); }
+  /* A field fills its row; in the list's tool line the kind's select is a row of its own. */
+  .field select { width: 100%; }
+  .toolField { flex: 1 1 100%; }
 }
 
 /* Spec 028: on the Library and the Review queue the entries use the width, in as many columns of

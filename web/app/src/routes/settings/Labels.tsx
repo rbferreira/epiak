@@ -115,12 +115,14 @@ function PairRow({ pair, palette, color, onChoose, error }: { pair: LabelPair; p
       </span>
       <span className={s.labelCount}>{pair.count === 0 ? t("labels.unused") : t("labels.hosts", { count: pair.count })}</span>
       <fieldset className={s.swatches} aria-label={t("labels.color_of", { name })}>
-        {options.map((c) => (
-          <label key={c} className={s.pick} title={c === "" ? t("labels.color_none") : t("labels.color_" + c)}>
-            <input type="radio" name={group} value={c} checked={color === c} onChange={() => onChoose(c)} aria-label={c === "" ? t("labels.color_none") : t("labels.color_" + c)} />
-            <span className={`${w.swatch} ${c === "" ? s.noColor : ""}`} data-color={c || undefined} />
-          </label>
-        ))}
+        <span className={s.palette}>
+          {options.map((c) => (
+            <label key={c} className={s.pick} title={c === "" ? t("labels.color_none") : t("labels.color_" + c)}>
+              <input type="radio" name={group} value={c} checked={color === c} onChange={() => onChoose(c)} aria-label={c === "" ? t("labels.color_none") : t("labels.color_" + c)} />
+              <span className={`${w.swatch} ${c === "" ? s.noColor : ""}`} data-color={c || undefined} />
+            </label>
+          ))}
+        </span>
         <CustomColor color={color} onChoose={onChoose} name={name} />
         <span className={s.colorName} aria-hidden="true">
           {color === "" ? t("labels.color_none") : isHexColor(color) ? t("labels.color_custom") : t("labels.color_" + color)}

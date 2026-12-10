@@ -57,7 +57,7 @@ interface RowProps {
 // when something needs someone (coloured only through an open incident), its state word when not
 // already marked, its age in the time column, compact CPU and memory, and one action.
 export function ContainerRow({ container: k, usage, incidentSeverity, omitReasons, operator, now }: RowProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [menu, setMenu] = useState(false);
   const [asking, setAsking] = useState(false);
   const { expect, forget, error } = useContainerWrites(k.host, k.name);
@@ -72,10 +72,10 @@ export function ContainerRow({ container: k, usage, incidentSeverity, omitReason
   const a = actionsOf(k, operator);
   const second = facts(k, usage?.exits24h, t);
   const running = k.state === "running" || k.state === "restarting";
-  const cpu = running && usage?.cpu !== undefined ? format(usage.cpu * 100, "percent") : undefined;
-  const memory = running && usage?.memory !== undefined ? format(usage.memory, "bytes") : undefined;
+  const cpu = running && usage?.cpu !== undefined ? format(usage.cpu * 100, "percent", i18n.language) : undefined;
+  const memory = running && usage?.memory !== undefined ? format(usage.memory, "bytes", i18n.language) : undefined;
   const limit = usage?.limit && usage.limit > 0 ? usage.limit : undefined;
-  const memoryTitle = memory && limit && usage?.memory !== undefined ? t("containers.memory_of", { limit: format(limit, "bytes"), percent: format((usage.memory / limit) * 100, "percent") }) : undefined;
+  const memoryTitle = memory && limit && usage?.memory !== undefined ? t("containers.memory_of", { limit: format(limit, "bytes", i18n.language), percent: format((usage.memory / limit) * 100, "percent", i18n.language) }) : undefined;
   const items: MenuItem[] = [{ label: t("containers.menu_charts"), to: containerPath(k.host, k.name) }];
   if (a.incident) items.push({ label: t("containers.menu_incident", { id: a.incident }), to: `/incidents/${a.incident}` });
   if (a.forget) items.push({ label: t("containers.menu_forget"), onClick: () => setAsking(true), danger: true });
@@ -176,13 +176,13 @@ export function ContainerHead() {
       <thead>
         <tr>
           <th scope="col">{t("containers.col_container")}</th>
-          <th scope="col" className={m.num}>
+          <th scope="col" className={c.right}>
             {t("containers.col_cpu")}
           </th>
-          <th scope="col" className={m.num}>
+          <th scope="col" className={c.right}>
             {t("containers.col_memory")}
           </th>
-          <th scope="col" className={m.time}>
+          <th scope="col" className={c.right}>
             {t("containers.col_since")}
           </th>
           <th scope="col">

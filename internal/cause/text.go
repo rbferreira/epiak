@@ -53,8 +53,8 @@ func (w Words) Text(lang string, c Candidate) string {
 		if p["where"] != "" {
 			what += " " + p["where"]
 		}
-		return w.msg(lang, "cause_metric", map[string]any{"what": what, "host": p["host"], "value": formatValue(p["value"], p["unit"]),
-			"low": formatValue(p["low"], p["unit"]), "high": formatValue(p["high"], p["unit"])})
+		return w.msg(lang, "cause_metric", map[string]any{"what": what, "host": p["host"], "value": formatValue(lang, p["value"], p["unit"]),
+			"low": formatValue(lang, p["low"], p["unit"]), "high": formatValue(lang, p["high"], p["unit"])})
 	}
 	return ""
 }
@@ -89,8 +89,17 @@ func (w Words) verb(lang, action string) string {
 	return w.msg(lang, "cause_verb_"+v, nil)
 }
 
-// formatValue writes a chart value with its unit, briefly.
-func formatValue(raw, unit string) string {
+// formatValue writes a chart value with its unit, briefly, with the decimal comma where lang uses
+// it ("63,1 MiB" in Portuguese).
+func formatValue(lang, raw, unit string) string {
+	out := formatPlain(raw, unit)
+	if p, _, _ := strings.Cut(lang, "-"); p == "pt" && out != raw {
+		out = strings.Replace(out, ".", ",", 1)
+	}
+	return out
+}
+
+func formatPlain(raw, unit string) string {
 	v, err := strconv.ParseFloat(raw, 64)
 	if err != nil {
 		return raw

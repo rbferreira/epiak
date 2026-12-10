@@ -76,8 +76,8 @@
 .wrap:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
 .table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
 .colCheck { width: 40px; }
-.colKind { width: 150px; }
-.colPorts { width: 170px; }
+.colKind { width: 120px; }
+.colPorts { width: 230px; }
 .colSeen { width: 140px; }
 .colActions { width: 176px; }
 .table thead th {
@@ -171,8 +171,8 @@ tbody + tbody .group th { border-top: 1px solid var(--line); }
   .counters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .details { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .details > form { grid-column: 1 / -1; }
-  .colKind { width: 130px; }
-  .colPorts { width: 140px; }
+  .colKind { width: 110px; }
+  .colPorts { width: 220px; }
 }
 
 /* A phone: each device is a block of two lines plus its facts, the action at the right. */

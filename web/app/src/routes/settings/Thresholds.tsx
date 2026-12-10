@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { get, patch } from "../../api/client";
 import { Mark } from "../../components/Mark";
 import { SettingsFrame } from "../../components/SettingsFrame";
+import { severityTone } from "../../components/Status";
 import { ChoiceRow } from "../../forms/ChoiceRow";
 import { DurationField, NumberField, Select } from "../../forms/fields";
 import { useForm } from "../../forms/useForm";
@@ -93,17 +94,28 @@ function ThresholdRow({ threshold: th }: { threshold: Full }) {
   };
   return (
     <li>
-      <strong className={s.name}>{name(th)}</strong>
-      <span className={s.spec}>
-        <span className={s.limit}>{th.enabled ? withUnit(`${th.op} ${th.value}`, th.unit) : t("thresholds.off")}</span>
-        <Mark>{t("severity." + th.severity)}</Mark>
+      <span className={s.title}>
+        <strong className={s.name}>{name(th)}</strong>
         {changed && <span className={s.changed}>{t("thresholds.changed")}</span>}
       </span>
-      {!open && (
-        <button type="button" className={f.secondary} onClick={() => setOpen(true)}>
-          {t("hostthresholds.change")}
-        </button>
-      )}
+      <span className={s.limit}>{th.enabled ? withUnit(`${th.op} ${th.value}`, th.unit) : t("thresholds.off")}</span>
+      <span className={s.severity}>
+        <Mark
+          tone={severityTone(th.severity)}
+          dot
+          upper={th.severity === "critical" || th.severity === "high"}
+          data-severity={th.severity}
+        >
+          {t("severity." + th.severity)}
+        </Mark>
+      </span>
+      <span className={s.action}>
+        {!open && (
+          <button type="button" className={f.secondary} onClick={() => setOpen(true)}>
+            {t("hostthresholds.change")}
+          </button>
+        )}
+      </span>
       {open && (
         <form className={`${f.form} ${f.box}`} onSubmit={save} aria-label={name(th)}>
           <NumberField

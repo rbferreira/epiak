@@ -91,13 +91,14 @@ export function ReaderList<S extends ReaderStatus, TTest>(props: ReaderListProps
   return (
     <SettingsFrame
       area={props.area}
+      wide
       actions={
         <Link to={props.addTo} className={f.primary}>
           {props.addLabel}
         </Link>
       }
     >
-      <ul className={h.list}>
+      <ul className={`${h.list} ${h.stack}`}>
         {(list.data ?? []).map((c) => (
           <li key={c.name}>
             <strong className={h.mono}>{c.name}</strong>

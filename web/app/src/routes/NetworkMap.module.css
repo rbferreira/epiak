@@ -407,6 +407,9 @@
 @media (max-width: 640px) {
   .tools { padding: 8px; }
   .search { max-width: none; flex: 1 1 100%; }
+  /* The colour choice has as many options as the data has label keys: it scrolls sideways, and its
+     right edge fades into the gap kept after the last option, so a cut one reads as "more". */
+  .segScroll { flex: 1 1 100%; padding-right: 28px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
   .segScroll > [role="radiogroup"] { display: inline-grid; width: max-content; }
   .segScroll > [role="radiogroup"] > [role="radio"] { min-width: auto; padding: 0 9px; }
   .canvasHint { display: none; }

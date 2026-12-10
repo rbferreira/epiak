@@ -107,7 +107,7 @@ export default function Tokens() {
           {list.isSuccess && tokens.length === 0 ? (
             <Empty>{t("tokens.none")}</Empty>
           ) : (
-            <ul className={h.list}>
+            <ul className={`${h.list} ${h.stack}`}>
               {tokens.map((tk) => (
                 <li key={tk.id}>
                   <strong className={h.mono}>{tk.name}</strong>

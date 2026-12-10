@@ -7,6 +7,32 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.2.10] - 2026-12-10
+
+### Fixed
+
+A review of every screen, in Portuguese, on a 1440 px screen in both themes and on a 390 px phone,
+found defects on most of them. This release fixes them. (#433)
+
+- **Charts.** A chart's title is whole: its controls (events, baseline, pin, add to a panel) take the
+  line under it when the card is narrow, and they look alike. The last time on the axis is no longer
+  cut on a phone. Ticks never repeat a value after rounding ("0,01 / 0,01"), counts get whole-number
+  ticks, and zero on a duration axis is written "0". The check's results and Epiak's own measurements
+  have names in the legend instead of raw series names.
+- **Phones.** Availability shows every column; the network map is readable at a phone's width; the
+  maintenance calendar scrolls instead of overlapping; settings lists, the hosts list and the insights
+  tabs fit; search boxes and selects reach the edge; a TLS fingerprint breaks between bytes.
+- **Lists line up.** Numeric headers sit over their values (containers, agents); a problem row's glow
+  stays on its rule instead of boxing the first column; severity is a column of coloured marks on the
+  thresholds and on resolved incidents; the network score is a column on the overview.
+- **Settings screens.** The title and main action share the width of what they act on: lists use the
+  full width, forms 920 px. A select is as wide as its longest option, never narrower than the text
+  fields beside it. File pickers are in the house style and in the interface's language.
+- **Portuguese.** Numbers use the decimal comma on the container list, status pages and probable
+  causes; the probable cause names the memory it saw ("memória livre") instead of a series id; the
+  audit log says what a fix watch waits for; no "(s)" plurals; "Timeline" is "Linha do tempo", and a
+  dozen sentences that read as translations were rewritten.
+
 ## [0.2.9] - 2026-12-10
 
 ### Fixed

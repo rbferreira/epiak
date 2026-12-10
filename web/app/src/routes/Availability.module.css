@@ -107,7 +107,7 @@
 .groupHead th { padding: 8px 18px 7px; text-align: left; background: var(--surface-head); border-bottom: 1px solid var(--surface-edge); font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
 tbody + tbody .groupHead th { border-top: 1px solid var(--line); }
 .groupCount { margin-left: 6px; font: 500 12px/1 var(--mono); color: var(--muted); }
-.row { composes: tableRow from "../components/ProblemRule.module.css"; }
+.row { composes: stackRow from "../components/ProblemRule.module.css"; }
 .r { text-align: right !important; }
 .name { display: block; font: 600 15px/1.2 var(--font); color: var(--strong); text-decoration: none; }
 a.name:hover { text-decoration: underline; }
@@ -140,6 +140,40 @@ a.name:hover { text-decoration: underline; }
 
 @media (max-width: 900px) {
   .counters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Two to a row there is room for a sentence, not for a cut-off one. */
+  .ctx { white-space: normal; overflow-wrap: anywhere; }
+}
+
+/* A phone: the table is not wider than the screen. Each object is a block, its name and the
+   availability on one line, the outages on the period under them, then the time down and the time
+   in maintenance; the heads go to a screen reader and the two times say what they are. */
+@media (max-width: 760px) {
+  .tableWrap { overflow: visible; }
+  .table { min-width: 0; }
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .table tbody, .table tr, .table td, .table th { display: block; }
+  .table tr.row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name pct" "strip strip" "down maint";
+    align-items: baseline;
+    gap: 6px 12px;
+    padding: 10px 14px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .table tr.row:last-child { border-bottom: 0; }
+  .table .row > th, .table .row > td { padding: 0; border: 0; min-width: 0; }
+  .table .row > th { grid-area: name; }
+  .table .row > .cPct { grid-area: pct; }
+  .table .row > .cStrip { grid-area: strip; }
+  .table .row > .cDown { grid-area: down; }
+  .table .row > .cMaint { grid-area: maint; justify-self: end; }
+  .table .row > .cNote { grid-column: 1 / -1; grid-row: 2; }
+  .table .row > .cDown, .table .row > .cMaint { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+  .cDown::before, .cMaint::before { content: attr(data-label); font: 600 12px/1.2 var(--font); color: var(--muted); }
+  .cDown .num, .cDown .sub, .cMaint .num { display: inline; margin: 0; }
+  .table .groupHead th { padding: 8px 14px 7px; }
+  .strip { min-width: 0; }
 }
 
 /* PDF (spec 054): the browser's "Save as PDF" gives a designed document. The application's frame

@@ -80,10 +80,8 @@ export function NetworkScore() {
                     <Link to={`/hosts/${encodeURIComponent(c.host)}`} className={s.host}>
                       {c.host}
                     </Link>
-                    <span className={s.detail}>
-                      {t("healthscore.host_score", { score: c.score })}
-                      {c.top ? " · " + lossText(t, c.top, i18n.language) : ""}
-                    </span>
+                    <span className={s.worstScore}>{t("healthscore.host_score", { score: c.score })}</span>
+                    {c.top && <span className={s.detail}>{lossText(t, c.top, i18n.language)}</span>}
                   </li>
                 ))}
               </ol>

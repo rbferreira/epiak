@@ -9,6 +9,8 @@ import { CopyButton } from "../../components/CopyText";
 import { SettingsFrame } from "../../components/SettingsFrame";
 import { When } from "../../components/When";
 import { Confirm } from "../../forms/Confirm";
+import { Fingerprint } from "../../components/Fingerprint";
+import { FileField } from "../../forms/fields";
 import f from "../Form.module.css";
 import { Fact } from "../HostHeader";
 import hh from "../HostHeader.module.css";
@@ -29,15 +31,17 @@ export default function Tls() {
   const id = useId();
   const current = useQuery({ queryKey: ["tls"], queryFn: () => get<Info>("/tls") });
   const [pair, setPair] = useState({ certificate_pem: "", key_pem: "" });
+  const [fileNames, setFileNames] = useState<{ certificate_pem: string | null; key_pem: string | null }>({ certificate_pem: null, key_pem: null });
   const [checked, setChecked] = useState<Info | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [installed, setInstalled] = useState(false);
 
-  const readFile = (k: keyof typeof pair) => async (file: File | undefined) => {
-    if (!file) return;
+  const readFile = (k: keyof typeof pair) => async (file: File | null) => {
     setChecked(null);
+    setFileNames((n) => ({ ...n, [k]: file?.name ?? null }));
     setPair((p) => ({ ...p, [k]: "" }));
+    if (!file) return;
     const text = await file.text();
     setPair((p) => ({ ...p, [k]: text }));
   };
@@ -56,6 +60,7 @@ export default function Tls() {
       setInstalled(true);
       setConfirming(false);
       setPair({ certificate_pem: "", key_pem: "" });
+      setFileNames({ certificate_pem: null, key_pem: null });
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t("common.network_error"));
       setConfirming(false);
@@ -78,15 +83,21 @@ export default function Tls() {
             <p>{t("tls.new_explain")}</p>
           </div>
           <form className={`${f.form} ${f.box}`} onSubmit={check} aria-label={t("tls.new")}>
-            <div className={f.field}>
-              <label htmlFor={id + "-cert"}>{t("tls.certificate")}</label>
-              <input id={id + "-cert"} type="file" accept=".pem,.crt,.cer" onChange={(e) => void readFile("certificate_pem")(e.target.files?.[0])} />
-            </div>
-            <div className={f.field}>
-              <label htmlFor={id + "-key"}>{t("tls.key")}</label>
-              <input id={id + "-key"} type="file" accept=".pem,.key" onChange={(e) => void readFile("key_pem")(e.target.files?.[0])} />
-              <p className={f.hint}>{t("tls.key_hint")}</p>
-            </div>
+            <FileField
+              id={id + "-cert"}
+              label={t("tls.certificate")}
+              accept=".pem,.crt,.cer"
+              fileName={fileNames.certificate_pem}
+              onChange={(file) => void readFile("certificate_pem")(file)}
+            />
+            <FileField
+              id={id + "-key"}
+              label={t("tls.key")}
+              hint={t("tls.key_hint")}
+              accept=".pem,.key"
+              fileName={fileNames.key_pem}
+              onChange={(file) => void readFile("key_pem")(file)}
+            />
             {error && (
               <p className={f.error} role="alert">
                 {error}
@@ -139,7 +150,9 @@ function Describe({ info }: { info: Info }) {
         </Fact>
         <Fact label={t("tls.issuer")}>{info.self_signed ? t("tls.self_signed") : t("tls.ca_signed")}</Fact>
         <Fact label={t("tls.fingerprint")}>
-          <span className={c.wrap}>{info.fingerprint_sha256}</span>
+          <span className={c.wrap}>
+            <Fingerprint value={info.fingerprint_sha256} />
+          </span>
           <CopyButton text={info.fingerprint_sha256} className={f.secondary} />
         </Fact>
       </dl>

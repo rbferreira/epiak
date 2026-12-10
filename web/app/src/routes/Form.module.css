@@ -11,11 +11,11 @@
 .lead { margin: 4px 0 0; max-width: 72ch; font-size: 14px; color: var(--muted); }
 .form { display: grid; gap: 16px; align-content: start; }
 .form h2 { font: 600 13.5px/1.2 var(--font); letter-spacing: 0; color: var(--strong); }
-.field { display: grid; gap: 6px; }
+.field { display: grid; gap: 6px; min-width: 0; }
 .field label, .legend { font-size: 13.5px; font-weight: 600; color: var(--text); }
 .hint { font-size: 13px; color: var(--muted); margin: 0; max-width: 72ch; }
 /* A checkbox in a field is a switch (Switch.module.css): it keeps its own size (#393). */
-.field input:not([type="checkbox"], [type="radio"]), .field select, .field textarea {
+.field input:not([type="checkbox"], [type="radio"], [type="file"]), .field select, .field textarea {
   min-height: var(--control-h);
   padding: 4px 10px;
   font-size: 14px;
@@ -25,6 +25,9 @@
   color: var(--strong);
   max-width: 320px;
 }
+/* A select is as wide as its longest option, never narrower than a text field beside it (320px) nor
+   wider than its field: cut at 320px it hid the end of a value, stretched it stood out (#433). */
+.field select { justify-self: start; min-width: min(320px, 100%); max-width: 100%; }
 .field textarea { font-family: var(--mono); font-size: 14px; min-height: 80px; resize: vertical; max-width: none; }
 .choices { display: grid; gap: 8px; border: 0; margin: 0; padding: 0; }
 .choice {
@@ -83,9 +86,14 @@
   .row:has(> input[type="checkbox"]) { grid-template-columns: minmax(0, 1fr) auto; }
   .section { grid-template-columns: minmax(0, 1fr); }
   .row select { min-width: 0; width: 100%; }
+  /* A field fills its row on a phone: the 320px cap is for a wide screen, where a short value in
+     a long field looks lost; here it left every search and select short of the edge. */
+  .field input:not([type="checkbox"], [type="radio"]), .field select { max-width: none; }
+  /* Its longest option must not widen the field past the card's edge. */
+  .field select { justify-self: stretch; min-width: 0; }
 }
 
 /* Adding a Proxmox VE cluster: the certificate to confirm and the names the first read touches. */
-.fingerprint { display: block; font: 500 13px/1.5 var(--mono); color: var(--strong); word-break: break-all; }
+.fingerprint { display: block; font: 500 13px/1.5 var(--mono); color: var(--strong); overflow-wrap: anywhere; }
 .names { font: 400 13px/1.5 var(--mono); color: var(--text); }
 .ok > p + p, .bad > p + p, .bad > code, .bad > .buttons { margin-top: 8px; }
