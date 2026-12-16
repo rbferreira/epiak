@@ -7,6 +7,26 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.2.11] - 2026-12-16
+
+### Fixed
+
+- **The assistant and MCP clients can read metrics.** The `query_metrics` tool asked an address that
+  does not exist and answered "not found" to every query; Epibot uses the same tool. A query written
+  wrong now comes back with what is wrong in it. (#443)
+- **Every open incident is listed.** With more than a hundred open at once, the overview, the incidents
+  screen and the assistant showed the newest hundred and did not say so. (#445)
+
+### Security
+
+- **Go 1.27.5 and golang.org/x/net 0.64.0**, which fix six advisories that reach Epiak: memory or
+  processor time a crafted request could spend. (#446)
+
+### Added
+
+- **A test that calls every tool and every read address** of a whole running server. One that is left
+  out fails the test, so a tool that does not work cannot go unnoticed again. (#445)
+
 ## [0.2.10] - 2026-12-10
 
 ### Fixed

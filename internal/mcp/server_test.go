@@ -61,7 +61,7 @@ func TestProtocol(t *testing.T) {
 		t.Errorf("get_host: %s", got)
 	}
 	_, out = post(t, s, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"query_metrics","arguments":{"query":"up","start":"1","end":"2","step":"1m"}}}`, false)
-	if got := text(out); !strings.Contains(got, "/api/v1/query_range?end=2") {
+	if got := text(out); !strings.Contains(got, `"url":"/prometheus/api/v1/query_range?end=2`) {
 		t.Errorf("range query: %s", got)
 	}
 	_, out = post(t, s, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_incident","arguments":{"id":"x"}}}`, false)

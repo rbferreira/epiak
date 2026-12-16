@@ -43,6 +43,7 @@ var wire = map[string]string{
 	"internal/promapi/promapi.go:error":         "the Prometheus HTTP API's error shape, which clients of that API expect in English",
 	"internal/promapi/promapi.go:warnings":      "the Prometheus HTTP API's warnings, same shape",
 	"internal/mcp/server.go:message":            "a JSON-RPC error for a machine client, whose protocol is English",
+	"internal/mcp/tools.go:error":               "the Prometheus HTTP API's error, read",
 	"internal/mcp/tools.go:message":             "a JSON-RPC error for a machine client, whose protocol is English",
 	"internal/notify/poll.go:message":           "Telegram's update, read",
 	"internal/notify/senders.go:description":    "Telegram's answer, read",

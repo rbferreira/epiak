@@ -15,7 +15,7 @@ Qualquer que seja a escolha, o [primeiro login](#primeiro-login) e a [instalaç�
 
 ## Obtendo o binário
 
-Cada versão publica o servidor e os agentes para Linux (amd64 e arm64), com um arquivo `SHA256SUMS`, em <https://github.com/rbferreira/epiak/releases>. Baixe o servidor da sua máquina e confira com o `SHA256SUMS`. Para compilar a partir do código-fonte, você precisa de Go 1.27.4 e Node 22, em qualquer máquina (a compilação não precisa rodar onde o Epiak ficará):
+Cada versão publica o servidor e os agentes para Linux (amd64 e arm64), com um arquivo `SHA256SUMS`, em <https://github.com/rbferreira/epiak/releases>. Baixe o servidor da sua máquina e confira com o `SHA256SUMS`. Para compilar a partir do código-fonte, você precisa de Go 1.27.5 e Node 22, em qualquer máquina (a compilação não precisa rodar onde o Epiak ficará):
 
 ```sh
 git clone https://github.com/rbferreira/epiak.git && cd epiak

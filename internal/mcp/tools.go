@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rbferreira/epiak/internal/promapi"
 )
 
 // Arg is one input of a tool.
@@ -103,6 +105,23 @@ func (c *caller) call(ctx context.Context, method, path string, q url.Values, bo
 
 func (c *caller) get(ctx context.Context, path string, q url.Values) ([]byte, error) {
 	return c.call(ctx, http.MethodGet, path, q, nil, "")
+}
+
+// prometheus asks the Prometheus API, which is mounted apart from the REST API and says its errors
+// in Prometheus' own form.
+func (c *caller) prometheus(ctx context.Context, path string, q url.Values) ([]byte, error) {
+	status, out := c.s.do(ctx, c.auth, http.MethodGet, promapi.Prefix+"/api/v1"+path+"?"+q.Encode(), nil, "")
+	if status == http.StatusOK {
+		return out, nil
+	}
+	var e struct {
+		Type string `json:"errorType"`
+		Text string `json:"error"`
+	}
+	if json.Unmarshal(out, &e) == nil && e.Text != "" {
+		return nil, fmt.Errorf("%s (%s)", e.Text, e.Type)
+	}
+	return nil, fmt.Errorf("the API answered HTTP %d", status)
 }
 
 // Argument readers. A JSON number arrives as float64.
@@ -246,9 +265,9 @@ var Tools = []Tool{
 				return nil, errors.New("query is required")
 			}
 			if str(a, "start") != "" || str(a, "end") != "" || str(a, "step") != "" {
-				return c.get(ctx, "/query_range", values(a, "query", "start", "end", "step"))
+				return c.prometheus(ctx, "/query_range", values(a, "query", "start", "end", "step"))
 			}
-			return c.get(ctx, "/query", values(a, "query", "time"))
+			return c.prometheus(ctx, "/query", values(a, "query", "time"))
 		}},
 	{Name: "get_insights", Method: "GET", Path: "/insights",
 		Description: "How incidents behaved over a period: counts by day, severity, hour and object, time to take and to recover, fixes that did not hold, the noise Epiak avoided and how often the probable cause was right. Default: the last 30 days. The whole report is large: prefer insights_overview, insights_reliability, insights_by_object, insights_by_label or insights_noise when one part answers the question.",
