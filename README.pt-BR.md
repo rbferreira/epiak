@@ -106,7 +106,7 @@ sudo cp epiak-agent-linux-* /var/lib/epiak/agents/
 sudo env EPIAK_ADMIN_PASSWORD='…' EPIAK_BACKUP_PASSWORD='…' ./epiak-linux-amd64 --data-dir /var/lib/epiak
 ```
 
-Para compilar do código-fonte (Go 1.27.4 e Node 22): `make ui && make release VERSION=v0.0.0-local`, ou
+Para compilar do código-fonte (Go 1.27.5 e Node 22): `make ui && make release VERSION=v0.0.0-local`, ou
 `docker compose up -d --build` depois de `cp .env.example .env`.
 
 O [guia de instalação](docs/guide/pt-BR/install.md) cobre máquina física, VM, LXC, Docker e Coolify, a

@@ -55,6 +55,7 @@ type stack struct {
 	token    string
 	dir      string
 	restarts atomic.Int32
+	agent    *api.AgentTools
 	oneTime  string // the first administrator's one-time password, at a first start (spec 082)
 }
 
@@ -132,6 +133,7 @@ func startStack(t *testing.T, adminPassword string) *stack {
 		Restart: func() { s.restarts.Add(1) },
 		Health:  api.Health{Started: clk.Now(), PreviousStopClean: true, Storage: series.Overview}}
 	rest.Register()
+	s.agent = api.NewAgentTools(rest, cat)
 	(&promapi.API{Engine: engine, Authenticate: rest.Authenticate, Metadata: coll.Metadata, Clock: clk, Log: log}).Register(srv.Handle)
 	ts := httptest.NewTLSServer(srv.Handler())
 	t.Cleanup(ts.Close)

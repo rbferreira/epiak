@@ -213,7 +213,7 @@ func TestMCPToolsHaveRoutesAndScreens(t *testing.T) {
 	}
 	for _, tool := range mcp.Tools {
 		route := tool.Method + " " + tool.Path
-		if tool.Path == "/query" { // the Prometheus API, registered by its own package
+		if tool.Path == "/query" { // the Prometheus API, registered by its own package: e2e.TestMCPQueryMetrics
 			continue
 		}
 		if !slices.Contains(routes, tool.Method+" "+Prefix+tool.Path) {

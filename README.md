@@ -105,7 +105,7 @@ sudo cp epiak-agent-linux-* /var/lib/epiak/agents/
 sudo env EPIAK_ADMIN_PASSWORD='…' EPIAK_BACKUP_PASSWORD='…' ./epiak-linux-amd64 --data-dir /var/lib/epiak
 ```
 
-To build from source (Go 1.27.4 and Node 22): `make ui && make release VERSION=v0.0.0-local`, or
+To build from source (Go 1.27.5 and Node 22): `make ui && make release VERSION=v0.0.0-local`, or
 `docker compose up -d --build` after `cp .env.example .env`.
 
 The [installation guide](docs/guide/install.md) covers bare metal, VM, LXC, Docker and Coolify,

@@ -96,9 +96,13 @@ func scanSnapshot(row interface{ Scan(...any) error }) (Snapshot, error) {
 
 // List returns incidents, newest first.
 func List(ctx context.Context, d *db.DB, f Filter) ([]Snapshot, error) {
-	if f.Limit <= 0 || f.Limit > 1000 {
+	if f.Limit <= 0 {
 		f.Limit = 100
+		if f.State == "" || f.State == "open" { // what is open now is never cut short
+			f.Limit = 1000
+		}
 	}
+	f.Limit = min(f.Limit, 1000)
 	q := `SELECT ` + listColumns + ` FROM incidents WHERE 1 = 1`
 	var args []any
 	switch f.State {

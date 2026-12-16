@@ -21,7 +21,7 @@ this for you? Hand it [INSTALL-WITH-AI.md](../../INSTALL-WITH-AI.md).
 
 Each release publishes the server and the agents for Linux (amd64 and arm64), with a `SHA256SUMS`
 file, at <https://github.com/rbferreira/epiak/releases>. Download the server for your machine and
-check it against `SHA256SUMS`. To build from source instead, you need Go 1.27.4 and Node 22, on any
+check it against `SHA256SUMS`. To build from source instead, you need Go 1.27.5 and Node 22, on any
 machine (the build does not have to run where Epiak will):
 
 ```sh

@@ -16,7 +16,7 @@ COPY web/app/ ./
 RUN npm run build
 
 # 2. The agents, their checksums embedded in the server, then the server (as `make release`).
-FROM golang:1.27.4-bookworm AS build
+FROM golang:1.27.5-bookworm AS build
 RUN apt-get update && apt-get install -y --no-install-recommends libcap2-bin && rm -rf /var/lib/apt/lists/*
 ARG VERSION=dev
 ARG REVISION=unknown

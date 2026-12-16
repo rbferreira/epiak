@@ -45,7 +45,7 @@ Do not guess any of these. If an answer is missing, ask again.
 
 Prebuilt binaries are on <https://github.com/rbferreira/epiak/releases> (check them against
 `SHA256SUMS`). To build from source instead, use any machine with Go
-1.27.4 and Node 22 (check `go version` and `node --version`; install them if missing, or build in
+1.27.5 and Node 22 (check `go version` and `node --version`; install them if missing, or build in
 Docker if the person prefers):
 
 ```sh

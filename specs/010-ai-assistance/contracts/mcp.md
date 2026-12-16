@@ -40,7 +40,7 @@ API's permission, limits, validation and audit apply unchanged. "Needs" is the A
 | `get_host` | `name` | `GET /hosts/{name}` | read |
 | `list_checks` | `host?` | `GET /checks` | read |
 | `list_maintenance` | `object?` | `GET /maintenance`, narrowed to one object (spec 113) | read |
-| `query_metrics` | `query`, `time?` or `start`+`end`+`step` | `GET /query` or `GET /query_range` (Prometheus API, ADR-0010 limits) | read |
+| `query_metrics` | `query`, `time?` or `start`+`end`+`step` | `GET /prometheus/api/v1/query` or `GET /prometheus/api/v1/query_range` (the Prometheus API, mounted apart from `/api/v1`; ADR-0010 limits) | read |
 | `get_insights` | `from?`, `to?`, `label?` | `GET /insights` | read |
 | `search_knowledge` | `q`, `type?`, `subject?`, `limit?` (≤50) | `GET /knowledge` | read |
 | `get_knowledge_entry` | `id` | `GET /knowledge/{id}` | read |

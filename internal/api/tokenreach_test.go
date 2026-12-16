@@ -115,7 +115,7 @@ func TestTokensReachOnlyTheirRoutes(t *testing.T) {
 	e.expect(tok.do("PATCH", "/users/"+id, map[string]any{"password": "taken-over-password"}, "If-Match", "1"), 403, "session_required")
 
 	for _, tool := range mcp.Tools {
-		if tool.Path == "/query" { // the Prometheus API, its own package, token-authenticated
+		if tool.Path == "/query" { // the Prometheus API, its own package, token-authenticated: e2e.TestMCPQueryMetrics
 			continue
 		}
 		route := tool.Method + " " + Prefix + tool.Path
