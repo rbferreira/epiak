@@ -161,6 +161,14 @@
    "why": "its own conversations, cards and repairs"
   },
   {
+   "action": "POST /knowledge/discard",
+   "why": "a list of numbers on a card names nothing: DELETE /knowledge/{id} for each shows every title"
+  },
+  {
+   "action": "POST /plans/{id}/undo",
+   "why": "its own conversations, cards and repairs"
+  },
+  {
    "action": "GET /auth/reauth",
    "why": "sign-in"
   },
@@ -3367,29 +3375,6 @@
    ]
   },
   {
-   "action": "POST /knowledge/discard",
-   "risk": "alone",
-   "en": "Discard several knowledge drafts at once, keeping any published notes untouched.",
-   "pt": "Descarte vários rascunhos de conhecimento de uma vez, mantendo as notas publicadas.",
-   "words": [
-    "apagar rascunhos em lote",
-    "bulk discard drafts",
-    "bulk discard notes",
-    "clean up drafts",
-    "delete multiple drafts",
-    "descartar rascunhos",
-    "descartar vários rascunhos",
-    "discard drafts",
-    "discard knowledge drafts",
-    "jogar fora notas de conhecimento",
-    "jogar fora rascunhos",
-    "limpar rascunhos",
-    "remove knowledge drafts",
-    "remover rascunhos em lote",
-    "throw away drafts"
-   ]
-  },
-  {
    "action": "GET /knowledge/retrieve",
    "risk": "read",
    "en": "Retrieve knowledge notes for a host or incident, including any pending draft.",
@@ -3443,20 +3428,33 @@
    "en": "Delete a draft note for good.",
    "pt": "Apague de vez um rascunho de nota.",
    "words": [
+    "apagar rascunhos em lote",
+    "bulk discard drafts",
+    "bulk discard notes",
+    "clean up drafts",
     "delete draft",
+    "delete multiple drafts",
     "descartar nota",
     "descartar nota de conhecimento",
     "descartar rascunho de conhecimento",
+    "descartar rascunhos",
+    "descartar vários rascunhos",
     "discard draft note",
+    "discard drafts",
     "discard knowledge",
+    "discard knowledge drafts",
     "discard knowledge note",
     "discard note",
     "excluir rascunho",
+    "jogar fora notas de conhecimento",
+    "jogar fora rascunhos",
     "jogar nota fora",
+    "limpar rascunhos",
+    "remove knowledge drafts",
     "remove note",
-    "remove note without deleting",
     "remover conhecimento",
-    "remover nota sem apagar",
+    "remover rascunhos em lote",
+    "throw away drafts",
     "throw away knowledge entry"
    ]
   },

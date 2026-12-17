@@ -59,6 +59,7 @@ export interface Plan {
   decided_by?: string;
   decided_in?: string;
   items: PlanItem[];
+  undo?: boolean; // it can be put back now
 }
 
 export interface PlanDecision {
@@ -74,3 +75,5 @@ export const getPlan = (id: number) => get<Plan>(`/plans/${id}`);
 export const decidePlan = (id: number, decision: PlanDecision) => post(`/plans/${id}/decide`, decision);
 
 export const stopPlan = (id: number) => post(`/plans/${id}/stop`);
+
+export const undoPlan = (id: number) => post(`/plans/${id}/undo`);

@@ -1074,6 +1074,7 @@
   "agent_summary_plan": "Um plano, no seu cartão.",
   "plan_decided": "Este plano já foi decidido.",
   "plan_expired": "Este plano esperou sem resposta e expirou. Peça de novo ao agente.",
+  "plan_not_undoable": "Não dá mais para desfazer: já passou uma hora, ou já foi desfeito.",
   "plan_not_running": "Este plano não está em andamento.",
   "plan_secret_missing": "Preencha este campo antes de aprovar.",
   "plan_refused": "O Epiak não vai executar este plano como está.",

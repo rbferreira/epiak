@@ -7,6 +7,18 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-17
+
+### Added
+
+- **Undo for your own things.** A saved view or a pinned chart that Epibot made, changed or deleted can be
+  put back from its card for an hour. (#447)
+
+### Changed
+
+- **Discarding many drafts shows each by its title.** Asked to discard several, Epibot put a list of numbers
+  on the card; now it has a line for each, to untick or to open. (#447)
+
 ## [0.3.1] - 2026-12-17
 
 ### Fixed
@@ -789,6 +801,7 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
 [Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.9...HEAD
+[0.3.2]: https://github.com/rbferreira/epiak/releases/tag/v0.3.2
 [0.3.1]: https://github.com/rbferreira/epiak/releases/tag/v0.3.1
 [0.3.0]: https://github.com/rbferreira/epiak/releases/tag/v0.3.0
 [0.2.12]: https://github.com/rbferreira/epiak/releases/tag/v0.2.12

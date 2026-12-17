@@ -130,6 +130,7 @@
   "POST /panels/{id}/charts": "charts/ShowOnPanel.tsx",
   "POST /plans/{id}/decide": "api/plans.ts",
   "POST /plans/{id}/stop": "api/plans.ts",
+  "POST /plans/{id}/undo": "api/plans.ts",
   "POST /plugins": "routes/settings/Plugins.tsx",
   "POST /plugins/rescan": "routes/settings/Plugins.tsx",
   "POST /plugins/{name}/test": "routes/settings/Plugins.tsx",

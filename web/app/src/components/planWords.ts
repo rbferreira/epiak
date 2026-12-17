@@ -31,6 +31,7 @@ export const ACTION_KEYS: Readonly<Record<string, string>> = {
   "POST /bulk": "plan.action.bulk",
   "DELETE /hosts/{name}": "plan.action.host_delete",
   "DELETE /checks/{id}": "plan.action.check_delete",
+  "DELETE /knowledge/{id}": "plan.action.knowledge_discard",
 };
 
 const METHOD_KEYS: Readonly<Record<string, string>> = {
@@ -598,6 +599,8 @@ export function detailText(detail: PlanDetail | null | undefined, t: Translate =
       return p.person ? t("plan.detail.role_lowered", { person: p.person }) : t("plan.detail.role_lowered_generic");
     case "store_failed":
       return t("plan.detail.store_failed");
+    case "undone":
+      return t("plan.detail.undone");
     case "restarted":
       return t("plan.detail.restarted");
     default:

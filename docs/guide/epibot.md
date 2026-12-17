@@ -117,6 +117,9 @@ your role can do on Epiak's screens, and nothing more: an observer's Epibot chan
 **What it does at once.** Reading something, and what only reads even when it takes many calls
 (asking the AI to rewrite every draft, which saves nothing), happens without asking.
 
+What is only yours (a saved view, a pinned chart) changes at once too, and its card has **Undo** for an
+hour.
+
 **What it asks first.** Anything that changes Epiak is a **plan**: one kind of action on one or
 many objects. The conversation shows its card: what will be done, Epibot's note, and each object
 with what will change, a tick beside each. Untick what you do not want and **Approve**, or

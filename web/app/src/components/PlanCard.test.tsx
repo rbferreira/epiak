@@ -457,4 +457,22 @@ describe("PlanCard", () => {
     mount(10);
     expect(await screen.findByText("O servidor reiniciou durante a execução. O restante não rodou sozinho.")).toBeInTheDocument();
   });
+
+  it("offers Undo while the plan can be put back, and says when it was", async () => {
+    const user = userEvent.setup();
+    let pl = makePlan({ action: "POST /me/views", risk: "own", state: "done", items: [item(1, { name: "prod", state: "done" })], undo: true });
+    const calls = stubApi((method, path) => {
+      if (method === "GET" && path === "/plans/10") return { json: pl };
+      if (method === "POST" && path === "/plans/10/undo") {
+        pl = { ...pl, undo: undefined, detail: { code: "undone" } };
+        return { status: 204 };
+      }
+      return { status: 404 };
+    });
+    mount(10);
+    await user.click(await screen.findByRole("button", { name: "Desfazer" }));
+    expect(await screen.findByText("Desfeito. Está tudo como era antes.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Desfazer" })).toBeNull();
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  });
 });

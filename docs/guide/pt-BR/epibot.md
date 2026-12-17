@@ -122,6 +122,9 @@ nada.
 **O que ele faz na hora.** Ler alguma coisa, e o que só lê mesmo quando leva muitas chamadas
 (pedir à IA que reescreva cada rascunho, o que não salva nada), acontece sem perguntar.
 
+O que é só seu (uma tela salva, um gráfico fixado) também muda na hora, e o cartão traz **Desfazer**
+por uma hora.
+
 **O que ele pergunta antes.** Tudo o que muda o Epiak é um **plano**: um tipo de ação sobre um ou
 muitos objetos. A conversa mostra o cartão dele: o que vai ser feito, a nota do Epibot, e cada
 objeto com o que vai mudar, com uma marca ao lado de cada um. Desmarque o que você não quer e

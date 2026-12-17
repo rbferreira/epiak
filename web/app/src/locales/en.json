@@ -4749,6 +4749,9 @@
   "plan.action.knowledge_create_one": "Create {{count}} knowledge note",
   "plan.action.knowledge_create_other": "Create {{count}} knowledge notes",
   "plan.action.knowledge_create_zero": "Create {{count}} knowledge notes",
+  "plan.action.knowledge_discard_one": "Discard {{count}} draft",
+  "plan.action.knowledge_discard_other": "Discard {{count}} drafts",
+  "plan.action.knowledge_discard_zero": "Discard {{count}} drafts",
   "plan.action.knowledge_rewrite_one": "Rewrite {{count}} draft with AI",
   "plan.action.knowledge_rewrite_other": "Rewrite {{count}} drafts with AI",
   "plan.action.knowledge_rewrite_zero": "Rewrite {{count}} drafts with AI",
@@ -4850,6 +4853,7 @@
   "plan.detail.stopped_by": "Stopped by {{person}}.",
   "plan.detail.stopped_by_generic": "Stopped before finishing.",
   "plan.detail.store_failed": "Interrupted by an error while saving progress.",
+  "plan.detail.undone": "Undone. Everything is as it was.",
   "plan.detail.unknown_outcome": "The server restarted while this was running; check its current state.",
   "plan.expired": "Expired without an answer. Nothing changed.",
   "plan.expires": "Expires",
@@ -5085,6 +5089,8 @@
   "plan.unchoosable_title_one": "Cannot be chosen ({{count}})",
   "plan.unchoosable_title_other": "Cannot be chosen ({{count}})",
   "plan.unchoosable_title_zero": "Cannot be chosen ({{count}})",
+  "plan.undo": "Undo",
+  "plan.undoing": "Undoing…",
   "plan.where.interface": "in the interface",
   "plan.where.telegram": "in Telegram"
 }
