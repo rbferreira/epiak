@@ -198,6 +198,17 @@ ou apagar qualquer uma, e escrever as suas. A nota que você escreveu, editou ou
 mexe nela. A aba **Noites** diz o que cada noite fez, ou por que não rodou, e pode desfazer a última que
 escreveu.
 
+**O que ele propõe.** Depois do estudo semanal, e de um que você pedir, o Epiak prepara o que arrumaria o
+Saber: os rascunhos da fila de revisão reescritos pela IA, até quarenta por vez, do mais antigo para o mais
+novo, e as notas cujos hosts ou checagens não existem mais, para arquivar. Cada grupo é um cartão em
+**Conversas › O que o Epibot sabe › Propostas**, com o antes e o depois de cada nota, uma marca ao lado,
+**Aprovar** e **Recusar**. Qualquer operador decide, em até uma semana; nada muda até lá, e enquanto um
+cartão espera, outro do mesmo tipo não é feito. Uma resolução sem a correção nunca é reescrita: só quem
+resolveu sabe como foi.
+
+O operador que vinculou uma conta do Telegram recebe os mesmos cartões na conversa dele com o bot, sem som,
+depois de uma mensagem que conta o que o estudo da semana escreveu. Quem decidir primeiro decide por todos.
+
 O caderno é histórico: um backup sem histórico deixa o caderno de fora. Os ajustes vão no arquivo de
 configuração, e importar um arquivo nunca liga o modo.
 

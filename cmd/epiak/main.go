@@ -84,6 +84,7 @@ import (
 	"github.com/rbferreira/epiak/internal/study"
 	"github.com/rbferreira/epiak/internal/targets"
 	"github.com/rbferreira/epiak/internal/thresholds"
+	"github.com/rbferreira/epiak/internal/tidy"
 	"github.com/rbferreira/epiak/internal/tlscert"
 	"github.com/rbferreira/epiak/internal/trafficdeps"
 	"github.com/rbferreira/epiak/internal/verify"
@@ -979,7 +980,6 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		}
 		return study.Notes(ctx, database, notes, incident, host, page, words)
 	}
-	goBackground(func(ctx context.Context) { nights.Keep(ctx, log) })
 	if n, err := agentLoop.Recover(ctx); err != nil {
 		log.Error("clearing the conversations a restart left working failed", "err", err)
 	} else if n > 0 {
@@ -1133,6 +1133,39 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	if err := planService.Recover(ctx); err != nil {
 		log.Error("closing the plans a restart left running failed", "err", err)
 	}
+	// Spec 115: after a general study, what Epiak proposes for the team's knowledge and, once a week,
+	// a message about it. The nights start here, once there is where to put what they propose.
+	agentName := func(ctx context.Context) string {
+		if b, ok := brains.Agent(ctx); ok {
+			if named, ok := b.(interface{ Name() string }); ok {
+				return named.Name()
+			}
+		}
+		return "Epibot"
+	}
+	tidier := &tidy.Service{Knowledge: kstore, Plans: planService, Rewrite: assist.Rewrite, CapReached: aiStore.CapReachedNow, Who: study.Trigger, Agent: agentName, Log: log}
+	nights.After = func(ctx context.Context, kind string, out notebook.Outcome) {
+		made, err := tidier.Run(ctx)
+		if err != nil && ctx.Err() == nil {
+			log.Error("preparing the weekly proposals failed", "err", err)
+		}
+		if made > 0 {
+			hub.Publish(events.Event{Type: api.PlanEvent})
+		}
+		if kind != study.KindGeneral { // asked for by hand: who asked is looking at it
+			return
+		}
+		learned, err := notes.Learned(ctx, out.Night)
+		if err != nil {
+			log.Error("reading what the week's study learned failed", "err", err)
+		}
+		err = notifier.SendStudySummary(ctx, notify.StudySummary{Agent: agentName(ctx), Added: out.Counts.Added,
+			Changed: out.Counts.Corrected + out.Counts.Joined + out.Counts.Archived, Learned: learned, Proposals: made})
+		if err != nil && ctx.Err() == nil {
+			log.Error("sending the week's study to Telegram failed", "err", err)
+		}
+	}
+	goBackground(func(ctx context.Context) { nights.Keep(ctx, log) })
 	goBackground(func(ctx context.Context) { // a plan waits its time; decided ones are kept as long as conversations
 		expire, prune := clk.NewTicker(time.Minute), clk.NewTicker(24*time.Hour)
 		defer expire.Stop()

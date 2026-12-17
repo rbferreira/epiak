@@ -315,26 +315,33 @@ func TestNotesOfAConversation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := has(block); got != "[web1 is ours web1 serves the shop nas1 holds the backups app1 is the shop's API the office closes at night]" {
-		t.Errorf("the conversation's host: %s", got)
+	if got := has(block); got != "[web1 is ours web1 serves the shop nas1 holds the backups app1 is the shop's API git1 is the code the office closes at night]" {
+		t.Errorf("every settled note, and no tentative one: %s", got)
 	}
 	if !strings.HasPrefix(block, notesHeading) || strings.Index(block, "web1 is ours") > strings.Index(block, "web1 serves the shop") ||
 		!strings.Contains(block, "written by the team") || !strings.Contains(block, "incident 1 on 2026-12-15") {
 		t.Errorf("the block:\n%s", block)
 	}
+	// What bears on the step comes first, in any order; the rest follows.
+	first := func(block string, n int) string {
+		lines := strings.SplitN(block, "\n- ", n+2)
+		return has(strings.Join(lines[1:min(n+1, len(lines))], "\n"))
+	}
 	for name, c := range map[string]struct {
 		incident          int64
 		host, page, words string
+		n                 int
 		want              string
 	}{
-		"the incident's host": {incident: 7, want: "[git1 is the code the office closes at night]"},
-		"the page's host":     {page: "/hosts/git1", want: "[git1 is the code the office closes at night]"},
-		"named in the words":  {words: "Is git1 down, or nas1?", want: "[web1 is ours web1 serves the shop nas1 holds the backups git1 is the code the office closes at night]"},
-		"not a longer name":   {words: "what about git10 and git1-old or git1.lan", want: "[the office closes at night]"},
-		"nothing at hand":     {words: "how are things?", want: "[the office closes at night]"},
+		"the incident's host": {incident: 7, n: 1, want: "[git1 is the code]"},
+		"the page's host":     {page: "/hosts/git1", n: 1, want: "[git1 is the code]"},
+		"named in the words":  {words: "Is git1 down, or nas1?", n: 4, want: "[web1 is ours web1 serves the shop nas1 holds the backups git1 is the code]"},
+		"not a longer name":   {words: "what about git10 and git1-old", n: 1, want: "[web1 is ours]"},
+		"what is not a host":  {words: "who keeps the backups?", n: 1, want: "[nas1 holds the backups]"},
+		"nothing at hand":     {words: "how are things?", n: 1, want: "[web1 is ours]"},
 	} {
 		block, err := Notes(ctx, f.db, f.nb, c.incident, c.host, c.page, c.words)
-		if got := has(block); err != nil || got != c.want {
+		if got := first(block, c.n); err != nil || got != c.want {
 			t.Errorf("%s: %s %v", name, got, err)
 		}
 	}

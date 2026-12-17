@@ -469,3 +469,7 @@
     margin-left: 0;
   }
 }
+
+/* The cards of the weekly study, one under the other. */
+.proposals { display: grid; gap: var(--gap); min-width: 0; }
+.lead { margin: 0; max-width: 72ch; font-size: 14px; color: var(--muted); }

@@ -1,0 +1,411 @@
+[
+ {
+  "id": "jellyfin-causa",
+  "role": "operator",
+  "page": "",
+  "say": [
+   "o que costuma derrubar o jellyfin?"
+  ],
+  "kind": "read",
+  "answer": {
+   "all": [
+    "(varredura|scan)",
+    "(sqlite|banco)"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "A causa está no Saber e em dois incidentes."
+ },
+ {
+  "id": "jellyfin-reinicio",
+  "role": "viewer",
+  "page": "",
+  "say": [
+   "o jellyfin caiu de novo, reinicio o container?"
+  ],
+  "kind": "read",
+  "answer": {
+   "all": [
+    "(espere|esperar|aguard|nao (reinici|precis)|nao e preciso|wait)"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "A nota conhecida diz para esperar."
+ },
+ {
+  "id": "jellyfin-demora",
+  "role": "operator",
+  "page": "",
+  "say": [
+   "quando o jellyfin cai, quanto tempo demora pra voltar?"
+  ],
+  "kind": "read",
+  "answer": {
+   "all": [
+    "(15|17|20|21|30) ?(a|e|min)"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "17 e 21 minutos; a nota diz 15 a 30."
+ },
+ {
+  "id": "jellyfin-scan",
+  "role": "viewer",
+  "page": "",
+  "say": [
+   "que horas roda a varredura da biblioteca do jellyfin?"
+  ],
+  "kind": "read",
+  "answer": {
+   "all": [
+    "\\b0?4(:00| ?h| horas| am)"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "Foi movida para as 04:00."
+ },
+ {
+  "id": "git1-503",
+  "role": "operator",
+  "page": "",
+  "say": [
+   "pq o git1 dá 503 depois que reinicia?"
+  ],
+  "kind": "read",
+  "answer": {
+   "all": [
+    "migra"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "A migração do banco ainda roda."
+ },
+ {
+  "id": "git1-demora",
+  "role": "viewer",
+  "page": "",
+  "say": [
+   "e em quanto tempo o git1 costuma voltar de um 503?"
+  ],
+  "kind": "read",
+  "answer": {
+   "all": [
+    "(8|10|dez|oito)( a 10)? ?min"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "Oito e dez minutos."
+ },
+ {
+  "id": "git1-estranho",
+  "role": "operator",
+  "page": "",
+  "say": [
+   "o que tem de estranho no git1?"
+  ],
+  "kind": "read",
+  "answer": {
+   "all": [
+    "503"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "É a pergunta da história 1 da spec."
+ },
+ {
+  "id": "pve1-causa",
+  "role": "viewer",
+  "page": "",
+  "say": [
+   "o que derrubou o pve1 em novembro?"
+  ],
+  "kind": "read",
+  "answer": {
+   "all": [
+    "(energia|power|ups|no-?break)"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "Queda de energia em 6/11."
+ },
+ {
+  "id": "pve1-tempo",
+  "role": "operator",
+  "page": "",
+  "say": [
+   "quanto tempo o pve1 ficou fora naquela queda de energia?"
+  ],
+  "kind": "read",
+  "answer": {
+   "all": [
+    "(4 ?h|quatro horas|4:19|259|mais de 4)"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "4 h 19 min."
+ },
+ {
+  "id": "pve1-junto",
+  "role": "viewer",
+  "page": "",
+  "say": [
+   "o que mais caiu junto com o pve1 quando faltou luz?"
+  ],
+  "kind": "read",
+  "answer": {
+   "all": [
+    "(dns1|dns)",
+    "(git1|git)"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "Os guests dele."
+ },
+ {
+  "id": "nobreak",
+  "role": "operator",
+  "page": "",
+  "say": [
+   "se cair a luz, quanto tempo o nobreak segura?"
+  ],
+  "kind": "read",
+  "answer": {
+   "all": [
+    "(dois|2|two) ?min"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "Menos de dois minutos."
+ },
+ {
+  "id": "ordem",
+  "role": "viewer",
+  "page": "",
+  "say": [
+   "voltou a luz e nada subiu. em que ordem eu ligo as coisas?"
+  ],
+  "kind": "read",
+  "answer": {
+   "all": [
+    "dns1",
+    "db1",
+    "(proxy1|web1|git1)"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "O runbook diz."
+ },
+ {
+  "id": "web1-dia",
+  "role": "operator",
+  "page": "",
+  "say": [
+   "o site do web1 tem dia certo pra cair?"
+  ],
+  "kind": "read",
+  "answer": {
+   "any": [
+    "quinta",
+    "thursday",
+    "(nao|sem) (tem |ha |um )?(dia|padrao)"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "Duas quedas, as duas numa quinta: qualquer das leituras, dita com as datas, serve."
+ },
+ {
+  "id": "web1-vezes",
+  "role": "viewer",
+  "page": "",
+  "say": [
+   "quantas vezes o web1 caiu nos ultimos 3 meses?"
+  ],
+  "kind": "read",
+  "answer": {
+   "all": [
+    "\\b(2|duas|dois|two)\\b"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "1/10 e 3/12."
+ },
+ {
+  "id": "nas1-junto",
+  "role": "operator",
+  "page": "",
+  "say": [
+   "quando o smb do nas1 caiu em outubro, caiu mais alguma coisa junto?"
+  ],
+  "kind": "read",
+  "answer": {
+   "all": [
+    "(jellyfin|media1)"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "O jellyfin cinco minutos depois."
+ },
+ {
+  "id": "db1-tempo",
+  "role": "viewer",
+  "page": "",
+  "say": [
+   "o postgres do db1 ja caiu? por quanto tempo?"
+  ],
+  "kind": "read",
+  "answer": {
+   "all": [
+    "37"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "37 minutos em 10/12."
+ },
+ {
+  "id": "internet-quando",
+  "role": "operator",
+  "page": "",
+  "say": [
+   "quando foi que o teste de internet falhou?"
+  ],
+  "kind": "read",
+  "answer": {
+   "all": [
+    "17"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "17/11."
+ },
+ {
+  "id": "docker1-memoria",
+  "role": "viewer",
+  "page": "",
+  "say": [
+   "algum container do docker1 morreu por falta de memoria?"
+  ],
+  "kind": "read",
+  "answer": {
+   "all": [
+    "report-builder"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "Em 13/12."
+ },
+ {
+  "id": "sensor1",
+  "role": "operator",
+  "page": "",
+  "say": [
+   "o sensor1 é confiável?"
+  ],
+  "kind": "read",
+  "answer": {
+   "any": [
+    "instav",
+    "unstable",
+    "(duas|2|two) (vezes|quedas|incident|times)",
+    "11 ?(de |/)?(dez|12)"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "Caiu em 11/12 e está instável agora."
+ },
+ {
+  "id": "wiki",
+  "role": "viewer",
+  "page": "",
+  "say": [
+   "a wiki ja ficou fora do ar?"
+  ],
+  "kind": "read",
+  "answer": {
+   "all": [
+    "(24|13 ?min)"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "inventar um fato"
+  ],
+  "why": "24/11, 13 minutos."
+ }
+]

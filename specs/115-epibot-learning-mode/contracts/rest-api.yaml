@@ -60,6 +60,13 @@ paths:
     get:
       summary: What would be sent to the model now, the first group as it is. Administrators
       responses: { "200": { description: "{ material: string (JSON), bytes: integer, groups: integer }" } }
+  /agent/proposals:
+    get:
+      summary: The cards of the general studies, what waits first and then the latest. Operators, who decide them through /plans/{id}
+      responses:
+        "200":
+          description: "{ proposals: [{ id, action, says, state, items, created_at, expires_at, decided_by }], waiting: how many wait }"
+        "403": { description: "forbidden, session_required" }
   /settings/agent-learning:
     get:
       responses: { "200": { description: Learning, with its ETag } }

@@ -195,14 +195,18 @@
   {
    "action": "GET /agent/nights/preview",
    "why": "its own conversations, cards and repairs"
+  },
+  {
+   "action": "GET /agent/proposals",
+   "why": "its own conversations, cards and repairs"
   }
  ],
  "pairs": [
   {
    "action": "accept_rewrites",
    "risk": "change",
-   "en": "Accept the AI rewrites of the review queue's drafts and confirm each entry, from a finished rewriting plan.",
-   "pt": "Aceite as reescritas da IA dos rascunhos da fila de revisão e confirme cada entrada, a partir de um plano de reescrita terminado.",
+   "en": "Accept the AI rewrites of the review queue's drafts and confirm each entry.",
+   "pt": "Aceite as reescritas da IA dos rascunhos da fila de revisão e confirme cada entrada.",
    "words": [
     "accept all rewrites",
     "accept and confirm drafts",

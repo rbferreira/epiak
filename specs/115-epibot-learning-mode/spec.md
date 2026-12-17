@@ -32,8 +32,8 @@ host entered; a screen and a weekly message, with the approvals possible in Tele
 
 ### User Story 3 - It tidies the knowledge base (P1)
 
-1. After Sunday's study there are at most three cards: drafts rewritten, entries joined, entries
-   archived. Each is approved, unticked or declined in Epiak or in Telegram.
+1. After Sunday's study there are at most two cards: drafts rewritten, entries archived. Joining entries
+   that say the same waits for a knowledge base large enough to need it. Each is approved, unticked or declined in Epiak or in Telegram.
 2. The message goes out only when there is something to approve. Nothing changes until then.
 
 ### User Story 4 - The clock (P1)
@@ -47,7 +47,7 @@ host entered; a screen and a weekly message, with the approvals possible in Tele
 
 - **FR-001** Off until an administrator turns it on, in Settings › AI, with what will be sent shown
   first. Settings: on, hour, weekday of the general study, ceiling of tokens a night, guidance (at
-  most 2,000 characters), channel of the message. In the configuration's export and import, which never turns it on.
+  most 2,000 characters). In the configuration's export and import, which never turns it on.
 - **FR-002** Tables `agent_notes`, `agent_note_sources`, `agent_nights` (with the notebook before).
 - **FR-003** Material built by Epiak, with a list of the columns allowed; text from outside is never in
   it. Split by subject so that each request fits the model.
@@ -58,9 +58,13 @@ host entered; a screen and a weekly message, with the approvals possible in Tele
   it. Facts are checked again on Sunday; a pattern is archived when due twice and absent, never before
   60 days; a confirmed note only when its subject is gone. Deleted 90 days after. At most 10 notes a
   subject, 1,000 in all, 300 characters each.
-- **FR-006** At most 4 KB of settled notes enter a conversation.
-- **FR-007** `propose`, on Sunday only and in a step that cannot write notes, becomes plans of spec
-  114, one kind each; while one waits, no other of its kind is made.
+- **FR-006** At most 4 KB of settled notes enter a conversation: by subject, then by the words of the
+  question, then the rest while they fit.
+- **FR-007** After a general study, the scheduled or one asked for, what would tidy the knowledge base
+  becomes plans of spec 114, one kind each, with no owner; while one waits, no other of its kind is made.
+  Epiak chooses the entries, not the model: drafts that could be confirmed, rewritten by the review
+  queue's own feature, and confirmed entries whose every subject is gone. The weekly message and the cards
+  go to each linked operator's own chat, never to a channel.
 - **FR-007a** A night is written in one transaction, after every subject was checked.
 - **FR-008** A team entry about the same thing wins; the note is dropped.
 - **FR-009** Screens in both languages and the guide's page.

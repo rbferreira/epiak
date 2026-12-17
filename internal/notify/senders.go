@@ -260,6 +260,22 @@ func (t *telegram) sendRows(ctx context.Context, chat, text string, replyTo int6
 	return msg.MessageID, err
 }
 
+// sendKeyboard sends a message of its own with its keyboard, without a sound when quiet.
+func (t *telegram) sendKeyboard(ctx context.Context, chat, text string, rows [][]tgButton, quiet bool) (int64, error) {
+	in := map[string]any{"chat_id": chat, "text": text, "link_preview_options": map[string]bool{"is_disabled": true}}
+	if quiet {
+		in["disable_notification"] = true
+	}
+	if len(rows) > 0 {
+		in["reply_markup"] = map[string]any{"inline_keyboard": rows}
+	}
+	var msg struct {
+		MessageID int64 `json:"message_id"`
+	}
+	err := t.call(ctx, "sendMessage", in, &msg)
+	return msg.MessageID, err
+}
+
 func (t *telegram) edit(ctx context.Context, chat string, id int64, text string, buttons []tgButton) error {
 	return t.editRows(ctx, chat, id, text, oneRow(buttons))
 }

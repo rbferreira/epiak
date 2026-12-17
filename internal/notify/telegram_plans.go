@@ -23,7 +23,9 @@ import (
 // Spec 114, FR-006: a plan that still waits for its owner after PlanWait is sent to the Telegram
 // account they linked (spec 061) and can be decided there. A link is made only by /start in the
 // person's own chat with the bot, and Telegram gives a private chat the id of the account: the
-// message goes to that chat, never to a group. The messages are plain text, as every other one
+// message goes to that chat, never to a group. A plan of the learning mode has no owner and any
+// operator decides it (spec 115): it goes, without a sound since it is made at night, to the own chat
+// of each who linked an account. The messages are plain text, as every other one
 // Epiak sends to Telegram, so a name is shown as it is and nothing in it is markup.
 
 // PlanWait is how long a plan waits in the conversation before it goes to Telegram.
@@ -47,19 +49,18 @@ const (
 	pressDecline = "d"
 )
 
-// planMessage is where a plan's message is, and what was unticked on it.
+// planMessage is one message of a plan: where it is, what was unticked on it and whose chat that is.
 type planMessage struct {
 	channelID int64
 	chat      string
 	messageID int64
 	unticked  []int
-	owner     int64
-	language  string
+	person    plans.Person
 }
 
-// SendWaitingPlans sends each plan that has waited PlanWait for its owner to the owner's linked
-// Telegram account. A plan is sent once ever; one whose owner has no link, or with no Telegram
-// channel, is not sent.
+// SendWaitingPlans sends each plan that has waited PlanWait to the linked Telegram account of its
+// owner, or of every operator when it has none. A plan is sent once ever to each; with no link, or no
+// Telegram channel, it is not sent.
 func (s *Service) SendWaitingPlans(ctx context.Context) error {
 	if s.Plans == nil {
 		return nil
@@ -69,23 +70,26 @@ func (s *Service) SendWaitingPlans(ctx context.Context) error {
 		return err
 	}
 	now := s.Clock.Now()
-	rows, err := s.DB.Read().QueryContext(ctx, `SELECT p.id, l.telegram_id FROM plans p
-		JOIN telegram_links l ON l.user_id = p.user_id JOIN users u ON u.id = p.user_id
+	rows, err := s.DB.Read().QueryContext(ctx, `SELECT p.id, l.telegram_id, p.user_id IS NULL FROM plans p
+		JOIN users u ON u.id = p.user_id OR (p.user_id IS NULL AND u.role IN ('operator', 'admin'))
+		JOIN telegram_links l ON l.user_id = u.id
 		WHERE p.state = 'waiting' AND p.created_at <= ? AND p.expires_at > ? AND u.disabled = 0
-		AND NOT EXISTS (SELECT 1 FROM plan_messages m WHERE m.plan_id = p.id) ORDER BY p.id`,
+		AND NOT EXISTS (SELECT 1 FROM plan_messages m WHERE m.plan_id = p.id AND (p.user_id IS NOT NULL OR m.chat_id = CAST(l.telegram_id AS TEXT)))
+		ORDER BY p.id, l.telegram_id`,
 		db.FormatTime(now.Add(-PlanWait)), db.FormatTime(now))
 	if err != nil {
 		return err
 	}
 	type due struct {
-		id   int64
-		chat string
+		id    int64
+		chat  string
+		quiet bool
 	}
 	var list []due
 	for rows.Next() {
 		var d due
 		var tg int64
-		if err := rows.Scan(&d.id, &tg); err != nil {
+		if err := rows.Scan(&d.id, &tg, &d.quiet); err != nil {
 			_ = rows.Close()
 			return err
 		}
@@ -96,7 +100,7 @@ func (s *Service) SendWaitingPlans(ctx context.Context) error {
 		return err
 	}
 	for _, d := range list {
-		if err := s.sendPlan(ctx, ch, d.id, d.chat); err != nil {
+		if err := s.sendPlan(ctx, ch, d.id, d.chat, d.quiet); err != nil {
 			s.Log.Warn("notify: sending a plan to Telegram", "plan", d.id, "err", err)
 		}
 	}
@@ -104,7 +108,7 @@ func (s *Service) SendWaitingPlans(ctx context.Context) error {
 }
 
 // sendPlan writes down that the plan is sent before sending it: a failed send is not tried again.
-func (s *Service) sendPlan(ctx context.Context, ch Resolved, id int64, chat string) error {
+func (s *Service) sendPlan(ctx context.Context, ch Resolved, id int64, chat string, quiet bool) error {
 	claimed := false
 	err := s.DB.Write(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `INSERT INTO plan_messages (plan_id, channel_id, chat_id, sent_at) VALUES (?, ?, ?, ?)
@@ -119,45 +123,62 @@ func (s *Service) sendPlan(ctx context.Context, ch Resolved, id int64, chat stri
 	if err != nil || !claimed {
 		return err
 	}
-	m, _, err := s.planMessage(ctx, id)
+	m, _, err := s.planMessage(ctx, id, chat)
 	if err != nil {
 		return err
 	}
-	pl, err := s.Plans.Get(ctx, plans.Person{ID: m.owner}, id)
+	pl, err := s.Plans.Get(ctx, m.person, id)
 	if err != nil {
 		return err
 	}
-	text, rows := s.planView(m.language, pl, nil, 1)
-	msgID, err := s.bot(ch.Secret).sendRows(ctx, chat, text, 0, rows)
+	text, rows := s.planView(m.person.Language, pl, nil, 1)
+	msgID, err := s.bot(ch.Secret).sendKeyboard(ctx, chat, text, rows, quiet)
 	if err != nil {
 		return err
 	}
 	return s.DB.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE plan_messages SET message_id = ? WHERE plan_id = ?`, msgID, id)
+		_, err := tx.ExecContext(ctx, `UPDATE plan_messages SET message_id = ? WHERE plan_id = ? AND chat_id = ?`, msgID, id, chat)
 		return err
 	})
 }
 
-// planMessage reads a plan's message, with its owner and the owner's language.
-func (s *Service) planMessage(ctx context.Context, id int64) (planMessage, bool, error) {
-	var m planMessage
-	var unticked string
-	err := s.DB.Read().QueryRowContext(ctx, `SELECT m.channel_id, m.chat_id, m.message_id, m.unticked, p.user_id, COALESCE(u.language, '')
-		FROM plan_messages m JOIN plans p ON p.id = m.plan_id JOIN users u ON u.id = p.user_id WHERE m.plan_id = ?`, id).
-		Scan(&m.channelID, &m.chat, &m.messageID, &unticked, &m.owner, &m.language)
-	if errors.Is(err, sql.ErrNoRows) {
-		return m, false, nil
-	}
+// planMessages reads a plan's messages, each with whose chat it is in, as their account is now. chat
+// narrows them to one; "" is all.
+func (s *Service) planMessages(ctx context.Context, id int64, chat string) ([]planMessage, error) {
+	rows, err := s.DB.Read().QueryContext(ctx, `SELECT m.channel_id, m.chat_id, m.message_id, m.unticked, u.id, u.username, u.role, COALESCE(u.language, '')
+		FROM plan_messages m JOIN plans p ON p.id = m.plan_id LEFT JOIN telegram_links l ON CAST(l.telegram_id AS TEXT) = m.chat_id
+		JOIN users u ON u.id = COALESCE(p.user_id, l.user_id) WHERE m.plan_id = ? AND (? = '' OR m.chat_id = ?) ORDER BY m.chat_id`, id, chat, chat)
 	if err != nil {
-		return m, false, err
+		return nil, err
 	}
-	return m, true, json.Unmarshal([]byte(unticked), &m.unticked)
+	defer func() { _ = rows.Close() }()
+	var out []planMessage
+	for rows.Next() {
+		var m planMessage
+		var unticked string
+		if err := rows.Scan(&m.channelID, &m.chat, &m.messageID, &unticked, &m.person.ID, &m.person.Name, &m.person.Role, &m.person.Language); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(unticked), &m.unticked); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+func (s *Service) planMessage(ctx context.Context, id int64, chat string) (planMessage, bool, error) {
+	list, err := s.planMessages(ctx, id, chat)
+	if err != nil || len(list) == 0 {
+		return planMessage{}, false, err
+	}
+	return list[0], true, nil
 }
 
 // PlanMoved edits a plan's Telegram message to how the plan is now: running (at most once every
 // planEditGap), ended, declined, expired, or decided in the interface. Without a message it does
 // nothing.
-func (s *Service) PlanMoved(ctx context.Context, id int64) { s.redraw(ctx, id, 1) }
+func (s *Service) PlanMoved(ctx context.Context, id int64) { s.redraw(ctx, id, 1, "") }
 
 // PlanProgress is PlanMoved for an item of a run: it never holds the run, which a slow Telegram would
 // stretch by its time-out at every item. While an edit is on its way the next ones are left out; the
@@ -168,33 +189,39 @@ func (s *Service) PlanProgress(ctx context.Context, id int64) {
 	}
 	go func() {
 		defer s.planMu.Unlock()
-		s.drawPlan(ctx, id, 1)
+		s.drawPlan(ctx, id, 1, "")
 	}()
 }
 
-// redraw shows a plan's message at a page. Edits are one at a time, each reading the plan when its
+// redraw shows a plan's messages, the one of chat at a page. Edits are one at a time, each reading the plan when its
 // turn comes, so the message never goes back to an older state.
-func (s *Service) redraw(ctx context.Context, id int64, page int) {
+func (s *Service) redraw(ctx context.Context, id int64, page int, chat string) {
 	if s.Plans == nil {
 		return
 	}
 	s.planMu.Lock()
 	defer s.planMu.Unlock()
-	s.drawPlan(ctx, id, page)
+	s.drawPlan(ctx, id, page, chat)
 }
 
-// drawPlan is redraw with planMu held.
-func (s *Service) drawPlan(ctx context.Context, id int64, page int) {
-	m, ok, err := s.planMessage(ctx, id)
+// drawPlan is redraw with planMu held: every message of the plan, the one of chat at page (a page is
+// turned in one chat) and the others at their first.
+func (s *Service) drawPlan(ctx context.Context, id int64, page int, chat string) {
+	list, err := s.planMessages(ctx, id, "")
 	if err != nil {
 		s.Log.Error("notify: reading a plan's message", "plan", id, "err", err)
 		return
 	}
-	if !ok || m.messageID == 0 {
+	if len(list) == 0 {
 		return
 	}
-	pl, err := s.Plans.Get(ctx, plans.Person{ID: m.owner}, id)
-	if err != nil {
+	pl, seen := plans.Plan{}, map[int64]bool{} // who may still see it: a role may have been lowered since
+	for _, m := range list {
+		if got, err := s.Plans.Get(ctx, m.person, id); err == nil {
+			pl, seen[m.person.ID] = got, true
+		}
+	}
+	if len(seen) == 0 {
 		return
 	}
 	now := s.Clock.Now()
@@ -209,14 +236,19 @@ func (s *Service) drawPlan(ctx context.Context, id int64, page int) {
 	} else {
 		delete(s.planEdits, id)
 	}
-	ch, err := s.Store.Resolve(ctx, m.channelID)
-	if err != nil {
-		s.Log.Warn("notify: the channel of a plan's message", "plan", id, "err", err)
-		return
-	}
-	text, rows := s.planView(m.language, pl, m.unticked, page)
-	if err := s.bot(ch.Secret).editRows(ctx, m.chat, m.messageID, text, rows); err != nil {
-		s.Log.Warn("notify: editing a plan's message", "plan", id, "err", err)
+	for _, m := range list {
+		if m.messageID == 0 || !seen[m.person.ID] || (pl.State == plans.Waiting && chat != "" && m.chat != chat) { // a tick in one chat is that person's
+			continue
+		}
+		ch, err := s.Store.Resolve(ctx, m.channelID)
+		if err != nil {
+			s.Log.Warn("notify: the channel of a plan's message", "plan", id, "err", err)
+			continue
+		}
+		text, rows := s.planView(m.person.Language, pl, m.unticked, page)
+		if err := s.bot(ch.Secret).editRows(ctx, m.chat, m.messageID, text, rows); err != nil {
+			s.Log.Warn("notify: editing a plan's message", "plan", id, "err", err)
+		}
 	}
 }
 
@@ -244,7 +276,13 @@ func (s *Service) handlePlanPress(ctx context.Context, t *telegram, u tgUpdate) 
 	}
 	msg := func(code string) string { return s.Renderer.Catalog.Message(a.language, code, nil) }
 	chat := strconv.FormatInt(q.Message.Chat.ID, 10)
-	m, found, err := s.planMessage(ctx, id)
+	m, found, err := s.planMessage(ctx, id, chat)
+	if err == nil && !found { // sent to another chat: this is a forwarded copy, or made-up data
+		var others []planMessage
+		if others, err = s.planMessages(ctx, id, ""); len(others) > 0 {
+			m, found = others[0], true
+		}
+	}
 	switch {
 	case err != nil:
 		s.Log.Error("notify: reading a plan's message", "plan", id, "err", err)
@@ -256,7 +294,7 @@ func (s *Service) handlePlanPress(ctx context.Context, t *telegram, u tgUpdate) 
 			s.dropButtons(ctx, t, chat, q.Message.MessageID)
 		}
 		return
-	case !a.linked || a.id != m.owner || chat != m.chat:
+	case !a.linked || a.id != m.person.ID || chat != m.chat:
 		answer(msg("notify_plan_toast_not_yours"))
 		return
 	case a.disabled || (a.role != "operator" && a.role != "admin"):
@@ -285,7 +323,7 @@ func (s *Service) handlePlanPress(ctx context.Context, t *telegram, u tgUpdate) 
 	}
 	switch press {
 	case pressTick:
-		name, unticked, err := s.tick(ctx, pl, arg)
+		name, unticked, err := s.tick(ctx, pl, chat, arg)
 		if err != nil {
 			answer("")
 			return
@@ -295,10 +333,10 @@ func (s *Service) handlePlanPress(ctx context.Context, t *telegram, u tgUpdate) 
 			code = "notify_plan_toast_unticked"
 		}
 		answer(s.Renderer.Catalog.Message(a.language, code, map[string]any{"name": cut(oneLine(name), 40)}))
-		s.redraw(ctx, id, pageOf(pl, arg))
+		s.redraw(ctx, id, pageOf(pl, arg), chat)
 	case pressPage:
 		answer("")
-		s.redraw(ctx, id, arg)
+		s.redraw(ctx, id, arg, chat)
 	default:
 		answer(msg(s.decidePlan(ctx, p, pl, press == pressApprove, m.unticked)))
 		s.PlanMoved(ctx, id)
@@ -341,7 +379,7 @@ func (s *Service) decidePlan(ctx context.Context, p plans.Person, pl plans.Plan,
 }
 
 // tick unticks an item that can be chosen, or ticks it again, and says which it did.
-func (s *Service) tick(ctx context.Context, pl plans.Plan, n int) (string, bool, error) {
+func (s *Service) tick(ctx context.Context, pl plans.Plan, chat string, n int) (string, bool, error) {
 	i := slices.IndexFunc(pl.Items, func(it plans.Item) bool { return it.N == n })
 	if i < 0 || !choosable(pl.Items[i]) {
 		return "", false, errors.New("notify: no such item to tick")
@@ -349,7 +387,7 @@ func (s *Service) tick(ctx context.Context, pl plans.Plan, n int) (string, bool,
 	unticked := false
 	err := s.DB.Write(ctx, func(tx *sql.Tx) error {
 		var raw string
-		if err := tx.QueryRowContext(ctx, `SELECT unticked FROM plan_messages WHERE plan_id = ?`, pl.ID).Scan(&raw); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT unticked FROM plan_messages WHERE plan_id = ? AND chat_id = ?`, pl.ID, chat).Scan(&raw); err != nil {
 			return err
 		}
 		var left []int
@@ -363,7 +401,7 @@ func (s *Service) tick(ctx context.Context, pl plans.Plan, n int) (string, bool,
 			slices.Sort(left)
 		}
 		out, _ := json.Marshal(left)
-		_, err := tx.ExecContext(ctx, `UPDATE plan_messages SET unticked = ? WHERE plan_id = ?`, string(out), pl.ID)
+		_, err := tx.ExecContext(ctx, `UPDATE plan_messages SET unticked = ? WHERE plan_id = ? AND chat_id = ?`, string(out), pl.ID, chat)
 		return err
 	})
 	return pl.Items[i].Name, unticked, err
@@ -453,6 +491,9 @@ func (s *Service) planView(lang string, pl plans.Plan, unticked []int, page int)
 		items += " · " + msg("notify_plan_waiting", nil)
 	}
 	line(items)
+	if pl.UserID() == 0 && pl.State == plans.Waiting {
+		line(msg("notify_plan_learning", map[string]any{"agent": oneLine(pl.Agent)}))
+	}
 	if note := oneLine(pl.Note); note != "" {
 		line(msg("notify_plan_note", map[string]any{"agent": oneLine(pl.Agent), "note": cut(note, 300)}))
 	}
@@ -543,6 +584,8 @@ func (s *Service) waitingView(b *strings.Builder, msg func(string, map[string]an
 		link := base
 		if pl.ConversationID != 0 {
 			link += "/conversations/" + strconv.FormatInt(pl.ConversationID, 10)
+		} else {
+			link += "/conversations/proposals"
 		}
 		rows = append(rows, []tgButton{{Text: msg("notify_plan_open", nil), URL: link}})
 	}

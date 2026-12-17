@@ -7,6 +7,25 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-17
+
+### Fixed
+
+- **Epibot finds its own note when you do not name the host.** A conversation got the notes of the hosts its
+  words named exactly, and people ask about jellyfin, not about the machine it runs on. Now what bears on the
+  question comes first, by subject and then by its words, and the rest of the notebook follows while it fits.
+  (#463)
+
+## [0.5.0] - 2026-12-17
+
+### Added
+
+- **The weekly study tidies the knowledge base, with your yes.** After it, Epiak prepares one card with up to
+  forty drafts of the review queue rewritten by the AI, before and after, and one with the entries about
+  what no longer exists, to archive. Any operator approves, unticks or declines, under What Epibot knows ›
+  Proposals or in Telegram, where each linked operator gets the cards in their own chat, without a sound,
+  after a message about what the week's study wrote. (#448)
+
 ## [0.4.1] - 2026-12-17
 
 ### Changed
@@ -840,6 +859,8 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
 [Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.9...HEAD
+[0.5.1]: https://github.com/rbferreira/epiak/releases/tag/v0.5.1
+[0.5.0]: https://github.com/rbferreira/epiak/releases/tag/v0.5.0
 [0.4.1]: https://github.com/rbferreira/epiak/releases/tag/v0.4.1
 [0.4.0]: https://github.com/rbferreira/epiak/releases/tag/v0.4.0
 [0.3.3]: https://github.com/rbferreira/epiak/releases/tag/v0.3.3

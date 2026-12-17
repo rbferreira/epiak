@@ -9,8 +9,10 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/rbferreira/epiak/internal/actions"
 	"github.com/rbferreira/epiak/internal/auth"
 	"github.com/rbferreira/epiak/internal/notebook"
+	"github.com/rbferreira/epiak/internal/plans"
 	"github.com/rbferreira/epiak/internal/server"
 	"github.com/rbferreira/epiak/internal/study"
 )
@@ -22,8 +24,11 @@ import (
 // StudyEvent is the type of the live stream's event that a study started or ended.
 const StudyEvent = "study"
 
-// shownNights is how many nights the list gives.
-const shownNights = 60
+// shownNights and shownProposals are how many the lists give.
+const (
+	shownNights    = 60
+	shownProposals = 30
+)
 
 func (a *API) registerLearning() {
 	read := access{perm: auth.PermRead, sessionOnly: true}
@@ -38,6 +43,7 @@ func (a *API) registerLearning() {
 	a.handle("POST", "/agent/nights", admin, a.studyNow)
 	a.handle("GET", "/agent/nights/preview", admin, a.previewStudy)
 	a.handle("POST", "/agent/nights/{id}/undo", operate, a.undoAgentNight)
+	a.handle("GET", "/agent/proposals", operate, a.listProposals)
 	a.handle("GET", "/settings/agent-learning", admin, a.getLearning)
 	a.handle("PUT", "/settings/agent-learning", admin, a.putLearning)
 }
@@ -246,6 +252,26 @@ func (a *API) undoAgentNight(w http.ResponseWriter, r *http.Request, p auth.Prin
 	}
 	a.record(r.Context(), r, p, "agent_night.undo", "agent_night:"+strconv.FormatInt(id, 10), nil)
 	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// listProposals are the cards of the weekly study: what waits first, then the latest decided.
+func (a *API) listProposals(w http.ResponseWriter, r *http.Request, p auth.Principal) error {
+	list := []plans.Proposed{}
+	if a.Plans != nil {
+		var err error
+		if list, err = a.Plans.Proposals(r.Context(), planPerson(p.User), shownProposals); err != nil {
+			return err
+		}
+	}
+	waiting := 0
+	for i := range list {
+		list[i].Says = actions.Sentence(list[i].Action, a.language(r))
+		if list[i].State == plans.Waiting {
+			waiting++
+		}
+	}
+	server.WriteJSON(w, http.StatusOK, map[string]any{"proposals": list, "waiting": waiting})
 	return nil
 }
 

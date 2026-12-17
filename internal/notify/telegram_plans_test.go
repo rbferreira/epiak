@@ -579,3 +579,74 @@ func TestChangesOfAnItemInALine(t *testing.T) {
 		}
 	}
 }
+
+// A plan of the learning mode has no owner (spec 115): each linked operator gets it in their own chat,
+// without a sound, ticks their own copy, and the first to decide decides for both.
+func TestAPlanOfNobodyGoesToEveryOperator(t *testing.T) {
+	f := newPlanFixture(t, 0)
+	viewer := addUser(t, f.s, "vic", "viewer", "", false)
+	link(t, f.s, viewer, 999, "vic_tg")
+	pl, err := f.s.Plans.ProposeArchive(ctx, "Epibot", []plans.Stale{{ID: 1, Version: 1, Title: "old1 disk"}, {ID: 2, Version: 1, Title: "old2 disk"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.sendDue(t)
+	f.sendDue(t) // once each
+	msgs, err := f.s.planMessages(ctx, pl.ID, "")
+	if err != nil || len(msgs) != 2 || msgs[0].chat != "777" || msgs[1].chat != "888" || msgs[0].person.ID != f.ana {
+		t.Fatalf("messages: %+v %v", msgs, err)
+	}
+	_, text, _ := f.last(t)
+	if !strings.Contains(text, "weekly study") || !strings.Contains(text, "old2 disk") {
+		t.Errorf("text: %s", text)
+	}
+	if got := f.press(t, f.s, 999, 999, pressData(pl.ID, pressApprove)); !strings.Contains(got, "Only") {
+		t.Errorf("a viewer's press: %q", got)
+	}
+	f.press(t, f.s, f.chatOf(f.bia), 888, pressData(pl.ID, pressTick, 2))
+	if msgs, _ = f.s.planMessages(ctx, pl.ID, ""); len(msgs[0].unticked) != 0 || len(msgs[1].unticked) != 1 {
+		t.Errorf("a tick is of one chat: %+v", msgs)
+	}
+	f.press(t, f.s, 888, 888, pressData(pl.ID, pressApprove))
+	f.s.Plans.Wait()
+	got, err := f.s.Plans.Get(ctx, f.person(f.ana), pl.ID)
+	if err != nil || got.DecidedBy != "bia" || got.Items[1].State != plans.Left {
+		t.Errorf("decided: %+v %v", got, err)
+	}
+	if a := f.press(t, f.s, 777, 777, pressData(pl.ID, pressDecline)); !strings.Contains(a, "already") {
+		t.Errorf("the second to decide: %q", a)
+	}
+}
+
+func (f *planFixture) chatOf(id int64) int64 { return map[int64]int64{f.ana: 777, f.bia: 888}[id] }
+
+// The week's study in a message: what it wrote, some of it, and that cards follow; nothing when it
+// did nothing.
+func TestStudySummary(t *testing.T) {
+	f := newPlanFixture(t, 0)
+	linked, _ := sent(f.bot)
+	if err := f.s.SendStudySummary(ctx, StudySummary{Agent: "Epibot"}); err != nil {
+		t.Fatal(err)
+	}
+	if msgs, _ := sent(f.bot); len(msgs) != len(linked) {
+		t.Fatalf("sent for nothing: %v", msgs)
+	}
+	err := f.s.SendStudySummary(ctx, StudySummary{Agent: "Epibot", Added: 7, Changed: 1, Proposals: 2,
+		Learned: []string{"one", "two", "three", "four", "five", "six"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgs, _ := sent(f.bot)
+	msgs = msgs[len(linked):]
+	if len(msgs) != 2 {
+		t.Fatalf("%d messages", len(msgs))
+	}
+	for _, want := range []string{"Epibot studied", "7 new notes · 1 note updated", "• five", "2 proposals"} {
+		if !strings.Contains(msgs[0], want) {
+			t.Errorf("no %q in %s", want, msgs[0])
+		}
+	}
+	if strings.Contains(msgs[0], "six") {
+		t.Error("more notes than it quotes")
+	}
+}

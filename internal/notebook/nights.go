@@ -100,6 +100,26 @@ func (s *Store) Nights(ctx context.Context, limit int) ([]Shown, error) {
 	return out, rows.Err()
 }
 
+// Learned are the texts of the notes a night wrote that are in use already, the best seen first.
+func (s *Store) Learned(ctx context.Context, night int64) ([]string, error) {
+	rows, err := s.db.Read().QueryContext(ctx, `SELECT n.text FROM agent_notes n JOIN agent_nights g ON g.id = ?
+		WHERE n.state = 'settled' AND n.written_by = 'agent' AND n.created_at >= g.started_at AND n.created_at <= g.ended_at
+		ORDER BY n.seen DESC, n.id LIMIT 10`, night)
+	if err != nil {
+		return nil, fmt.Errorf("notebook: learned: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var t string
+		if err := rows.Scan(&t); err != nil {
+			return nil, fmt.Errorf("notebook: learned: %w", err)
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
 // Names is what the subjects and the sources of the notes are called now, by "kind:ref": a host's
 // name, a check's after its host's, a knowledge entry's title. What is gone is not in it.
 func (s *Store) Names(ctx context.Context) (map[string]string, error) {

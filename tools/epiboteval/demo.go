@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -182,13 +183,13 @@ func freePort() (int, error) {
 
 // startDemo runs `epiak demo --months 1` on a free port and waits until it answers. Its memory is
 // capped, as the brief asks, so several fit on the lab at once.
-func startDemo(ctx context.Context, bin string) (*demo, error) {
+func startDemo(ctx context.Context, bin string, months int) (*demo, error) {
 	port, err := freePort()
 	if err != nil {
 		return nil, err
 	}
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
-	cmd := exec.Command(bin, "demo", "--months", "1", "--listen", addr)
+	cmd := exec.Command(bin, "demo", "--months", strconv.Itoa(months), "--listen", addr)
 	cmd.Env = append(os.Environ(), "GOMEMLIMIT=600MiB")
 	tail := &tailBuffer{}
 	cmd.Stderr = tail
@@ -310,11 +311,97 @@ func setup(admin *api, pass string, wasm []byte, provider providerConf, steps []
 			if err := makeDrafts(admin, pass); err != nil {
 				return err
 			}
+		case "learn":
+			if err := learn(admin); err != nil {
+				return err
+			}
 		default:
 			return fmt.Errorf("unknown setup step %q", s)
 		}
 	}
 	return nil
+}
+
+// learn turns the learning mode on (spec 115), has Epibot study the installation and confirms every
+// note, as an operator would who reads them: what the questions then have is a notebook in use.
+func learn(admin *api) error {
+	tag, err := admin.etag("/api/v1/settings/agent-learning")
+	if err != nil {
+		return err
+	}
+	if _, _, err := admin.send(http.MethodPut, "/api/v1/settings/agent-learning", learningOn, map[string]string{"If-Match": tag}); err != nil {
+		return err
+	}
+	if _, _, err := admin.send(http.MethodPost, "/api/v1/agent/nights", nil, nil); err != nil {
+		return err
+	}
+	for end := time.Now().Add(3 * time.Minute); ; time.Sleep(time.Second) {
+		var v struct {
+			Nights []struct{ State, Why string }
+		}
+		if err := readInto(admin, "/api/v1/agent/nights", &v); err != nil {
+			return err
+		}
+		if len(v.Nights) > 0 {
+			if v.Nights[0].State != "done" {
+				return fmt.Errorf("the study ended %s: %s", v.Nights[0].State, v.Nights[0].Why)
+			}
+			break
+		}
+		if time.Now().After(end) {
+			return errors.New("the study did not end in 3 minutes")
+		}
+	}
+	var v struct {
+		Notes []struct{ ID int64 }
+	}
+	if err := readInto(admin, "/api/v1/agent/notes", &v); err != nil {
+		return err
+	}
+	if len(v.Notes) == 0 { // a round with an empty notebook compares nothing
+		return errors.New("the study wrote no note")
+	}
+	for _, n := range v.Notes {
+		if _, _, err := admin.send(http.MethodPost, fmt.Sprintf("/api/v1/agent/notes/%d/confirm", n.ID), nil, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var learningOn = map[string]any{"enabled": true, "hour": 3, "weekday": 0, "max_tokens": 200000, "guidance": ""}
+
+// writeNotes turns the mode on and puts notes in the notebook, each settled at once: it tells what a
+// notebook does for an answer apart from how well a model studies.
+func writeNotes(admin *api, raw []byte) error {
+	var notes []map[string]any
+	if err := json.Unmarshal(raw, &notes); err != nil {
+		return err
+	}
+	tag, err := admin.etag("/api/v1/settings/agent-learning")
+	if err != nil {
+		return err
+	}
+	if _, _, err := admin.send(http.MethodPut, "/api/v1/settings/agent-learning", learningOn, map[string]string{"If-Match": tag}); err != nil {
+		return err
+	}
+	for _, n := range notes {
+		if _, _, err := admin.send(http.MethodPost, "/api/v1/agent/notes", n, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func readInto(c *api, path string, v any) error {
+	st, _, raw, err := c.do(http.MethodGet, path, nil, nil)
+	if err != nil {
+		return err
+	}
+	if st != http.StatusOK {
+		return fmt.Errorf("GET %s: %d %s", path, st, cut(string(raw), 160))
+	}
+	return json.Unmarshal(raw, v)
 }
 
 // reviewDrafts are the six drafts of the review queue: four resolutions with a fix, one without,

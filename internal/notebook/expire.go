@@ -7,8 +7,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
+	"slices"
 	"time"
+	"unicode/utf8"
 )
 
 // Rules of age (FR-005), in days of the installation's zone.
@@ -102,19 +103,30 @@ func dueTwice(n *Note, now time.Time, loc *time.Location) bool {
 	return !now.Before(end.Add(2 * time.Duration(n.EveryS) * time.Second))
 }
 
-// Settled returns the settled notes of these subjects and of the installation that fit in limit
-// bytes of text: pinned first, then the most seen, then the most recently seen. One that does not
-// fit is passed over for the next.
-func (s *Store) Settled(ctx context.Context, subjects []string, limit int) ([]Note, error) {
-	args := []any{Installation}
-	for _, sub := range subjects {
-		args = append(args, sub)
-	}
-	notes, err := load(ctx, s.db.Read(), `WHERE state = 'settled' AND subject IN (?`+strings.Repeat(", ?", len(subjects))+`)`,
-		`pinned DESC, seen DESC, last_seen DESC, id`, args...)
+// Settled returns the settled notes that fit in limit bytes of text, what bears most on a question
+// first: the ones of these subjects, then the ones that share words with the question, then the rest.
+// People ask about jellyfin and not about the host it runs on, so a notebook that fits goes whole
+// (#463). Between equals: the team's, pinned, about the installation, the most seen and the most
+// recent. One that does not fit is passed over for the next.
+func (s *Store) Settled(ctx context.Context, subjects []string, question string, limit int) ([]Note, error) {
+	notes, err := load(ctx, s.db.Read(), `WHERE state = 'settled'`,
+		`(written_by = 'person' OR confirmed_by IS NOT NULL) DESC, pinned DESC, subject = 'installation' DESC, seen DESC, last_seen DESC, id`)
 	if err != nil {
 		return nil, err
 	}
+	asked := telling(question)
+	bears := make(map[int64]int, len(notes))
+	for _, n := range notes {
+		for w := range telling(n.Subject + " " + n.Text) {
+			if asked[w] {
+				bears[n.ID]++
+			}
+		}
+		if slices.Contains(subjects, n.Subject) {
+			bears[n.ID] += 1000
+		}
+	}
+	slices.SortStableFunc(notes, func(a, b Note) int { return bears[b.ID] - bears[a.ID] })
 	out := []Note{}
 	used := 0
 	for _, n := range notes {
@@ -124,4 +136,15 @@ func (s *Store) Settled(ctx context.Context, subjects []string, limit int) ([]No
 		}
 	}
 	return out, nil
+}
+
+// telling are the words of a text long enough to say what it is about.
+func telling(text string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range words(text) {
+		if utf8.RuneCountInString(w) >= 4 {
+			out[w] = true
+		}
+	}
+	return out
 }

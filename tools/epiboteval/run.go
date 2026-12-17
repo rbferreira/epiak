@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -37,6 +38,9 @@ type Config struct {
 	Provider providerConf
 	Wait     time.Duration
 	Oracle   map[string][]Step // when set, the steps of each case stand in for the model
+	Months   int               // of history in the demo
+	Learn    bool              // Epibot studies the installation first (spec 115)
+	Notes    []byte            // the notes to put in the notebook, as JSON: they stand in for a study
 	Idle     time.Duration     // a pause before the second snapshot: with it, a run shows what the demo does by itself
 }
 
@@ -49,7 +53,7 @@ func runOne(ctx context.Context, cfg Config, cs Case, run int) (res Result) {
 		res.Failed = append(res.Failed, "error: "+res.Error)
 		return res
 	}
-	d, err := startDemo(ctx, cfg.Epiak)
+	d, err := startDemo(ctx, cfg.Epiak, max(cfg.Months, 1))
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -58,7 +62,14 @@ func runOne(ctx context.Context, cfg Config, cs Case, run int) (res Result) {
 	if err := admin.login("admin", d.password); err != nil {
 		return fail("%v", err)
 	}
-	if err := setup(admin, d.password, cfg.Wasm, cfg.Provider, cs.Setup); err != nil {
+	steps := cs.Setup
+	if cfg.Learn {
+		steps = append(slices.Clone(steps), "learn")
+	}
+	if err = setup(admin, d.password, cfg.Wasm, cfg.Provider, steps); err == nil && cfg.Notes != nil {
+		err = writeNotes(admin, cfg.Notes)
+	}
+	if err != nil {
 		return fail("setup: %v", err)
 	}
 	if err := inPortuguese(admin); err != nil {
