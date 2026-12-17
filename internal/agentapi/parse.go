@@ -22,7 +22,19 @@ var (
 	ErrTooLong        = errors.New("agentapi: a text is over its limit")
 	ErrTooMany        = errors.New("agentapi: too many facts or commands")
 	ErrBadCommand     = errors.New("agentapi: a command must be one line with no NUL")
+	ErrBadOp          = errors.New("agentapi: an operation is none of add, join, correct, archive")
 )
+
+// Refused says whether err is one of ParseOut's refusals: the plugin answered, and what it answered
+// cannot be used.
+func Refused(err error) bool {
+	for _, e := range []error{ErrTooLarge, ErrNotJSON, ErrUnknownField, ErrNoAnswer, ErrSeveralAnswers, ErrEmpty, ErrTooLong, ErrTooMany, ErrBadCommand, ErrBadOp} {
+		if errors.Is(err, e) {
+			return true
+		}
+	}
+	return false
+}
 
 // ParseOut reads a plugin's answer: one JSON object of at most MaxOutBytes, holding exactly one
 // kind of answer and no field Epiak does not know. Every text loses its surrounding white space
@@ -46,7 +58,7 @@ func ParseOut(raw []byte) (Out, error) {
 		return Out{}, ErrNotJSON
 	}
 	set := 0
-	for _, one := range []bool{out.AskModel != nil, out.Say != nil, out.Consult != nil, out.Run != nil, out.Propose != nil, out.End != nil} {
+	for _, one := range []bool{out.AskModel != nil, out.Say != nil, out.Consult != nil, out.Run != nil, out.Propose != nil, out.End != nil, out.Study != nil} {
 		if one {
 			set++
 		}
@@ -71,6 +83,8 @@ func ParseOut(raw []byte) (Out, error) {
 		err = out.Propose.clean()
 	case out.End != nil:
 		err = out.End.clean()
+	case out.Study != nil:
+		err = out.Study.clean()
 	}
 	if err != nil {
 		return Out{}, err
@@ -241,6 +255,39 @@ func (p *Propose) clean() error {
 	}
 	if p.Risk, err = clipText(p.Risk, MaxReason); err != nil {
 		return err
+	}
+	return nil
+}
+
+// clean holds a study answer to its limits. Whether a note, a subject or a source exists, and what a
+// text says, is the notebook's to judge, one operation at a time.
+func (s *StudyOut) clean() error {
+	if len(s.Ops) > MaxStudyOps {
+		return ErrTooMany
+	}
+	for i := range s.Ops {
+		op := &s.Ops[i]
+		switch op.Do {
+		case "add", "join", "correct", "archive":
+		default:
+			return ErrBadOp
+		}
+		if len(op.Notes) > MaxNoteIDs || len(op.Sources) > MaxOpSources {
+			return ErrTooMany
+		}
+		var err error
+		if op.Text, err = clipText(op.Text, MaxNoteText); err != nil {
+			return err
+		}
+		words := []*string{&op.Subject, &op.Kind}
+		for j := range op.Sources {
+			words = append(words, &op.Sources[j].Kind, &op.Sources[j].Ref, &op.Sources[j].Day)
+		}
+		for _, w := range words {
+			if *w, err = clipText(*w, MaxNoteWord); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

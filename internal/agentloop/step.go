@@ -173,6 +173,7 @@ func (st *stepper) run(ctx context.Context) string {
 			st.s.logf("the incident's context could not be built", "incident", conv.Subject.Incident, "err", err)
 		}
 	}
+	st.notes(ctx)
 	st.lookAhead(ctx)
 	var model *agentapi.ModelReply
 	for {
@@ -252,6 +253,8 @@ func (st *stepper) run(ctx context.Context) string {
 		case out.End != nil:
 			st.s.logf("the agent ended a step", "conversation", st.id)
 			return NoteEnded
+		case out.Study != nil: // a night's answer has no place in a conversation
+			return NotePluginUnreadable
 		}
 	}
 }
@@ -369,7 +372,7 @@ func (st *stepper) askModel(ctx context.Context, a *agentapi.AskModel) (*agentap
 		return nil, NotePluginUnreadable
 	}
 	st.asks++
-	text, tin, tout, err := st.s.Models.Ask(withTrigger(ctx, st.p.Name), ai.Agent, a.System, a.User, a.Schema, st.conv.Subject.Incident)
+	text, tin, tout, err := st.s.Models.Ask(WithTrigger(ctx, st.p.Name), ai.Agent, a.System, a.User, a.Schema, st.conv.Subject.Incident)
 	st.tokIn += tin
 	st.tokOut += tout
 	switch {

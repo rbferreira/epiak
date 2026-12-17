@@ -390,6 +390,17 @@ pelos nomes que ela lê). Dois tipos de turno são novos em `history`: `epiak`, 
 (uma resposta devolvida porque nada foi consultado, ou porque prometeu uma mudança e não pediu
 nenhuma), e o turno de uma consulta com `plan`, que diz em que pé está uma mudança que você pediu.
 
+**Estudar à noite** (spec 115, opcional). Declare com `Studies: true` em
+`AgentInfo`; sem isso o Epiak não oferece o Modo Aprender. O lugar `study` vem com `study`: `material` (o JSON de
+alguns assuntos do histórico da instalação, cercado como dado), `kind` (`night` ou `general`),
+`guidance` (as palavras do administrador) e os limites `max_ops`, `max_per_subject`, `max_text`. A
+resposta é `study` com `ops`, no máximo 40 operações no caderno (`add`, `join`, `correct`, `archive`:
+os campos de `pluginkit.AgentNoteOp`), nenhuma quando não há o que aprender, e nenhuma prosa;
+antes, `ask_model`, como nos outros lugares. O Epiak confere cada operação e recusa, uma de cada
+vez, uma fonte que aquele pedido não deu e um texto que manda alguém fazer algo. Um plugin que
+responde ao lugar com outra coisa não sabe estudar, e o Epiak diz isso; continua um bom agente nos
+outros dois lugares.
+
 **Fazer coisas.** Duas consultas alcançam tudo o que o papel da pessoa permite. `find_action` recebe as
 palavras dela e devolve as ações com seus argumentos; `do_action` pede uma, sobre um objeto ou vários.
 Uma leitura é respondida na hora. O resto vira um plano: o passo termina, a pessoa decide num cartão e,

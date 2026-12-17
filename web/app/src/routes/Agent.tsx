@@ -157,6 +157,9 @@ function Chat({ info, id }: { info: AgentInfo; id: number | null }) {
           <Link to="/conversations?new=1" className={`${s.secondary} ${s.new}`}>
             {t("agent.new")}
           </Link>
+          <Link to="/conversations/notes" className={`${s.quiet} ${s.new}`}>
+            {t("learning.title", { name })}
+          </Link>
           {groups.map((g) => (
             <div key={g.key}>
               <h2>{t("agent.group_" + g.key)}</h2>

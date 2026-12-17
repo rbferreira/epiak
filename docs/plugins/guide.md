@@ -383,6 +383,17 @@ by the names they read). Two kinds of turn are new in `history`: `epiak`, Epiak 
 answer sent back because nothing was looked up, or because it promised a change and asked for none),
 and a tool's turn with `plan`, where a change you asked for stands now.
 
+**Studying at night** (spec 115, optional). Declare it with `Studies: true` in `AgentInfo`; without it
+Epiak does not offer the learning mode. Place `study` comes with `study`: `material` (the JSON of
+some subjects of the installation's history, fenced as data), `kind` (`night` or `general`),
+`guidance` (the administrator's words) and the limits `max_ops`, `max_per_subject`, `max_text`. The
+answer is `study` with `ops`, at most 40 operations on the notebook (`add`, `join`, `correct`,
+`archive`: the fields of `pluginkit.AgentNoteOp`), none when there is nothing to learn, and no
+prose; `ask_model` first, as in the other places. Epiak checks every operation and refuses, one at a
+time, a source that request did not give and a text that tells anybody what to do. A plugin that
+answers the place with anything else cannot study, and Epiak says so; it stays a good agent for the
+other two places.
+
 **Doing things.** Two tools reach everything the person's role allows. `find_action` takes their words
 and gives the actions with their arguments; `do_action` asks for one, on one object or many. A reading
 is answered at once. Anything else becomes a plan: the step ends, the person decides on a card, and

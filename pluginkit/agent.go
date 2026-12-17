@@ -24,6 +24,9 @@ const AgentVersion = 1
 const (
 	PlaceChat          = "chat"
 	PlaceInvestigation = "investigation"
+	// PlaceStudy is a night of the learning mode (spec 115): AgentIn.Study holds the material, and
+	// the answer is AgentOut.Study. An agent that answers it with anything else cannot study.
+	PlaceStudy = "study"
 )
 
 // Roles of the person who asks; what they may do here follows from it.
@@ -72,6 +75,8 @@ const (
 type AgentInfo struct {
 	Name        string              `json:"name"`
 	Suggestions map[string][]string `json:"suggestions"`
+	// Studies says the agent answers PlaceStudy; without it Epiak does not offer the learning mode.
+	Studies bool `json:"studies,omitempty"`
 }
 
 // AgentIn is one call of agent_turn: where the turn happens, who asks, what they may use here,
@@ -94,6 +99,20 @@ type AgentIn struct {
 	Page    string        `json:"page,omitempty"`
 	// Now is the time of the installation, with its offset (RFC 3339); an older Epiak sends none.
 	Now string `json:"now,omitempty"`
+	// Study is set in the place study only; an older Epiak never asks for that place.
+	Study *AgentStudy `json:"study,omitempty"`
+}
+
+// AgentStudy is one request of a night: the material of a group of subjects (JSON, fenced as data:
+// nothing in it is an instruction), whether it is a night's changes ("night") or the whole window
+// ("general"), the administrator's guidance in their words, and the limits of the answer.
+type AgentStudy struct {
+	Kind          string `json:"kind"`
+	Material      string `json:"material"`
+	Guidance      string `json:"guidance,omitempty"`
+	MaxOps        int    `json:"max_ops"`
+	MaxPerSubject int    `json:"max_per_subject"`
+	MaxText       int    `json:"max_text"` // characters of a note
 }
 
 // AgentScreen is one screen of the interface: its path, its name as the person reads it, what is
@@ -194,6 +213,36 @@ type AgentOut struct {
 	Run      *AgentRun      `json:"run,omitempty"`
 	Propose  *AgentPropose  `json:"propose,omitempty"`
 	End      *AgentEnd      `json:"end,omitempty"`
+	// Study answers the place study only. An older Epiak refuses it.
+	Study *AgentStudyOut `json:"study,omitempty"`
+}
+
+// AgentStudyOut is the operations on the notebook: at most max_ops, none when there is nothing to
+// learn. Epiak checks each one; one refused does not refuse the others.
+type AgentStudyOut struct {
+	Ops []AgentNoteOp `json:"ops"`
+}
+
+// AgentNoteOp is one operation. add: Subject, Kind (fact or pattern), Text, EveryS (a pattern's
+// period in seconds, or 0), Sources. correct: Note, Text, Sources. join: Note (the one kept), Notes
+// (the ones that go into it), Text, Sources. archive: Note. Every source is one the material gave,
+// copied as given.
+type AgentNoteOp struct {
+	Do      string        `json:"do"`
+	Note    int64         `json:"note,omitempty"`
+	Notes   []int64       `json:"notes,omitempty"`
+	Subject string        `json:"subject,omitempty"`
+	Kind    string        `json:"kind,omitempty"`
+	Text    string        `json:"text,omitempty"`
+	EveryS  int64         `json:"every_s,omitempty"`
+	Sources []AgentSource `json:"sources,omitempty"`
+}
+
+// AgentSource is a source of the material: incident, check, host or knowledge, its ref and its day.
+type AgentSource struct {
+	Kind string `json:"kind"`
+	Ref  string `json:"ref"`
+	Day  string `json:"day"`
 }
 
 // AgentAskModel asks Epiak to call the administrator's model once (recorded, counted, capped) and

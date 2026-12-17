@@ -19,7 +19,9 @@ import (
 	"github.com/rbferreira/epiak/internal/chat"
 	"github.com/rbferreira/epiak/internal/db"
 	"github.com/rbferreira/epiak/internal/i18n"
+	"github.com/rbferreira/epiak/internal/notebook"
 	"github.com/rbferreira/epiak/internal/plans"
+	"github.com/rbferreira/epiak/internal/study"
 )
 
 // testAgent is the agent plugin of the API tests: off until a test turns it on, and answering each
@@ -78,6 +80,13 @@ func wireAgent(a *API, cat *i18n.Catalog) *testAgent {
 	a.Agent.Tools = NewAgentTools(a, cat)
 	a.Plans = plans.New(a.DB, a.Clock, a.PlanCaller(), a.PlanEvents()) // spec 114
 	a.Agent.Plans = a
+	a.Learnings = &study.LearningStore{DB: a.DB, Clock: a.Clock} // spec 115
+	a.Study = &study.Night{DB: a.DB, Notebook: notebook.New(a.DB, a.Clock, func() *time.Location { return time.UTC }), Brains: ta,
+		Learning: a.Learnings.Get, Clock: a.Clock, Loc: func() *time.Location { return time.UTC }, Wake: make(chan struct{}, 1),
+		Changed: func() { a.publish(StudyEvent, nil) },
+		Ask: func(context.Context, string, string, json.RawMessage) (string, int, int, error) {
+			return "{}", 5, 5, nil
+		}}
 	return ta
 }
 

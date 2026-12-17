@@ -191,6 +191,10 @@
   {
    "action": "POST /auth/reauth",
    "why": "sign-in"
+  },
+  {
+   "action": "GET /agent/nights/preview",
+   "why": "its own conversations, cards and repairs"
   }
  ],
  "pairs": [
@@ -5656,6 +5660,170 @@
     "resetar 2fa de usuario",
     "tirar autenticacao de dois fatores de alguem",
     "zerar two factor de outro"
+   ]
+  },
+  {
+   "action": "DELETE /agent/notes/{id}",
+   "risk": "alone",
+   "object": {
+    "get": "GET /agent/notes",
+    "by": "id"
+   },
+   "en": "Delete a note of Epibot's notebook for good.",
+   "pt": "Apague de vez uma nota do caderno do Epibot.",
+   "words": [
+    "apagar nota do epibot",
+    "delete epibot note",
+    "delete learned note",
+    "esquecer isso",
+    "esqueça o que aprendeu",
+    "forget this",
+    "forget what you learned",
+    "remover nota do caderno"
+   ]
+  },
+  {
+   "action": "GET /agent/nights",
+   "risk": "read",
+   "en": "List the nights Epibot studied, what each wrote and when the next one is.",
+   "pt": "Liste as noites em que o Epibot estudou, o que cada uma escreveu e quando é a próxima.",
+   "words": [
+    "did you study",
+    "estudos do epibot",
+    "last study",
+    "learning nights",
+    "modo aprender",
+    "noites de estudo",
+    "próximo estudo",
+    "quando você estuda",
+    "study history",
+    "você estudou"
+   ]
+  },
+  {
+   "action": "GET /agent/notes",
+   "risk": "read",
+   "en": "List what Epibot learned by itself about this installation, note by note.",
+   "pt": "Liste o que o Epibot aprendeu sozinho sobre esta instalação, nota por nota.",
+   "words": [
+    "caderno do epibot",
+    "epibot notes",
+    "learned notes",
+    "notas do epibot",
+    "notebook",
+    "o que você aprendeu",
+    "o que você sabe",
+    "what did you learn",
+    "what do you know"
+   ]
+  },
+  {
+   "action": "PATCH /agent/notes/{id}",
+   "risk": "change",
+   "object": {
+    "get": "GET /agent/notes",
+    "by": "id"
+   },
+   "en": "Change the text of a note of Epibot's notebook, or pin it so no night changes it.",
+   "pt": "Mude o texto de uma nota do caderno do Epibot ou fixe a nota para nenhuma noite alterar.",
+   "words": [
+    "correct a learned note",
+    "corrigir nota do epibot",
+    "edit epibot note",
+    "editar nota do caderno",
+    "fixar nota",
+    "pin note",
+    "unpin note"
+   ]
+  },
+  {
+   "action": "POST /agent/nights",
+   "risk": "alone",
+   "en": "Make Epibot study the whole installation now, outside its schedule.",
+   "pt": "Faça o Epibot estudar a instalação inteira agora, fora do horário.",
+   "words": [
+    "aprenda agora",
+    "estudar agora",
+    "estude agora",
+    "learn now",
+    "run a study",
+    "study now"
+   ]
+  },
+  {
+   "action": "POST /agent/nights/{id}/undo",
+   "risk": "change",
+   "object": {
+    "get": "GET /agent/nights",
+    "by": "id"
+   },
+   "en": "Put Epibot's notebook back as it was before its last night.",
+   "pt": "Volte o caderno do Epibot para como estava antes da última noite.",
+   "words": [
+    "desfazer a noite",
+    "desfazer estudo",
+    "undo last night",
+    "undo the study"
+   ]
+  },
+  {
+   "action": "POST /agent/notes",
+   "risk": "change",
+   "en": "Write a note in Epibot's notebook about a host, a check, a label or the whole installation.",
+   "pt": "Escreva uma nota no caderno do Epibot sobre um host, uma checagem, uma label ou a instalação inteira.",
+   "words": [
+    "anote que",
+    "aprenda que",
+    "learn that",
+    "lembre que",
+    "note that",
+    "remember that",
+    "write epibot note"
+   ]
+  },
+  {
+   "action": "POST /agent/notes/{id}/confirm",
+   "risk": "change",
+   "object": {
+    "get": "GET /agent/notes",
+    "by": "id"
+   },
+   "en": "Confirm a note Epibot wrote and still watches, so it counts in conversations.",
+   "pt": "Confirme uma nota que o Epibot escreveu e ainda observa, para valer nas conversas.",
+   "words": [
+    "confirm learned note",
+    "confirmar nota do epibot",
+    "isso está certo",
+    "that note is right"
+   ]
+  },
+  {
+   "action": "GET /settings/agent-learning",
+   "risk": "read",
+   "en": "Show the settings of Epibot's learning mode: on or off, the hour, the day and the limits.",
+   "pt": "Mostre os ajustes do Modo Aprender do Epibot: ligado ou não, a hora, o dia e os limites.",
+   "words": [
+    "ajustes do modo aprender",
+    "is learning on",
+    "learning mode settings",
+    "learning settings",
+    "modo aprender ligado"
+   ]
+  },
+  {
+   "action": "PUT /settings/agent-learning",
+   "risk": "alone",
+   "en": "Turn Epibot's learning mode on or off, or change its hour, its day, its limit and its guidance.",
+   "pt": "Ligue ou desligue o Modo Aprender do Epibot, ou mude a hora, o dia, o limite e a orientação.",
+   "words": [
+    "change study hour",
+    "desligar modo aprender",
+    "ligar modo aprender",
+    "mudar hora do estudo",
+    "parar de aprender",
+    "stop learning",
+    "turn off learning mode",
+    "turn on learning mode"
    ]
   }
  ]

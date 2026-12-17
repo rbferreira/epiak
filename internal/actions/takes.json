@@ -5,6 +5,10 @@
  "GET /agent-updates": {
   "limit": "min 1; max 1000"
  },
+ "GET /agent/notes": {
+  "state": "one of tentative, settled, archived; left out gives the first two",
+  "subject": "host:NAME, check:ID, label:KEY=VALUE or installation"
+ },
  "GET /ai/features/{feature}/preview": {
   "raw_metrics": "query boolean: true or 1 means true, any other non-empty value false; omitted uses the feature's stored setting"
  },
@@ -113,6 +117,10 @@
  },
  "GET /tokens": {
   "all": "query parameter; only the exact string \"true\" triggers everyone's tokens and requires admin permission; any other value or omission lists only the caller's own tokens"
+ },
+ "PATCH /agent/notes/{id}": {
+  "text": "max length 300, on one line; give it or pinned, not both",
+  "pinned": "true keeps every night from changing it; give it or text, not both"
  },
  "PATCH /alert-rules/{id}": {
   "enabled": "true enables the alert rule; false disables it, so it is not evaluated. Omitted on create defaults to enabled",
@@ -324,6 +332,11 @@
   "language": "one of en, pt-BR",
   "role": "one of admin, operator, viewer",
   "utc": "true shows times in UTC on screen; false does not"
+ },
+ "POST /agent/notes": {
+  "subject": "host:NAME, check:ID, label:KEY=VALUE or installation",
+  "kind": "one of fact, pattern",
+  "text": "max length 300, on one line; says what happens and never what to do"
  },
  "POST /ai/host-accesses": {
   "hosts": "the list of host names the access reaches, e.g. [\"web1\"]",
@@ -704,6 +717,14 @@
  "PUT /routing": {
   "rules": "the whole list of rules, as GET /routing gives it; what is left out is taken away",
   "schedules": "the whole list of schedules, as GET /routing gives it; what is left out is taken away"
+ },
+ "PUT /settings/agent-learning": {
+  "enabled": "boolean",
+  "hour": "min 0; max 23; in Epiak's time zone",
+  "weekday": "min 0; max 6; of the general study; Sunday is 0",
+  "max_tokens": "min 10000; max 2000000; of one night",
+  "guidance": "max length 2000; what the administrator asks it to look at",
+  "version": "the version the reading of these settings gave"
  },
  "PUT /settings/backup-offsite": {
   "kind": "one of none, s3, sftp",

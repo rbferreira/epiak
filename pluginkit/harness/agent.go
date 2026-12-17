@@ -125,13 +125,16 @@ func RunTurn(ctx context.Context, wasm []byte, in pluginkit.AgentIn, opt Options
 		return out, rep.Problems
 	}
 	set := 0
-	for _, one := range []bool{out.AskModel != nil, out.Say != nil, out.Consult != nil, out.Run != nil, out.Propose != nil, out.End != nil} {
+	for _, one := range []bool{out.AskModel != nil, out.Say != nil, out.Consult != nil, out.Run != nil, out.Propose != nil, out.End != nil, out.Study != nil} {
 		if one {
 			set++
 		}
 	}
 	if set != 1 {
-		rep.add("agent_turn", "the answer holds %d kinds of answer; exactly one of ask_model, say, consult, run, propose, end", set)
+		rep.add("agent_turn", "the answer holds %d kinds of answer; exactly one of ask_model, say, consult, run, propose, end, study", set)
+	}
+	if out.Study != nil && len(out.Study.Ops) > 40 {
+		rep.add("agent_turn", "the study answer holds %d operations; at most 40", len(out.Study.Ops))
 	}
 	return out, rep.Problems
 }

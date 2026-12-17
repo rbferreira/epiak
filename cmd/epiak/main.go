@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -61,6 +62,7 @@ import (
 	"github.com/rbferreira/epiak/internal/investigate"
 	"github.com/rbferreira/epiak/internal/knowledge"
 	"github.com/rbferreira/epiak/internal/lifecycle"
+	"github.com/rbferreira/epiak/internal/notebook"
 	"github.com/rbferreira/epiak/internal/notify"
 	"github.com/rbferreira/epiak/internal/offsite"
 	"github.com/rbferreira/epiak/internal/oomwhere"
@@ -79,6 +81,7 @@ import (
 	"github.com/rbferreira/epiak/internal/settings"
 	"github.com/rbferreira/epiak/internal/statuspages"
 	tsstore "github.com/rbferreira/epiak/internal/store"
+	"github.com/rbferreira/epiak/internal/study"
 	"github.com/rbferreira/epiak/internal/targets"
 	"github.com/rbferreira/epiak/internal/thresholds"
 	"github.com/rbferreira/epiak/internal/tlscert"
@@ -956,6 +959,27 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	conversations := chat.New(database, clk)
 	agentLoop := &agentloop.Service{Store: conversations, Brains: brains, Models: agentModels, Hosts: &agentloop.HostBridge{Inv: investigations},
 		Words: catalog, Audit: auditLog, Log: log, Context: incidentContext}
+	// Spec 115: Epibot studies at night into a notebook of its own, and a conversation reads what
+	// settled, while an administrator has it on.
+	notes := notebook.New(database, clk, location)
+	learnings := &study.LearningStore{DB: database, Clock: clk}
+	nights := &study.Night{DB: database, Notebook: notes, Brains: brains, CapReached: aiStore.CapReachedNow, Learning: learnings.Get,
+		Clock: clk, Loc: location, Wake: make(chan struct{}, 1), Changed: func() { hub.Publish(events.Event{Type: api.StudyEvent}) },
+		Lang: func(ctx context.Context) string { return knowledge.InstallationLanguage(ctx, database) },
+		FeatureOn: func(ctx context.Context) bool {
+			f, err := aiStore.Feature(ctx, ai.Agent)
+			return err == nil && f.Enabled
+		},
+		Ask: func(ctx context.Context, system, user string, schema json.RawMessage) (string, int, int, error) {
+			return agentModels.Ask(agentloop.WithTrigger(ctx, study.Trigger), ai.Agent, system, user, schema, 0)
+		}}
+	agentLoop.Notes = func(ctx context.Context, incident int64, host, page, words string) (string, error) {
+		if l, err := learnings.Get(ctx); err != nil || !l.Enabled {
+			return "", err
+		}
+		return study.Notes(ctx, database, notes, incident, host, page, words)
+	}
+	goBackground(func(ctx context.Context) { nights.Keep(ctx, log) })
 	if n, err := agentLoop.Recover(ctx); err != nil {
 		log.Error("clearing the conversations a restart left working failed", "err", err)
 	} else if n > 0 {
@@ -1084,7 +1108,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 			}
 		},
 		Config: &configio.Service{DB: database, Targets: targetStore, Settings: store, Inventory: inv, Windows: windows,
-			Thresholds: thresholdStore, Channels: channels, Proxmox: clusters, Coolify: coolStore, Plugins: plugStore, HostPackages: hostPackages(pkgs), AI: aiStore, Offsite: offsiteStore, HealthReport: healthStore, StatusPages: statusStore, Discovery: discoveryStore},
+			Thresholds: thresholdStore, Channels: channels, Proxmox: clusters, Coolify: coolStore, Plugins: plugStore, HostPackages: hostPackages(pkgs), AI: aiStore, Offsite: offsiteStore, HealthReport: healthStore, Learning: learnings, StatusPages: statusStore, Discovery: discoveryStore},
 		Restart: func() {
 			select {
 			case restart <- struct{}{}:
@@ -1096,7 +1120,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		Knowledge: kstore, Retriever: retriever, Bundles: bundles,
 		Causes: causeStore, CauseWords: causeWords, Watch: watches, AI: aiStore, AIRunner: aiRunner, Assist: assist, Offsite: offsiteStore,
 		HostAccess: hostAccess, Investigations: investigations, Agent: agentLoop, Conversations: conversations,
-		Heartbeat: heartbeats, HealthReports: healthReports,
+		Heartbeat: heartbeats, HealthReports: healthReports, Study: nights, Learnings: learnings,
 		StatusPages: statusStore, StatusLimit: &statuspages.Limiter{Clock: clk},
 		StatusBuilder: &statuspages.Builder{DB: database, Clock: clk, Inventory: inv, States: incidents, Series: engine},
 		RemoteWrite:   &remotewrite.Receiver{Writer: series, Clock: clk}, Traffic: traffic, Discovery: discoveries}

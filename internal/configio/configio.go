@@ -32,6 +32,7 @@ import (
 	"github.com/rbferreira/epiak/internal/proxmox"
 	"github.com/rbferreira/epiak/internal/settings"
 	"github.com/rbferreira/epiak/internal/statuspages"
+	"github.com/rbferreira/epiak/internal/study"
 	"github.com/rbferreira/epiak/internal/targets"
 	"github.com/rbferreira/epiak/internal/thresholds"
 )
@@ -91,6 +92,8 @@ type File struct {
 
 	// Spec 044: the health report and the weekly check-up; left out while both are off.
 	HealthReport *FileHealthReport `yaml:"health_report,omitempty"`
+	// Spec 115: the agent's learning mode; left out while it is as a new installation has it.
+	AgentLearning *FileLearning `yaml:"agent_learning,omitempty"`
 	// Spec 060: routing rules (in order) and on-call schedules (by name).
 	Routing *FileRouting `yaml:"routing,omitempty"`
 }
@@ -226,6 +229,8 @@ type Service struct {
 	StatusPages *statuspages.Store // spec 055; nil leaves the status pages out of the file
 	// HealthReport is the health report's settings (spec 044); nil leaves them out of the file.
 	HealthReport *healthreport.Store
+	// Learning is the learning mode's settings (spec 115); nil leaves them out of the file.
+	Learning *study.LearningStore
 
 	Discovery *discovery.Store // spec 065; nil leaves discovery out of the file
 	// HostPackages are the packages a host's own source can be given (spec 005): "linux".
@@ -340,6 +345,9 @@ func (s *Service) current(ctx context.Context) (*File, error) {
 		return nil, err
 	}
 	if err := s.currentHealthReport(ctx, f); err != nil {
+		return nil, err
+	}
+	if err := s.currentLearning(ctx, f); err != nil {
 		return nil, err
 	}
 	if err := s.currentStatusPages(ctx, f); err != nil {
@@ -517,6 +525,9 @@ func (s *Service) plan(ctx context.Context, raw []byte, removeMissing bool) (*pl
 		return nil, err
 	}
 	if err := s.planHealthReport(ctx, in, cur, p, removeMissing); err != nil { // after the channels it may name
+		return nil, err
+	}
+	if err := s.planLearning(ctx, in, p, removeMissing); err != nil {
 		return nil, err
 	}
 	p.diff.Hash = hashDiff(p.diff, p.versions)

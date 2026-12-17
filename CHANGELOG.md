@@ -7,6 +7,23 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-17
+
+### Added
+
+- **Learning mode: Epibot studies your installation at night.** Once a night, and more widely once a week,
+  it reads what Epiak measured and what your team confirmed, and writes short notes in a notebook of its
+  own: how something usually fails and recovers, what fails together, what was found out. A note enters
+  conversations once its evidence falls on three days or an operator confirms it. Off until an
+  administrator turns it on in Settings › AI, which shows what would be sent first. Error texts, logs,
+  command output and drafts never go. (#448)
+- **What Epibot knows**, beside the conversations: the notes by subject, each with its evidence, to confirm,
+  correct, pin, delete or write, and what each night did, with an undo for the last one. (#448)
+
+### Changed
+
+- The Epibot plugin is 0.3.0. An older one keeps working, without the learning mode. (#448)
+
 ## [0.3.3] - 2026-12-17
 
 ### Fixed
@@ -814,6 +831,7 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
 [Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.9...HEAD
+[0.4.0]: https://github.com/rbferreira/epiak/releases/tag/v0.4.0
 [0.3.3]: https://github.com/rbferreira/epiak/releases/tag/v0.3.3
 [0.3.2]: https://github.com/rbferreira/epiak/releases/tag/v0.3.2
 [0.3.1]: https://github.com/rbferreira/epiak/releases/tag/v0.3.1
