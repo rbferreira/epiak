@@ -121,6 +121,10 @@ type Principal struct {
 	// MustSetUp: the policy requires two-factor of this user, who has not turned it on; the session
 	// reaches only the set-up.
 	MustSetUp bool
+
+	// Agent is the agent whose plan, approved by this person, runs as them (spec 114): the audit
+	// log names both. Empty for everything else.
+	Agent string
 }
 
 // Reauthenticated reports whether a session's re-authentication window is open at now.

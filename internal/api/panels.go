@@ -386,7 +386,10 @@ func panelShows(p auth.Principal) error {
 }
 
 // panelStreams reports whether a panel's event stream may carry an event: a panel with no
-// overview gets nothing but the end of its session.
+// overview gets nothing but the end of its session, and no panel hears of a plan (spec 114).
 func panelStreams(p auth.Principal, e events.Event) bool {
+	if p.Panel != 0 && e.Type == PlanEvent {
+		return false
+	}
 	return p.Panel == 0 || panels.ShowsOverview(p.PanelContent) || e.Type == events.Bye
 }

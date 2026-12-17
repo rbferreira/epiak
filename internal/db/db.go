@@ -138,10 +138,11 @@ var HistoryTables = []string{
 }
 
 // transientTables hold what belongs to one installation as it is now: the notification state of
-// its channels, and the conversations with the agent, which are private to the people of this
-// installation (spec 109). A backup without history leaves them out, and a restore without history
-// never carries them over: the people of the restored configuration may not be the same.
-var transientTables = []string{"deliveries", "incident_messages", "conversation_entries", "conversations"}
+// its channels, and the conversations with the agent and the plans they made, which are private to
+// the people of this installation (spec 109, spec 114). A backup without history leaves them out,
+// and a restore without history never carries them over: the people of the restored configuration
+// may not be the same. Children before parents.
+var transientTables = []string{"deliveries", "incident_messages", "plan_messages", "plan_items", "plans", "conversation_entries", "conversations"}
 
 // historyKept narrows what CopyHistory carries of a history table: a repair proposed in a
 // conversation goes with its conversation, which is not carried.

@@ -414,6 +414,10 @@ type fakeBot struct {
 	updates []tgUpdate
 	acked   chan struct{}
 	nextID  int64
+	// Spec 114: where each message went and its keyboard, by call; the whole of each call.
+	chats   []string
+	markups []string
+	bodies  []map[string]any
 }
 
 func (f *fakeBot) handler(t *testing.T) http.Handler {
@@ -443,7 +447,11 @@ func (f *fakeBot) handler(t *testing.T) http.Handler {
 			}
 		default:
 			f.calls = append(f.calls, method)
-			f.texts = append(f.texts, in["text"].(string))
+			text, _ := in["text"].(string)
+			f.texts = append(f.texts, text)
+			chat, _ := in["chat_id"].(string)
+			markup, _ := json.Marshal(in["reply_markup"])
+			f.chats, f.markups, f.bodies = append(f.chats, chat), append(f.markups, string(markup)), append(f.bodies, in)
 			var reply int64
 			if rp, ok := in["reply_parameters"].(map[string]any); ok {
 				reply = int64(rp["message_id"].(float64))

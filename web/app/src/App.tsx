@@ -20,6 +20,7 @@ import { useMe } from "./api/session";
 import { languages, pickLanguage, setLanguage } from "./i18n";
 import { Crashed, ErrorBoundary } from "./components/ErrorBoundary";
 import { Layout } from "./components/Layout";
+import { rememberPage } from "./components/lastPage";
 import { PerPage } from "./components/PerPage";
 import { Reauth } from "./components/Reauth";
 import { LiveBadge } from "./components/Status";
@@ -128,7 +129,10 @@ function RequireAdmin({ children }: { children: ReactNode }) {
 // Shell is the frame of the signed-in screens. It stays mounted across them, so the event stream
 // is opened once, not at every navigation.
 function Shell() {
-  const { pathname, key } = useLocation();
+  const { pathname, search, key } = useLocation();
+  useEffect(() => {
+    rememberPage(pathname, search);
+  }, [pathname, search]);
   return (
     <RequireUser>
       <LiveProvider onBye={onBye}>

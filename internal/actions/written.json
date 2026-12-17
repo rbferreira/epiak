@@ -1,0 +1,5664 @@
+{
+ "never": [
+  {
+   "action": "GET /backups/{id}/download",
+   "why": "a file or a whole export"
+  },
+  {
+   "action": "GET /config/export",
+   "why": "a file or a whole export"
+  },
+  {
+   "action": "GET /knowledge/export",
+   "why": "a file or a whole export"
+  },
+  {
+   "action": "POST /config/import/apply",
+   "why": "a file or a whole export"
+  },
+  {
+   "action": "POST /config/import/preview",
+   "why": "a file or a whole export"
+  },
+  {
+   "action": "POST /knowledge/import/apply",
+   "why": "a file or a whole export"
+  },
+  {
+   "action": "POST /knowledge/import/preview",
+   "why": "a file or a whole export"
+  },
+  {
+   "action": "POST /plugins",
+   "why": "a file or a whole export"
+  },
+  {
+   "action": "POST /restore",
+   "why": "a file or a whole export"
+  },
+  {
+   "action": "PUT /tls",
+   "why": "a file or a whole export"
+  },
+  {
+   "action": "DELETE /me/sessions/{id}",
+   "why": "a person's own second factor, sessions and pairing"
+  },
+  {
+   "action": "GET /me/sessions",
+   "why": "a person's own second factor, sessions and pairing"
+  },
+  {
+   "action": "GET /me/two-factor",
+   "why": "a person's own second factor, sessions and pairing"
+  },
+  {
+   "action": "GET /users/{id}/sessions",
+   "why": "a person's own second factor, sessions and pairing"
+  },
+  {
+   "action": "POST /me/sessions/end-others",
+   "why": "a person's own second factor, sessions and pairing"
+  },
+  {
+   "action": "POST /me/telegram/link",
+   "why": "a person's own second factor, sessions and pairing"
+  },
+  {
+   "action": "POST /me/two-factor/disable",
+   "why": "a person's own second factor, sessions and pairing"
+  },
+  {
+   "action": "POST /me/two-factor/enable",
+   "why": "a person's own second factor, sessions and pairing"
+  },
+  {
+   "action": "POST /me/two-factor/recovery-codes",
+   "why": "a person's own second factor, sessions and pairing"
+  },
+  {
+   "action": "POST /me/two-factor/setup",
+   "why": "a person's own second factor, sessions and pairing"
+  },
+  {
+   "action": "GET /events",
+   "why": "for a wall panel, a public page or a live stream"
+  },
+  {
+   "action": "GET /panel/charts",
+   "why": "for a wall panel, a public page or a live stream"
+  },
+  {
+   "action": "GET /public/status",
+   "why": "for a wall panel, a public page or a live stream"
+  },
+  {
+   "action": "GET /public/status/{slug}",
+   "why": "for a wall panel, a public page or a live stream"
+  },
+  {
+   "action": "POST /panels/claim",
+   "why": "for a wall panel, a public page or a live stream"
+  },
+  {
+   "action": "DELETE /conversations/{id}",
+   "why": "its own conversations, cards and repairs"
+  },
+  {
+   "action": "GET /agent",
+   "why": "its own conversations, cards and repairs"
+  },
+  {
+   "action": "GET /conversations",
+   "why": "its own conversations, cards and repairs"
+  },
+  {
+   "action": "GET /conversations/{id}",
+   "why": "its own conversations, cards and repairs"
+  },
+  {
+   "action": "POST /ai/host-accesses/{id}/hosts/{host}/approve",
+   "why": "its own conversations, cards and repairs"
+  },
+  {
+   "action": "POST /conversations",
+   "why": "its own conversations, cards and repairs"
+  },
+  {
+   "action": "POST /conversations/{id}/messages",
+   "why": "its own conversations, cards and repairs"
+  },
+  {
+   "action": "POST /conversations/{id}/proposals/{seq}/approve",
+   "why": "its own conversations, cards and repairs"
+  },
+  {
+   "action": "POST /conversations/{id}/proposals/{seq}/reject",
+   "why": "its own conversations, cards and repairs"
+  },
+  {
+   "action": "POST /investigations/{id}/approve",
+   "why": "its own conversations, cards and repairs"
+  },
+  {
+   "action": "POST /investigations/{id}/decline",
+   "why": "its own conversations, cards and repairs"
+  },
+  {
+   "action": "POST /investigations/{id}/rating",
+   "why": "its own conversations, cards and repairs"
+  },
+  {
+   "action": "GET /plans/{id}",
+   "why": "its own conversations, cards and repairs"
+  },
+  {
+   "action": "POST /plans/{id}/decide",
+   "why": "its own conversations, cards and repairs"
+  },
+  {
+   "action": "POST /plans/{id}/stop",
+   "why": "its own conversations, cards and repairs"
+  },
+  {
+   "action": "GET /auth/reauth",
+   "why": "sign-in"
+  },
+  {
+   "action": "POST /auth/login",
+   "why": "sign-in"
+  },
+  {
+   "action": "POST /auth/login/second-factor",
+   "why": "sign-in"
+  },
+  {
+   "action": "POST /auth/logout",
+   "why": "sign-in"
+  },
+  {
+   "action": "POST /auth/password",
+   "why": "sign-in"
+  },
+  {
+   "action": "POST /auth/reauth",
+   "why": "sign-in"
+  }
+ ],
+ "pairs": [
+  {
+   "action": "accept_rewrites",
+   "risk": "change",
+   "en": "Accept the AI rewrites of the review queue's drafts and confirm each entry, from a finished rewriting plan.",
+   "pt": "Aceite as reescritas da IA dos rascunhos da fila de revisão e confirme cada entrada, a partir de um plano de reescrita terminado.",
+   "words": [
+    "accept all rewrites",
+    "accept and confirm drafts",
+    "accept rewrites and confirm",
+    "aceitar as reescritas",
+    "aceitar e confirmar rascunhos",
+    "aceitar reescritas e confirmar",
+    "clear the review queue",
+    "confirm rewritten drafts",
+    "confirmar rascunhos reescritos",
+    "esvaziar a fila de revisão",
+    "fila de revisão",
+    "review queue"
+   ],
+   "calls": [
+    "POST /knowledge/{id}/rewrite/accept",
+    "POST /knowledge/{id}/confirm"
+   ],
+   "fields": [
+    {
+     "name": "plan",
+     "type": "int64"
+    }
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "action": "GET /action-runs",
+   "risk": "read",
+   "en": "List recent action runs, optionally filtered by host, capped at 1000 results.",
+   "pt": "Liste as execuções de ações recentes, filtrando por host se quiser.",
+   "words": [
+    "action executions",
+    "action history",
+    "action runs",
+    "ações automáticas",
+    "ações rodadas no host",
+    "execuções de ações",
+    "histórico de ações",
+    "last runs",
+    "list runs",
+    "listar execuções",
+    "recent executions",
+    "run history",
+    "runs for host",
+    "ver execuções",
+    "últimas execuções"
+   ]
+  },
+  {
+   "action": "GET /action-runs/{id}",
+   "risk": "read",
+   "en": "Show the details of one agent action run, including its current state.",
+   "pt": "Veja os detalhes de uma execução de ação do agente, incluindo o estado atual.",
+   "words": [
+    "action result",
+    "action run details",
+    "action run status",
+    "agent run",
+    "ação executada",
+    "como foi a ação",
+    "detalhes da execução",
+    "estado da ação",
+    "execution details",
+    "execução do agente",
+    "how did the action go",
+    "resultado da ação",
+    "run details",
+    "show run",
+    "ver execução"
+   ]
+  },
+  {
+   "action": "GET /agent-updates",
+   "risk": "read",
+   "en": "List available agent updates, optionally filtered by host, newest first up to a limit.",
+   "pt": "Liste as atualizações de agente disponíveis, podendo filtrar por host e limitar a quantidade.",
+   "words": [
+    "agent list",
+    "agent updates",
+    "agente desatualizado",
+    "atualização disponível",
+    "atualizações do agente",
+    "available agent versions",
+    "host",
+    "host updates",
+    "list agent updates",
+    "listar updates agente",
+    "new agent version",
+    "outdated agents",
+    "pendentes",
+    "pending agent updates",
+    "versões novas do agente"
+   ]
+  },
+  {
+   "action": "GET /agents",
+   "risk": "read",
+   "en": "List all registered agents with their update state and file details.",
+   "pt": "Liste todos os agentes cadastrados com estado de atualização e detalhes dos arquivos.",
+   "words": [
+    "agent update state",
+    "agentes cadastrados",
+    "all agents",
+    "estado dos agentes",
+    "list agents",
+    "list readers",
+    "listar agentes",
+    "listar leitores",
+    "mostrar leitores",
+    "registered agents",
+    "show agents",
+    "show readers",
+    "todos os agentes",
+    "ver agentes",
+    "ver leitores",
+    "view readers"
+   ]
+  },
+  {
+   "action": "POST /agents/update",
+   "risk": "alone",
+   "en": "Update every outdated agent behind the server at once, in two waves.",
+   "pt": "Atualize de uma vez todos os agentes desatualizados do servidor, em duas ondas.",
+   "words": [
+    "agentes desatualizados",
+    "agents behind",
+    "atualizar agentes",
+    "atualizar todos agentes",
+    "atualizar todos os agentes",
+    "atualização em lote",
+    "bulk agent update",
+    "ondas de atualização",
+    "outdated agents",
+    "refresh agents",
+    "update agents",
+    "update all agents",
+    "wave update"
+   ]
+  },
+  {
+   "action": "GET /agents/vantages",
+   "risk": "read",
+   "en": "List every host with an agent and whether it can run checks.",
+   "pt": "Liste os hosts com agente e se podem rodar checagens.",
+   "words": [
+    "agentes conectados",
+    "agents per host",
+    "connected agents",
+    "eligible hosts",
+    "hosts com agente",
+    "hosts running checks",
+    "list agents",
+    "listar agentes",
+    "quem roda checagem",
+    "vantage agents",
+    "vantages"
+   ]
+  },
+  {
+   "action": "GET /ai/cap",
+   "risk": "read",
+   "en": "Show this month's AI token usage against the monthly cap, without changing anything.",
+   "pt": "Veja quanto do limite mensal de tokens de IA já foi usado neste mês.",
+   "words": [
+    "ai usage this month",
+    "cap remaining",
+    "consumo de tokens do mês",
+    "cota de ia",
+    "gasto mensal",
+    "how much ai quota left",
+    "limite de tokens",
+    "limite mensal de tokens",
+    "monthly token cap",
+    "monthly usage",
+    "quanto já gastei de ia",
+    "teto mensal",
+    "token cap",
+    "token spend",
+    "usage this month",
+    "uso do mês"
+   ]
+  },
+  {
+   "action": "PUT /ai/cap",
+   "risk": "alone",
+   "en": "Set the monthly AI token cap, or remove it by sending zero.",
+   "pt": "Defina o limite mensal de tokens da IA; zero remove o limite.",
+   "words": [
+    "ai budget limit",
+    "alterar cota mensal",
+    "cap ai tokens per month",
+    "change monthly limit",
+    "colocar teto de tokens",
+    "configure ai quota",
+    "definir limite de tokens",
+    "limitar tokens por mês",
+    "limite mensal de tokens",
+    "monthly token cap",
+    "orçamento mensal ia",
+    "remove ai cap",
+    "set ai spending limit",
+    "set token cap",
+    "teto de gasto da ia",
+    "tirar limite da ia"
+   ]
+  },
+  {
+   "action": "GET /ai/features",
+   "risk": "read",
+   "en": "List the AI features and which are on.",
+   "pt": "Liste as funções de IA e quais estão ligadas.",
+   "words": [
+    "ai capabilities",
+    "ai features",
+    "assistant capabilities",
+    "available ai features",
+    "funcionalidades do ai",
+    "funções de ia",
+    "ia disponível",
+    "list ai features",
+    "listar recursos ia",
+    "o que a ia faz",
+    "o que o ai faz",
+    "recursos de ia",
+    "recursos do assistente",
+    "what can ai do"
+   ]
+  },
+  {
+   "action": "PUT /ai/features/{feature}",
+   "risk": "alone",
+   "object": {
+    "get": "GET /ai/features",
+    "by": "feature"
+   },
+   "en": "Turn an AI feature on or off, or change its model.",
+   "pt": "Ligue ou desligue uma função de IA, ou troque o modelo dela.",
+   "words": [
+    "alterar ia",
+    "ativar inteligência artificial",
+    "change ai",
+    "change ai feature",
+    "configurar ia",
+    "configurar inteligência artificial",
+    "configure ai",
+    "desligar resumo de incidente",
+    "enable ai feature",
+    "mudar feature de ia",
+    "mudar ia",
+    "switch ai model",
+    "toggle ai",
+    "trocar modelo de ia",
+    "update ai setting",
+    "update ai settings"
+   ]
+  },
+  {
+   "action": "GET /ai/features/{feature}/preview",
+   "risk": "read",
+   "en": "See exactly what an AI feature would send to the model.",
+   "pt": "Veja exatamente o que uma função de IA enviaria ao modelo.",
+   "words": [
+    "ai preview",
+    "como funciona a ia",
+    "dry run feature",
+    "preview ai feature",
+    "preview feature",
+    "prévia do recurso",
+    "prévia ia",
+    "simular recurso ia",
+    "simulate ai capability",
+    "test ai function",
+    "test support data",
+    "testar função inteligência artificial",
+    "testar suporte",
+    "visualizar funcionalidade"
+   ]
+  },
+  {
+   "action": "GET /ai/host-access",
+   "risk": "read",
+   "en": "Show the current host access settings that control how hosts are reached.",
+   "pt": "Mostre as configurações atuais de acesso aos hosts usadas pelo Epiak.",
+   "words": [
+    "access configuration",
+    "acesso aos hosts",
+    "acesso host",
+    "ai host access",
+    "como acessa os hosts",
+    "configurações de acesso",
+    "credenciais dos hosts",
+    "host access settings",
+    "host connection config",
+    "host ia",
+    "how hosts are accessed",
+    "show host access",
+    "ver acesso host"
+   ]
+  },
+  {
+   "action": "PUT /ai/host-access",
+   "risk": "alone",
+   "en": "Turn the AI's access to hosts on or off.",
+   "pt": "Ligue ou desligue o acesso da IA aos hosts.",
+   "words": [
+    "ai investigate hosts",
+    "ativar investigação ia host",
+    "desativar investigação por ia",
+    "desligar host ia",
+    "disable ai investigation",
+    "enable ai host analysis",
+    "enable ai host investigation",
+    "habilitar análise inteligente",
+    "ia investigar host",
+    "ligar ia dos hosts",
+    "mudar investigação inteligente",
+    "senha pra mudar ia",
+    "toggle host ai",
+    "toggle smart host analysis",
+    "turn off host ai",
+    "turn on host ai"
+   ]
+  },
+  {
+   "action": "GET /ai/host-accesses",
+   "risk": "read",
+   "en": "List the accesses the AI has to hosts: user, hosts and mode.",
+   "pt": "Liste os acessos que a IA tem aos hosts: usuário, hosts e modo.",
+   "words": [
+    "acessos aos hosts",
+    "acessos recentes",
+    "como o epiak conecta nos hosts",
+    "credenciais dos hosts",
+    "host access log",
+    "host accesses",
+    "host credentials",
+    "how epiak connects to hosts",
+    "list host access",
+    "listar acessos",
+    "log de host",
+    "quem acessou o host",
+    "recent host accesses",
+    "show accesses",
+    "ver acessos",
+    "who accessed hosts"
+   ]
+  },
+  {
+   "action": "POST /ai/host-accesses",
+   "risk": "alone",
+   "en": "Create a host access credential; automatic repair mode requires password reconfirmation.",
+   "pt": "Crie um acesso ao host; o reparo automático exige confirmar a senha novamente.",
+   "words": [
+    "acesso com reparo automático",
+    "add host credential",
+    "add host login",
+    "adicionar chave ssh",
+    "adicionar credencial host",
+    "auto repair access",
+    "cadastrar credencial de host",
+    "create host access",
+    "criar acesso ao host",
+    "criar acesso host",
+    "new host access",
+    "new ssh credential",
+    "novo acesso host",
+    "novo acesso ssh",
+    "upload private key"
+   ],
+   "secret": [
+    "private_key"
+   ]
+  },
+  {
+   "action": "DELETE /ai/host-accesses/{id}",
+   "risk": "alone",
+   "en": "Delete a host access, removing its configured permissions for that host.",
+   "pt": "Exclua um acesso de host, removendo as permissões configuradas para esse host.",
+   "words": [
+    "apagar acesso ao host",
+    "apagar acesso de host",
+    "delete host access",
+    "erase host access",
+    "excluir acesso de host",
+    "remove host access",
+    "remover acesso",
+    "remover acesso de host",
+    "revoke host access",
+    "tirar acesso do host"
+   ]
+  },
+  {
+   "action": "GET /ai/host-accesses/{id}",
+   "risk": "read",
+   "en": "See one access the AI has to hosts.",
+   "pt": "Veja um acesso que a IA tem aos hosts.",
+   "words": [
+    "access details",
+    "acessar host",
+    "acesso ao host",
+    "consultar acesso",
+    "detalhes de acesso do host",
+    "detalhes do acesso",
+    "host access",
+    "host access details",
+    "show access",
+    "show host access",
+    "ver acesso",
+    "ver acesso do host",
+    "view access",
+    "view host access"
+   ]
+  },
+  {
+   "action": "PUT /ai/host-accesses/{id}",
+   "risk": "alone",
+   "en": "Update an existing host access, changing its user, mode, hosts or key.",
+   "pt": "Altere um acesso a host existente: usuário, modo de reparo, hosts ou chave.",
+   "words": [
+    "alterar acesso a host",
+    "atualizar acesso aos hosts",
+    "atualizar acesso host",
+    "change access key",
+    "change access user",
+    "change host access",
+    "edit host access",
+    "edit ssh access",
+    "editar acesso host",
+    "editar acesso ssh",
+    "modificar acesso host",
+    "modify host access",
+    "mudar usuário do acesso",
+    "trocar chave do acesso",
+    "update host access"
+   ],
+   "secret": [
+    "private_key"
+   ]
+  },
+  {
+   "action": "POST /ai/host-accesses/{id}/hosts/{host}/test",
+   "risk": "change",
+   "en": "Test one host of an access, checking connection, user, sudo and system.",
+   "pt": "Teste a conexão de um host do acesso, conferindo usuário, sudo e sistema.",
+   "words": [
+    "approve host key",
+    "aprovar chave do host",
+    "can it reach the host",
+    "consegue conectar no host",
+    "does sudo work",
+    "sudo funciona nesse host",
+    "test access",
+    "test connectivity",
+    "test host",
+    "test host access",
+    "test ssh connection",
+    "testar acesso",
+    "testar acesso ao host",
+    "testar conexão ssh",
+    "testar host",
+    "teste de conexão",
+    "validar host",
+    "validate host"
+   ]
+  },
+  {
+   "action": "POST /ai/promql",
+   "risk": "read",
+   "en": "Ask a question and get a checked PromQL query proposal in return.",
+   "pt": "Pergunte em linguagem natural e receba uma consulta PromQL já verificada.",
+   "words": [
+    "ai promql",
+    "ajuda com promql",
+    "ask about metrics",
+    "ask promql",
+    "consulta por pergunta",
+    "escrever promql pra mim",
+    "generate promql query",
+    "gerar consulta promql",
+    "perguntar promql",
+    "perguntar sobre métricas",
+    "promql com ia",
+    "promql from question",
+    "promql suggestion",
+    "query help",
+    "sugestão promql",
+    "write promql for me"
+   ]
+  },
+  {
+   "action": "POST /ai/promql/preview",
+   "risk": "read",
+   "en": "Preview the exact PromQL query a question would send, without sending anything.",
+   "pt": "Veja a consulta PromQL que uma pergunta geraria, sem enviar nada de verdade.",
+   "words": [
+    "check query without running",
+    "conferir consulta gerada",
+    "dry run promql",
+    "preview promql",
+    "preview promql question",
+    "promql preview",
+    "promql sem executar",
+    "prévia de promql",
+    "prévia promql",
+    "see generated query",
+    "test promql query",
+    "testar pergunta promql",
+    "ver consulta da pergunta",
+    "visualizar consulta promql"
+   ]
+  },
+  {
+   "action": "POST /ai/promql/rating",
+   "risk": "own",
+   "en": "Rate a PromQL suggestion thumbs up or down; your latest rating wins.",
+   "pt": "Avalie uma sugestão de PromQL com positivo ou negativo; vale sua última avaliação.",
+   "words": [
+    "avaliar sugestão promql",
+    "classificar prompt promql",
+    "dar joinha na consulta",
+    "feedback on query suggestion",
+    "gostei não gostei promql",
+    "judge promql assist",
+    "like dislike promql",
+    "nota pra sugestão de consulta",
+    "rate promql suggestion",
+    "thumbs up query suggestion",
+    "votar consulta promql",
+    "votar na query sugerida",
+    "vote on suggested query",
+    "vote promql query"
+   ]
+  },
+  {
+   "action": "DELETE /ai/provider",
+   "risk": "alone",
+   "en": "Remove the configured AI provider and stop its runner immediately.",
+   "pt": "Remova o provedor de IA configurado e pare sua execução imediatamente.",
+   "words": [
+    "apagar configuração de ia",
+    "apagar configuração ia",
+    "clear ai provider",
+    "delete ai provider",
+    "desativar ia",
+    "disable ai",
+    "erase ai setup",
+    "excluir provedor de ia",
+    "excluir provedor inteligência artificial",
+    "remove ai config",
+    "remove ai provider",
+    "remover provedor de ia",
+    "remover provedor ia"
+   ]
+  },
+  {
+   "action": "GET /ai/provider",
+   "risk": "read",
+   "en": "Show the currently configured AI provider settings, if one has been set up.",
+   "pt": "Mostre qual provedor de IA está configurado no momento, se houver algum.",
+   "words": [
+    "ai provider",
+    "configured ai",
+    "current ai provider",
+    "get ai config",
+    "ia configurada",
+    "inteligência artificial configurada",
+    "mostrar provedor",
+    "provedor de ia",
+    "qual ia",
+    "qual ia está configurada",
+    "show ai settings",
+    "ver configuração da ia",
+    "which ai is configured"
+   ]
+  },
+  {
+   "action": "PUT /ai/provider",
+   "risk": "alone",
+   "en": "Set the AI provider: its address, model and key.",
+   "pt": "Defina o provedor de IA: endereço, modelo e chave.",
+   "words": [
+    "ajustar ia",
+    "alterar fornecedor ia",
+    "change ai key",
+    "change ai provider",
+    "configurar inteligência artificial",
+    "configurar provedor de ia",
+    "configure ai model",
+    "configure ai provider",
+    "mudar modelo de ia",
+    "mudar provedor ia",
+    "salvar provedor ia",
+    "save ai settings",
+    "set up ai provider",
+    "trocar chave da ia",
+    "update ai model",
+    "update ai settings"
+   ],
+   "secret": [
+    "key"
+   ]
+  },
+  {
+   "action": "POST /ai/provider/test",
+   "risk": "change",
+   "en": "Test the AI provider with a fixed prompt, using saved or typed settings.",
+   "pt": "Teste o provedor de IA com um prompt fixo, usando as configurações salvas ou digitadas.",
+   "words": [
+    "ai test prompt",
+    "chave da ia funciona",
+    "check ai key works",
+    "does the ai work",
+    "enviar teste de ia",
+    "funciona a ia",
+    "prompt de teste",
+    "send ai test",
+    "test ai provider",
+    "testar conexão ia",
+    "testar integração de ia",
+    "testar provedor de ia",
+    "testar provedor ia",
+    "try ai connection",
+    "try ai integration"
+   ],
+   "secret": [
+    "key"
+   ]
+  },
+  {
+   "action": "GET /ai/status",
+   "risk": "read",
+   "en": "See which AI features work now.",
+   "pt": "Veja quais funções de IA estão funcionando agora.",
+   "words": [
+    "ai available",
+    "ai features enabled",
+    "ai status",
+    "botões de ia",
+    "funções de ia ativas",
+    "ia disponível",
+    "ia está ligada",
+    "is ai on",
+    "mcp enabled",
+    "o que a ia pode fazer",
+    "recursos de ia ativos",
+    "status da ia",
+    "status ia",
+    "what ai can do"
+   ]
+  },
+  {
+   "action": "GET /ai/usage",
+   "risk": "read",
+   "en": "Show monthly AI usage per feature and the last failure for a month.",
+   "pt": "Mostre o uso mensal de IA por função e a última falha do mês.",
+   "words": [
+    "ai consumption",
+    "ai spend",
+    "ai usage",
+    "calls do mês",
+    "consumo de ia",
+    "consumo mensal",
+    "gasto com ia",
+    "last ai failure",
+    "monthly ai usage",
+    "monthly calls",
+    "usage per month",
+    "uso da ia",
+    "uso por mês",
+    "última falha da ia"
+   ]
+  },
+  {
+   "action": "GET /alert-rules",
+   "risk": "read",
+   "en": "List the alert rules that trigger incidents when a check crosses its threshold.",
+   "pt": "Liste as regras de alerta que abrem incidentes quando uma checagem passa do limite.",
+   "words": [
+    "alert rules",
+    "limites e alertas",
+    "list alert rules",
+    "list thresholds",
+    "listar regras",
+    "quais alertas estão configurados",
+    "regras de alerta",
+    "regras de limite",
+    "show alerting rules",
+    "threshold rules",
+    "ver regras de alerta",
+    "which alerts are configured"
+   ]
+  },
+  {
+   "action": "POST /alert-rules",
+   "risk": "change",
+   "en": "Create a new alert rule with expression, severity, duration, and labels.",
+   "pt": "Crie uma regra de alerta com expressão, severidade, duração e rótulos.",
+   "words": [
+    "add rule",
+    "adicionar regra",
+    "alerting rule",
+    "cadastrar alerta",
+    "create alert rule",
+    "create rule",
+    "criar regra",
+    "criar regra de alerta",
+    "new alert rule",
+    "nova regra",
+    "nova regra de alerta",
+    "regra de alerta",
+    "set up alert"
+   ]
+  },
+  {
+   "action": "POST /alert-rules/check",
+   "risk": "read",
+   "en": "Validate an alert rule expression without saving it, returning any syntax errors.",
+   "pt": "Valide a expressão de uma regra de alerta sem salvar, mostrando erros.",
+   "words": [
+    "checar expressão da regra",
+    "check alert syntax",
+    "check rule expression",
+    "conferir regra sem salvar",
+    "dry run rule",
+    "expression errors",
+    "expressão inválida",
+    "test alert rule syntax",
+    "test rule",
+    "testar alerta",
+    "testar regra",
+    "testar regra de alerta",
+    "validar expressão",
+    "validate alert expression",
+    "validate expression"
+   ]
+  },
+  {
+   "action": "DELETE /alert-rules/{id}",
+   "risk": "alone",
+   "en": "Delete an alert rule permanently, logging its name in the audit trail.",
+   "pt": "Apague uma regra de alerta em definitivo, registrando o nome dela no histórico.",
+   "words": [
+    "apagar regra de alerta",
+    "apagar threshold",
+    "deletar regra",
+    "delete alert rule",
+    "delete rule",
+    "drop alerting rule",
+    "erase alert rule",
+    "erase threshold",
+    "excluir regra",
+    "get rid of a rule",
+    "remove alert rule",
+    "remove threshold",
+    "remover limite",
+    "remover regra de aviso",
+    "tirar regra de alerta"
+   ]
+  },
+  {
+   "action": "GET /alert-rules/{id}",
+   "risk": "read",
+   "en": "See one alert rule.",
+   "pt": "Veja uma regra de alerta.",
+   "words": [
+    "abrir regra",
+    "alert rule details",
+    "consultar regra",
+    "detalhes da regra",
+    "get alert rule",
+    "mostrar regra",
+    "regra de limite",
+    "rule details",
+    "rule version",
+    "show threshold",
+    "show threshold rule",
+    "threshold rule",
+    "ver limite",
+    "ver regra de alerta",
+    "view rule"
+   ]
+  },
+  {
+   "action": "PATCH /alert-rules/{id}",
+   "risk": "change",
+   "en": "Update an existing alert rule's name, expression, duration, severity, labels, or enabled state.",
+   "pt": "Altere nome, expressão, duração, severidade, rótulos ou ativação de uma regra de alerta existente.",
+   "words": [
+    "adjust severity",
+    "ajustar severidade",
+    "alterar regra",
+    "change alert rule",
+    "change rule expression",
+    "desativar regra",
+    "disable rule",
+    "edit alert rule",
+    "edit threshold",
+    "editar limite",
+    "editar regra de alerta",
+    "mudar alerta",
+    "mudar expressão da regra",
+    "update rule"
+   ]
+  },
+  {
+   "action": "GET /audit",
+   "risk": "read",
+   "en": "List who did what in Epiak.",
+   "pt": "Liste quem fez o quê no Epiak.",
+   "words": [
+    "action history",
+    "audit entries",
+    "audit log",
+    "audit trail",
+    "auditoria",
+    "change history",
+    "histórico de alterações",
+    "histórico de ações",
+    "log de mudanças",
+    "quem mudou isso",
+    "recent changes",
+    "registros de auditoria",
+    "who changed this"
+   ]
+  },
+  {
+   "action": "GET /audit/counts",
+   "risk": "read",
+   "en": "Count the audit log by people, Epiak and sign-ins.",
+   "pt": "Conte o registro de auditoria por pessoas, Epiak e entradas.",
+   "words": [
+    "audit counters",
+    "audit counts",
+    "audit counts by type",
+    "audit tab totals",
+    "audit totals",
+    "contadores da auditoria",
+    "contagem auditoria",
+    "contagem por tipo",
+    "contar auditoria",
+    "count audit",
+    "count audit events",
+    "how many audit records",
+    "número de eventos auditoria",
+    "quantos registros auditoria",
+    "totais auditoria",
+    "totais por aba"
+   ]
+  },
+  {
+   "action": "GET /availability",
+   "risk": "read",
+   "en": "Report availability of one host or check over a period, optionally counting maintenance.",
+   "pt": "Mostre a disponibilidade de um host ou checagem num período, incluindo manutenção se quiser.",
+   "words": [
+    "availability",
+    "checagem",
+    "check",
+    "check sla",
+    "disponibilidade",
+    "disponibilidade no mês",
+    "downtime percentage",
+    "host",
+    "host uptime",
+    "period",
+    "período",
+    "quanto tempo ficou fora",
+    "sla da checagem",
+    "uptime",
+    "uptime do host",
+    "uptime report"
+   ]
+  },
+  {
+   "action": "GET /backups",
+   "risk": "read",
+   "en": "List the backups made, with their state and size.",
+   "pt": "Liste os backups feitos, com estado e tamanho.",
+   "words": [
+    "backup jobs",
+    "backups",
+    "backups agendados",
+    "list backups",
+    "lista de backup",
+    "listar backups",
+    "rotinas de backup",
+    "scheduled backups",
+    "show backups",
+    "ver backups"
+   ]
+  },
+  {
+   "action": "POST /backups",
+   "risk": "alone",
+   "en": "Start a manual backup of selected parts, protected by your chosen password.",
+   "pt": "Inicie um backup manual das partes escolhidas, protegido por uma senha.",
+   "words": [
+    "back up settings",
+    "backup das configurações",
+    "backup manual",
+    "backup with password",
+    "fazer backup",
+    "gerar backup agora",
+    "iniciar backup",
+    "manual backup",
+    "run backup",
+    "run backup now",
+    "salvar backup com senha",
+    "start backup"
+   ],
+   "secret": [
+    "password"
+   ],
+   "needs_secret": true
+  },
+  {
+   "action": "POST /backups/estimate",
+   "risk": "read",
+   "en": "Estimate the backup size in bytes for selected parts without creating it.",
+   "pt": "Estime o tamanho em bytes do backup das partes escolhidas sem criá-lo.",
+   "words": [
+    "backup size",
+    "backup size estimate",
+    "calcular espaço backup",
+    "calculate backup space",
+    "estimar backup",
+    "estimar tamanho backup",
+    "estimate backup",
+    "estimate backup size",
+    "how big is backup",
+    "how big will the backup be",
+    "preview backup bytes",
+    "quanto ocupa backup",
+    "quanto ocupa o backup",
+    "tamanho backup antes de fazer",
+    "tamanho do backup",
+    "ver peso do backup"
+   ]
+  },
+  {
+   "action": "GET /backups/{id}",
+   "risk": "read",
+   "en": "Show the details of one specific backup, not the full list.",
+   "pt": "Veja os detalhes de um backup específico, sem listar todos.",
+   "words": [
+    "backup details",
+    "backup específico",
+    "backup info",
+    "consultar backup",
+    "detalhes do backup",
+    "get backup",
+    "informações do backup",
+    "show one backup",
+    "single backup",
+    "um backup só",
+    "ver backup",
+    "view backup"
+   ]
+  },
+  {
+   "action": "POST /bulk",
+   "risk": "alone",
+   "en": "Enable, disable or remove many selected items at once, optionally previewing.",
+   "pt": "Ative, desative ou remova vários itens selecionados de uma vez, com prévia opcional.",
+   "words": [
+    "ativar vários",
+    "ação em massa",
+    "barra de ações",
+    "bulk action",
+    "bulk bar",
+    "delete in bulk",
+    "desativar vários",
+    "desativar vários hosts",
+    "disable many",
+    "disable multiple hosts",
+    "enable many",
+    "mass enable",
+    "remove many",
+    "remover em lote",
+    "remover vários",
+    "selecionar tudo e apagar"
+   ]
+  },
+  {
+   "action": "GET /channels",
+   "risk": "read",
+   "en": "List all notification channels configured in Epiak, showing their current settings.",
+   "pt": "Liste todos os canais de notificação cadastrados no Epiak com suas configurações.",
+   "words": [
+    "all channels",
+    "canais",
+    "canais de notificação",
+    "channels",
+    "list channels",
+    "listar canais",
+    "notification channels",
+    "quais canais tenho",
+    "show channels",
+    "ver canais"
+   ]
+  },
+  {
+   "action": "POST /channels",
+   "risk": "alone",
+   "en": "Create a new notification channel with a name and type, enabled by default.",
+   "pt": "Crie um canal de notificação novo, informando nome e tipo, já ativado.",
+   "words": [
+    "add channel",
+    "add notification channel",
+    "adicionar canal",
+    "adicionar canal de notificação",
+    "cadastrar canal",
+    "canal de alerta",
+    "create channel",
+    "criar canal",
+    "new channel",
+    "new notification channel",
+    "novo canal",
+    "novo canal de notificação",
+    "set up alerts channel"
+   ],
+   "secret": [
+    "secret"
+   ],
+   "makes_secret": true
+  },
+  {
+   "action": "DELETE /channels/{id}",
+   "risk": "alone",
+   "en": "Delete a notification channel permanently.",
+   "pt": "Exclua um canal de notificação permanentemente.",
+   "words": [
+    "apagar canal",
+    "apagar notificação",
+    "deletar canal de notificação",
+    "delete channel",
+    "drop channel",
+    "erase notification channel",
+    "excluir canal",
+    "remove channel",
+    "remover canal"
+   ]
+  },
+  {
+   "action": "GET /channels/{id}",
+   "risk": "read",
+   "en": "See one notification channel.",
+   "pt": "Veja um canal de notificação.",
+   "words": [
+    "canal específico",
+    "channel details",
+    "consultar canal de notificação",
+    "detalhes do canal",
+    "get channel",
+    "get channel info",
+    "informações do canal",
+    "show channel",
+    "ver canal",
+    "view notification channel"
+   ]
+  },
+  {
+   "action": "PATCH /channels/{id}",
+   "risk": "alone",
+   "en": "Update an existing notification channel's settings, optionally regenerating its secret.",
+   "pt": "Altere as configurações de um canal de notificação existente, podendo gerar novo segredo.",
+   "words": [
+    "alterar canal de notificação",
+    "atualizar canal",
+    "change channel settings",
+    "edit channel",
+    "edit notification channel",
+    "editar canal",
+    "editar canal de notificação",
+    "modify channel",
+    "mudar configurações do canal",
+    "regenerar segredo do canal",
+    "regenerate channel secret",
+    "update channel",
+    "update notification channel"
+   ],
+   "secret": [
+    "secret"
+   ],
+   "makes_secret": true
+  },
+  {
+   "action": "POST /channels/{id}/preview",
+   "risk": "read",
+   "en": "Preview a channel's notification message using sample incident data without sending it.",
+   "pt": "Veja como fica a mensagem de um canal com dados de exemplo, sem enviar.",
+   "words": [
+    "como fica a notificação",
+    "preview channel",
+    "preview channel message",
+    "preview channel template",
+    "preview do canal",
+    "pré-visualizar canal",
+    "prévia da mensagem",
+    "sample incident render",
+    "see notification text",
+    "template preview",
+    "test message without sending",
+    "test notification template",
+    "testar mensagem sem enviar",
+    "testar modelo de notificação",
+    "visualizar template do canal"
+   ]
+  },
+  {
+   "action": "POST /channels/{id}/test",
+   "risk": "change",
+   "en": "Send a test notification through the channel and report whether it succeeded.",
+   "pt": "Envie uma notificação de teste pelo canal e veja se deu certo.",
+   "words": [
+    "canal de notificação funciona",
+    "channel test",
+    "does my channel work",
+    "enviar teste",
+    "enviar teste no canal",
+    "mandar teste",
+    "notification test",
+    "send test",
+    "send test notification",
+    "test channel",
+    "testar canal",
+    "testar notificação",
+    "teste de notificação",
+    "try notification channel"
+   ]
+  },
+  {
+   "action": "GET /chart-events",
+   "risk": "read",
+   "en": "List events for one object within a time range, including admin-only audit entries.",
+   "pt": "Liste os eventos de um objeto num período, incluindo registros só de administradores.",
+   "words": [
+    "audit timeline",
+    "change log",
+    "chart events",
+    "eventos do gráfico",
+    "eventos do objeto",
+    "eventos por período",
+    "events in range",
+    "events timeline",
+    "histórico de alterações",
+    "histórico de eventos",
+    "linha do tempo do objeto",
+    "mudanças no período",
+    "o que aconteceu com esse host",
+    "object event history",
+    "object history",
+    "what happened to this host"
+   ]
+  },
+  {
+   "action": "GET /checks",
+   "risk": "read",
+   "en": "List all checks, optionally filtering by host.",
+   "pt": "Liste as checagens cadastradas, podendo filtrar por host.",
+   "words": [
+    "checagens",
+    "checagens do host",
+    "checks",
+    "checks for host",
+    "filter checks by host",
+    "filtrar checagem por host",
+    "list checks",
+    "listar checagens",
+    "quais checagens existem",
+    "show checks",
+    "ver checagens",
+    "what checks exist"
+   ]
+  },
+  {
+   "action": "POST /checks",
+   "risk": "change",
+   "en": "Create a new check with defaults like flapping detection and reminders enabled.",
+   "pt": "Crie uma checagem nova já com avisos de oscilação e lembretes ligados.",
+   "words": [
+    "add check",
+    "add monitoring check",
+    "adicionar checagem",
+    "cadastrar monitoramento",
+    "checagem nova",
+    "create check",
+    "criar checagem",
+    "new check",
+    "nova checagem",
+    "set up check"
+   ],
+   "secret": [
+    "secret"
+   ]
+  },
+  {
+   "action": "GET /checks/heartbeats",
+   "risk": "read",
+   "en": "Show recent results for enabled checks, optionally filtered by check identifiers.",
+   "pt": "Mostre os resultados recentes das checagens ativas, filtrando por identificadores se quiser.",
+   "words": [
+    "batimentos",
+    "check beats",
+    "check results",
+    "heartbeats",
+    "heartbeats list",
+    "last runs",
+    "latest check results",
+    "latest heartbeats",
+    "recent results",
+    "resultados das checagens",
+    "status recente",
+    "últimos resultados"
+   ]
+  },
+  {
+   "action": "POST /checks/test",
+   "risk": "change",
+   "en": "Test a check once with unsaved form values, storing nothing.",
+   "pt": "Teste uma checagem com os valores do formulário sem salvar nada.",
+   "words": [
+    "dry run check",
+    "executar teste",
+    "experimentar checagem",
+    "rodar teste agora",
+    "run a test",
+    "run a test now",
+    "see if it responds",
+    "test check",
+    "test monitoring",
+    "testar antes de salvar",
+    "testar checagem",
+    "teste de checagem",
+    "try before saving",
+    "ver se o endereço responde"
+   ],
+   "secret": [
+    "secret"
+   ]
+  },
+  {
+   "action": "DELETE /checks/{id}",
+   "risk": "alone",
+   "en": "Delete a check for good.",
+   "pt": "Exclua uma checagem de vez.",
+   "words": [
+    "apagar checagem",
+    "deletar check",
+    "delete check",
+    "drop monitoring check",
+    "erase check",
+    "erase monitoring check",
+    "excluir checagem",
+    "get rid of check",
+    "remove check",
+    "remover checagem",
+    "remover verificação",
+    "tirar monitoramento"
+   ]
+  },
+  {
+   "action": "GET /checks/{id}",
+   "risk": "read",
+   "en": "See one check: its settings and its state now.",
+   "pt": "Veja uma checagem: configurações e estado atual.",
+   "words": [
+    "abrir checagem",
+    "check details",
+    "como está essa checagem",
+    "consulta de checagem",
+    "consultar checagem",
+    "detalhes da checagem",
+    "get check",
+    "open check",
+    "show check",
+    "ver checagem",
+    "view check"
+   ]
+  },
+  {
+   "action": "PATCH /checks/{id}",
+   "risk": "change",
+   "en": "Update an existing check's settings, keeping its host unchanged.",
+   "pt": "Altere os dados de uma checagem existente, sem trocar o host dela.",
+   "words": [
+    "alterar checagem",
+    "atualizar checagem",
+    "change check",
+    "corrigir checagem",
+    "de quanto em quanto tempo",
+    "desativar uma checagem",
+    "disable a check",
+    "edit check",
+    "editar checagem",
+    "fix check",
+    "modificar checagem",
+    "modify check",
+    "mudar checagem",
+    "mudar o intervalo",
+    "rodar a cada",
+    "update check"
+   ],
+   "secret": [
+    "secret"
+   ]
+  },
+  {
+   "action": "GET /containers",
+   "risk": "read",
+   "en": "List containers across all hosts in one view, filterable by search and status.",
+   "pt": "Liste os contêineres de todos os hosts juntos, filtrando por busca e situação.",
+   "words": [
+    "all containers",
+    "all hosts containers",
+    "containers",
+    "containers de todos os hosts",
+    "containers with incidents",
+    "contêineres",
+    "contêineres com problema",
+    "contêineres dos hosts",
+    "list containers",
+    "lista de contêineres",
+    "listar contêineres",
+    "mostrar contêineres",
+    "running containers",
+    "show containers by host",
+    "ver contêineres rodando"
+   ]
+  },
+  {
+   "action": "GET /containers/counts",
+   "risk": "read",
+   "en": "Count containers per view for the current search, including omitted ones.",
+   "pt": "Conta os contêineres de cada aba na busca atual, incluindo os omitidos.",
+   "words": [
+    "contagem de contêineres",
+    "container counts",
+    "container tab counts",
+    "containers per tab",
+    "contar contêineres",
+    "contêineres omitidos",
+    "count containers",
+    "how many containers",
+    "how many containers per view",
+    "omitted container count",
+    "quantos contêineres cada visão",
+    "quantos contêineres por aba",
+    "resultado da busca",
+    "search counts",
+    "totais das abas"
+   ]
+  },
+  {
+   "action": "GET /containers/events",
+   "risk": "read",
+   "en": "List container events on the overview timeline since a time, defaulting to last day.",
+   "pt": "Liste os eventos de contêiner da linha do tempo desde um horário informado.",
+   "words": [
+    "container events",
+    "container history",
+    "container timeline",
+    "eventos de contêiner",
+    "eventos últimas 24 horas",
+    "events last 24 hours",
+    "histórico de contêiner",
+    "histórico dos contêineres",
+    "linha do tempo dos contêineres",
+    "o que aconteceu com os contêineres",
+    "recent activity",
+    "what happened to containers",
+    "últimas atividades"
+   ]
+  },
+  {
+   "action": "GET /context/incidents/{id}",
+   "risk": "read",
+   "en": "Fetch the full context bundle of one incident, including related checks and hosts.",
+   "pt": "Traga o contexto completo de um incidente, com checagens e hosts relacionados.",
+   "words": [
+    "contexto do incidente",
+    "detalhes do incidente",
+    "full incident info",
+    "incident bundle",
+    "incident context",
+    "incident details",
+    "incidente com histórico",
+    "mostrar contexto incidente",
+    "o que rolou nesse incidente",
+    "pacote de contexto",
+    "show incident context",
+    "ver incidente completo",
+    "what happened in this incident"
+   ]
+  },
+  {
+   "action": "GET /context/objects/{key...}",
+   "risk": "read",
+   "en": "Fetch the context bundle for one object by its key.",
+   "pt": "Traga o contexto completo de um objeto pela chave dele.",
+   "words": [
+    "by key",
+    "chave do objeto",
+    "check context",
+    "context bundle",
+    "context by key",
+    "contexto da checagem",
+    "contexto do host",
+    "contexto do objeto",
+    "contexto por chave",
+    "detalhes completos",
+    "host details",
+    "object context",
+    "pacote de contexto",
+    "ver contexto"
+   ]
+  },
+  {
+   "action": "GET /coolify/instances",
+   "risk": "read",
+   "en": "List the registered Coolify instances with their connection details.",
+   "pt": "Liste as instâncias do Coolify cadastradas com seus dados de conexão.",
+   "words": [
+    "coolify cadastrados",
+    "coolify hosts",
+    "coolify instances",
+    "coolify servers",
+    "hosts coolify",
+    "instâncias coolify",
+    "list coolify",
+    "lista coolify",
+    "listar coolify",
+    "registered coolify",
+    "servidores coolify",
+    "show coolify",
+    "ver coolify"
+   ]
+  },
+  {
+   "action": "POST /coolify/instances",
+   "risk": "alone",
+   "en": "Create a Coolify instance after validating its connection, so readers can collect from it.",
+   "pt": "Cadastre uma instância do Coolify, testando a conexão antes de salvar.",
+   "words": [
+    "add coolify host",
+    "add coolify instance",
+    "adicionar coolify",
+    "adicionar host coolify",
+    "cadastrar coolify",
+    "conectar coolify",
+    "connect coolify",
+    "create coolify",
+    "criar leitor coolify",
+    "new coolify",
+    "new coolify instance",
+    "nova instância coolify",
+    "register coolify",
+    "test coolify connection",
+    "testar conexão coolify"
+   ],
+   "secret": [
+    "secret"
+   ],
+   "needs_secret": true
+  },
+  {
+   "action": "DELETE /coolify/instances/{name}",
+   "risk": "alone",
+   "en": "Delete a Coolify instance, removing its created hosts but keeping their history.",
+   "pt": "Remova uma instância do Coolify, apagando os hosts criados e mantendo o histórico.",
+   "words": [
+    "apagar host do coolify",
+    "apagar instância",
+    "delete coolify instance",
+    "desconectar coolify",
+    "disconnect coolify",
+    "excluir coolify",
+    "parar de ler coolify",
+    "remove coolify",
+    "remover instância coolify",
+    "stop reading coolify",
+    "unlink coolify",
+    "unlink coolify hosts"
+   ]
+  },
+  {
+   "action": "GET /coolify/instances/{name}",
+   "risk": "read",
+   "en": "See one Coolify instance.",
+   "pt": "Veja uma instância do Coolify.",
+   "words": [
+    "coolify",
+    "coolify details",
+    "coolify instance",
+    "detalhes coolify",
+    "detalhes da instância",
+    "get coolify",
+    "get coolify by name",
+    "instance details",
+    "instance version",
+    "instância coolify",
+    "show coolify instance",
+    "ver coolify",
+    "ver instância pelo nome",
+    "versão da instância"
+   ]
+  },
+  {
+   "action": "PATCH /coolify/instances/{name}",
+   "risk": "alone",
+   "en": "Update a Coolify instance's address, token, or certificate, retesting the connection before saving.",
+   "pt": "Altere endereço, token ou certificado de uma instância Coolify, testando a conexão antes de salvar.",
+   "words": [
+    "alterar coolify",
+    "alterar host coolify",
+    "atualizar certificado coolify",
+    "change coolify host",
+    "change coolify token",
+    "coolify address change",
+    "coolify certificate update",
+    "edit coolify instance",
+    "editar coolify",
+    "editar instância coolify",
+    "modificar instância coolify",
+    "mudar token coolify",
+    "trocar endereço coolify",
+    "update coolify",
+    "update coolify config"
+   ],
+   "secret": [
+    "secret"
+   ]
+  },
+  {
+   "action": "POST /coolify/instances/{name}/test",
+   "risk": "change",
+   "en": "Test the connection to a Coolify instance to verify it is reachable.",
+   "pt": "Teste a conexão com uma instância do Coolify para verificar se está acessível.",
+   "words": [
+    "check coolify connection",
+    "coolify connectivity test",
+    "coolify funcionando",
+    "coolify reachable",
+    "ping coolify instance",
+    "pingar instância",
+    "test coolify",
+    "testar coolify",
+    "teste de conectividade",
+    "verificar conexão coolify"
+   ]
+  },
+  {
+   "action": "POST /coolify/test",
+   "risk": "change",
+   "en": "Test a new Coolify reader connection before saving it to Epiak.",
+   "pt": "Teste a conexão de um novo leitor Coolify antes de salvar.",
+   "words": [
+    "check coolify",
+    "check new coolify",
+    "conferir coolify novo",
+    "test before saving",
+    "test coolify",
+    "test coolify connection",
+    "test coolify reader",
+    "testar antes de salvar",
+    "testar conexão coolify",
+    "testar coolify",
+    "testar leitor coolify",
+    "validar conexão coolify",
+    "validate coolify connection",
+    "verificar coolify"
+   ],
+   "secret": [
+    "secret"
+   ],
+   "needs_secret": true
+  },
+  {
+   "action": "GET /deliveries",
+   "risk": "read",
+   "en": "List notification deliveries filtered by state: pending, sent, failed, held, or digested.",
+   "pt": "Liste os envios de notificação filtrando por estado: pendente, enviado, falhou, retido ou resumido.",
+   "words": [
+    "deliveries",
+    "delivery state",
+    "entregas",
+    "envios de notificação",
+    "envios retidos",
+    "estado da entrega",
+    "failed notifications",
+    "held notifications",
+    "list deliveries",
+    "listar entregas",
+    "mensagens pendentes",
+    "notification deliveries",
+    "notificações que falharam",
+    "pending sends"
+   ]
+  },
+  {
+   "action": "GET /dependencies/candidates",
+   "risk": "read",
+   "en": "Search hosts and checks that a dependency can point to, excluding some.",
+   "pt": "Busque hosts e checagens que podem ser alvo de uma dependência, excluindo alguns.",
+   "words": [
+    "achar checagem pra depender",
+    "buscar alvo dependência",
+    "candidatos a dependência",
+    "candidatos dependência",
+    "candidatos para dependência",
+    "dependency candidates",
+    "dependency options",
+    "do que depende",
+    "find dependency candidates",
+    "find parent check",
+    "opções de dependência",
+    "procurar dependência",
+    "search dependencies",
+    "search dependency target",
+    "what can it depend on"
+   ]
+  },
+  {
+   "action": "GET /discovery/agents",
+   "risk": "read",
+   "en": "List agents whose host address falls inside a discovery range, flagging outdated ones.",
+   "pt": "Liste os agentes aptos a varrer uma faixa da descoberta, marcando os desatualizados.",
+   "words": [
+    "agente desatualizado",
+    "agentes da faixa",
+    "agentes de descoberta",
+    "agentes disponíveis",
+    "agentes que escaneiam",
+    "agents for range",
+    "agents that scan range",
+    "available agents",
+    "discovery agents list",
+    "list agents",
+    "list discovery agents",
+    "listar agentes",
+    "listar agentes descoberta",
+    "outdated agent",
+    "quem pode varrer",
+    "who can scan"
+   ]
+  },
+  {
+   "action": "GET /discovery/devices",
+   "risk": "read",
+   "en": "List devices found by discovery, filtering to listed, ignored, or all.",
+   "pt": "Liste os dispositivos achados pela descoberta, filtrando listados, ignorados ou todos.",
+   "words": [
+    "devices found on network",
+    "discovered devices",
+    "dispositivos descobertos",
+    "dispositivos encontrados na rede",
+    "equipamentos ignorados na descoberta",
+    "ignored devices discovery",
+    "list discovery",
+    "list discovery devices",
+    "listar descobertos",
+    "listar dispositivos da descoberta",
+    "show all discovered devices",
+    "show devices",
+    "status descoberta",
+    "ver tudo que a descoberta achou"
+   ]
+  },
+  {
+   "action": "POST /discovery/devices/hosts",
+   "risk": "change",
+   "en": "Adopt discovered devices as monitored hosts in bulk, creating them from discovery results.",
+   "pt": "Adote dispositivos descobertos como hosts monitorados, criando vários de uma vez.",
+   "words": [
+    "adopt devices",
+    "adopt discovery",
+    "adopt host",
+    "adotar descoberta",
+    "adotar dispositivos",
+    "adotar em lote",
+    "adotar host",
+    "bulk adopt",
+    "convert discovery",
+    "converter descoberta",
+    "create hosts from discovery",
+    "criar hosts da descoberta",
+    "make host",
+    "tornar host",
+    "transformar dispositivo em host",
+    "turn device into host"
+   ]
+  },
+  {
+   "action": "PATCH /discovery/devices/{id}",
+   "risk": "change",
+   "object": {
+    "get": "GET /discovery/devices",
+    "by": "id"
+   },
+   "en": "Mark a discovered device as known or ignored, seen, or edit its details.",
+   "pt": "Marque um dispositivo descoberto como conhecido ou ignorado, visto, ou edite seus detalhes.",
+   "words": [
+    "alterar dispositivo descoberto",
+    "change device discovery",
+    "change discovery state",
+    "edit device details",
+    "edit discovered device",
+    "editar descoberta",
+    "editar nome do dispositivo",
+    "ignorar achado na rede",
+    "ignore found device",
+    "marcar como visto",
+    "marcar dispositivo",
+    "marcar dispositivo descoberto",
+    "mark as seen",
+    "mark discovered device",
+    "mudar estado da descoberta"
+   ]
+  },
+  {
+   "action": "GET /discovery/estimate",
+   "risk": "read",
+   "en": "Estimate how long scanning a discovery range would take, without saving it.",
+   "pt": "Estime quanto tempo levaria varrer uma faixa da descoberta, sem salvar nada.",
+   "words": [
+    "address count for range",
+    "discovery preview",
+    "discovery range estimate",
+    "estimar varredura",
+    "estimar varredura da faixa",
+    "estimate scan time",
+    "how long will discovery take",
+    "prévia scan",
+    "quanto tempo demora a descoberta",
+    "quantos endereços na faixa",
+    "scan duration",
+    "simular descoberta",
+    "simulate discovery scan",
+    "tempo de scan da faixa",
+    "tempo descoberta"
+   ]
+  },
+  {
+   "action": "GET /discovery/exclusions",
+   "risk": "read",
+   "en": "List the discovery exclusions and their maximum allowed count.",
+   "pt": "Liste as exclusões da descoberta e o limite máximo permitido.",
+   "words": [
+    "discovery exclusions",
+    "exclusion limit",
+    "exclusion list",
+    "exclusões da descoberta",
+    "exclusões descoberta",
+    "ignorar na descoberta",
+    "limite de exclusões",
+    "list exclusions",
+    "lista exclusões",
+    "listar exclusões",
+    "show exclusions",
+    "skip discovery",
+    "ver exclusões"
+   ]
+  },
+  {
+   "action": "POST /discovery/exclusions",
+   "risk": "change",
+   "en": "Create a discovery exclusion to keep matching addresses out of discovery scans.",
+   "pt": "Crie uma exclusão da descoberta para deixar endereços de fora das varreduras.",
+   "words": [
+    "create discovery exclusion",
+    "criar exclusão da descoberta",
+    "evitar escanear faixa",
+    "exclude ip from discovery",
+    "exclude network range",
+    "excluir faixa",
+    "excluir ip da descoberta",
+    "ignorar endereço na descoberta",
+    "ignorar rede descoberta",
+    "ignore host discovery",
+    "ignore range",
+    "new exclusion",
+    "nova exclusão",
+    "não descobrir esse host",
+    "skip address in discovery",
+    "skip discovery subnet"
+   ]
+  },
+  {
+   "action": "DELETE /discovery/exclusions/{id}",
+   "risk": "alone",
+   "object": {
+    "get": "GET /discovery/exclusions",
+    "by": "id"
+   },
+   "en": "Remove a discovery exclusion so previously skipped targets can be discovered again.",
+   "pt": "Remova uma exclusão da descoberta para voltar a detectar alvos antes ignorados.",
+   "words": [
+    "apagar exclusão",
+    "apagar regra de descoberta",
+    "clear discovery exclusion",
+    "delete discovery exclusion",
+    "delete exclusion",
+    "drop discovery exception",
+    "excluir da lista de exclusões",
+    "excluir descoberta",
+    "remove discovery rule",
+    "remove exclusion",
+    "remover exclusão",
+    "remover exclusão da descoberta",
+    "stop skipping target",
+    "tirar exceção da descoberta",
+    "undo discovery ignore",
+    "voltar a descobrir alvo ignorado"
+   ]
+  },
+  {
+   "action": "PATCH /discovery/exclusions/{id}",
+   "risk": "change",
+   "object": {
+    "get": "GET /discovery/exclusions",
+    "by": "id"
+   },
+   "en": "Edit the value or note of an existing discovery exclusion, leaving others untouched.",
+   "pt": "Altere o valor ou a observação de uma exclusão da descoberta já existente.",
+   "words": [
+    "alterar exclusão",
+    "alterar nota da exclusão",
+    "atualizar exclusão",
+    "change exclusion",
+    "change exclusion note",
+    "corrigir exclusão",
+    "edit discovery exclusion",
+    "editar exclusão da descoberta",
+    "fix exclusion",
+    "modify exclusion",
+    "mudar entrada da exclusão",
+    "mudar exclusão",
+    "update exclusion",
+    "update exclusion note"
+   ]
+  },
+  {
+   "action": "GET /discovery/new-devices",
+   "risk": "read",
+   "en": "List new devices found by discovery since a given time, without notifying anyone.",
+   "pt": "Liste os novos dispositivos achados pela descoberta desde uma data, sem avisar ninguém.",
+   "words": [
+    "achados na descoberta",
+    "aparelhos novos",
+    "descoberta de hosts",
+    "descobrir máquinas",
+    "discovery finds",
+    "discovery results",
+    "dispositivos novos",
+    "found devices",
+    "network discoveries",
+    "new devices",
+    "new hosts",
+    "new machines",
+    "novidades da rede",
+    "novos desde",
+    "novos dispositivos"
+   ]
+  },
+  {
+   "action": "GET /discovery/ranges",
+   "risk": "read",
+   "en": "List all discovery ranges configured for finding new hosts on the network.",
+   "pt": "Liste todas as faixas da descoberta usadas para encontrar novos hosts na rede.",
+   "words": [
+    "discovery ranges",
+    "faixas da descoberta",
+    "faixas de rede da descoberta",
+    "list discovery ranges",
+    "list ranges",
+    "listar faixas",
+    "listar faixas de descoberta",
+    "quais faixas a descoberta varre",
+    "see discovery ranges",
+    "show discovery ranges",
+    "show scan ranges",
+    "ver faixas cadastradas",
+    "ver faixas de descoberta",
+    "which networks does discovery scan"
+   ]
+  },
+  {
+   "action": "POST /discovery/ranges",
+   "risk": "change",
+   "en": "Create a new discovery range with name, CIDR, and optional scan schedule.",
+   "pt": "Crie uma faixa da descoberta com nome, CIDR e agendamento opcional de varredura.",
+   "words": [
+    "add discovery range",
+    "add network range",
+    "add scan range",
+    "adicionar faixa",
+    "adicionar faixa descoberta",
+    "cadastrar cidr descoberta",
+    "create discovery range",
+    "create range",
+    "criar faixa",
+    "criar faixa da descoberta",
+    "faixa de varredura",
+    "new discovery cidr",
+    "new discovery range",
+    "nova faixa de descoberta",
+    "nova faixa de rede",
+    "register discovery range"
+   ]
+  },
+  {
+   "action": "DELETE /discovery/ranges/{id}",
+   "risk": "alone",
+   "object": {
+    "get": "GET /discovery/ranges",
+    "by": "id"
+   },
+   "en": "Delete a discovery range, stopping automatic host detection on that network.",
+   "pt": "Exclua uma faixa da descoberta para parar de detectar hosts naquela rede.",
+   "words": [
+    "apagar faixa",
+    "apagar faixa descoberta",
+    "deletar range descoberta",
+    "delete discovery range",
+    "delete scan range",
+    "drop network from discovery",
+    "erase discovery",
+    "erase discovery cidr",
+    "excluir faixa da descoberta",
+    "remove cidr range",
+    "remove discovery range",
+    "remover descoberta",
+    "remover faixa de rede",
+    "tirar rede da descoberta"
+   ]
+  },
+  {
+   "action": "PATCH /discovery/ranges/{id}",
+   "risk": "change",
+   "object": {
+    "get": "GET /discovery/ranges",
+    "by": "id"
+   },
+   "en": "Update a discovery range's name, network block, scan interval, origin or schedule.",
+   "pt": "Altere nome, faixa de rede, intervalo e agendamento de uma faixa da descoberta.",
+   "words": [
+    "alterar faixa da descoberta",
+    "alterar intervalo de varredura",
+    "change discovery",
+    "change discovery cidr",
+    "desativar agendamento da descoberta",
+    "disable discovery schedule",
+    "discovery range",
+    "edit discovery range",
+    "editar descoberta",
+    "editar faixa da descoberta",
+    "faixa da descoberta",
+    "modificar faixa",
+    "mudar rede da descoberta",
+    "update discovery range",
+    "update scan interval"
+   ]
+  },
+  {
+   "action": "POST /discovery/ranges/{id}/scan",
+   "risk": "change",
+   "object": {
+    "get": "GET /discovery/ranges",
+    "by": "id"
+   },
+   "en": "Queue a discovery range for scanning, skipping it if already queued or running.",
+   "pt": "Coloque uma faixa da descoberta na fila de varredura, sem duplicar se já estiver ativa.",
+   "words": [
+    "descobrir hosts",
+    "discover hosts",
+    "escanear faixa",
+    "fila de descoberta",
+    "manual scan",
+    "network sweep",
+    "queue scan",
+    "scan discovery",
+    "scan manual",
+    "scan range",
+    "scannear descoberta",
+    "varrer rede"
+   ]
+  },
+  {
+   "action": "GET /discovery/rules",
+   "risk": "read",
+   "en": "List all discovery rules configured in Epiak, without creating or changing them.",
+   "pt": "Liste todas as regras de descoberta cadastradas no Epiak, sem criar nem alterar nada.",
+   "words": [
+    "discovery rule list",
+    "discovery rules",
+    "list discovery rules",
+    "list rules",
+    "listar descoberta",
+    "listar regras de descoberta",
+    "quais regras de descoberta existem",
+    "regras cadastradas",
+    "regras de descoberta",
+    "regras de discovery",
+    "show discovery rules",
+    "ver regras da descoberta",
+    "view rules",
+    "what discovery rules exist"
+   ]
+  },
+  {
+   "action": "POST /discovery/rules",
+   "risk": "change",
+   "en": "Create a new discovery rule, enabled by default, tied to a monitoring package.",
+   "pt": "Crie uma regra de descoberta já ativa, ligada a um pacote de monitoramento.",
+   "words": [
+    "add discovery rule",
+    "adicionar descoberta automática",
+    "cadastrar regra de descoberta",
+    "create discovery rule",
+    "create rule",
+    "criar regra",
+    "criar regra de descoberta",
+    "discovery rule",
+    "new discovery rule",
+    "new rule",
+    "nova regra",
+    "nova regra de descoberta",
+    "regra de descoberta",
+    "regra de descoberta nova",
+    "set up auto discovery rule"
+   ]
+  },
+  {
+   "action": "DELETE /discovery/rules/{id}",
+   "risk": "alone",
+   "object": {
+    "get": "GET /discovery/rules",
+    "by": "id"
+   },
+   "en": "Delete a discovery rule.",
+   "pt": "Exclua uma regra da descoberta.",
+   "words": [
+    "apagar regra da descoberta",
+    "apagar regra de descoberta",
+    "deletar regra",
+    "deletar regra descoberta",
+    "delete discovery rule",
+    "delete rule",
+    "drop discovery rule",
+    "excluir regra de descoberta",
+    "remove discovery rule",
+    "remover regra de descoberta"
+   ]
+  },
+  {
+   "action": "PATCH /discovery/rules/{id}",
+   "risk": "change",
+   "object": {
+    "get": "GET /discovery/rules",
+    "by": "id"
+   },
+   "en": "Change a discovery rule.",
+   "pt": "Altere uma regra da descoberta.",
+   "words": [
+    "alterar regra de descoberta",
+    "atualizar regra da descoberta",
+    "atualizar regra descoberta",
+    "change discovery rule",
+    "change discovery rule package",
+    "corrigir regra",
+    "edit discovery range",
+    "edit discovery rule",
+    "editar faixa descoberta",
+    "editar regra da descoberta",
+    "fix discovery rule",
+    "modify discovery rule",
+    "mudar pacote da regra",
+    "mudar regra descoberta",
+    "update discovery rule"
+   ]
+  },
+  {
+   "action": "GET /discovery/status",
+   "risk": "read",
+   "en": "Show the discovery scan's current progress and state, without starting or stopping it.",
+   "pt": "Veja como anda a varredura da descoberta, sem iniciar nem interromper nada.",
+   "words": [
+    "andamento da descoberta",
+    "como anda a varredura",
+    "descoberta rodando",
+    "discovery state",
+    "discovery status",
+    "host discovery progress",
+    "how far is the scan",
+    "is discovery running",
+    "progresso da descoberta",
+    "scan progress",
+    "scan results",
+    "status da descoberta",
+    "varredura de host"
+   ]
+  },
+  {
+   "action": "GET /forecasts",
+   "risk": "read",
+   "en": "List imminent forecasts nearest first, optionally filtered by host, without opening incidents.",
+   "pt": "Veja as previsões mais próximas de acontecer, filtrando por host se quiser.",
+   "words": [
+    "alertas futuros",
+    "forecast by host",
+    "forecasts",
+    "future alerts",
+    "imminent predictions",
+    "o que vai estourar",
+    "predictions",
+    "prever problema",
+    "previsão de espaço",
+    "previsão por host",
+    "previsões",
+    "previsões iminentes",
+    "próximas previsões",
+    "qual disco vai encher",
+    "quando o disco enche",
+    "upcoming forecasts",
+    "what will breach soon",
+    "when will the disk fill up"
+   ]
+  },
+  {
+   "action": "GET /guide/search",
+   "risk": "read",
+   "en": "Search the Epiak usage guide by keywords, returning matching help topics.",
+   "pt": "Pesquise no guia de uso do Epiak por palavras e veja os tópicos encontrados.",
+   "words": [
+    "ajuda sobre",
+    "buscar documentação",
+    "buscar no guia",
+    "como fazer",
+    "como funciona",
+    "dúvida no guia",
+    "find documentation",
+    "find in docs",
+    "help with",
+    "how does it work",
+    "how to",
+    "look up guide",
+    "pesquisar ajuda",
+    "pesquisar guia",
+    "procurar no manual",
+    "search guide",
+    "search help"
+   ]
+  },
+  {
+   "action": "GET /guide/sections/{id}",
+   "risk": "read",
+   "en": "Read one guide section by its identifier, returning its full content.",
+   "pt": "Consulte uma seção do guia pelo identificador para ver seu conteúdo completo.",
+   "words": [
+    "abrir seção do guia",
+    "consultar tutorial",
+    "conteúdo da seção",
+    "get guide section",
+    "guia por id",
+    "guide section content",
+    "ler seção",
+    "mostrar ajuda",
+    "open guide section",
+    "read documentation part",
+    "read guide section",
+    "section by id",
+    "show help topic",
+    "ver seção do guia",
+    "view guide section"
+   ]
+  },
+  {
+   "action": "GET /health-reports",
+   "risk": "read",
+   "en": "List stored health reports and checkups, optionally filtered by kind.",
+   "pt": "Liste os relatórios de saúde e checkups salvos, filtrando por tipo.",
+   "words": [
+    "checkups",
+    "health reports",
+    "list reports",
+    "listar relatórios",
+    "relatório de saúde do sistema",
+    "relatórios de saúde",
+    "show checkups",
+    "system health report",
+    "ver checkups"
+   ]
+  },
+  {
+   "action": "POST /health-reports",
+   "risk": "change",
+   "en": "Generate a health report or checkup for the last full period, optionally sending it.",
+   "pt": "Gere um relatório de saúde ou checkup do último período completo, com envio opcional.",
+   "words": [
+    "build checkup",
+    "build health report",
+    "create health report",
+    "create health report now",
+    "criar checkup",
+    "criar relatório de saúde",
+    "enviar relatório pelo canal",
+    "generate health report",
+    "gerar checkup de saúde",
+    "gerar relatório de saúde",
+    "last period report",
+    "montar relatório agora",
+    "relatório do último período",
+    "send report to channel"
+   ]
+  },
+  {
+   "action": "GET /health-reports/{id}",
+   "risk": "read",
+   "en": "Show one health report in full detail, including its checks and results.",
+   "pt": "Mostra um relatório de saúde completo, com as checagens e os resultados dele.",
+   "words": [
+    "abrir relatório de saúde",
+    "check results",
+    "detalhes do relatório",
+    "get report",
+    "health report",
+    "mostrar relatório",
+    "open health report",
+    "relatório de saúde",
+    "report details",
+    "resultado das checagens",
+    "show report",
+    "ver relatório",
+    "view health report"
+   ]
+  },
+  {
+   "action": "GET /health-score",
+   "risk": "read",
+   "en": "Show the network health score and each host's score, without changing anything.",
+   "pt": "Mostre a pontuação de saúde da rede e de cada host, sem alterar nada.",
+   "words": [
+    "como está minha rede",
+    "health score",
+    "host health",
+    "host scores",
+    "how healthy is my lab",
+    "network health",
+    "nota dos hosts",
+    "overall health",
+    "pontuação de saúde",
+    "saúde da rede"
+   ]
+  },
+  {
+   "action": "GET /host-matches",
+   "risk": "read",
+   "en": "List the host matches showing which discovered hosts correspond to known hosts.",
+   "pt": "Liste as correspondências de hosts mostrando quais hosts descobertos batem com os conhecidos.",
+   "words": [
+    "casamentos de host",
+    "correspondências de host",
+    "correspondências de hosts",
+    "discovered host match",
+    "discovery matches",
+    "host matches",
+    "hosts descobertos",
+    "hosts descobertos conhecidos",
+    "hosts que bateram",
+    "list matches",
+    "matched hosts",
+    "matches de descoberta",
+    "scan results",
+    "ver matches",
+    "which hosts matched"
+   ]
+  },
+  {
+   "action": "POST /host-matches/confirm",
+   "risk": "change",
+   "en": "Confirm a suggested host match, merging the duplicate and keeping its history.",
+   "pt": "Confirme a correspondência sugerida de um host, unindo os duplicados e mantendo o histórico.",
+   "words": [
+    "accept match",
+    "aceitar correspondência",
+    "combine hosts",
+    "confirm host match",
+    "confirm match",
+    "confirmar correspondência",
+    "confirmar host match",
+    "host repetido",
+    "juntar hosts iguais",
+    "link host match",
+    "link hosts",
+    "merge duplicate hosts",
+    "mesclar host",
+    "same host twice",
+    "unir hosts duplicados",
+    "vincular host"
+   ]
+  },
+  {
+   "action": "POST /host-matches/dismiss",
+   "risk": "change",
+   "en": "Dismiss a discovered host match so it is no longer suggested for linking.",
+   "pt": "Descarte uma correspondência de host descoberto para que não seja mais sugerida.",
+   "words": [
+    "descartar correspondência",
+    "discard suggestion",
+    "dismiss match",
+    "dispensar match",
+    "esconder sugestão de host",
+    "hide host match",
+    "host com rótulo",
+    "host label match",
+    "ignorar host descoberto",
+    "ignore discovered host",
+    "remove match",
+    "remover match"
+   ]
+  },
+  {
+   "action": "DELETE /host-matches/links/{id}",
+   "risk": "alone",
+   "object": {
+    "get": "GET /host-matches",
+    "by": "id"
+   },
+   "en": "Separate two hosts that had been joined as one.",
+   "pt": "Separe dois hosts que tinham sido unidos como um só.",
+   "words": [
+    "desfazer match",
+    "desfazer vinculo",
+    "desfazer vínculo host",
+    "desvincular checagem",
+    "revert host link",
+    "reverter correspondência",
+    "undo auto link",
+    "undo host association",
+    "undo host link",
+    "undo match",
+    "unlink host match"
+   ]
+  },
+  {
+   "action": "GET /hosts",
+   "risk": "read",
+   "en": "List all hosts registered in Epiak with their current details.",
+   "pt": "Liste todos os hosts cadastrados no Epiak com seus detalhes atuais.",
+   "words": [
+    "all hosts",
+    "get hosts",
+    "hosts cadastrados",
+    "list hosts",
+    "listar hosts",
+    "meus hosts",
+    "mostrar hosts",
+    "registered hosts",
+    "show hosts",
+    "todos os hosts",
+    "ver hosts",
+    "view hosts"
+   ]
+  },
+  {
+   "action": "POST /hosts",
+   "risk": "change",
+   "en": "Create a new host with name and address, optionally enabling ping monitoring.",
+   "pt": "Cadastre um novo host com nome e endereço, ativando ou não o ping.",
+   "words": [
+    "add host",
+    "add server",
+    "adicionar host",
+    "cadastrar host",
+    "create host",
+    "criar host",
+    "new host",
+    "novo host",
+    "register host",
+    "registrar servidor"
+   ]
+  },
+  {
+   "action": "DELETE /hosts/{name}",
+   "risk": "alone",
+   "en": "Delete a host and its checks, refusing hosts discovered from Proxmox clusters.",
+   "pt": "Apaga um host e suas checagens, mas recusa hosts vindos do Proxmox.",
+   "words": [
+    "apagar host",
+    "deletar servidor",
+    "delete host",
+    "drop host",
+    "excluir host",
+    "get rid of host",
+    "host deletion",
+    "remove host",
+    "remover host",
+    "sumir com host"
+   ]
+  },
+  {
+   "action": "GET /hosts/{name}",
+   "risk": "read",
+   "en": "Show one host's details, charts, parent host, and suggestions by name.",
+   "pt": "Veja os detalhes de um host pelo nome, com gráficos e sugestões.",
+   "words": [
+    "consultar host",
+    "detalhes do host",
+    "exibir host",
+    "get host",
+    "gráficos do host",
+    "host charts",
+    "host details",
+    "host info",
+    "info do host",
+    "mostrar host",
+    "show host",
+    "ver host",
+    "view host"
+   ]
+  },
+  {
+   "action": "PATCH /hosts/{name}",
+   "risk": "change",
+   "en": "Update a host's settings, package choice, or disabled state without recreating it.",
+   "pt": "Altere as configurações, o pacote de monitoramento ou o estado desativado de um host.",
+   "words": [
+    "add a label",
+    "adicionar rótulo ao host",
+    "alterar host",
+    "atualizar configurações do host",
+    "atualizar host",
+    "change host package",
+    "desativar host",
+    "disable host",
+    "edit host",
+    "editar host",
+    "modify host settings",
+    "on demand",
+    "sob demanda",
+    "trocar pacote do host",
+    "update host"
+   ]
+  },
+  {
+   "action": "GET /hosts/{name}/actions",
+   "risk": "read",
+   "en": "List the actions available on a host's agent, without running any.",
+   "pt": "Liste as ações disponíveis no agente de um host, sem executar nenhuma.",
+   "words": [
+    "agent actions",
+    "available actions",
+    "available commands",
+    "ações disponíveis",
+    "ações do agente",
+    "ações do host",
+    "ações do servidor",
+    "comandos disponíveis",
+    "host actions",
+    "list actions",
+    "listar ações",
+    "o que dá pra rodar no host",
+    "server actions",
+    "what can i run on host"
+   ]
+  },
+  {
+   "action": "POST /hosts/{name}/actions/{action}/run",
+   "risk": "alone",
+   "en": "Run a named action on a host, recording every attempt even if refused.",
+   "pt": "Execute uma ação nomeada em um host, registrando toda tentativa mesmo recusada.",
+   "words": [
+    "acionar host",
+    "ação remota no host",
+    "disparar ação do host",
+    "executar ação",
+    "executar ação no host",
+    "execute action",
+    "execute action on host",
+    "refused attempt",
+    "remote host action",
+    "rodar ação",
+    "run action",
+    "run host action",
+    "tentativa recusada",
+    "trigger action",
+    "trigger host action"
+   ]
+  },
+  {
+   "action": "GET /hosts/{name}/agent",
+   "risk": "read",
+   "en": "Show the agent details for one host, including its files and update state.",
+   "pt": "Veja os dados do agente de um host, com arquivos e estado de atualização.",
+   "words": [
+    "agent details",
+    "agent files",
+    "agent update state",
+    "agente do host",
+    "arquivos do agente",
+    "atualização do agente",
+    "dados do agente",
+    "detalhes do agente",
+    "get agent",
+    "host agent",
+    "mostrar agente",
+    "show agent",
+    "ver agente"
+   ]
+  },
+  {
+   "action": "POST /hosts/{name}/agent/install",
+   "risk": "alone",
+   "en": "Generate the one-line command that installs the agent on a host.",
+   "pt": "Gere o comando de uma linha que instala o agente no host.",
+   "words": [
+    "agent install",
+    "agent install command",
+    "comando curl",
+    "comando curl do agente",
+    "comando de instalação",
+    "como instalo o agente",
+    "curl command",
+    "curl install command",
+    "host",
+    "host setup",
+    "instalar agente",
+    "instalar agente no host",
+    "install agent",
+    "install agent on host",
+    "install command",
+    "one line install"
+   ],
+   "makes_secret": true
+  },
+  {
+   "action": "POST /hosts/{name}/agent/uninstall",
+   "risk": "alone",
+   "en": "Uninstall the host's agent remotely, or revoke its certificate only without asking.",
+   "pt": "Desinstale o agente do host remotamente ou só revogue o certificado dele.",
+   "words": [
+    "agent removal",
+    "desinstalar agente",
+    "remove agent",
+    "remove agent from host",
+    "remover agente",
+    "remover agente do host",
+    "revogar certificado",
+    "revogar certificado do agente",
+    "revoke agent certificate",
+    "revoke certificate",
+    "revoke only",
+    "tirar agente da máquina",
+    "uninstall agent",
+    "uninstall agente"
+   ]
+  },
+  {
+   "action": "POST /hosts/{name}/agent/update",
+   "risk": "alone",
+   "en": "Update one host's agent to the server's current version.",
+   "pt": "Atualize o agente de um host para a versão do servidor.",
+   "words": [
+    "agent outdated",
+    "agent update",
+    "agente desatualizado",
+    "atualizar agente",
+    "atualizar agente host",
+    "atualizar agente servidor",
+    "force agent update",
+    "forçar atualização agente",
+    "new agent version",
+    "nova versão do agente",
+    "subir versão do agente",
+    "update agent",
+    "update agente host",
+    "update host agent",
+    "upgrade agent server version",
+    "upgrade host agent"
+   ]
+  },
+  {
+   "action": "GET /hosts/{name}/containers",
+   "risk": "read",
+   "en": "List a host's containers with their incidents and the agent's engine details.",
+   "pt": "Veja os contêineres de um host, com incidentes e dados do motor informados pelo agente.",
+   "words": [
+    "container engine info",
+    "container incidents",
+    "containers and engine",
+    "containers do host",
+    "containers on host",
+    "containers rodando no host",
+    "contêineres do host",
+    "docker containers of host",
+    "host containers",
+    "incidentes dos contêineres",
+    "list containers host",
+    "motor de contêineres",
+    "show container engine",
+    "status do motor",
+    "ver containers",
+    "ver docker do host"
+   ]
+  },
+  {
+   "action": "DELETE /hosts/{name}/containers/{container}",
+   "risk": "alone",
+   "en": "Forget a container the agent no longer lists on a host; active ones are refused.",
+   "pt": "Esqueça um contêiner que sumiu do host; se o agente ainda lista, é recusado.",
+   "words": [
+    "apagar contêiner",
+    "apagar contêiner antigo",
+    "clean up container",
+    "delete container",
+    "delete old container",
+    "drop container from host",
+    "esquecer contêiner",
+    "excluir contêiner",
+    "forget container",
+    "limpar contêiner do host",
+    "remove container",
+    "remove gone container",
+    "remover contêiner",
+    "remover contêiner sumido"
+   ]
+  },
+  {
+   "action": "PATCH /hosts/{name}/containers/{container}",
+   "risk": "change",
+   "en": "Toggle whether a host's container is expected, so its disappearance opens an incident.",
+   "pt": "Marque ou desmarque um contêiner do host como esperado para monitorar seu sumiço.",
+   "words": [
+    "alert when container disappears",
+    "alertar se contêiner sumir",
+    "contêiner esperado",
+    "definir contêiner esperado",
+    "desmarcar contêiner esperado",
+    "esperado contêiner",
+    "expected container toggle",
+    "marcar contêiner como esperado",
+    "marcar contêiner esperado",
+    "mark container expected",
+    "monitorar sumiço do contêiner",
+    "set container expected",
+    "toggle container expected",
+    "unmark container expected",
+    "watch container missing"
+   ]
+  },
+  {
+   "action": "GET /hosts/{name}/containers/{container}/charts",
+   "risk": "read",
+   "en": "List the charts for one container on a host, from its monitoring package.",
+   "pt": "Liste os gráficos de um contêiner num host, conforme o pacote de monitoramento dele.",
+   "words": [
+    "chart do contêiner",
+    "charts container",
+    "charts for a container",
+    "container charts",
+    "container graph",
+    "gráficos do contêiner",
+    "gráficos por contêiner",
+    "mostrar gráficos",
+    "per-container charts",
+    "quais gráficos tem esse contêiner",
+    "show charts",
+    "show container graphs",
+    "ver gráficos de um contêiner",
+    "what charts does this container have"
+   ]
+  },
+  {
+   "action": "GET /hosts/{name}/dependency-suggestions",
+   "risk": "read",
+   "en": "List suggested dependencies for a specific host based on observed traffic.",
+   "pt": "Liste as dependências sugeridas para um host com base no tráfego observado.",
+   "words": [
+    "dependency suggestions",
+    "dependências do host",
+    "host dependencies",
+    "mostrar dependências sugeridas",
+    "o que depende desse host",
+    "show suggested dependencies",
+    "sugerir dependências",
+    "sugestões de dependência",
+    "suggest dependencies",
+    "traffic suggestions",
+    "tráfego do host",
+    "what depends on this host"
+   ]
+  },
+  {
+   "action": "POST /hosts/{name}/dependency-suggestions/accept",
+   "risk": "change",
+   "en": "Accept a suggested dependency, adding that host as a real dependency.",
+   "pt": "Aceite uma dependência sugerida pelo tráfego, tornando aquele host uma dependência de verdade.",
+   "words": [
+    "accept dependency suggestion",
+    "accept suggestion",
+    "aceitar sugestão",
+    "aceitar sugestão de dependência",
+    "add suggested dependency",
+    "adicionar dependência sugerida",
+    "approve suggestion",
+    "aprovar sugestão",
+    "confirm suggested dependency",
+    "confirmar dependência sugerida",
+    "dependency",
+    "dependência",
+    "dependências do tráfego",
+    "host suggestion",
+    "sugestão host",
+    "traffic dependency suggestion"
+   ]
+  },
+  {
+   "action": "POST /hosts/{name}/dependency-suggestions/dismiss",
+   "risk": "change",
+   "en": "Dismiss a dependency suggestion between two hosts, hiding it from future recommendations.",
+   "pt": "Dispense uma sugestão de dependência entre dois hosts para não vê-la mais.",
+   "words": [
+    "descartar sugestão",
+    "discard host dependency",
+    "dismiss dependency",
+    "dismiss suggestion",
+    "dispensar sugestão",
+    "dispensar sugestão de host",
+    "esconder sugestão",
+    "hide dependency suggestion",
+    "ignorar dependência",
+    "ignore dependency",
+    "ignore dependency hint",
+    "remover sugestão de dependência"
+   ]
+  },
+  {
+   "action": "POST /hosts/{name}/diagnostics/{diagnostic}/run",
+   "risk": "alone",
+   "en": "Run a read-only diagnostic on a host, optionally logging output to an incident.",
+   "pt": "Rode um diagnóstico somente leitura num host e registre a saída no incidente.",
+   "words": [
+    "diagnostic host",
+    "diagnóstico host",
+    "diagnóstico no host",
+    "executar diagnóstico",
+    "execute diagnostic",
+    "host diagnostic",
+    "output to incident",
+    "rodar diagnóstico",
+    "run diagnostic",
+    "saída no incidente",
+    "test unit",
+    "testar unidade"
+   ]
+  },
+  {
+   "action": "GET /hosts/{name}/health",
+   "risk": "read",
+   "en": "Show a host's overall health, combining agent status, signals and open incidents.",
+   "pt": "Mostre a saúde de um host, juntando agente, sinais coletados e incidentes abertos.",
+   "words": [
+    "como está o host",
+    "health check",
+    "host health",
+    "host healthy",
+    "host ok?",
+    "host overview",
+    "host saudável",
+    "host status",
+    "how is the host doing",
+    "is host healthy",
+    "is this server ok",
+    "resumo do host",
+    "saúde do host",
+    "situação do servidor",
+    "status do host",
+    "ver saúde"
+   ]
+  },
+  {
+   "action": "GET /hosts/{name}/package-preview",
+   "risk": "read",
+   "en": "Preview how another monitoring package would change a host's series and disk usage.",
+   "pt": "Simule o efeito de outro pacote de monitoramento nas séries e no disco do host.",
+   "words": [
+    "disk usage preview",
+    "impacto do pacote",
+    "package impact",
+    "package impact on host",
+    "preview package",
+    "preview package on host",
+    "prévia do pacote",
+    "prévia do pacote no host",
+    "quantas séries",
+    "quanto de disco",
+    "series count after",
+    "simular pacote",
+    "simulate package",
+    "simulate package change",
+    "trocar pacote do host",
+    "what if package"
+   ]
+  },
+  {
+   "action": "GET /hosts/{name}/ports",
+   "risk": "read",
+   "en": "Show open ports, firewall rules, and container mappings for a host.",
+   "pt": "Veja as portas abertas, o firewall e os contêineres de um host.",
+   "words": [
+    "container ports",
+    "contêineres do host",
+    "firewall do host",
+    "host containers",
+    "host firewall",
+    "host ports",
+    "listening ports",
+    "o que está escutando",
+    "open ports",
+    "portas abertas",
+    "portas do host",
+    "portas dos contêineres"
+   ]
+  },
+  {
+   "action": "PUT /hosts/{name}/ports/{proto}/{port}/accepted",
+   "risk": "change",
+   "en": "Accept or unaccept a host port, stopping alerts and recording the change.",
+   "pt": "Aceite ou desfaça a aceitação de uma porta do host, parando alertas e registrando a mudança.",
+   "words": [
+    "accept port",
+    "accepted port",
+    "aceitar porta",
+    "desaceitar porta",
+    "desfazer aceite de porta",
+    "parar alerta de porta",
+    "porta aceita",
+    "silence port",
+    "silenciar porta",
+    "stop port alerts",
+    "unaccept port"
+   ]
+  },
+  {
+   "action": "GET /hosts/{name}/rename-preview",
+   "risk": "read",
+   "en": "Preview what renaming a host would change, without applying the rename yet.",
+   "pt": "Veja o que mudaria ao renomear um host, sem aplicar a mudança ainda.",
+   "words": [
+    "antes de renomear",
+    "dry run rename",
+    "o que muda se eu renomear",
+    "prever renomeação",
+    "preview host rename",
+    "preview rename changes",
+    "prévia renomear host",
+    "rename host preview",
+    "rename impact check",
+    "renomear host",
+    "simular renomear",
+    "simular troca de nome do host",
+    "simulate host rename",
+    "simulate rename",
+    "ver impacto renomear host",
+    "what changes if i rename host"
+   ]
+  },
+  {
+   "action": "GET /incidents",
+   "risk": "read",
+   "en": "List incidents filtered by state, object, or time range.",
+   "pt": "Liste os incidentes filtrando por estado, objeto ou período.",
+   "words": [
+    "filter incidents",
+    "filtrar incidentes",
+    "incidentes",
+    "incidentes abertos",
+    "incidentes resolvidos",
+    "incidents",
+    "list incidents",
+    "listar incidentes",
+    "open incidents",
+    "resolved incidents",
+    "show incidents",
+    "ver incidentes",
+    "view incidents"
+   ]
+  },
+  {
+   "action": "GET /incidents/{id}",
+   "risk": "read",
+   "en": "Show one incident's details, timeline, probable cause, impacted hosts and notification deliveries.",
+   "pt": "Mostra os detalhes de um incidente: linha do tempo, causa provável e avisos enviados.",
+   "words": [
+    "causa provável",
+    "detalhes do incidente",
+    "incident details",
+    "incident timeline",
+    "incidente aberto",
+    "incidente específico",
+    "linha do tempo do incidente",
+    "probable cause",
+    "show incident",
+    "ver incidente",
+    "view incident"
+   ]
+  },
+  {
+   "action": "POST /incidents/{id}/ack",
+   "risk": "change",
+   "en": "Acknowledge an incident, marking it as seen by you without resolving it.",
+   "pt": "Reconheça um incidente, registrando que você já viu o problema sem resolvê-lo.",
+   "words": [
+    "ack",
+    "ack incident",
+    "ack incidente",
+    "acknowledge incident",
+    "assumir incidente",
+    "dar ack no incidente",
+    "marcar incidente como visto",
+    "mark incident seen",
+    "reconhecer incidente",
+    "stop incident alerts",
+    "take ownership of incident"
+   ]
+  },
+  {
+   "action": "POST /incidents/{id}/cause/rating",
+   "risk": "own",
+   "en": "Rate the probable cause of an incident with a thumbs up or down.",
+   "pt": "Avalie com positivo ou negativo a causa provável de um incidente.",
+   "words": [
+    "avaliar causa",
+    "avaliar causa provável",
+    "causa errada do incidente",
+    "dar joinha na causa",
+    "feedback da causa provável",
+    "incident cause rating",
+    "incidente causa",
+    "positivo ou negativo na causa",
+    "probable cause feedback",
+    "rate probable cause",
+    "thumbs up incident cause",
+    "upvote incident cause",
+    "votar causa provável",
+    "vote cause up down",
+    "wrong probable cause"
+   ]
+  },
+  {
+   "action": "GET /incidents/{id}/investigations",
+   "risk": "read",
+   "en": "List investigation sessions for an incident, showing host access mode and availability.",
+   "pt": "Liste as investigações de um incidente e veja se o host está acessível.",
+   "words": [
+    "acesso ao host",
+    "host access",
+    "host acessível",
+    "incident investigations",
+    "investigation sessions",
+    "investigações",
+    "investigações do incidente",
+    "is host reachable",
+    "list investigations",
+    "listar investigações",
+    "sessões de investigação",
+    "show investigations",
+    "ver investigações"
+   ]
+  },
+  {
+   "action": "POST /incidents/{id}/investigations",
+   "risk": "alone",
+   "en": "Start an investigation on an incident to dig into its cause.",
+   "pt": "Inicie uma investigação em um incidente para apurar a causa.",
+   "words": [
+    "abrir investigação",
+    "apurar causa do incidente",
+    "begin investigating incident",
+    "começar investigar incidente",
+    "começar investigação",
+    "dig into incident",
+    "iniciar investigação",
+    "investigar agora",
+    "investigar incidente",
+    "investigar problema",
+    "investigate incident",
+    "investigate now",
+    "open investigation",
+    "root cause investigation",
+    "start investigation"
+   ]
+  },
+  {
+   "action": "DELETE /incidents/{id}/watch",
+   "risk": "alone",
+   "en": "Stop watching an incident to end your live updates on it.",
+   "pt": "Pare de acompanhar um incidente para não receber mais atualizações ao vivo dele.",
+   "words": [
+    "cancel incident watch",
+    "cancelar acompanhamento",
+    "desistir de monitorar incidente",
+    "leave watch",
+    "não seguir mais incidente",
+    "parar atualizações ao vivo",
+    "parar de acompanhar incidente",
+    "parar de assistir incidente",
+    "remover observação",
+    "sair do watch",
+    "stop live updates",
+    "stop watching incident",
+    "unwatch incident"
+   ]
+  },
+  {
+   "action": "PUT /incidents/{id}/watch",
+   "risk": "change",
+   "en": "Start watching an incident until a condition is met or time runs out.",
+   "pt": "Comece a acompanhar um incidente até uma condição ser atingida ou o tempo acabar.",
+   "words": [
+    "acompanhar incidente",
+    "assistir incidente",
+    "ficar de olho no incidente",
+    "keep an eye on incident",
+    "monitor incident",
+    "monitor incident for minutes",
+    "monitorar incidente",
+    "monitorar incidente por minutos",
+    "observar incidente",
+    "observe incident",
+    "start watching",
+    "start watching incident",
+    "vigiar incidente",
+    "watch incident"
+   ]
+  },
+  {
+   "action": "POST /incidents/{id}/watch/accept",
+   "risk": "change",
+   "en": "Accept the watch suggestion on an incident, optionally adding a note.",
+   "pt": "Aceite a sugestão de observação do incidente, podendo incluir uma nota.",
+   "words": [
+    "accept incident suggestion",
+    "accept watch",
+    "aceitar monitoramento",
+    "aceitar observação do incidente",
+    "aceitar sugestão",
+    "aceitar vigia",
+    "approve watch",
+    "approve watch note",
+    "aprovar sugestão com nota",
+    "aprovar vigia incidente",
+    "confirm incident watch",
+    "confirm watch suggestion",
+    "confirmar watch"
+   ]
+  },
+  {
+   "action": "GET /insights",
+   "risk": "read",
+   "en": "Summarize incident behavior over a period, grouped by time buckets and affected objects.",
+   "pt": "Resuma o comportamento dos incidentes num período, agrupado por intervalos e objetos afetados.",
+   "words": [
+    "comportamento dos incidentes no período",
+    "custom period",
+    "estatísticas de incidentes",
+    "incident behavior over period",
+    "incident report",
+    "incident statistics",
+    "incident summary",
+    "incidentes por intervalo",
+    "incidents by time bucket",
+    "insights",
+    "período personalizado",
+    "relatório de incidentes",
+    "resumo de incidentes"
+   ]
+  },
+  {
+   "action": "GET /insights/tuning",
+   "risk": "read",
+   "en": "Show suggested confirmation times and thresholds from the last thirty days of incidents.",
+   "pt": "Veja sugestões de tempos de confirmação e limites dos últimos trinta dias de incidentes.",
+   "words": [
+    "ajustar checagens",
+    "ajuste de checagem",
+    "check tuning",
+    "configuração de limite",
+    "insights tuning",
+    "limites recomendados",
+    "recommended thresholds",
+    "sugestão de monitoramento",
+    "sugestões de ajuste",
+    "suggested confirmation times",
+    "tempos de confirmação sugeridos",
+    "threshold adjustments",
+    "tune checks",
+    "tuning",
+    "tuning suggestions"
+   ]
+  },
+  {
+   "action": "GET /investigations/{id}",
+   "risk": "read",
+   "en": "Show one investigation's full details, unlike the list that only summarizes them.",
+   "pt": "Veja os detalhes completos de uma investigação, sem listar todas as outras.",
+   "words": [
+    "abrir investigação",
+    "consultar investigação",
+    "detalhes da investigação",
+    "get investigation",
+    "get investigation details",
+    "investigation details",
+    "investigação específica",
+    "mostrar investigação",
+    "open investigation",
+    "show investigation",
+    "single investigation",
+    "ver investigação",
+    "view investigation"
+   ]
+  },
+  {
+   "action": "GET /knowledge",
+   "risk": "read",
+   "en": "Search knowledge notes by text, type, status, or subject with paging.",
+   "pt": "Busque notas de conhecimento por texto, tipo, situação ou assunto, com paginação.",
+   "words": [
+    "buscar notas",
+    "fila de revisão",
+    "filter notes by status",
+    "filtrar notas",
+    "filtrar notas por assunto",
+    "find note by subject",
+    "knowledge entries",
+    "knowledge notes",
+    "list knowledge",
+    "listar notas",
+    "listar rascunhos",
+    "notas de conhecimento",
+    "procurar nota",
+    "rascunhos para revisar",
+    "review queue",
+    "revisões abertas",
+    "search knowledge",
+    "search notes"
+   ]
+  },
+  {
+   "action": "POST /knowledge",
+   "risk": "change",
+   "en": "Create a new knowledge note, saving its type, status and origin.",
+   "pt": "Crie uma nova nota de conhecimento, definindo tipo, status e origem.",
+   "words": [
+    "add knowledge entry",
+    "add note",
+    "adicionar nota",
+    "anota aí",
+    "anotar",
+    "anotar procedimento",
+    "create knowledge entry",
+    "create note",
+    "criar nota",
+    "criar nota de conhecimento",
+    "escrever uma nota",
+    "new knowledge entry",
+    "new knowledge note",
+    "nova nota de conhecimento",
+    "registrar conhecimento",
+    "save a note",
+    "write down runbook"
+   ]
+  },
+  {
+   "action": "POST /knowledge/discard",
+   "risk": "alone",
+   "en": "Discard several knowledge drafts at once, keeping any published notes untouched.",
+   "pt": "Descarte vários rascunhos de conhecimento de uma vez, mantendo as notas publicadas.",
+   "words": [
+    "apagar rascunhos em lote",
+    "bulk discard drafts",
+    "bulk discard notes",
+    "clean up drafts",
+    "delete multiple drafts",
+    "descartar rascunhos",
+    "descartar vários rascunhos",
+    "discard drafts",
+    "discard knowledge drafts",
+    "jogar fora notas de conhecimento",
+    "jogar fora rascunhos",
+    "limpar rascunhos",
+    "remove knowledge drafts",
+    "remover rascunhos em lote",
+    "throw away drafts"
+   ]
+  },
+  {
+   "action": "GET /knowledge/retrieve",
+   "risk": "read",
+   "en": "Retrieve knowledge notes for a host or incident, including any pending draft.",
+   "pt": "Busque notas de conhecimento de um host ou incidente, incluindo rascunho pendente.",
+   "words": [
+    "base de conhecimento",
+    "buscar notas",
+    "conhecimento do host",
+    "get knowledge",
+    "host notes",
+    "incident knowledge",
+    "incident notes",
+    "notas de incidente",
+    "notas de objeto",
+    "notas do incidente",
+    "object notes",
+    "pending draft",
+    "retrieve notes",
+    "show notes",
+    "ver notas",
+    "ver rascunho"
+   ]
+  },
+  {
+   "action": "GET /knowledge/summary",
+   "risk": "read",
+   "en": "Show knowledge note counts by status, without listing the notes themselves.",
+   "pt": "Veja quantas notas de conhecimento existem por situação, sem listar as notas.",
+   "words": [
+    "contagem de notas",
+    "how many notes",
+    "knowledge counts",
+    "knowledge summary",
+    "notas por situação",
+    "notas publicadas e rascunhos",
+    "note counts",
+    "notes by status",
+    "published vs draft",
+    "quantas notas",
+    "resumo das notas",
+    "resumo de conhecimento",
+    "summary of notes",
+    "total de notas",
+    "total de notas de conhecimento",
+    "total knowledge notes"
+   ]
+  },
+  {
+   "action": "DELETE /knowledge/{id}",
+   "risk": "alone",
+   "en": "Delete a draft note for good.",
+   "pt": "Apague de vez um rascunho de nota.",
+   "words": [
+    "delete draft",
+    "descartar nota",
+    "descartar nota de conhecimento",
+    "descartar rascunho de conhecimento",
+    "discard draft note",
+    "discard knowledge",
+    "discard knowledge note",
+    "discard note",
+    "excluir rascunho",
+    "jogar nota fora",
+    "remove note",
+    "remove note without deleting",
+    "remover conhecimento",
+    "remover nota sem apagar",
+    "throw away knowledge entry"
+   ]
+  },
+  {
+   "action": "GET /knowledge/{id}",
+   "risk": "read",
+   "en": "Show one knowledge note's full details and mark it as read.",
+   "pt": "Veja os detalhes de uma nota de conhecimento e marque como lida.",
+   "words": [
+    "abrir nota de conhecimento",
+    "consultar nota",
+    "detalhes da nota",
+    "detalhes de nota",
+    "get knowledge entry",
+    "get note details",
+    "ler nota",
+    "mostrar nota de conhecimento",
+    "note details",
+    "open knowledge note",
+    "read note",
+    "show knowledge note",
+    "ver nota",
+    "view note"
+   ]
+  },
+  {
+   "action": "PUT /knowledge/{id}",
+   "risk": "change",
+   "en": "Update an existing knowledge note in Epiak with new content.",
+   "pt": "Atualize uma nota de conhecimento existente no Epiak com novo conteúdo.",
+   "words": [
+    "alterar nota",
+    "atualizar nota",
+    "atualizar nota de conhecimento",
+    "change knowledge entry",
+    "change note",
+    "edit note",
+    "editar nota",
+    "editar nota de conhecimento",
+    "modificar anotação",
+    "modify annotation",
+    "update knowledge",
+    "update knowledge note"
+   ]
+  },
+  {
+   "action": "POST /knowledge/{id}/archive",
+   "risk": "change",
+   "en": "Archive a knowledge note, hiding it from active notes without deleting it.",
+   "pt": "Arquive uma nota de conhecimento, tirando ela das ativas sem apagar.",
+   "words": [
+    "archive entry",
+    "archive knowledge",
+    "archive note",
+    "arquivar conhecimento",
+    "arquivar nota",
+    "esconder nota de conhecimento",
+    "guardar nota",
+    "hide knowledge note",
+    "hide note",
+    "nota antiga",
+    "ocultar nota",
+    "old note",
+    "retire knowledge entry",
+    "stash note",
+    "tirar nota da lista"
+   ]
+  },
+  {
+   "action": "POST /knowledge/{id}/confirm",
+   "risk": "change",
+   "en": "Confirm a draft knowledge note, publishing it as an accepted note.",
+   "pt": "Confirme uma nota de conhecimento em rascunho, publicando-a como nota válida.",
+   "words": [
+    "aceitar revisão",
+    "approve draft",
+    "approve draft note",
+    "aprovar rascunho",
+    "confirm knowledge",
+    "confirm note",
+    "confirmar nota",
+    "mark note confirmed",
+    "publicar nota de conhecimento",
+    "publish knowledge note",
+    "tirar nota do rascunho",
+    "validar conhecimento",
+    "validar nota",
+    "validate entry"
+   ]
+  },
+  {
+   "action": "POST /knowledge/{id}/restore",
+   "risk": "change",
+   "en": "Restore a deleted knowledge note, bringing it back into the active list.",
+   "pt": "Restaure uma nota de conhecimento excluída, trazendo ela de volta à lista ativa.",
+   "words": [
+    "bring back note",
+    "desfazer exclusão de nota",
+    "nota de conhecimento excluída",
+    "recover deleted note",
+    "recover version",
+    "recuperar conhecimento",
+    "recuperar nota apagada",
+    "restaurar nota",
+    "restore knowledge",
+    "restore note",
+    "trazer nota de volta",
+    "undelete knowledge note",
+    "undo knowledge entry",
+    "undo note deletion",
+    "voltar versão"
+   ]
+  },
+  {
+   "action": "POST /knowledge/{id}/rewrite",
+   "risk": "read",
+   "en": "Rewrite a knowledge note with AI, returning a proposed draft without saving it.",
+   "pt": "Reescreva uma nota de conhecimento com IA e veja a sugestão antes de salvar.",
+   "words": [
+    "ai rewrite",
+    "ai rewrite knowledge",
+    "improve knowledge note",
+    "mandar a ia reescrever",
+    "melhorar texto da nota",
+    "nota reescrita ia",
+    "reescrever com ia",
+    "reescrever conhecimento",
+    "reescrever nota",
+    "revisar nota de conhecimento",
+    "reword note",
+    "rewrite knowledge",
+    "rewrite note",
+    "rewrite suggestion",
+    "sugestão de reescrita"
+   ]
+  },
+  {
+   "action": "POST /knowledge/{id}/rewrite/accept",
+   "risk": "change",
+   "en": "Accept the AI rewrite of a knowledge entry, replacing its original text.",
+   "pt": "Aceite a reescrita de uma nota de conhecimento, substituindo o texto original.",
+   "words": [
+    "accept rewrite",
+    "aceitar reescrita",
+    "approve note suggestion",
+    "aprovar sugestão nota",
+    "confirm ai text",
+    "confirm rewritten note",
+    "confirmar nota reescrita",
+    "confirmar texto ia",
+    "replace rewritten note",
+    "salvar reescrita",
+    "save rewrite",
+    "substituir nota reescrita"
+   ]
+  },
+  {
+   "action": "PUT /label-colors",
+   "risk": "change",
+   "en": "Set or clear the colour of a label.",
+   "pt": "Defina ou tire a cor de um rótulo.",
+   "words": [
+    "alterar cor de rótulo",
+    "change label color",
+    "clear label color",
+    "color for label",
+    "cor de rótulo",
+    "definir cor de rótulo",
+    "definir cor do rótulo",
+    "label color",
+    "label pair color",
+    "limpar cor rótulo",
+    "mudar cor do label",
+    "mudar cor rótulo",
+    "pintar rótulo",
+    "set label color"
+   ]
+  },
+  {
+   "action": "GET /labels",
+   "risk": "read",
+   "en": "List every label key and value in use with its colour.",
+   "pt": "Liste todos os rótulos em uso com suas cores.",
+   "words": [
+    "cores dos rótulos",
+    "label colours",
+    "labels in use",
+    "list labels",
+    "listar rótulos",
+    "mostrar labels",
+    "rótulos em uso",
+    "show tags",
+    "tags usadas",
+    "used labels",
+    "ver etiquetas",
+    "view labels"
+   ]
+  },
+  {
+   "action": "GET /maintenance",
+   "risk": "read",
+   "en": "List all maintenance windows currently registered in Epiak.",
+   "pt": "Liste todas as janelas de manutenção cadastradas no Epiak.",
+   "words": [
+    "all maintenances",
+    "janelas agendadas",
+    "list maintenance",
+    "listar manutenções",
+    "maintenance list",
+    "manutenções pendentes",
+    "mostrar manutenções",
+    "quais manutenções existem",
+    "show maintenance",
+    "show maintenance windows",
+    "ver janelas de manutenção",
+    "ver manutenções",
+    "view maintenance windows",
+    "view scheduled maintenance"
+   ]
+  },
+  {
+   "action": "POST /maintenance",
+   "risk": "change",
+   "en": "Create a new maintenance window for a host or check to silence alerts.",
+   "pt": "Crie uma janela de manutenção para um host ou checagem e silencie alertas.",
+   "words": [
+    "add maintenance",
+    "agendar manutenção",
+    "create maintenance",
+    "criar manutenção",
+    "new maintenance",
+    "new maintenance window",
+    "nova janela de manutenção",
+    "nova manutenção",
+    "programar manutenção",
+    "schedule maintenance",
+    "silence alerts",
+    "silenciar alertas"
+   ]
+  },
+  {
+   "action": "POST /maintenance/preview",
+   "risk": "read",
+   "en": "Preview the next five runs of an unsaved maintenance window before saving it.",
+   "pt": "Veja as próximas cinco execuções de uma janela de manutenção ainda não salva.",
+   "words": [
+    "check recurrence",
+    "next runs",
+    "preview maintenance",
+    "prévia da manutenção",
+    "prévia manutenção",
+    "próximas execuções",
+    "see before saving",
+    "simular janela",
+    "simular manutenção",
+    "simulate maintenance",
+    "simulate window",
+    "test window",
+    "testar janela",
+    "testar recorrência",
+    "ver antes de salvar"
+   ]
+  },
+  {
+   "action": "DELETE /maintenance/{id}",
+   "risk": "alone",
+   "object": {
+    "get": "GET /maintenance",
+    "by": "id"
+   },
+   "en": "Delete a maintenance window permanently.",
+   "pt": "Exclua uma janela de manutenção definitivamente.",
+   "words": [
+    "apagar janela de manutenção",
+    "deletar manutenção",
+    "delete maintenance",
+    "delete maintenance schedule",
+    "drop maintenance",
+    "erase maintenance",
+    "excluir manutenção",
+    "remove maintenance window",
+    "remover janela de manutenção",
+    "remover manutenção"
+   ]
+  },
+  {
+   "action": "PATCH /maintenance/{id}",
+   "risk": "change",
+   "object": {
+    "get": "GET /maintenance",
+    "by": "id"
+   },
+   "en": "Update an existing maintenance window's schedule, scope, or reason without creating a new one.",
+   "pt": "Altere os dados de uma janela de manutenção já existente, sem criar outra.",
+   "words": [
+    "alterar janela de manutenção",
+    "alterar manutenção",
+    "atualizar manutenção",
+    "change maintenance",
+    "change maintenance schedule",
+    "corrigir manutenção",
+    "edit maintenance",
+    "edit maintenance window",
+    "editar janela de manutenção",
+    "editar manutenção",
+    "modify maintenance",
+    "mudar horário da manutenção",
+    "mudar manutenção",
+    "reschedule maintenance",
+    "update maintenance",
+    "update maintenance window"
+   ]
+  },
+  {
+   "action": "GET /me",
+   "risk": "read",
+   "en": "See who is signed in.",
+   "pt": "Veja quem está conectado.",
+   "words": [
+    "account info",
+    "am i logged in",
+    "check my profile",
+    "configurações da conta",
+    "current auth",
+    "current user",
+    "estou logado",
+    "meu perfil",
+    "meu usuário",
+    "meus dados",
+    "my profile",
+    "my user",
+    "qual meu perfil",
+    "quem sou eu",
+    "verificar login",
+    "who am i"
+   ]
+  },
+  {
+   "action": "GET /me/charts",
+   "risk": "read",
+   "en": "List your saved charts for the current user.",
+   "pt": "Liste os gráficos salvos do seu usuário no Epiak.",
+   "words": [
+    "gráficos do monitoramento",
+    "gráficos salvos",
+    "list charts",
+    "listar gráficos",
+    "meus gráficos",
+    "monitoring charts",
+    "my charts",
+    "painéis salvos",
+    "saved charts",
+    "show my charts",
+    "user charts",
+    "ver meus gráficos"
+   ]
+  },
+  {
+   "action": "POST /me/charts",
+   "risk": "own",
+   "en": "Create a new chart to pin on your Epiak monitoring panel.",
+   "pt": "Crie um novo gráfico para fixar no seu painel do Epiak.",
+   "words": [
+    "add chart",
+    "add chart to panel",
+    "adicionar gráfico",
+    "adicionar gráfico ao painel",
+    "create chart",
+    "criar gráfico",
+    "fixar gráfico",
+    "new chart",
+    "novo gráfico",
+    "pin chart"
+   ]
+  },
+  {
+   "action": "PUT /me/charts/order",
+   "risk": "own",
+   "en": "Reorder your own charts by supplying the new sequence of chart identifiers.",
+   "pt": "Reordene seus gráficos informando a nova sequência de identificadores dos gráficos.",
+   "words": [
+    "arrange my charts",
+    "change chart order",
+    "chart sequence",
+    "mudar ordem dos gráficos",
+    "mudar ordem dos painéis",
+    "organizar meus gráficos",
+    "organizar painéis",
+    "rearrange dashboards",
+    "reordenar gráficos",
+    "reordenar painéis",
+    "reorder charts",
+    "sequência dos gráficos"
+   ]
+  },
+  {
+   "action": "DELETE /me/charts/{id}",
+   "risk": "own",
+   "object": {
+    "get": "GET /me/charts",
+    "by": "id"
+   },
+   "en": "Remove one of your pinned charts.",
+   "pt": "Remova um dos seus gráficos fixados.",
+   "words": [
+    "apagar gráfico",
+    "deletar gráfico do painel",
+    "delete chart",
+    "delete saved chart",
+    "drop chart",
+    "erase chart",
+    "excluir gráfico",
+    "excluir meu gráfico",
+    "remove chart",
+    "remove my chart",
+    "remover gráfico",
+    "remover gráfico salvo"
+   ]
+  },
+  {
+   "action": "PATCH /me/charts/{id}",
+   "risk": "own",
+   "object": {
+    "get": "GET /me/charts",
+    "by": "id"
+   },
+   "en": "Edit the title or period of one of your saved charts.",
+   "pt": "Altere o título ou o período de um dos seus gráficos salvos.",
+   "words": [
+    "alterar período do gráfico",
+    "atualizar gráfico",
+    "change chart",
+    "change chart period",
+    "edit chart",
+    "edit my chart",
+    "editar gráfico",
+    "editar meu gráfico",
+    "modify my chart",
+    "mudar gráfico",
+    "mudar título do gráfico",
+    "rename saved chart",
+    "renomear gráfico salvo",
+    "update chart period",
+    "update chart title"
+   ]
+  },
+  {
+   "action": "DELETE /me/telegram",
+   "risk": "alone",
+   "en": "Unlink your Telegram account, stopping personal notifications sent to it.",
+   "pt": "Desvincule seu Telegram da sua conta e pare de receber notificações por lá.",
+   "words": [
+    "desconectar telegram",
+    "desvincular telegram",
+    "disconnect telegram",
+    "parar notificações telegram",
+    "remove telegram",
+    "remover telegram",
+    "stop telegram notifications",
+    "tirar telegram",
+    "unlink telegram"
+   ]
+  },
+  {
+   "action": "GET /me/telegram",
+   "risk": "read",
+   "en": "Show whether your Telegram is linked, its name and date, plus channel availability.",
+   "pt": "Veja se seu Telegram está vinculado, o nome e a data do vínculo.",
+   "words": [
+    "conexão telegram",
+    "conta telegram",
+    "meu telegram",
+    "minha conta telegram",
+    "my telegram",
+    "my telegram account",
+    "notificação telegram",
+    "status telegram",
+    "telegram account",
+    "telegram link",
+    "telegram link status",
+    "telegram linked",
+    "telegram notifications",
+    "telegram status",
+    "telegram vinculado",
+    "vincular telegram"
+   ]
+  },
+  {
+   "action": "GET /me/views",
+   "risk": "read",
+   "en": "List the saved views belonging to your own user account.",
+   "pt": "Liste as visões salvas da sua própria conta de usuário.",
+   "words": [
+    "list saved views",
+    "list views",
+    "listar visualizações",
+    "listar visões salvas",
+    "minhas visualizações",
+    "minhas visões",
+    "my saved views",
+    "my views",
+    "saved views",
+    "show dashboard views",
+    "show my views",
+    "ver minhas visões",
+    "ver painéis salvos",
+    "views for my user",
+    "visões do meu usuário",
+    "visões salvas"
+   ]
+  },
+  {
+   "action": "POST /me/views",
+   "risk": "own",
+   "en": "Create a saved view to store your current panel filters for reuse.",
+   "pt": "Crie uma visão salva para guardar os filtros atuais do painel e reutilizá-los.",
+   "words": [
+    "create custom view",
+    "create saved view",
+    "criar visão",
+    "criar visão salva",
+    "guardar filtros do painel",
+    "new dashboard view",
+    "new saved view",
+    "nova visão personalizada",
+    "salvar filtro",
+    "salvar visão",
+    "save panel filters",
+    "save view",
+    "store filters",
+    "visão personalizada"
+   ]
+  },
+  {
+   "action": "DELETE /me/views/{id}",
+   "risk": "own",
+   "object": {
+    "get": "GET /me/views",
+    "by": "id"
+   },
+   "en": "Remove one of your saved views.",
+   "pt": "Remova uma das suas visões salvas.",
+   "words": [
+    "apagar visão salva",
+    "deletar visão",
+    "delete saved view",
+    "delete view",
+    "discard view",
+    "drop saved filter",
+    "erase my view",
+    "excluir view salva",
+    "excluir visão",
+    "get rid of saved view",
+    "remove saved view",
+    "remover filtro salvo",
+    "remover visão",
+    "tirar view da lista"
+   ]
+  },
+  {
+   "action": "PATCH /me/views/{id}",
+   "risk": "own",
+   "object": {
+    "get": "GET /me/views",
+    "by": "id"
+   },
+   "en": "Rename one of your saved views without changing its filters or layout.",
+   "pt": "Renomeie uma das suas visões salvas sem alterar os filtros nem o layout.",
+   "words": [
+    "alterar vista salva",
+    "change view name",
+    "mudar nome da visão",
+    "rename my view",
+    "rename saved view",
+    "rename view",
+    "renomear view",
+    "renomear vista",
+    "renomear visão salva",
+    "saved view rename",
+    "trocar nome da vista",
+    "trocar nome painel salvo"
+   ]
+  },
+  {
+   "action": "GET /overview",
+   "risk": "read",
+   "en": "Show the panel overview with state counts, open incidents, and every host.",
+   "pt": "Mostre o resumo do painel com contagens por estado, incidentes abertos e hosts.",
+   "words": [
+    "como está tudo",
+    "dashboard",
+    "how is everything",
+    "incidentes abertos",
+    "open incidents",
+    "overview",
+    "painel",
+    "painel inicial",
+    "panel",
+    "resumo",
+    "resumo do sistema",
+    "summary",
+    "visão geral"
+   ]
+  },
+  {
+   "action": "GET /panels",
+   "risk": "read",
+   "en": "List all panels configured in Epiak.",
+   "pt": "Liste todos os painéis cadastrados no Epiak.",
+   "words": [
+    "all panels",
+    "list panels",
+    "listar painéis",
+    "mostrar painéis",
+    "painéis",
+    "painéis cadastrados",
+    "panels",
+    "panels list",
+    "show panels",
+    "todos os painéis",
+    "ver painéis",
+    "view panels"
+   ]
+  },
+  {
+   "action": "POST /panels",
+   "risk": "alone",
+   "en": "Create a panel with optional charts, returning its shareable link and one-time code.",
+   "pt": "Crie um painel com gráficos opcionais e receba o link de acesso único.",
+   "words": [
+    "add panel",
+    "create panel",
+    "criar painel",
+    "link do painel",
+    "montar painel",
+    "new panel",
+    "novo painel",
+    "painel com gráficos",
+    "painel de status",
+    "panel link",
+    "panel with charts",
+    "status panel"
+   ],
+   "makes_secret": true
+  },
+  {
+   "action": "DELETE /panels/{id}",
+   "risk": "alone",
+   "object": {
+    "get": "GET /panels",
+    "by": "id"
+   },
+   "en": "Revoke a wall panel, which stops showing Epiak at once.",
+   "pt": "Revogue um painel de parede, que para de mostrar o Epiak na hora.",
+   "words": [
+    "apagar painel",
+    "cancelar painel",
+    "close panel",
+    "deactivate panel",
+    "delete panel",
+    "desativar painel",
+    "disable dashboard",
+    "encerrar painel",
+    "erase panel",
+    "excluir painel",
+    "painel fora do ar",
+    "remove panel",
+    "remover painel",
+    "retire panel",
+    "revogar painel",
+    "revoke panel"
+   ]
+  },
+  {
+   "action": "PATCH /panels/{id}",
+   "risk": "change",
+   "object": {
+    "get": "GET /panels",
+    "by": "id"
+   },
+   "en": "Update the content of an existing panel, leaving its other settings untouched.",
+   "pt": "Atualize o conteúdo de um painel já existente, sem mexer nas outras configurações.",
+   "words": [
+    "alterar painel",
+    "alterar texto do painel",
+    "atualizar painel",
+    "change panel content",
+    "change panel text",
+    "edit panel",
+    "editar painel",
+    "modificar conteúdo do painel",
+    "modify panel",
+    "mudar conteúdo do painel",
+    "salvar painel",
+    "save panel",
+    "update panel",
+    "update panel content"
+   ]
+  },
+  {
+   "action": "GET /panels/{id}/charts",
+   "risk": "read",
+   "en": "List the charts belonging to one panel, without changing its layout or settings.",
+   "pt": "Liste os gráficos de um painel, sem alterar o layout nem as configurações.",
+   "words": [
+    "charts in a panel",
+    "charts painel",
+    "gráficos do painel",
+    "list charts",
+    "listar gráficos",
+    "panel charts",
+    "quais gráficos tem no painel",
+    "show panel graphs",
+    "ver gráficos",
+    "ver gráficos do painel",
+    "what charts does this panel have"
+   ]
+  },
+  {
+   "action": "POST /panels/{id}/charts",
+   "risk": "change",
+   "object": {
+    "get": "GET /panels",
+    "by": "id"
+   },
+   "en": "Add one or more charts to an existing panel in Epiak.",
+   "pt": "Adicione um ou mais gráficos a um painel existente no Epiak.",
+   "words": [
+    "add chart painel",
+    "add chart to panel",
+    "adicionar gráfico",
+    "adicionar gráfico ao painel",
+    "attach chart",
+    "charts panel",
+    "colocar gráfico no painel",
+    "gráficos painel",
+    "inserir gráfico",
+    "new chart on panel",
+    "novo gráfico no painel",
+    "panel add chart",
+    "put chart on dashboard",
+    "put chart on panel"
+   ]
+  },
+  {
+   "action": "PUT /panels/{id}/charts/order",
+   "risk": "change",
+   "object": {
+    "get": "GET /panels",
+    "by": "id"
+   },
+   "en": "Reorder all charts on a panel's board, setting their full display sequence.",
+   "pt": "Reordene os gráficos do painel, definindo a sequência completa em que aparecem.",
+   "words": [
+    "arrastar gráficos",
+    "change panel chart order",
+    "chart order",
+    "drag charts",
+    "mudar ordem do painel",
+    "mudar ordem painel",
+    "ordem dos gráficos",
+    "organizar gráficos",
+    "rearrange panel charts",
+    "reordenar gráficos",
+    "reorder charts",
+    "sort charts"
+   ]
+  },
+  {
+   "action": "DELETE /panels/{id}/charts/{chart}",
+   "risk": "alone",
+   "object": {
+    "get": "GET /panels/{id}/charts",
+    "by": "id"
+   },
+   "en": "Remove a chart from a panel, keeping the panel and its other charts.",
+   "pt": "Tire um gráfico do painel, mantendo o painel e os outros gráficos.",
+   "words": [
+    "apagar gráfico",
+    "chart remove",
+    "delete chart",
+    "delete chart from panel",
+    "drop chart",
+    "excluir gráfico",
+    "excluir gráfico do painel",
+    "remove chart",
+    "remove chart from panel",
+    "remover gráfico",
+    "take chart off board",
+    "tirar gráfico do painel"
+   ]
+  },
+  {
+   "action": "GET /plugins",
+   "risk": "read",
+   "en": "List all monitoring plugins, including those refused during the last scan.",
+   "pt": "Liste os plugins de monitoramento cadastrados e os recusados na última varredura.",
+   "words": [
+    "available plugins",
+    "list plugins",
+    "listar plugins",
+    "monitoring packages",
+    "pacotes",
+    "pacotes de monitoramento",
+    "plugins",
+    "plugins disponíveis",
+    "plugins recusados",
+    "quais plugins tem",
+    "refused plugins",
+    "show plugins",
+    "ver pacotes",
+    "ver plugins",
+    "which plugins"
+   ]
+  },
+  {
+   "action": "POST /plugins/rescan",
+   "risk": "alone",
+   "en": "Rescan the plugin folder, refreshing installed plugins and reporting changes and refused ones.",
+   "pt": "Reescaneie os plugins instalados e veja o que mudou ou foi recusado.",
+   "words": [
+    "atualizar lista de plugins",
+    "buscar novos plugins",
+    "escanear plugins",
+    "find new plugins",
+    "plugins recusados",
+    "recarregar plugins",
+    "reescanear plugins",
+    "refresh plugin list",
+    "refresh plugins",
+    "refused plugins",
+    "reload plugins",
+    "rescan plugins",
+    "revarrer plugins",
+    "scan plugins again"
+   ]
+  },
+  {
+   "action": "DELETE /plugins/{name}",
+   "risk": "alone",
+   "en": "Remove a plugin, deleting its created hosts while keeping history and unlinking adopted hosts.",
+   "pt": "Remova um plugin, apagando hosts criados e desvinculando os adotados sem perder histórico.",
+   "words": [
+    "apagar plugin",
+    "deletar plugin",
+    "delete plugin",
+    "desinstalar plugin",
+    "drop plugin",
+    "excluir plugin",
+    "remove plugin",
+    "remover plugin",
+    "tirar plugin",
+    "uninstall plugin"
+   ]
+  },
+  {
+   "action": "GET /plugins/{name}",
+   "risk": "read",
+   "en": "See an installed plugin, its settings and its state.",
+   "pt": "Veja um plugin instalado, suas configurações e seu estado.",
+   "words": [
+    "configuração do plugin",
+    "consultar pacote",
+    "consultar plugin",
+    "detalhes do pacote",
+    "detalhes do plugin",
+    "get plugin",
+    "get plugin info",
+    "package configuration",
+    "package version",
+    "plugin details",
+    "show monitoring package",
+    "show plugin",
+    "ver pacote de monitoramento",
+    "ver plugin",
+    "versão do pacote"
+   ]
+  },
+  {
+   "action": "PATCH /plugins/{name}",
+   "risk": "alone",
+   "en": "Update an installed plugin's settings, limits, approved hosts, or active state.",
+   "pt": "Altere as configurações, limites e hosts aprovados de um plugin instalado.",
+   "words": [
+    "approved hosts",
+    "ativar plugin",
+    "change plugin settings",
+    "configurar plugin",
+    "configure plugin",
+    "edit plugin",
+    "edit plugin config",
+    "editar configurações plugin",
+    "editar plugin",
+    "enable plugin",
+    "hosts aprovados",
+    "limites do plugin",
+    "mudar plugin",
+    "plugin limits",
+    "toggle plugin on or off"
+   ]
+  },
+  {
+   "action": "POST /plugins/{name}/test",
+   "risk": "change",
+   "en": "Test a plugin with its saved settings and approved hosts, changing nothing.",
+   "pt": "Teste um plugin com as configurações salvas e hosts aprovados, sem alterar nada.",
+   "words": [
+    "check plugin connection",
+    "does the plugin work",
+    "experimentar pacote",
+    "plugin funciona",
+    "plugin não conecta",
+    "plugin test run",
+    "provar plugin",
+    "test package",
+    "test plugin",
+    "testar pacote",
+    "testar plugin",
+    "teste do plugin",
+    "try plugin"
+   ]
+  },
+  {
+   "action": "GET /proxmox/clusters",
+   "risk": "read",
+   "en": "List the Proxmox clusters currently tracked by Epiak.",
+   "pt": "Liste os clusters do Proxmox monitorados no Epiak.",
+   "words": [
+    "cluster proxmox",
+    "list clusters",
+    "list proxmox clusters",
+    "listar clusters",
+    "listar clusters proxmox",
+    "mostrar clusters proxmox",
+    "proxmox cluster",
+    "proxmox cluster list",
+    "proxmox clusters",
+    "quais clusters tenho",
+    "show clusters",
+    "ver clusters",
+    "which clusters"
+   ]
+  },
+  {
+   "action": "POST /proxmox/clusters",
+   "risk": "alone",
+   "en": "Create a Proxmox cluster connection after validating credentials and confirming reachability.",
+   "pt": "Cadastre um cluster Proxmox validando credenciais e confirmando que ele responde.",
+   "words": [
+    "add cluster",
+    "add proxmox cluster",
+    "adicionar cluster",
+    "cadastrar cluster proxmox",
+    "conectar proxmox",
+    "connect proxmox",
+    "create cluster",
+    "create proxmox cluster",
+    "criar cluster",
+    "criar cluster proxmox",
+    "new cluster",
+    "new proxmox cluster",
+    "novo cluster",
+    "novo cluster proxmox",
+    "register cluster"
+   ],
+   "secret": [
+    "secret"
+   ],
+   "needs_secret": true
+  },
+  {
+   "action": "DELETE /proxmox/clusters/{name}",
+   "risk": "alone",
+   "en": "Delete a Proxmox cluster reader, removing its created hosts but keeping adopted ones.",
+   "pt": "Exclua um leitor de cluster Proxmox, removendo hosts criados e mantendo os adotados.",
+   "words": [
+    "apagar cluster",
+    "apagar cluster proxmox",
+    "cluster removal",
+    "deletar cluster",
+    "deletar cluster proxmox",
+    "delete cluster",
+    "delete proxmox cluster",
+    "drop cluster",
+    "excluir cluster",
+    "remove cluster",
+    "remove proxmox reader",
+    "remover cluster",
+    "remover leitor proxmox",
+    "tirar cluster",
+    "unlink cluster"
+   ]
+  },
+  {
+   "action": "GET /proxmox/clusters/{name}",
+   "risk": "read",
+   "en": "See one Proxmox cluster.",
+   "pt": "Veja um cluster Proxmox.",
+   "words": [
+    "cluster",
+    "cluster details",
+    "cluster pelo nome",
+    "consultar cluster",
+    "detalhes do cluster",
+    "get proxmox cluster",
+    "info cluster proxmox",
+    "proxmox cluster version",
+    "show cluster",
+    "show cluster by name",
+    "ver cluster",
+    "ver cluster proxmox",
+    "view cluster info"
+   ]
+  },
+  {
+   "action": "PATCH /proxmox/clusters/{name}",
+   "risk": "alone",
+   "en": "Update a Proxmox cluster's connection settings, retesting the address or token before saving.",
+   "pt": "Altere os dados de conexão de um cluster Proxmox, testando antes de salvar.",
+   "words": [
+    "alterar cluster proxmox",
+    "atualizar token do cluster",
+    "change cluster address",
+    "change proxmox cluster",
+    "cluster token update",
+    "configurar cluster",
+    "edit cluster",
+    "edit cluster settings",
+    "editar cluster",
+    "editar cluster proxmox",
+    "modify cluster settings",
+    "mudar conexão cluster",
+    "mudar endereço do cluster",
+    "update cluster connection",
+    "update proxmox cluster"
+   ],
+   "secret": [
+    "secret"
+   ]
+  },
+  {
+   "action": "POST /proxmox/clusters/{name}/test",
+   "risk": "change",
+   "en": "Test the connection to a saved Proxmox cluster without changing its settings.",
+   "pt": "Teste a conexão com um cluster Proxmox salvo sem alterar suas configurações.",
+   "words": [
+    "check cluster connectivity",
+    "cluster proxmox funciona",
+    "conexão proxmox",
+    "conexão proxmox ok",
+    "proxmox connection",
+    "proxmox reachable",
+    "test cluster",
+    "test proxmox",
+    "test proxmox connection",
+    "testar cluster",
+    "testar conexão proxmox",
+    "teste proxmox",
+    "verificar cluster",
+    "verify cluster"
+   ]
+  },
+  {
+   "action": "POST /proxmox/test",
+   "risk": "change",
+   "en": "Test the Proxmox cluster connection before saving it as a new reader.",
+   "pt": "Teste a conexão do cluster Proxmox antes de salvá-lo como leitor.",
+   "words": [
+    "conexão proxmox funciona",
+    "proxmox connection works",
+    "test before saving",
+    "test cluster connection",
+    "test new reader",
+    "test proxmox cluster",
+    "test proxmox connection",
+    "testar antes de salvar",
+    "testar cluster proxmox",
+    "testar conexão cluster",
+    "testar conexão proxmox",
+    "testar novo leitor",
+    "validar cluster",
+    "validate cluster"
+   ],
+   "secret": [
+    "secret"
+   ],
+   "needs_secret": true
+  },
+  {
+   "action": "GET /remote-write",
+   "risk": "read",
+   "en": "See whether Epiak receives metrics sent by other systems, and at which address.",
+   "pt": "Veja se o Epiak recebe métricas enviadas por outros sistemas e em que endereço.",
+   "words": [
+    "coletar métricas remotas",
+    "configurações de remote write",
+    "enviar métricas",
+    "envio remoto",
+    "escrever métricas",
+    "exportar métricas",
+    "external metrics storage",
+    "list remote write",
+    "mandar métricas pra fora",
+    "push metrics",
+    "push metrics out",
+    "remote write",
+    "remote write configs",
+    "send metrics"
+   ]
+  },
+  {
+   "action": "GET /routing",
+   "risk": "read",
+   "en": "Show notification routing rules, schedules, and who is on call now and next.",
+   "pt": "Veja as regras de roteamento, escalas e quem está de plantão agora e depois.",
+   "words": [
+    "current rotation",
+    "escala de plantão",
+    "escalas de plantão",
+    "next on call",
+    "notification routing",
+    "on call schedule",
+    "on-call schedule",
+    "próximo de plantão",
+    "quem está de plantão",
+    "quem recebe os avisos",
+    "quem é avisado",
+    "regras de envio",
+    "roteamento de notificações",
+    "routing rules",
+    "sobreaviso atual",
+    "who gets notified",
+    "who is on call"
+   ]
+  },
+  {
+   "action": "PUT /routing",
+   "risk": "alone",
+   "en": "Replace all notification routing rules and schedules together, not just one rule.",
+   "pt": "Substitua de uma vez todas as regras e agendas de roteamento das notificações.",
+   "words": [
+    "alterar roteamento",
+    "atualizar agendas de envio",
+    "change notification rules",
+    "change notification schedules",
+    "edit routing settings",
+    "mudar regras de notificação",
+    "mudar roteamento inteiro",
+    "replace routing rules",
+    "replace schedule",
+    "roteamento",
+    "routing",
+    "salvar regras e horários",
+    "save routing",
+    "substituir agendamento",
+    "trocar regras de notificação",
+    "update routing"
+   ]
+  },
+  {
+   "action": "GET /settings",
+   "risk": "read",
+   "en": "Show the current Epiak settings without changing them.",
+   "pt": "Veja as configurações atuais do Epiak sem alterá-las.",
+   "words": [
+    "ajustes",
+    "config atual",
+    "configuration",
+    "configurações",
+    "configurações do sistema",
+    "current config",
+    "preferences",
+    "preferências",
+    "settings",
+    "show settings",
+    "system settings",
+    "ver ajustes",
+    "ver configurações"
+   ]
+  },
+  {
+   "action": "PATCH /settings",
+   "risk": "alone",
+   "en": "Change only the server settings you send, leaving all other settings untouched.",
+   "pt": "Altere só as configurações do servidor enviadas, mantendo as demais como estão.",
+   "words": [
+    "ajustar backup",
+    "alterar configurações",
+    "change retention",
+    "change settings",
+    "change timezone",
+    "configurações do servidor",
+    "edit backup settings",
+    "mudar ajustes",
+    "mudar fuso horário",
+    "mudar retenção",
+    "server settings",
+    "update settings"
+   ]
+  },
+  {
+   "action": "GET /settings/backup-offsite",
+   "risk": "read",
+   "en": "Show the current offsite backup settings, including their version.",
+   "pt": "Veja as configurações atuais do backup externo, incluindo a versão delas.",
+   "words": [
+    "backup externo",
+    "backup outside server",
+    "backup remoto configurado",
+    "backup settings",
+    "check offsite backup",
+    "configuração do backup offsite",
+    "configurações de backup",
+    "consultar backup offsite",
+    "offsite backup",
+    "offsite backup settings",
+    "remote backup configuration",
+    "show offsite",
+    "show offsite backup config",
+    "ver backup externo",
+    "ver backup fora do servidor"
+   ]
+  },
+  {
+   "action": "PUT /settings/backup-offsite",
+   "risk": "alone",
+   "en": "Configure the offsite backup destination and credentials, replacing any previously saved settings.",
+   "pt": "Configure o destino e as credenciais do backup externo, substituindo a configuração anterior.",
+   "words": [
+    "alterar backup offsite",
+    "backup credentials",
+    "backup externo",
+    "change offsite backup",
+    "configurar backup externo",
+    "configurar backup offsite",
+    "configure offsite backup",
+    "credenciais do backup",
+    "destino do backup",
+    "offsite backup",
+    "remote backup destination",
+    "salvar backup remoto",
+    "save backup settings",
+    "save remote backup",
+    "set offsite backup"
+   ],
+   "secret": [
+    "secret"
+   ]
+  },
+  {
+   "action": "POST /settings/backup-offsite/test",
+   "risk": "change",
+   "en": "Test the offsite backup destination as typed, without saving it first.",
+   "pt": "Teste o destino de backup externo como digitado, sem salvar antes.",
+   "words": [
+    "check offsite target",
+    "check remote backup server",
+    "conexão backup remoto",
+    "offsite connection test",
+    "test backup connection",
+    "test backup destination",
+    "test offsite backup",
+    "test ssh backup",
+    "testar backup externo",
+    "testar destino offsite",
+    "testar offsite",
+    "testar ssh backup",
+    "verificar alvo de backup",
+    "verificar servidor de backup"
+   ],
+   "secret": [
+    "secret"
+   ]
+  },
+  {
+   "action": "PUT /settings/backup-password",
+   "risk": "alone",
+   "en": "Set the password used to encrypt Epiak backups, replacing any previous one.",
+   "pt": "Defina a senha que protege os backups do Epiak, trocando a anterior.",
+   "words": [
+    "alterar senha backup",
+    "backup password",
+    "change backup password",
+    "configuração backup senha",
+    "definir senha backup",
+    "encrypt backups",
+    "protect backups",
+    "proteger backups com senha",
+    "senha backup",
+    "senha de backup",
+    "set backup password",
+    "trocar senha dos backups"
+   ],
+   "secret": [
+    "password"
+   ],
+   "needs_secret": true
+  },
+  {
+   "action": "GET /settings/discovery",
+   "risk": "read",
+   "en": "Show the current discovery settings, including their version, without changing anything.",
+   "pt": "Mostre as configurações atuais da descoberta, sem alterar nada.",
+   "words": [
+    "como está a descoberta",
+    "configurações da descoberta",
+    "configurações de descoberta",
+    "descoberta automática config",
+    "discovery settings",
+    "discovery version",
+    "how is discovery configured",
+    "list discovery",
+    "listar descoberta",
+    "preferências de scan",
+    "scan preferences",
+    "show discovery config",
+    "ver descoberta",
+    "versão da descoberta",
+    "view discovery"
+   ]
+  },
+  {
+   "action": "PUT /settings/discovery",
+   "risk": "change",
+   "en": "Change discovery settings like scan pace, ports, OUI lookup and passive listening.",
+   "pt": "Altere o ritmo da descoberta, portas, consulta OUI e escuta passiva.",
+   "words": [
+    "alterar configurações descoberta",
+    "change discovery settings",
+    "consulta oui",
+    "discovery scan pace",
+    "edit discovery port list",
+    "editar portas descoberta",
+    "escuta passiva",
+    "extra discovery ports",
+    "mudar configurações da descoberta",
+    "mudar ritmo descoberta",
+    "oui lookup",
+    "passive discovery",
+    "portas extras descoberta",
+    "ritmo da descoberta",
+    "update discovery pace"
+   ]
+  },
+  {
+   "action": "GET /settings/health-report",
+   "risk": "read",
+   "en": "Show the current health report settings, without changing them.",
+   "pt": "Mostre as configurações atuais do relatório de saúde, sem alterar nada.",
+   "words": [
+    "como está o relatório de saúde",
+    "configurações de relatório",
+    "configurações do relatório de saúde",
+    "consultar relatório de saúde",
+    "current health report setup",
+    "get health report config",
+    "health report",
+    "health report config",
+    "health report settings",
+    "mostrar relatório",
+    "relatório de saúde",
+    "relatório de saúde configurado",
+    "show health report settings",
+    "show settings",
+    "ver relatório de saúde",
+    "view health report config"
+   ]
+  },
+  {
+   "action": "PUT /settings/health-report",
+   "risk": "change",
+   "en": "Update the health report settings, changing its schedule, period and checkup options.",
+   "pt": "Atualize as configurações do relatório de saúde, ajustando periodicidade e checagem geral.",
+   "words": [
+    "alterar relatório",
+    "change health report settings",
+    "change summary schedule",
+    "checkup",
+    "configurar relatório de saúde",
+    "configurar resumo",
+    "health report",
+    "health report configuration",
+    "mudar configurações de saúde",
+    "periodicidade do relatório",
+    "relatório de saúde",
+    "relatório de saúde epiak",
+    "report period",
+    "update health report",
+    "update report settings"
+   ]
+  },
+  {
+   "action": "POST /settings/heartbeat/test",
+   "risk": "change",
+   "en": "Test the saved heartbeat address with one ping, even when heartbeat is off.",
+   "pt": "Teste o endereço salvo do heartbeat com um ping, mesmo desativado.",
+   "words": [
+    "heartbeat funciona",
+    "heartbeat working",
+    "mandar um ping",
+    "ping heartbeat",
+    "ping no heartbeat",
+    "ping server",
+    "pingar servidor",
+    "send test ping",
+    "test connection",
+    "test heartbeat",
+    "testar conexão",
+    "testar endereço salvo",
+    "testar heartbeat",
+    "try saved address"
+   ]
+  },
+  {
+   "action": "GET /settings/two-factor",
+   "risk": "read",
+   "en": "Show the current two-factor authentication policy for your account.",
+   "pt": "Veja a política de autenticação em duas etapas da sua conta.",
+   "words": [
+    "2fa está obrigatório",
+    "2fa settings",
+    "autenticação em duas etapas",
+    "configuração de dois fatores",
+    "is 2fa required",
+    "mostrar 2fa",
+    "política de dois fatores",
+    "show authentication policy",
+    "show two-factor",
+    "two factor config",
+    "two factor policy",
+    "ver 2fa"
+   ]
+  },
+  {
+   "action": "PUT /settings/two-factor",
+   "risk": "alone",
+   "en": "Change the two-factor authentication policy to off, admins, or everyone in Epiak.",
+   "pt": "Mude a política de autenticação em dois fatores para desligada, só administradores ou todos no Epiak.",
+   "words": [
+    "2fa policy",
+    "autenticação dois fatores",
+    "authentication policy",
+    "change 2fa",
+    "change two factor",
+    "configurar segundo fator",
+    "exigir autenticação dupla",
+    "mudar dois fatores",
+    "mudar política",
+    "obrigar 2fa",
+    "política 2fa",
+    "require mfa",
+    "set two factor",
+    "two factor policy",
+    "two factor rule"
+   ]
+  },
+  {
+   "action": "GET /settling",
+   "risk": "read",
+   "en": "See whether Epiak is still settling after a restart or outage.",
+   "pt": "Veja se o Epiak ainda está se acomodando depois de reiniciar ou de uma queda.",
+   "words": [
+    "acomodação",
+    "active maintenance",
+    "aguardando estabilizar",
+    "current maintenance window",
+    "está estabilizando",
+    "início e fim da acomodação",
+    "is it settling",
+    "janela de manutenção atual",
+    "maintenance in progress",
+    "manutenção ativa",
+    "manutenção em andamento",
+    "período de acomodação",
+    "settling",
+    "settling start end",
+    "settling window",
+    "still stabilizing"
+   ]
+  },
+  {
+   "action": "GET /status",
+   "risk": "read",
+   "en": "Show Epiak's version, uptime, TLS, storage, backups and heartbeat health at once.",
+   "pt": "Veja versão, tempo ligado, TLS, armazenamento, backups e saúde do Epiak.",
+   "words": [
+    "backup health",
+    "como está o sistema",
+    "epiak status",
+    "epiak tá saudável",
+    "epiak version",
+    "is epiak healthy",
+    "saúde dos backups",
+    "server status",
+    "status do epiak",
+    "status do servidor",
+    "system status",
+    "system version",
+    "tempo ligado",
+    "uptime",
+    "versão do epiak",
+    "versão do sistema"
+   ]
+  },
+  {
+   "action": "GET /status-pages",
+   "risk": "read",
+   "en": "List all status pages already configured, without creating or changing any.",
+   "pt": "Liste todas as páginas de status cadastradas, sem criar nem alterar nenhuma.",
+   "words": [
+    "all status pages",
+    "list status pages",
+    "listar páginas de status",
+    "listar status pages",
+    "mostrar status page",
+    "painéis",
+    "panels",
+    "páginas de status",
+    "páginas de status cadastradas",
+    "quais páginas de status existem",
+    "see my status pages",
+    "show status pages",
+    "status page list",
+    "status pages",
+    "ver páginas de status"
+   ]
+  },
+  {
+   "action": "POST /status-pages",
+   "risk": "alone",
+   "en": "Create a new status page with a name, visibility, and selected checks.",
+   "pt": "Crie uma página de status nova com nome, visibilidade e checagens escolhidas.",
+   "words": [
+    "add status page",
+    "adicionar página",
+    "cadastrar página de status",
+    "create status page",
+    "criar página de status",
+    "make public status page",
+    "montar página pública",
+    "new status page",
+    "nova página de status",
+    "página de status nova",
+    "set up status page"
+   ]
+  },
+  {
+   "action": "DELETE /status-pages/{id}",
+   "risk": "alone",
+   "object": {
+    "get": "GET /status-pages",
+    "by": "id"
+   },
+   "en": "Revoke a status page, taking it offline permanently without deleting its history.",
+   "pt": "Revogue uma página de status, tirando ela do ar sem apagar o histórico.",
+   "words": [
+    "cancelar página de status",
+    "deletar página",
+    "delete status page",
+    "desativar página pública",
+    "destroy page",
+    "disable public status page",
+    "excluir status page",
+    "remove status page",
+    "remover página de status",
+    "revogar página de status",
+    "revoke status page",
+    "take status page offline",
+    "tirar página de status do ar",
+    "unpublish status page"
+   ]
+  },
+  {
+   "action": "PATCH /status-pages/{id}",
+   "risk": "alone",
+   "object": {
+    "get": "GET /status-pages",
+    "by": "id"
+   },
+   "en": "Update a status page's name, visibility and items, optionally rotating its secret.",
+   "pt": "Altere o nome, a visibilidade e os itens da página de status.",
+   "words": [
+    "alterar página de status",
+    "atualizar página de status",
+    "change status page",
+    "edit status page",
+    "editar página de status",
+    "editar status page",
+    "esconder página de status",
+    "hide status page",
+    "modificar status page",
+    "modify status page",
+    "mudar página de status",
+    "página pública",
+    "rename status page",
+    "rotate status page secret",
+    "rotate status page token",
+    "status page items",
+    "trocar segredo da página",
+    "update status page"
+   ]
+  },
+  {
+   "action": "GET /status/inside",
+   "risk": "read",
+   "en": "Show Epiak's own memory, CPU, storage and agents against their budgets.",
+   "pt": "Veja como o próprio Epiak está: memória, CPU, disco e agentes dentro dos limites.",
+   "words": [
+    "atraso do agendador",
+    "consumo de memória",
+    "cpu usage",
+    "disk space",
+    "epiak health",
+    "epiak tá pesado",
+    "espaço em disco",
+    "internal metrics",
+    "memory usage",
+    "métricas internas",
+    "orçamento do sistema",
+    "saúde do epiak",
+    "scheduler lag",
+    "self monitoring",
+    "self status",
+    "status interno",
+    "system budget",
+    "uso de cpu"
+   ]
+  },
+  {
+   "action": "GET /targets",
+   "risk": "read",
+   "en": "List all collection targets, including the built-in one.",
+   "pt": "Liste todos os alvos de coleta, incluindo o embutido.",
+   "words": [
+    "all targets",
+    "alvo embutido",
+    "alvos de coleta",
+    "built-in target",
+    "collection targets",
+    "list targets",
+    "listar alvos",
+    "quais alvos existem",
+    "show targets",
+    "ver alvos",
+    "which targets exist"
+   ]
+  },
+  {
+   "action": "POST /targets",
+   "risk": "change",
+   "en": "Create a new collection target with name and URL, enabling it immediately.",
+   "pt": "Crie um novo alvo de coleta com nome e URL, já habilitado.",
+   "words": [
+    "add collector",
+    "add target",
+    "adicionar alvo",
+    "adicionar target",
+    "cadastrar alvo",
+    "cadastrar alvo de coleta",
+    "create target",
+    "criar alvo de coleta",
+    "new collection target",
+    "new target",
+    "novo alvo",
+    "novo alvo de coleta",
+    "novo coletor",
+    "register target"
+   ]
+  },
+  {
+   "action": "DELETE /targets/{name}",
+   "risk": "alone",
+   "en": "Delete a custom collection target, clearing its references and reloading collection.",
+   "pt": "Exclua um alvo de coleta personalizado, limpando referências e recarregando a coleta.",
+   "words": [
+    "apagar alvo",
+    "apagar alvo de coleta",
+    "deletar alvo",
+    "delete target",
+    "drop monitoring target",
+    "drop target",
+    "erase target",
+    "excluir alvo",
+    "remove collection target",
+    "remove target",
+    "remover alvo",
+    "remover alvo de coleta"
+   ]
+  },
+  {
+   "action": "GET /targets/{name}",
+   "risk": "read",
+   "en": "Show one collection target by name, including the built-in target's own details.",
+   "pt": "Mostre um alvo de coleta pelo nome, incluindo o alvo interno do próprio Epiak.",
+   "words": [
+    "alvo interno",
+    "builtin target",
+    "consultar alvo pelo nome",
+    "detalhes do alvo",
+    "get collection target",
+    "informações do alvo",
+    "look up target by name",
+    "mostrar alvo",
+    "show target",
+    "target details",
+    "target info",
+    "ver alvo",
+    "ver alvo de coleta",
+    "view target"
+   ]
+  },
+  {
+   "action": "PATCH /targets/{name}",
+   "risk": "change",
+   "en": "Update an existing collection target's settings without renaming it or touching the builtin.",
+   "pt": "Altere as configurações de um alvo de coleta existente, sem renomear nem mexer no padrão.",
+   "words": [
+    "alterar alvo",
+    "atualizar alvo de coleta",
+    "change target",
+    "change target settings",
+    "edit collection target",
+    "editar alvo",
+    "editar alvo de coleta",
+    "modify scrape target",
+    "modify target",
+    "mudar alvo de coleta",
+    "mudar configuração do coletor",
+    "update target"
+   ]
+  },
+  {
+   "action": "GET /templates",
+   "risk": "read",
+   "en": "List notification message templates with available variables and default texts per language.",
+   "pt": "Liste os modelos de mensagem das notificações, com variáveis e textos padrão por idioma.",
+   "words": [
+    "default messages",
+    "default notification text",
+    "list templates",
+    "listar templates",
+    "mensagens padrão",
+    "message templates",
+    "modelos de notificação",
+    "notification templates",
+    "template variables",
+    "templates de mensagem",
+    "textos padrão das mensagens",
+    "variáveis da notificação",
+    "ver modelos"
+   ]
+  },
+  {
+   "action": "GET /thresholds",
+   "risk": "read",
+   "en": "List all thresholds with their effective margins, without changing any configured limit.",
+   "pt": "Liste todos os limites com a margem efetiva de cada um.",
+   "words": [
+    "all thresholds",
+    "limites",
+    "limites cadastrados",
+    "list thresholds",
+    "listar limites",
+    "margem dos limites",
+    "show thresholds",
+    "threshold margins",
+    "thresholds",
+    "todos os limites",
+    "ver limites",
+    "view limits"
+   ]
+  },
+  {
+   "action": "GET /thresholds/{id}",
+   "risk": "read",
+   "en": "Show one threshold's current settings and effective margin, without changing anything.",
+   "pt": "Consulte um limite específico com sua margem efetiva, sem alterar nada.",
+   "words": [
+    "como está o limite",
+    "consultar limite",
+    "detalhes do limite",
+    "effective margin",
+    "exibir limite",
+    "get threshold",
+    "limite específico",
+    "margem efetiva",
+    "mostrar limite",
+    "show threshold",
+    "specific threshold",
+    "threshold details",
+    "ver limite",
+    "view limit",
+    "view threshold"
+   ]
+  },
+  {
+   "action": "PATCH /thresholds/{id}",
+   "risk": "change",
+   "en": "Change a limit for every host: value, time, severity, or on and off.",
+   "pt": "Altere um limite para todos os hosts: valor, tempo, gravidade, ou ligue e desligue.",
+   "words": [
+    "adjust threshold margin",
+    "ajustar limite",
+    "alterar margem",
+    "change threshold",
+    "change threshold severity",
+    "desativar limite",
+    "disable threshold",
+    "edit threshold",
+    "editar limiar",
+    "editar limite",
+    "mudar limite",
+    "mudar severidade do limite",
+    "redefinir limite",
+    "reset threshold",
+    "restaurar padrão do limite",
+    "restore threshold default",
+    "restore threshold defaults",
+    "update threshold"
+   ]
+  },
+  {
+   "action": "GET /thresholds/{id}/backtest",
+   "risk": "read",
+   "en": "Simulate a limite's values against the last 30 days, counting incidents without saving.",
+   "pt": "Simule o limite nos últimos 30 dias e veja quantos incidentes abriria, sem salvar.",
+   "words": [
+    "backtest limite",
+    "backtest threshold",
+    "como teria funcionado",
+    "dry run limit",
+    "how many incidents would it open",
+    "limite últimos 30 dias",
+    "quantos incidentes daria",
+    "simular limiar",
+    "simular limite",
+    "simulate threshold",
+    "test threshold historically",
+    "testar limite",
+    "testar limite no histórico",
+    "threshold last 30 days"
+   ]
+  },
+  {
+   "action": "DELETE /thresholds/{id}/hosts/{name}",
+   "risk": "alone",
+   "en": "Remove a host's override from a threshold, restoring the shared default value.",
+   "pt": "Remova a exceção de um host no limite, voltando ao valor padrão.",
+   "words": [
+    "apagar limite personalizado",
+    "apagar override do host",
+    "clear custom threshold",
+    "clear host custom threshold",
+    "delete host exception",
+    "delete override limit for host",
+    "exceção de limite",
+    "excluir override de checagem",
+    "override removal",
+    "remove host override",
+    "remove host threshold override",
+    "remover exceção do host",
+    "remover limite de host",
+    "reset host to default",
+    "tirar limite personalizado",
+    "voltar limite pro padrão"
+   ]
+  },
+  {
+   "action": "GET /thresholds/{id}/hosts/{name}",
+   "risk": "read",
+   "en": "Show the threshold override set for one specific host, not its defaults.",
+   "pt": "Veja o limite ajustado para um host específico, diferente do valor padrão.",
+   "words": [
+    "ajuste de limite por host",
+    "check threshold exception",
+    "custom limit for host",
+    "exceção de limite",
+    "get threshold override",
+    "host threshold override",
+    "limite do host",
+    "limite em host",
+    "limite personalizado",
+    "overridden limit",
+    "per-host threshold",
+    "show host override",
+    "valor sobrescrito",
+    "ver exceção",
+    "ver limite de um host",
+    "view override"
+   ]
+  },
+  {
+   "action": "PUT /thresholds/{id}/hosts/{name}",
+   "whole": true,
+   "risk": "change",
+   "en": "Set a host's own threshold override, keeping omitted fields from the shared limit.",
+   "pt": "Defina valores próprios de um limite para um host, mantendo os campos omitidos.",
+   "words": [
+    "ajustar limite por host",
+    "alterar limite de host",
+    "change host limit",
+    "configurar limite por host",
+    "customize limit per host",
+    "definir tolerância do host",
+    "exceção de limite",
+    "host threshold override",
+    "limite só desse host",
+    "override threshold for host",
+    "override threshold value",
+    "per-host exception",
+    "personalizar limite",
+    "set host limit",
+    "set host threshold",
+    "sobrescrever limite"
+   ]
+  },
+  {
+   "action": "GET /tls",
+   "risk": "read",
+   "en": "Show the TLS certificate details currently loaded in Epiak.",
+   "pt": "Mostre os detalhes dos certificados TLS carregados no Epiak.",
+   "words": [
+    "cert details",
+    "certificado tls",
+    "certificados ssl",
+    "certificados tls",
+    "certificate info",
+    "info tls",
+    "informação tls",
+    "show tls",
+    "ssl certs",
+    "tls certificates",
+    "tls certs",
+    "tls dos hosts",
+    "tls info",
+    "validade do certificado",
+    "ver certificado"
+   ]
+  },
+  {
+   "action": "POST /tls/check",
+   "risk": "read",
+   "en": "Preview the TLS certificate and key details without installing them.",
+   "pt": "Confira o certificado e a chave TLS sem instalar nada.",
+   "words": [
+    "certificate expiry check",
+    "check certificate",
+    "check key",
+    "conferir certificado",
+    "preview cert before saving",
+    "preview certificate",
+    "preview tls",
+    "prévia do certificado",
+    "test certificate key",
+    "test tls cert",
+    "testar certificado",
+    "testar certificado antes de salvar",
+    "validar tls",
+    "validate tls",
+    "ver validade do certificado",
+    "verificar chave"
+   ]
+  },
+  {
+   "action": "GET /tokens",
+   "risk": "read",
+   "en": "List your tokens de API; administrators can list every user's tokens.",
+   "pt": "Liste seus tokens de API; administradores podem ver os de todos.",
+   "words": [
+    "api tokens",
+    "list tokens",
+    "listar tokens",
+    "meus tokens",
+    "my tokens",
+    "quais tokens tenho",
+    "show all tokens",
+    "tokens da api",
+    "tokens de api",
+    "ver tokens de todos",
+    "which tokens do i have"
+   ]
+  },
+  {
+   "action": "POST /tokens",
+   "risk": "alone",
+   "en": "Create an API token.",
+   "pt": "Crie um token de API.",
+   "words": [
+    "api token",
+    "create token",
+    "criar token",
+    "expiring token",
+    "generate token",
+    "gerar token",
+    "new api token",
+    "new token",
+    "novo token",
+    "novo token de api",
+    "token com escopo",
+    "token de api",
+    "token que expira",
+    "token with scope"
+   ],
+   "makes_secret": true
+  },
+  {
+   "action": "DELETE /tokens/{id}",
+   "risk": "alone",
+   "object": {
+    "get": "GET /tokens",
+    "by": "id"
+   },
+   "en": "Revoke one of your API tokens, or any user's if you're an administrator.",
+   "pt": "Revogue um dos seus tokens de API; administrador pode revogar o de qualquer usuário.",
+   "words": [
+    "apagar token",
+    "apagar token de api",
+    "cancelar token",
+    "delete api token",
+    "delete token",
+    "excluir meu token",
+    "excluir token de api",
+    "invalidar token",
+    "invalidate token",
+    "kill token",
+    "remove my token",
+    "remove token",
+    "remover token",
+    "revogar token",
+    "revoke api token",
+    "revoke token"
+   ]
+  },
+  {
+   "action": "GET /users",
+   "risk": "read",
+   "en": "List all user accounts registered in Epiak, without creating or changing them.",
+   "pt": "Liste todos os usuários cadastrados no Epiak, sem criar nem alterar nenhum.",
+   "words": [
+    "all accounts",
+    "list users",
+    "listar usuários",
+    "mostrar contas",
+    "mostrar usuários",
+    "quem são os usuários",
+    "quem tem conta",
+    "show users",
+    "user list",
+    "usuários cadastrados",
+    "ver usuários",
+    "who are the users",
+    "who has an account"
+   ]
+  },
+  {
+   "action": "POST /users",
+   "risk": "alone",
+   "en": "Create a new user account with username, password, role, and language.",
+   "pt": "Crie um novo usuário com nome de usuário, senha, papel e idioma.",
+   "words": [
+    "add user",
+    "adicionar usuário",
+    "cadastrar usuário",
+    "create account",
+    "create user",
+    "criar conta",
+    "criar usuário",
+    "new user",
+    "novo usuário",
+    "register user"
+   ],
+   "secret": [
+    "password"
+   ],
+   "needs_secret": true
+  },
+  {
+   "action": "DELETE /users/{id}",
+   "risk": "alone",
+   "object": {
+    "get": "GET /users",
+    "by": "id"
+   },
+   "en": "Delete a user permanently from Epiak.",
+   "pt": "Apague um usuário de forma definitiva do Epiak.",
+   "words": [
+    "apagar usuário",
+    "deletar login",
+    "deletar usuário",
+    "delete account",
+    "delete user",
+    "drop user",
+    "erase login",
+    "excluir usuário",
+    "remove account",
+    "remover conta",
+    "tirar acesso"
+   ]
+  },
+  {
+   "action": "PATCH /users/{id}",
+   "risk": "alone",
+   "object": {
+    "get": "GET /users",
+    "by": "id"
+   },
+   "en": "Update a user's role, language, UTC preference, disabled state, or password.",
+   "pt": "Altere papel, idioma, horário UTC, desativação ou senha de um usuário.",
+   "words": [
+    "alterar fuso horário",
+    "alterar usuário",
+    "change language",
+    "change user role",
+    "desativar usuário",
+    "disable user",
+    "mudar idioma",
+    "mudar papel do usuário",
+    "preferências do usuário",
+    "reset someone's password",
+    "trocar senha de outro usuário",
+    "update timezone",
+    "update user",
+    "user preferences"
+   ],
+   "secret": [
+    "password"
+   ]
+  },
+  {
+   "action": "DELETE /users/{id}/sessions",
+   "risk": "alone",
+   "object": {
+    "get": "GET /users",
+    "by": "id"
+   },
+   "en": "End all sessions of a user, keeping the current one when ending your own.",
+   "pt": "Encerre todas as sessões de um usuário, mantendo a atual se forem suas.",
+   "words": [
+    "derrubar sessões",
+    "deslogar usuário",
+    "deslogar usuário remoto",
+    "encerrar sessões",
+    "end sessions",
+    "finalizar sessões de usuário",
+    "kill sessions",
+    "log out user",
+    "logout geral",
+    "logout other devices",
+    "revoke sessions",
+    "sair de todos os dispositivos",
+    "sign out everywhere",
+    "terminate user sessions"
+   ]
+  },
+  {
+   "action": "DELETE /users/{id}/sessions/{sid}",
+   "risk": "alone",
+   "en": "End a specific user session to force logout from Epiak.",
+   "pt": "Encerre uma sessão específica de usuário para forçar o logout do Epiak.",
+   "words": [
+    "derrubar login",
+    "deslogar usuário",
+    "encerrar sessão",
+    "end session",
+    "fechar sessão",
+    "force logout",
+    "forçar logout",
+    "kill login",
+    "log out user",
+    "revoke session",
+    "sair da conta",
+    "sign out user",
+    "terminate session"
+   ]
+  },
+  {
+   "action": "POST /users/{id}/two-factor/reset",
+   "risk": "alone",
+   "object": {
+    "get": "GET /users",
+    "by": "id"
+   },
+   "en": "Reset another user's two-factor authentication in Epiak, forcing them to set up again.",
+   "pt": "Zere a autenticação de dois fatores de outro usuário no Epiak, forçando nova configuração.",
+   "words": [
+    "clear another user two factor",
+    "desativar 2fa de outro",
+    "disable two-factor for user",
+    "forcar reconfigurar 2fa",
+    "force 2fa reconfiguration",
+    "remove 2fa",
+    "remove two factor from someone",
+    "remover 2fa de conta",
+    "remover dois fatores",
+    "reset two factor auth",
+    "reset two-factor",
+    "reset user 2fa",
+    "resetar 2fa",
+    "resetar 2fa de usuario",
+    "tirar autenticacao de dois fatores de alguem",
+    "zerar two factor de outro"
+   ]
+  }
+ ]
+}

@@ -3,7 +3,11 @@
 
 package agentloop
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/rbferreira/epiak/internal/agentapi"
+)
 
 // The bodies of a conversation's entries, as they are kept and as the screen reads them (contracts
 // /rest.md). Words from the agent, the model or a host are tagged external; Epiak's own sentences
@@ -11,6 +15,7 @@ import "encoding/json"
 
 type personBody struct {
 	Text string `json:"text" i18n:"external"`
+	Page string `json:"page,omitempty"` // the page of the interface the person wrote from (spec 114)
 }
 
 type factBody struct {
@@ -25,12 +30,16 @@ type agentBody struct {
 	CheckFirst string     `json:"check_first,omitempty"`
 	Facts      []factBody `json:"facts,omitempty"`
 	Dropped    int        `json:"dropped"`
+	// Asks is a question to the person with its choices, which the screen offers as buttons.
+	Asks *agentapi.Asks `json:"asks,omitempty"`
 }
 
 // toolBody keeps what a consultation gave: Args and Result are for the next steps' history and the
 // screen never reads them; Refs are what a fact of an answer may cite. A change to Epiak the agent
 // asked for (spec 113) is a tool's entry too: Change is its state, What the change in Epiak's
-// words as the person approves it, and the decision is written over the same entry.
+// words as the person approves it, and the decision is written over the same entry. A plan an
+// agent asked for (spec 114) is a tool's entry with its number in Plan: the card reads the rest
+// from GET /plans/{id}.
 type toolBody struct {
 	Name    string          `json:"name"`
 	What    string          `json:"what" i18n:"translated"`
@@ -40,6 +49,7 @@ type toolBody struct {
 	Result  string          `json:"result,omitempty" i18n:"external"`
 	Refs    []Ref           `json:"refs,omitempty"`
 	Change  string          `json:"change,omitempty"`
+	Plan    int64           `json:"plan,omitempty"`
 }
 
 // commandBody keeps one command asked for, run or refused. Rule is the rule that refused it.

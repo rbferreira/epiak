@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { batchKeys } from "./live";
+import { batchKeys, planEventId } from "./live";
 
 describe("batchKeys", () => {
   beforeEach(() => vi.useFakeTimers());
@@ -33,5 +33,14 @@ describe("batchKeys", () => {
     b.cancel();
     vi.advanceTimersByTime(1000);
     expect(flush).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("planEventId", () => {
+  it("reads a positive integer id and ignores anything else", () => {
+    expect(planEventId('{"id":42}')).toBe(42);
+    expect(planEventId('{"id":0}')).toBeNull();
+    expect(planEventId('{"id":"bad"}')).toBeNull();
+    expect(planEventId("not json")).toBeNull();
   });
 });

@@ -66,6 +66,7 @@ import (
 	"github.com/rbferreira/epiak/internal/oomwhere"
 	"github.com/rbferreira/epiak/internal/packages"
 	"github.com/rbferreira/epiak/internal/panels"
+	"github.com/rbferreira/epiak/internal/plans"
 	"github.com/rbferreira/epiak/internal/plugin"
 	"github.com/rbferreira/epiak/internal/portwatch"
 	"github.com/rbferreira/epiak/internal/promapi"
@@ -1100,7 +1101,40 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		StatusBuilder: &statuspages.Builder{DB: database, Clock: clk, Inventory: inv, States: incidents, Series: engine},
 		RemoteWrite:   &remotewrite.Receiver{Writer: series, Clock: clk}, Traffic: traffic, Discovery: discoveries}
 	// The agent's read tools run as the people who ask.
-	agentLoop.Tools = api.NewAgentTools(restAPI, catalog)
+	agentLoop.Tools, agentLoop.Zone = api.NewAgentTools(restAPI, catalog), location
+	// Spec 114: what an agent asks for is a plan, run through the API's own routes as the person.
+	planService := plans.New(database, clk, restAPI.PlanCaller(), restAPI.PlanEvents())
+	restAPI.Plans, agentLoop.Plans = planService, restAPI
+	notifier.Plans, notifier.PlanDecided = planService, restAPI.PlanDecidedInTelegram
+	if err := planService.Recover(ctx); err != nil {
+		log.Error("closing the plans a restart left running failed", "err", err)
+	}
+	goBackground(func(ctx context.Context) { // a plan waits its time; decided ones are kept as long as conversations
+		expire, prune := clk.NewTicker(time.Minute), clk.NewTicker(24*time.Hour)
+		defer expire.Stop()
+		defer prune.Stop()
+		clean := func() {
+			if _, err := planService.Prune(ctx, agentloop.Retention); err != nil && ctx.Err() == nil {
+				log.Error("pruning plans failed", "err", err)
+			}
+		}
+		clean() // a server restarted every day prunes too
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-expire.C():
+				if err := restAPI.ExpirePlans(ctx); err != nil && ctx.Err() == nil {
+					log.Error("expiring plans failed", "err", err)
+				}
+				if err := notifier.SendWaitingPlans(ctx); err != nil && ctx.Err() == nil { // FR-006: two minutes unanswered
+					log.Error("sending waiting plans to Telegram failed", "err", err)
+				}
+			case <-prune.C():
+				clean()
+			}
+		}
+	})
 	packageChanged.Store(restAPI) // discovery's hosts tell the API from here on
 	restAPI.Register()
 	(&promapi.API{Engine: engine, Authenticate: restAPI.Authenticate, PanelMay: restAPI.PanelMay, Metadata: collector.Metadata, Clock: clk, Log: log}).Register(srv.Handle)
@@ -1145,6 +1179,8 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	stopMonitoring()
 	monitors.Wait()
 	agentLoop.Wait() // a conversation's step in the middle is finished within its bounds
+	// and so is the item of a plan running in the background
+	planService.Wait()
 	collector.Stop() // marks every series stale before the storage closes
 	// The readers write series too, and mark theirs stale when they stop: they stop here, before the
 	// storage closes, not in their deferred Stop, which runs after it (the deferred calls then find

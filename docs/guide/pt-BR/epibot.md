@@ -4,8 +4,9 @@ O Epibot é um agente com quem você conversa dentro do Epiak. Você pergunta co
 ("Veja o alerta de web1", "O que houve com pve1 esta semana?") e ele responde a partir do que o
 Epiak sabe, com um link para cada coisa em que se apoia. Onde um administrador deu um acesso, ele
 também pode olhar dentro de um host, rodando comandos que só leem, e propor um conserto que espera
-o seu sim. Ele também muda o Epiak para você, como colocar um host em manutenção ou marcá-lo Sob
-demanda, e isso também espera o seu sim.
+o seu sim. Ele também faz no Epiak o que o seu papel permite fazer nas telas, como desativar um
+host ou confirmar os rascunhos da fila de revisão, e o que muda alguma coisa também espera o seu
+sim.
 
 O Epibot é um plugin. Sem ele, o Epiak tem a causa provável (veja
 [A causa provável e a IA](ai.md)) e mais nada: nem conversa, nem investigação num host, nem tela
@@ -111,31 +112,56 @@ do incidente de novo, diz se ela parou de falhar, escreve na linha do tempo do i
 rodou e quem aprovou, e deixa um rascunho na base de conhecimento com o achado e os comandos, para
 uma pessoa confirmar.
 
-## Uma mudança no Epiak
+## Fazer coisas no Epiak
 
-Peça com as suas palavras ("coloca o gpu1 em manutenção por duas horas", "marca o gpu1 como
-Sob demanda", "assume o incidente 15") e o Epibot pede a mudança ao Epiak. Nada muda ainda: a
-conversa mostra um cartão, **Mudança no Epiak**, com o que vai acontecer nas palavras do próprio
-Epiak ("Marcar gpu1 como Sob demanda: quando parar de responder, não abre incidente, e o
-incidente aberto sobre ele fecha"), e **Aprovar** e **Rejeitar**.
+Peça com as suas palavras ("desativa o web1 e o web2", "revisa a fila de revisão", "cria a carla
+como observadora") e o Epibot procura o que o Epiak pode fazer para isso, e pede ao Epiak que faça.
+Ele pode o que o seu papel pode nas telas do Epiak, e nada mais: o Epibot de um observador não muda
+nada.
 
-| Mudança | Quem pode pedir |
-|---|---|
-| Colocar um host ou uma verificação em manutenção por até 7 dias, a partir de agora | operador, administrador |
-| Encerrar agora uma manutenção em curso; ela fica registrada, como quando a tela a encerra (uma janela recorrente se muda na tela Manutenção) | operador, administrador |
-| Assumir um incidente aberto ("estou vendo"), o que para os lembretes | operador, administrador |
-| Marcar um host como Sob demanda, ou tirar a marca | administrador, como na página do host |
+**O que ele faz na hora.** Ler alguma coisa, e o que só lê mesmo quando leva muitas chamadas
+(pedir à IA que reescreva cada rascunho, o que não salva nada), acontece sem perguntar.
 
-- **Nada acontece pela palavra do Epibot.** Ele lê logs e saídas de comando que qualquer um pode
-  ter escrito; uma linha plantada ali nunca pode conseguir silenciar um alerta. Por isso toda
-  mudança espera o seu clique, seja quem for que pediu.
-- **Aprovada, ela é feita em seu nome**, pelo mesmo caminho da tela, com o papel que você tem
-  naquele momento. O registro de auditoria nomeia você e o Epibot ("ana (Epibot)").
-- Uma mudança que o Epiak não consegue fazer como pedida (um host que não existe, mais de 7 dias,
-  um incidente já resolvido, um host que já está Sob demanda) não aparece: o Epibot fica sabendo
-  o motivo e diz.
-- Só a pessoa dona da conversa, sendo operador ou administrador, pode aprovar. Um cartão sem
-  resposta por uma hora expira e não pode mais ser aprovado: peça de novo.
+**O que ele pergunta antes.** Tudo o que muda o Epiak é um **plano**: um tipo de ação sobre um ou
+muitos objetos. A conversa mostra o cartão dele: o que vai ser feito, a nota do Epibot, e cada
+objeto com o que vai mudar, com uma marca ao lado de cada um. Desmarque o que você não quer e
+**Aprove**, ou **Recuse**. Enquanto roda você vê em que objeto ele está, e **Parar** deixa o resto
+sem fazer. No fim o cartão diz quantos foram feitos, e quais falharam ou foram pulados, e por quê.
+O Epibot então diz o mesmo numa frase.
+
+- **Nada muda pela palavra do Epibot.** Ele lê logs e textos que qualquer um pode ter escrito; uma
+  linha plantada ali nunca pode conseguir silenciar um alerta. O cartão é feito pelo Epiak a partir
+  do que cada objeto é agora, então nenhum texto dentro de um objeto consegue acrescentar um
+  objeto, mudar o título ou fazer um plano parecer menor do que é.
+- **Aprovado, ele roda em seu nome**, pelo mesmo caminho da tela, um objeto de cada vez, do jeito
+  que você está naquele momento: se a sua conta for desativada ou o seu papel diminuir no meio, o
+  que falta não roda. O registro de auditoria nomeia você e o Epibot ("ana (Epibot)"), e guarda a
+  decisão com quantos objetos e quantos você desmarcou.
+- **O que a tela protege, o cartão protege.** Uma ação cuja tela pede a sua senha de novo (criar
+  um usuário, um token) pede de novo no cartão. Uma senha é digitada no cartão, nunca pelo Epibot:
+  ela vai para o caminho da ação e não fica guardada em lugar nenhum. Um token que o plano cria
+  aparece uma vez, no cartão, para você, e nunca para o Epibot.
+- Só você decide um plano da sua conversa. Um que ninguém responde em uma hora expira: peça de
+  novo.
+- Quando as suas palavras podem querer dizer duas coisas ("o alerta", com dois abertos), o Epibot
+  pergunta qual, com as opções para tocar, antes de qualquer mudança.
+
+**No Telegram.** Se você vinculou a sua conta do Telegram no perfil, um cartão que continua
+esperando depois de dois minutos também vai para a sua conversa com o bot, uma vez só: oito objetos
+por página, cada um com um botão para desmarcar, **Aprovar**, **Recusar** e **Abrir no Epiak**. Só
+a conta vinculada é atendida, e só enquanto for de um operador ou administrador. Um cartão cuja tela
+pediria a senha, o segundo fator ou um segredo vem só com **Recusar**: aprove no Epiak. A mensagem
+acompanha a execução, e vale o que for decidido primeiro, num lugar ou no outro; o outro avisa.
+
+**A fila de revisão.** "Revisa a fila de revisão" reescreve cada rascunho com a IA, o que não
+precisa de aprovação, e mostra um cartão só para aceitar as reescritas e confirmar os rascunhos. Um
+rascunho que não pode ser confirmado como está (uma resolução sem a correção) aparece na lista,
+desmarcado, com o que falta.
+
+**O que ele nunca recebe.** Arquivos e exportações inteiras (backups, importações, o certificado
+TLS, o envio de um plugin), o seu login, o segundo fator, as sessões e o pareamento com o Telegram,
+as páginas dos painéis de parede e a página pública de status, e as próprias conversas, cartões e
+consertos dele: esses são seus, nas telas deles.
 
 ## O que fica guardado, e quem vê
 
@@ -162,7 +188,10 @@ Epiak a partir de quem está perguntando e do acesso, nunca da conversa.
 
 O Epibot é um plugin de agente; outro pode ocupar o lugar dele. O plugin só pensa: recebe a
 conversa e responde com uma coisa que quer (perguntar ao modelo, consultar, rodar, propor, dizer),
-e o Epiak faz ou recusa. Uma ferramenta marcada `changes` é consultada como qualquer outra, mas
-nunca roda pela palavra do plugin: o Epiak mostra a mudança à pessoa, e o histórico do passo
-seguinte diz como foi. Enquanto pensa, ele não tem rede. O contrato está no
+e o Epiak faz ou recusa. `find_action` e `do_action` são consultadas como qualquer outra
+ferramenta, mas `do_action` nunca muda nada pela palavra do plugin: o Epiak faz um plano, mostra à
+pessoa, e o histórico do passo seguinte diz como ele está. Uma resposta dada sem nada consultado
+desde a última fala da pessoa volta uma vez. O Epiak também manda o mapa das telas e a página de
+onde a pessoa escreveu, e lê uma pergunta com opções numa resposta; tudo isso é opcional, então um
+plugin escrito antes continua funcionando. Enquanto pensa, ele não tem rede. O contrato está no
 [guia de plugins](../../plugins/pt-BR/guide.md).

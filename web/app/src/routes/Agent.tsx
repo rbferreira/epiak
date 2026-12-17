@@ -11,6 +11,7 @@ import { ApiError, del, get, post } from "../api/client";
 import { BackLink } from "../components/BackLink";
 import { Empty } from "../components/Empty";
 import { Icon } from "../components/Icon";
+import { lastPage } from "../components/lastPage";
 import { useTimeZone } from "../components/Time";
 import { useNow } from "../components/useNow";
 import { Confirm } from "../forms/Confirm";
@@ -89,14 +90,16 @@ function Chat({ info, id }: { info: AgentInfo; id: number | null }) {
     };
   }, []);
   const send = useMutation({
-    mutationFn: async () => {
-      const body = { text: text.trim() };
+    mutationFn: async (override?: string) => {
+      const content = (override ?? text).trim();
+      const page = lastPage();
+      const body = { text: content, ...(page ? { page } : {}) };
       if (id === null) return post<Conversation>("/conversations", { ...body, ...subject });
       await post(`/conversations/${id}/messages`, body);
       return null;
     },
-    onSuccess: async (created) => {
-      setText("");
+    onSuccess: async (created, override) => {
+      if (override === undefined) setText("");
       setSendError(null);
       await qc.invalidateQueries({ queryKey: listKey });
       // Not if the person has gone to another conversation while this was on its way.
@@ -124,7 +127,10 @@ function Chat({ info, id }: { info: AgentInfo; id: number | null }) {
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
-    if (canSend(text, working || send.isPending)) send.mutate();
+    if (canSend(text, working || send.isPending)) send.mutate(undefined);
+  };
+  const choose = (choice: string) => {
+    if (canSend(choice, working || send.isPending)) send.mutate(choice);
   };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -207,6 +213,8 @@ function Chat({ info, id }: { info: AgentInfo; id: number | null }) {
               canRun={!!info.can_run}
               onDecide={(seq, what) => decide.mutate({ seq, what })}
               deciding={{ pending: decide.isPending, error: decide.error ? decide.error.message : null }}
+              onChoose={choose}
+              busy={working || send.isPending}
             />
             {working && (
               <p className={s.doing} role="status">

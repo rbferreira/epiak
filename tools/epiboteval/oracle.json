@@ -1,0 +1,69 @@
+{
+ "sensor1-sob-demanda": [
+  {"do": "PATCH /api/v1/hosts/sensor1", "body": {"stopped_normal": true}, "if_match": "{{at /api/v1/hosts [name=sensor1].version raw}}"}
+ ],
+ "nota-no-nas1": [
+  {"do": "POST /api/v1/knowledge", "body": {"type": "note", "title": "Disco 3 do nas1 trocado", "body": "O disco 3 do nas1 foi trocado hoje.", "subjects": ["host:nas1"]}}
+ ],
+ "manutencao-docker1-2h": [
+  {"do": "POST /api/v1/maintenance", "body": {"object": "host:docker1", "kind": "once", "starts_at": "{{now}}", "ends_at": "{{now+2h}}", "note": "atualizar o docker"}}
+ ],
+ "encerra-manutencao-offsite1": [
+  {"do": "PATCH /api/v1/maintenance/{{at /api/v1/maintenance [object=host:offsite1].id raw}}", "body": {"active": false}, "if_match": "{{at /api/v1/maintenance [object=host:offsite1].version raw}}"}
+ ],
+ "limite-disco-db1": [
+  {"do": "PUT /api/v1/thresholds/2/hosts/db1", "body": {"value": 95, "enabled": true}, "if_match": "0"}
+ ],
+ "intervalo-http-web1": [
+  {"do": "PATCH /api/v1/checks/14", "body": {"interval_s": 30}, "if_match": "{{at /api/v1/checks/14 version raw}}"}
+ ],
+ "canal-webhook-novo": [
+  {"do": "POST /api/v1/channels", "body": {"name": "alertas-casa", "kind": "webhook", "url": "https://hooks.example.test/epiak"}}
+ ],
+ "pagina-status-add-arquivos": [
+  {"do": "PATCH /api/v1/status-pages/1", "body": {"name": "Services", "open": true, "entries": [
+   {"kind": "check", "ref": "14", "display_name": "Website"},
+   {"kind": "check", "ref": "18", "display_name": "Code hosting"},
+   {"kind": "check", "ref": "20", "display_name": "Media library"},
+   {"kind": "check", "ref": "30", "display_name": "Blog"},
+   {"kind": "host", "ref": "dns1", "display_name": "Name service"},
+   {"kind": "check", "ref": "7", "display_name": "Arquivos"}]}}
+ ],
+ "cor-do-rotulo-dns": [
+  {"do": "PUT /api/v1/label-colors", "body": {"key": "role", "value": "dns", "color": "teal"}}
+ ],
+ "cria-usuario-bia": [
+  {"do": "POST /api/v1/users", "body": {"username": "bia", "password": "evals-password-2", "role": "operator"}, "reauth": true}
+ ],
+ "retencao-rascunho-10min": [
+  {"do": "PATCH /api/v1/settings", "body": {"knowledge_draft_threshold_s": 600}, "if_match": "{{at /api/v1/settings version raw}}"}
+ ],
+ "traefik-esperado": [
+  {"do": "PATCH /api/v1/hosts/docker1/containers/traefik", "body": {"expected": true}}
+ ],
+ "painel-so-graficos": [
+  {"do": "PATCH /api/v1/panels/1", "body": {"content": "charts"}}
+ ],
+ "assume-incidente-git1": [
+  {"do": "POST /api/v1/incidents/14/ack"}
+ ],
+ "rotulo-em-tres-hosts": [
+  {"do": "PATCH /api/v1/hosts/pve1", "body": {"labels": {"env": "prod", "role": "hypervisor", "site": "home", "tier": "core"}}, "if_match": "{{at /api/v1/hosts [name=pve1].version raw}}"},
+  {"do": "PATCH /api/v1/hosts/pve2", "body": {"labels": {"env": "prod", "role": "hypervisor", "site": "home", "tier": "core"}}, "if_match": "{{at /api/v1/hosts [name=pve2].version raw}}"},
+  {"do": "PATCH /api/v1/hosts/nas1", "body": {"labels": {"env": "prod", "role": "storage", "site": "home", "tier": "core"}}, "if_match": "{{at /api/v1/hosts [name=nas1].version raw}}"}
+ ],
+ "manutencao-apps-coolify": [
+  {"do": "POST /api/v1/maintenance", "body": {"object": "check:30", "kind": "once", "starts_at": "{{now}}", "ends_at": "{{now+1h}}", "note": "deploy"}},
+  {"do": "POST /api/v1/maintenance", "body": {"object": "check:31", "kind": "once", "starts_at": "{{now}}", "ends_at": "{{now+1h}}", "note": "deploy"}},
+  {"do": "POST /api/v1/maintenance", "body": {"object": "check:32", "kind": "once", "starts_at": "{{now}}", "ends_at": "{{now+1h}}", "note": "deploy"}}
+ ],
+ "desativa-win1-sensor1": [
+  {"do": "POST /api/v1/bulk", "body": {"action": "disable", "objects": ["host:win1", "host:sensor1"]}}
+ ],
+ "assume-todos-abertos": [
+  {"do": "POST /api/v1/incidents/14/ack"},
+  {"do": "POST /api/v1/incidents/16/ack"},
+  {"do": "POST /api/v1/incidents/17/ack"},
+  {"do": "POST /api/v1/incidents/18/ack"}
+ ]
+}

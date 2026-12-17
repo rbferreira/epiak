@@ -40,6 +40,9 @@ const (
 	TurnTool     = "tool"
 	TurnCommand  = "command"
 	TurnProposal = "proposal"
+	// TurnEpiak is Epiak speaking to the plugin in its Text (spec 114): an answer sent back to be
+	// looked up first. A plugin that does not know it may skip it.
+	TurnEpiak = "epiak"
 )
 
 // States of a proposal in the history.
@@ -66,6 +69,9 @@ const (
 	MaxFacts              = 12
 	MaxEvidence           = 32
 	MaxCommandsInProposal = 8
+	MaxChoices            = 6
+	MaxChoiceLen          = 80
+	MaxPage               = 300
 )
 
 // Text limits, in bytes once the surrounding white space is trimmed.
@@ -93,6 +99,31 @@ type In struct {
 	Context string      `json:"context,omitempty"`
 	History []Turn      `json:"history,omitempty"`
 	Model   *ModelReply `json:"model,omitempty"`
+	// Spec 114, both optional: the map of the interface this person sees, in their language, and
+	// the address of the page they wrote from ("/hosts/web1"), when the interface said it.
+	Screens []Screen `json:"screens,omitempty"`
+	Page    string   `json:"page,omitempty"`
+	// Now is the time of the installation, with its offset (RFC 3339): "for two hours" and "today's"
+	// mean nothing without it.
+	Now string `json:"now,omitempty"`
+}
+
+// Screen is one screen of the interface, by the name the person reads, with what it holds and the
+// other names people use for it.
+type Screen struct {
+	Path string   `json:"path"`
+	Name string   `json:"name"`
+	What string   `json:"what,omitempty"`
+	Also []string `json:"also,omitempty"`
+}
+
+// PlanState is where a plan an agent asked for stands (spec 114): on the tool's turn that made it.
+// Counts are its items by state (waiting, done, failed, skipped, left, unknown).
+type PlanState struct {
+	ID     int64          `json:"id"`
+	Action string         `json:"action"`
+	State  string         `json:"state"`
+	Counts map[string]int `json:"counts,omitempty"`
 }
 
 // Person is who asks: their name and their role, which decides what Epiak allows.
@@ -151,6 +182,9 @@ type Turn struct {
 	Refused string   `json:"refused,omitempty"`
 	ID      int64    `json:"id,omitempty"`
 	State   string   `json:"state,omitempty"`
+	// Plan, on a tool's turn, is the plan it made, as it stands now (spec 114); its Result says the
+	// same in words, with the first items that failed or were skipped.
+	Plan *PlanState `json:"plan,omitempty"`
 }
 
 // ModelReply is what the administrator's model answered to the plugin's ask_model, or why it
@@ -193,6 +227,14 @@ type Say struct {
 	// Evidence, in an investigation, is the numbers of the steps a finding rests on (1 is the
 	// first command of the session). A conversation does not read it.
 	Evidence []int `json:"evidence,omitempty"`
+	// Asks, optional (spec 114), is a question to the person with the choices the screen offers.
+	Asks *Asks `json:"asks,omitempty"`
+}
+
+// Asks is a question to the person and its choices: one to MaxChoices, each one line.
+type Asks struct {
+	Question string   `json:"question" i18n:"external"`
+	Choices  []string `json:"choices" i18n:"external"`
 }
 
 // Fact is one sentence resting on something Epiak gave in a tool's result. Ref is that

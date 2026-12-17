@@ -42,8 +42,8 @@ acrescenta a causa e a correção, e na próxima falha daquele host ou checagem 
 isto resolveu". A causa provável é proposta por regras, sem IA. Se você quiser, um modelo à sua
 escolha (pode ser um local, pelo Ollama) escreve resumos e uma segunda causa provável, cujas afirmações citam os
 fatos em que se apoiam, e um servidor MCP deixa assistentes lerem o mesmo contexto. Com o plugin
-Epibot você também pergunta com as suas palavras e deixa um agente olhar dentro de um host a que
-você deu acesso: ele só roda o que as regras do próprio Epiak chamam de leitura, e um conserto é um
+Epibot você também pede com as suas palavras tudo o que faria nas telas, e aprova num cartão só. Ele
+pode olhar dentro de um host a que você deu acesso: ele só roda o que as regras do próprio Epiak chamam de leitura, e um conserto é um
 plano que espera o seu sim ([Epibot](docs/guide/pt-BR/epibot.md)).
 
 **Cinco anos de histórico em pouco disco.** Os dados perdem detalhe aos poucos conforme envelhecem;

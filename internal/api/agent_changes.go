@@ -18,10 +18,10 @@ import (
 	"github.com/rbferreira/epiak/internal/mcp"
 )
 
-// Spec 113: the changes to Epiak an agent may ask for. Each is an acting tool of the MCP server,
-// offered only to a role its route allows (On demand is the host's page's, an administrator's), and
-// none runs on the agent's word: the loop shows it to the person in the words Describe gives, and
-// Act makes it once the person approves it, as that person, through the same route as a screen.
+// Spec 113: the changes to Epiak an agent could ask for, each an acting tool of the MCP server.
+// Since spec 114 an agent asks through do_action instead and these are offered no more; what is
+// here still shows and makes a change already waiting in a conversation: Describe in the person's
+// words, Act once they approve it, as that person, through the same route as a screen.
 
 // changing lists them, with whether only an administrator may make it.
 var changing = []struct {
@@ -33,10 +33,6 @@ var changing = []struct {
 	{"acknowledge_incident", false},
 	{"set_on_demand", true},
 }
-
-// changesNote opens the description of a tool that changes Epiak, so a plugin that does not read
-// Tool.Changes still knows what calling it does.
-const changesNote = "This changes Epiak, so it does not happen when you call it: Epiak shows the change to the person, who approves or declines it, and your step ends there; the next step's history says how it went. Call it only when the person asked for this change, with the arguments they gave. "
 
 // maxNote is the most of a maintenance window's note an agent may write.
 const maxNote = 200
@@ -55,20 +51,6 @@ func mayChange(p agentloop.Person, name string) bool {
 		}
 	}
 	return false
-}
-
-// changeTools are the changes offered to this person.
-func changeTools(p agentloop.Person) []agentapi.Tool {
-	var out []agentapi.Tool
-	for _, c := range changing {
-		tool, ok := mcp.Find(c.name)
-		if !ok || !tool.Writes || !mayChange(p, c.name) {
-			continue
-		}
-		schema, _ := json.Marshal(tool.Schema())
-		out = append(out, agentapi.Tool{Name: tool.Name, What: changesNote + tool.Description, Args: schema, Changes: true})
-	}
-	return out
 }
 
 // changeArgs reads a change's arguments, one JSON object, in the one form both Describe and Act

@@ -6,6 +6,7 @@ package agentloop
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -126,6 +127,7 @@ func (st *stepper) load(ctx context.Context, entries []chat.Entry) {
 			var b personBody
 			if json.Unmarshal(e.Body, &b) == nil {
 				turns = append(turns, agentapi.Turn{Role: agentapi.TurnPerson, Text: b.Text})
+				st.page, st.plans = b.Page, 0
 			}
 		case "agent":
 			var b agentBody
@@ -150,14 +152,18 @@ func (st *stepper) load(ctx context.Context, entries []chat.Entry) {
 				b.Change = ChangeExpired
 			}
 			result := b.Result
+			var plan *agentapi.PlanState
 			switch {
+			case b.Plan != 0:
+				st.plans++
+				result, plan = st.planResult(ctx, b.Plan)
 			case b.Change != "":
 				result = changeResult(b)
-			case !b.OK:
+			case !b.OK && b.Result == "":
 				result = "refused or failed: " + b.Summary
 			}
 			result, _ = agentapi.Cut(result, maxResult)
-			turns = append(turns, agentapi.Turn{Role: agentapi.TurnTool, Name: b.Name, Args: b.Args, Result: result, Refs: given})
+			turns = append(turns, agentapi.Turn{Role: agentapi.TurnTool, Name: b.Name, Args: b.Args, Result: result, Refs: given, Plan: plan})
 		case "command":
 			var b commandBody
 			if json.Unmarshal(e.Body, &b) != nil {
@@ -194,6 +200,20 @@ func (st *stepper) load(ctx context.Context, entries []chat.Entry) {
 		}
 	}
 	st.history = cutHistory(turns)
+}
+
+// planResult is where a plan the agent asked for stands, read now: its state and, in words, how
+// it went.
+func (st *stepper) planResult(ctx context.Context, id int64) (string, *agentapi.PlanState) {
+	state := &agentapi.PlanState{ID: id}
+	if st.s.Plans == nil {
+		return fmt.Sprintf("plan %d: Epiak cannot read it here.", id), state
+	}
+	ps, words, err := st.s.Plans.Plan(ctx, st.p, id)
+	if err != nil {
+		return fmt.Sprintf("plan %d is gone: nothing more can be known of it.", id), state
+	}
+	return words, &ps
 }
 
 // changeResult is where a change the agent asked for stands, in the plugin's English: what the

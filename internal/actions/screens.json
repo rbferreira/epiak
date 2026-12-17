@@ -1,0 +1,366 @@
+[
+ {
+  "path": "/",
+  "name": "nav.overview",
+  "en": "Overview",
+  "pt": "Visão geral",
+  "about_en": "What is down now, the open incidents and the health score.",
+  "about_pt": "O que está fora agora, os incidentes abertos e a nota de saúde."
+ },
+ {
+  "path": "/incidents",
+  "name": "nav.incidents",
+  "en": "Incidents",
+  "pt": "Incidentes",
+  "about_en": "Open and resolved incidents, who took them, and the timeline.",
+  "about_pt": "Incidentes abertos e resolvidos, quem assumiu, e a linha do tempo."
+ },
+ {
+  "path": "/hosts",
+  "name": "nav.hosts",
+  "en": "Hosts",
+  "pt": "Hosts",
+  "about": "hosts.lead",
+  "about_en": "Everything Epiak watches, starting with what needs attention.",
+  "about_pt": "Tudo o que o Epiak vigia, a começar pelo que pede atenção."
+ },
+ {
+  "path": "/hosts?view=containers",
+  "name": "nav.containers",
+  "en": "Containers",
+  "pt": "Contêineres",
+  "about": "containers.lead",
+  "about_en": "Every container of every host, what needs someone first.",
+  "about_pt": "Todos os contêineres de todos os hosts, primeiro os que precisam de atenção."
+ },
+ {
+  "path": "/network-map",
+  "name": "nav.map",
+  "en": "Network map",
+  "pt": "Mapa da rede",
+  "about": "netmap.lead",
+  "about_en": "The whole network as one tree: each host under what runs it or what it depends on, the rest behind the gateway. Colour is the kind or a label; click the legend to show only that. An open incident takes its severity's colour.",
+  "about_pt": "A rede inteira como uma árvore: cada host sob o que o hospeda ou de que depende, e o resto atrás do gateway. A cor é o tipo ou um rótulo; clique na legenda para mostrar só esse item. Um incidente aberto fica com a cor da severidade."
+ },
+ {
+  "path": "/knowledge",
+  "name": "nav.knowledge",
+  "en": "Knowledge",
+  "pt": "Conhecimento",
+  "about": "knowledge.lead",
+  "about_en": "What the team knows about this environment. The library holds what is confirmed: how problems were fixed, what to do when something happens, what is known and accepted. The review queue holds what Epiak wrote and nobody has confirmed yet.",
+  "about_pt": "O que a equipe sabe sobre este ambiente. A biblioteca guarda o que está confirmado: como os problemas foram resolvidos, o que fazer quando algo acontece, o que é conhecido e aceito. A fila de revisão guarda o que o Epiak escreveu e ninguém confirmou ainda.",
+  "also": [
+   "base de conhecimento",
+   "notas",
+   "knowledge base",
+   "notes"
+  ]
+ },
+ {
+  "path": "/knowledge?view=drafts",
+  "name": "knowledge.view_drafts",
+  "en": "Drafts waiting for you",
+  "pt": "Rascunhos para revisar",
+  "about_en": "The review queue: the drafts Epiak wrote from resolved incidents, waiting for a person to confirm, edit, rewrite with AI or discard them.",
+  "about_pt": "A fila de revisão: os rascunhos que o Epiak escreveu de incidentes resolvidos, à espera de alguém confirmar, editar, reescrever com IA ou descartar.",
+  "also": [
+   "fila de revisão",
+   "revisões",
+   "rascunhos",
+   "review queue",
+   "drafts"
+  ]
+ },
+ {
+  "path": "/insights",
+  "name": "nav.insights",
+  "en": "Insights",
+  "pt": "Insights",
+  "about": "insights.lead",
+  "about_en": "How incidents behaved over the period, against the period before it: how many, when, how fast they were taken and resolved, what keeps failing, and the noise Epiak kept away.",
+  "about_pt": "Como os incidentes se comportaram no período, comparado ao período anterior: quantos, quando, quão rápido foram assumidos e resolvidos, o que vive falhando e o ruído que o Epiak segurou."
+ },
+ {
+  "path": "/availability",
+  "name": "nav.availability",
+  "en": "Availability",
+  "pt": "Disponibilidade",
+  "about": "availability.lead",
+  "about_en": "How long each host and check was up in the period. Maintenance does not count as down unless you ask.",
+  "about_pt": "Quanto tempo cada host e checagem ficou no ar no período. A manutenção não conta como queda, a menos que você peça.",
+  "also": [
+   "SLA"
+  ]
+ },
+ {
+  "path": "/charts",
+  "name": "nav.charts",
+  "en": "My charts",
+  "pt": "Meus gráficos",
+  "about_en": "The charts a person pinned.",
+  "about_pt": "Os gráficos que a pessoa fixou."
+ },
+ {
+  "path": "/charts/panels",
+  "name": "nav.panels",
+  "en": "Panels",
+  "pt": "Painéis",
+  "about_en": "The screens for a wall: what each one shows, and pairing a TV.",
+  "about_pt": "As telas de parede: o que cada uma mostra, e parear uma TV.",
+  "role": "admin"
+ },
+ {
+  "path": "/explore",
+  "name": "nav.explore",
+  "en": "Explore",
+  "pt": "Explorar",
+  "about_en": "Any metric, by a PromQL query.",
+  "about_pt": "Qualquer métrica, por uma consulta PromQL."
+ },
+ {
+  "path": "/reports",
+  "name": "reports.title",
+  "en": "Reports",
+  "pt": "Relatórios",
+  "about_en": "The health reports already made.",
+  "about_pt": "Os relatórios de saúde já feitos."
+ },
+ {
+  "path": "/settings/me",
+  "name": "settings.area.me.title",
+  "en": "My settings",
+  "pt": "Minhas configurações",
+  "about": "settings.area.me.explain",
+  "about_en": "Your language, time, appearance, password, two-factor sign-in and sessions.",
+  "about_pt": "Seu idioma, fuso, aparência, senha, login em duas etapas e sessões."
+ },
+ {
+  "path": "/settings/channels",
+  "name": "settings.area.channels.title",
+  "en": "Notification channels",
+  "pt": "Canais de notificação",
+  "about": "settings.area.channels.explain",
+  "about_en": "Who is told about incidents, and with what words: Telegram chats and webhooks.",
+  "about_pt": "Quem é avisado dos incidentes e de que forma: chats do Telegram e webhooks.",
+  "role": "admin"
+ },
+ {
+  "path": "/settings/routing",
+  "name": "settings.area.routing.title",
+  "en": "Routing and on-call",
+  "pt": "Roteamento e plantão",
+  "about": "settings.area.routing.explain",
+  "about_en": "Choose which channels each incident reaches, by severity and label, and who is on call.",
+  "about_pt": "Escolha quais canais cada incidente alcança, por severidade e rótulo, e quem está de plantão.",
+  "role": "admin"
+ },
+ {
+  "path": "/settings/thresholds",
+  "name": "settings.area.thresholds.title",
+  "en": "Thresholds",
+  "pt": "Limites",
+  "about": "settings.area.thresholds.explain",
+  "about_en": "What opens an incident on the metrics of each package, for every host. A host's own values are on its page.",
+  "about_pt": "O que abre um incidente nas métricas de cada pacote, para todos os hosts. Os valores próprios de um host ficam na página dele.",
+  "role": "admin"
+ },
+ {
+  "path": "/settings/maintenance",
+  "name": "settings.area.maintenance.title",
+  "en": "Maintenance",
+  "pt": "Manutenção",
+  "about": "settings.area.maintenance.explain",
+  "about_en": "Planned work: while a window runs, its objects fail without alerting anyone.",
+  "about_pt": "Trabalho planejado: durante uma janela de manutenção, o que está nela pode falhar sem avisar ninguém.",
+  "role": "operator"
+ },
+ {
+  "path": "/settings/users",
+  "name": "settings.area.users.title",
+  "en": "Users",
+  "pt": "Usuários",
+  "about": "settings.area.users.explain",
+  "about_en": "Who may sign in, and what each may do.",
+  "about_pt": "Quem pode entrar, e o que cada um pode fazer.",
+  "role": "admin"
+ },
+ {
+  "path": "/settings/tokens",
+  "name": "settings.area.tokens.title",
+  "en": "API tokens",
+  "pt": "Tokens de API",
+  "about": "settings.area.tokens.explain",
+  "about_en": "For scripts and other tools, such as Grafana. A token acts as you, read-only or not.",
+  "about_pt": "Para scripts e outras ferramentas, como o Grafana. Um token age como você, com acesso só de leitura ou não."
+ },
+ {
+  "path": "/settings/server",
+  "name": "settings.area.server.title",
+  "en": "Server",
+  "pt": "Servidor",
+  "about": "settings.area.server.explain",
+  "about_en": "Epiak's address and time zone, how long it keeps data, and how it alerts.",
+  "about_pt": "O endereço e o fuso do Epiak, quanto tempo ele guarda os dados e como alerta.",
+  "role": "admin"
+ },
+ {
+  "path": "/settings/tls",
+  "name": "settings.area.tls.title",
+  "en": "TLS certificate",
+  "pt": "Certificado TLS",
+  "about": "settings.area.tls.explain",
+  "about_en": "The certificate Epiak serves to browsers and agents.",
+  "about_pt": "O certificado que o Epiak apresenta a navegadores e agentes.",
+  "role": "admin"
+ },
+ {
+  "path": "/settings/backups",
+  "name": "settings.area.backups.title",
+  "en": "Backups",
+  "pt": "Backups",
+  "about": "settings.area.backups.explain",
+  "about_en": "Take a backup now, schedule them, download one, or restore.",
+  "about_pt": "Faça um backup agora, agende-os, baixe um ou restaure.",
+  "role": "admin"
+ },
+ {
+  "path": "/settings/config",
+  "name": "settings.area.config.title",
+  "en": "Configuration file",
+  "pt": "Arquivo de configuração",
+  "about": "settings.area.config.explain",
+  "about_en": "The configuration as YAML: export it to keep in git, import a changed one.",
+  "about_pt": "A configuração em YAML: exporte para guardar no git e importe uma versão alterada.",
+  "role": "admin"
+ },
+ {
+  "path": "/settings/clusters",
+  "name": "settings.area.clusters.title",
+  "en": "Proxmox VE clusters",
+  "pt": "Clusters Proxmox VE",
+  "about": "settings.area.clusters.explain",
+  "about_en": "The clusters Epiak reads: their nodes and guests become hosts.",
+  "about_pt": "Os clusters que o Epiak lê: os nós e convidados deles viram hosts.",
+  "role": "admin"
+ },
+ {
+  "path": "/settings/coolify",
+  "name": "settings.area.coolify.title",
+  "en": "Coolify",
+  "pt": "Coolify",
+  "about": "settings.area.coolify.explain",
+  "about_en": "The Coolify instances Epiak reads: their servers, applications, services and databases become hosts.",
+  "about_pt": "As instâncias do Coolify que o Epiak lê: os servidores, aplicações, serviços e bancos delas viram hosts.",
+  "role": "admin"
+ },
+ {
+  "path": "/settings/plugins",
+  "name": "settings.area.plugins.title",
+  "en": "Plugins",
+  "pt": "Plugins",
+  "about": "settings.area.plugins.explain",
+  "about_en": "Plugins discover objects Epiak does not see by itself: their servers, machines and applications become hosts. Each runs in a sandbox, with limits, and reaches only the hosts you approve.",
+  "about_pt": "Plugins descobrem o que o Epiak não enxerga sozinho: servidores, máquinas e aplicações viram hosts. Cada um roda isolado, com limites, e só acessa os hosts que você aprovar.",
+  "role": "admin"
+ },
+ {
+  "path": "/settings/targets",
+  "name": "settings.area.targets.title",
+  "en": "Collection targets",
+  "pt": "Alvos de coleta",
+  "about": "settings.area.targets.explain",
+  "about_en": "Exporters Epiak scrapes for metrics, attached to a host or on their own.",
+  "about_pt": "Exporters de onde o Epiak coleta métricas, ligados a um host ou avulsos.",
+  "role": "admin"
+ },
+ {
+  "path": "/settings/labels",
+  "name": "settings.area.labels.title",
+  "en": "Labels",
+  "pt": "Rótulos",
+  "about": "settings.area.labels.explain",
+  "about_en": "Give a label a color, so it stands out in lists. Every label in use is here, with how many hosts carry it.",
+  "about_pt": "Dê uma cor a um rótulo, para que ele se destaque nas listas. Todo rótulo em uso está aqui, com a quantidade de hosts que o usam.",
+  "role": "admin"
+ },
+ {
+  "path": "/settings/discovery",
+  "name": "settings.area.discovery.title",
+  "en": "Discovery",
+  "pt": "Descoberta",
+  "about": "settings.area.discovery.explain",
+  "about_en": "Find devices on the networks you register and review them before they become hosts. Nothing is scanned until you ask.",
+  "about_pt": "Encontre dispositivos nas redes que você registrar e revise antes de virarem hosts. Nada é varrido até você pedir.",
+  "role": "admin"
+ },
+ {
+  "path": "/settings/agents",
+  "name": "settings.area.agents.title",
+  "en": "Agents",
+  "pt": "Agentes",
+  "about": "settings.area.agents.explain",
+  "about_en": "The agents installed on your hosts, their versions, and updates.",
+  "about_pt": "Os agentes instalados nos hosts, as versões deles e as atualizações.",
+  "role": "admin"
+ },
+ {
+  "path": "/settings/ai",
+  "name": "settings.area.ai.title",
+  "en": "AI",
+  "pt": "IA",
+  "about": "settings.area.ai.explain",
+  "about_en": "A model that writes the probable cause, postmortems and better drafts. Off until you choose.",
+  "about_pt": "Um modelo que escreve a causa provável, postmortems e rascunhos melhores. Desligado até você escolher.",
+  "role": "admin"
+ },
+ {
+  "path": "/settings/health-report",
+  "name": "settings.area.health_report.title",
+  "en": "Health report",
+  "pt": "Relatório de saúde",
+  "about": "settings.area.health_report.explain",
+  "about_en": "A report of the period and a Monday check-up, sent by themselves. Off until you choose.",
+  "about_pt": "Um relatório do período e um check-up toda segunda-feira, enviados automaticamente. Desligados até você escolher.",
+  "role": "admin"
+ },
+ {
+  "path": "/settings/audit",
+  "name": "settings.area.audit.title",
+  "en": "Audit log",
+  "pt": "Auditoria",
+  "about": "settings.area.audit.explain",
+  "about_en": "Who changed what, and when: people, tokens and Epiak itself.",
+  "about_pt": "Quem mudou o quê, e quando: pessoas, tokens e o próprio Epiak.",
+  "role": "admin"
+ },
+ {
+  "path": "/settings/inside",
+  "name": "settings.area.inside.title",
+  "en": "Epiak itself",
+  "pt": "O próprio Epiak",
+  "about": "settings.area.inside.explain",
+  "about_en": "Epiak's own memory, CPU, series, check scheduler lag, query latency and storage, against its budget.",
+  "about_pt": "Memória, CPU, séries, atraso do agendador de checagens, latência das consultas e armazenamento do próprio Epiak, comparados com as metas de recursos.",
+  "role": "admin"
+ },
+ {
+  "path": "/settings/yaml",
+  "name": "settings.area.yaml.title",
+  "en": "Configuration as YAML",
+  "pt": "Configuração em YAML",
+  "about": "settings.area.yaml.explain",
+  "about_en": "The whole configuration as one YAML document: edit it, see what would change, then apply. For those who know what they are changing.",
+  "about_pt": "A configuração inteira como um documento YAML: edite, veja o que mudaria e então aplique. Para quem sabe o que está mudando.",
+  "role": "admin"
+ },
+ {
+  "path": "/charts/status-pages",
+  "name": "charts.tab_status",
+  "en": "Status pages",
+  "pt": "Páginas de status",
+  "about_en": "Public pages that show whether chosen services are up.",
+  "about_pt": "Páginas públicas que mostram se os serviços escolhidos estão no ar.",
+  "role": "admin"
+ }
+]

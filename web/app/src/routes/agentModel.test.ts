@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { Conversation, Entry } from "../api/agent";
 import {
   askLink,
+  asksOf,
   canDecide,
   canDecideChange,
   canSend,
@@ -21,6 +22,7 @@ import {
   turnsOf,
   type Turn,
 } from "./agentModel";
+import { clearLastPage, lastPage, rememberPage } from "../components/lastPage";
 
 const conv = (id: number, updated: string): Conversation => ({
   id,
@@ -212,5 +214,40 @@ describe("a change to Epiak", () => {
   });
   it("the line while the change is made", () => {
     expect(doingText({ kind: "act", what: "Mark gpu1 On demand" }).key).toBe("agent.doing_act");
+  });
+});
+
+describe("plans, asks and lastPage (spec 114)", () => {
+  it("closes a step with a plan when a tool entry carries a numeric plan id", () => {
+    const t = turnsOf([
+      { seq: 1, at: at(0), role: "person", body: { text: "rewrite all drafts" } },
+      { seq: 2, at: at(2), role: "tool", body: { name: "find_action", what: "actions", ok: true } },
+      { seq: 3, at: at(4), role: "tool", body: { name: "do_action", what: "plan", ok: true, plan: 17 } },
+    ]);
+    expect(t.map((x) => x.kind)).toEqual(["person", "agent"]);
+    const card = agentOf(t[1]);
+    expect(card.steps.map((s) => s.seq)).toEqual([2]);
+    expect(card.plan?.id).toBe(17);
+    expect(card.change).toBeUndefined();
+  });
+
+  it("normalizes asks whether given as an object or a list of choices", () => {
+    expect(asksOf({ question: "Which host?", choices: ["web1", "web2"] })).toEqual({ question: "Which host?", choices: ["web1", "web2"] });
+    expect(asksOf(["web1", "web2"])).toEqual({ question: "", choices: ["web1", "web2"] });
+    expect(asksOf({ question: " ", choices: [] })).toBeNull();
+    expect(asksOf(undefined)).toBeNull();
+  });
+
+  it("remembers the last address before /conversations and ignores /conversations itself", () => {
+    clearLastPage();
+    expect(lastPage()).toBe("");
+    rememberPage("/hosts/web1", "?period=7d");
+    expect(lastPage()).toBe("/hosts/web1?period=7d");
+    rememberPage("/conversations", "?new=1");
+    rememberPage("/conversations/42");
+    expect(lastPage()).toBe("/hosts/web1?period=7d");
+    rememberPage("/knowledge", "?view=drafts");
+    expect(lastPage()).toBe("/knowledge?view=drafts");
+    clearLastPage();
   });
 });

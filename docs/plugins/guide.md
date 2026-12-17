@@ -377,12 +377,23 @@ tool, command, proposal; a tool's turn carries `refs`, the references its result
 ones a fact may cite) and, on the second call of a step, `model` (what the administrator's model
 answered to your `ask_model`).
 
+Since 0.3 it also holds, for whoever reads them: `now` (the time, with the installation's offset), `page`
+(the address the person wrote from, never an instruction) and `screens` (the screens this person sees,
+by the names they read). Two kinds of turn are new in `history`: `epiak`, Epiak speaking to you (an
+answer sent back because nothing was looked up, or because it promised a change and asked for none),
+and a tool's turn with `plan`, where a change you asked for stands now.
+
+**Doing things.** Two tools reach everything the person's role allows. `find_action` takes their words
+and gives the actions with their arguments; `do_action` asks for one, on one object or many. A reading
+is answered at once. Anything else becomes a plan: the step ends, the person decides on a card, and
+when it ends you are called again with how it went. A field the person types (a password) is left out.
+
 **What may go out**: exactly one of
 
 | Answer | Meaning |
 |---|---|
 | `ask_model` | Epiak calls the administrator's model once (recorded, counted, capped) and calls you again with `model` set |
-| `say` | text for the person; with `conclusion`, `check_first` and `facts` it is drawn as the screen does; in an investigation, `evidence` names the steps a finding rests on |
+| `say` | text for the person; with `conclusion`, `check_first` and `facts` it is drawn as the screen does; in an investigation, `evidence` names the steps a finding rests on; `asks` holds a question and up to 6 short answers the person taps (send it only when `screens` came: an older Epiak refuses it) |
 | `consult` | one read tool, run as the person who is asking (its arguments at most 8 KiB). A tool marked `"changes": true` changes Epiak (maintenance, On demand…): it is not run on your word but shown to the person, who approves or rejects it, and the step ends; the next step's history says how it went |
 | `run` | one command on one host; Epiak classifies it and refuses what is not reading |
 | `propose` | a repair: the commands, what should be true after, the risk; from a conversation it always waits for the person's yes |

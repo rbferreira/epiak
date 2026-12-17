@@ -15,47 +15,44 @@ import (
 	"github.com/rbferreira/epiak/internal/agentloop"
 )
 
-// Spec 113, end to end: an administrator asks, the agent asks for the change, the card waits, the
-// approval makes it through the host's own route, as the administrator, and the audit names both.
+// End to end, now through a plan (spec 114): an administrator asks, the agent finds the action and
+// asks for it, the card waits, the approval makes it through the host's own route, as the
+// administrator, the audit names both, and the conversation's next step says how it went.
 func TestAChangeIsMadeOnlyOnceThePersonApprovesIt(t *testing.T) {
 	e := newEnv(t, newPassword)
 	admin := e.as("admin")
 	e.expect(admin.do("POST", "/hosts", map[string]any{"name": "gpu1", "address": "192.0.2.10"}), 201, "")
 	e.agent.turn(true, func(n int, in agentapi.In) agentapi.Out {
-		if n == 1 {
-			return agentapi.Out{Consult: &agentapi.Consult{Tool: "set_on_demand", Args: json.RawMessage(`{"host":"gpu1","on":true}`)}}
+		switch n {
+		case 1:
+			return agentapi.Out{Consult: &agentapi.Consult{Tool: agentloop.ToolFindAction, Args: json.RawMessage(`{"words":"mark gpu1 on demand"}`)}}
+		case 2:
+			return agentapi.Out{Consult: &agentapi.Consult{Tool: agentloop.ToolDoAction,
+				Args: json.RawMessage(`{"action":"PATCH /hosts/{name}","args":{"name":"gpu1","stopped_normal":true}}`)}}
 		}
 		return agentapi.Out{Say: &agentapi.Say{Text: "gpu1 is On demand"}}
 	})
 	r := admin.do("POST", "/conversations", map[string]any{"text": "mark gpu1 on demand"})
 	e.expect(r, 201, "")
 	id := r.body["id"]
-	view := e.settled(admin, id)
-	if got := entryRoles(view); got != "person,tool" {
-		t.Fatalf("entries %s: %s", got, view.raw)
-	}
-	card := view.body["entries"].([]any)[1].(map[string]any)["body"].(map[string]any)
-	if card["change"] != "waiting" || !strings.HasPrefix(card["what"].(string), "Mark gpu1 On demand") || card["args"] != nil {
-		t.Errorf("the card: %v", card)
+	view := e.entriesUntil(admin, id, "person,tool,tool")
+	card := view.body["entries"].([]any)[2].(map[string]any)["body"].(map[string]any)
+	plan, _ := card["plan"].(float64)
+	if plan == 0 || card["args"] != nil {
+		t.Fatalf("the card: %v", card)
 	}
 	if h := admin.do("GET", "/hosts/gpu1", nil); h.body["stopped_normal"] != false {
 		t.Fatalf("changed before the approval: %v", h.body["stopped_normal"])
 	}
 	offered := e.agent.ins[0].Allowed.Tools
-	if i := slices.IndexFunc(offered, func(t agentapi.Tool) bool { return t.Name == "set_on_demand" }); i < 0 || !offered[i].Changes ||
-		!strings.HasPrefix(offered[i].What, "This changes Epiak") {
+	if slices.ContainsFunc(offered, func(t agentapi.Tool) bool { return t.Changes || t.Name == "set_on_demand" }) ||
+		!slices.ContainsFunc(offered, func(t agentapi.Tool) bool { return t.Name == agentloop.ToolDoAction }) {
 		t.Errorf("offered %v", offered)
 	}
 
-	e.expect(admin.do("POST", fmt.Sprintf("/conversations/%v/proposals/2/approve", id), nil), 202, "")
-	view = e.settled(admin, id)
-	if got := entryRoles(view); got != "person,tool,agent" {
-		t.Fatalf("entries %s: %s", got, view.raw)
-	}
-	card = view.body["entries"].([]any)[1].(map[string]any)["body"].(map[string]any)
-	if card["change"] != "done" || card["ok"] != true || card["summary"] != "Done." {
-		t.Errorf("the card after: %v", card)
-	}
+	path := fmt.Sprintf("/plans/%v", plan)
+	e.expect(admin.do("POST", path+"/decide", map[string]any{"approve": true}), 202, "")
+	view = e.entriesUntil(admin, id, "person,tool,tool,agent")
 	if h := admin.do("GET", "/hosts/gpu1", nil); h.body["stopped_normal"] != true {
 		t.Errorf("not On demand after the approval: %v", h.body["stopped_normal"])
 	}
@@ -66,15 +63,16 @@ func TestAChangeIsMadeOnlyOnceThePersonApprovesIt(t *testing.T) {
 	if got := au.list[0].(map[string]any); got["actor_name"] != "admin (Epibot)" || got["actor_kind"] != "user" {
 		t.Errorf("the audit entry: %v", got)
 	}
-	e.expect(admin.do("POST", fmt.Sprintf("/conversations/%v/proposals/2/approve", id), nil), 409, "change_not_waiting")
+	e.expect(admin.do("POST", path+"/decide", map[string]any{"approve": true}), 409, "plan_decided")
 	var tokens int
 	if err := e.api.DB.Read().QueryRow(`SELECT COUNT(*) FROM api_tokens`).Scan(&tokens); err != nil || tokens != 0 {
 		t.Errorf("%d tokens after an agent's change, %v", tokens, err)
 	}
 }
 
-// What each role is offered, and that a change is checked before any card and refused to a role
-// its route would refuse.
+// No role is offered spec 113's changing tools any longer (spec 114: they stay on MCP); a change
+// already waiting in a conversation is still checked and made as before, refused to a role its
+// route would refuse.
 func TestAgentChangesByRoleAndChecked(t *testing.T) {
 	e := newEnv(t, newPassword)
 	admin := e.as("admin")
@@ -93,14 +91,10 @@ func TestAgentChangesByRoleAndChecked(t *testing.T) {
 		}
 		return out
 	}
-	if got := changes(observer); len(got) != 0 {
-		t.Errorf("an observer is offered %v", got)
-	}
-	if got := strings.Join(changes(operator), ","); got != "start_maintenance,end_maintenance,acknowledge_incident" {
-		t.Errorf("an operator is offered %s", got)
-	}
-	if got := strings.Join(changes(owner), ","); got != "start_maintenance,end_maintenance,acknowledge_incident,set_on_demand" {
-		t.Errorf("an administrator is offered %s", got)
+	for _, p := range []agentloop.Person{observer, operator, owner} {
+		if got := changes(p); len(got) != 0 {
+			t.Errorf("%s is offered %v", p.Role, got)
+		}
 	}
 
 	inc := e.openIncident()

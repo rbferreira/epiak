@@ -96,6 +96,7 @@
 .who i { display: inline-block; width: 8px; height: 8px; background: var(--strong); transform: rotate(45deg); }
 .who time { margin-left: auto; }
 .text { white-space: pre-line; color: var(--text); }
+.asks { display: grid; gap: 8px; }
 .note { color: var(--muted); font-size: 13px; }
 .quietLine { color: var(--muted); font-size: 12.5px; }
 .doing { margin: 0; font: 400 13px/1.4 var(--mono); color: var(--muted); }

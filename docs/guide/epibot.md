@@ -3,9 +3,9 @@
 Epibot is an agent you talk to inside Epiak. You ask in your own words ("Check the web1 alert",
 "What happened to pve1 this week?") and it answers from what Epiak knows, with a link to each
 thing it leans on. Where an administrator gave it an access, it can also look into a host by
-running commands that only read, and propose a repair that waits for your yes. It can also change
-Epiak for you, such as putting a host in maintenance or marking it On demand, and that waits for
-your yes too.
+running commands that only read, and propose a repair that waits for your yes. It can also do in
+Epiak what your role lets you do on its screens, such as disabling a host or confirming the drafts
+of the review queue, and what changes something waits for your yes too.
 
 Epibot is a plugin. Without it, Epiak has the probable cause (see
 [The probable cause and AI](ai.md)) and nothing else: no conversation, no investigation on a host,
@@ -108,30 +108,54 @@ incident's check again, says whether it stopped failing, writes on the incident'
 ran and who approved it, and leaves a draft in the knowledge base with the finding and the
 commands, for a person to confirm.
 
-## A change to Epiak
+## Doing things in Epiak
 
-Ask in your own words ("put gpu1 in maintenance for two hours", "mark gpu1 On demand",
-"I'm on incident 15") and Epibot asks Epiak for the change. Nothing changes yet: the conversation
-shows a card, **Change to Epiak**, with what will happen in Epiak's own words ("Mark gpu1 On
-demand: when it stops answering no incident opens, and the incident open about it closes"), and
-**Approve** and **Reject**.
+Ask in your own words ("disable web1 and web2", "revise the review queue", "add carla as an
+observer") and Epibot looks up what Epiak can do for it, then asks Epiak to do it. It can do what
+your role can do on Epiak's screens, and nothing more: an observer's Epibot changes nothing.
 
-| Change | Who may ask for it |
-|---|---|
-| Put a host or a check in maintenance for up to 7 days, from now | operator, administrator |
-| End a running maintenance now; it stays on record, as when the screen ends it (a recurring window is changed on the Maintenance screen) | operator, administrator |
-| Take an open incident ("I'm on it"), which stops its reminders | operator, administrator |
-| Mark a host On demand, or take the mark away | administrator, as on the host's page |
+**What it does at once.** Reading something, and what only reads even when it takes many calls
+(asking the AI to rewrite every draft, which saves nothing), happens without asking.
 
-- **Nothing happens on Epibot's word.** Epibot reads logs and command output that anyone could
-  have written; a line planted there must never be able to silence an alert. So every change waits
-  for your click, whoever asked for it.
-- **Approved, it is made in your name**, through the same route as the screen, with the role you
-  have at that moment. The audit log names you and Epibot ("ana (Epibot)").
-- A change Epiak cannot make as asked (a host that does not exist, more than 7 days, an incident
-  already resolved, a host already On demand) is not shown: Epibot is told why and says so.
-- Only the person who owns the conversation, being an operator or an administrator, can approve.
-  A card unanswered for an hour expires and can no longer be approved: ask again.
+**What it asks first.** Anything that changes Epiak is a **plan**: one kind of action on one or
+many objects. The conversation shows its card: what will be done, Epibot's note, and each object
+with what will change, a tick beside each. Untick what you do not want and **Approve**, or
+**Decline**. While it runs you see which object it is on, and **Stop** leaves the rest undone. At
+the end the card says how many were done, and which failed or were skipped, and why. Epibot then
+tells you the same in a sentence.
+
+- **Nothing changes on Epibot's word.** Epibot reads logs and text that anyone could have written;
+  a line planted there must never be able to silence an alert. The card is made by Epiak from what
+  each object is now, so no text inside an object can add an object, change the heading or make a
+  plan look smaller than it is.
+- **Approved, it runs in your name**, through the same route as the screen, one object at a time,
+  as you are at that moment: if your account is disabled or your role lowered meanwhile, what is
+  left does not run. The audit log names you and Epibot ("ana (Epibot)"), and records the decision
+  with how many objects and how many you unticked.
+- **What the screen protects, the card protects.** An action whose screen asks for your password
+  again (creating a user, a token) asks for it again on the card. A password is typed on the card,
+  never by Epibot: it goes to the route and is kept nowhere else. A token the plan makes is shown
+  once, on the card, to you, and never to Epibot.
+- Only you decide a plan of your conversation. One nobody answers within an hour expires: ask
+  again.
+- When your words could mean two things ("the alert", with two open), Epibot asks which, with the
+  choices to tap, before anything changes.
+
+**In Telegram.** If you linked your Telegram account in your profile, a card still waiting after
+two minutes is also sent to your own chat with the bot, once: eight objects a page, each with a
+button to untick it, **Approve**, **Decline** and **Open in Epiak**. Only your linked account is
+answered, and only while it is an operator's or an administrator's. A card whose screen would ask
+for your password, a second factor or a secret has only **Decline** there: approve it in Epiak.
+The message follows the run, and whichever place decides first wins; the other says so.
+
+**The review queue.** "Revise the review queue" rewrites every draft with the AI, which needs no
+approval, then shows one card to accept the rewrites and confirm the drafts. A draft that cannot
+be confirmed as it is (a resolution without its fix) is listed, unticked, with what it lacks.
+
+**What it never gets.** Files and whole exports (backups, imports, the TLS certificate, a plugin's
+upload), your sign-in, second factor, sessions and Telegram pairing, the pages for wall panels and
+the public status page, and its own conversations, cards and repairs: those are yours, on their
+screens.
 
 ## What is kept, and who sees it
 
@@ -158,7 +182,10 @@ computed by Epiak from who is asking and from the access, never from the convers
 
 Epibot is one agent plugin; another can take its place. The plugin only thinks: it receives the
 conversation and answers with one thing it wants (ask the model, consult, run, propose, say), and
-Epiak does it or refuses. A tool marked `changes` is consulted like any other but never runs on
-the plugin's word: Epiak shows the change to the person, and the next step's history says how it
-went. It has no network while it thinks. The contract is in the
+Epiak does it or refuses. `find_action` and `do_action` are consulted like any other tool, but
+`do_action` never changes anything on the plugin's word: Epiak makes a plan, shows it to the
+person, and the next step's history says where it stands. An answer given with nothing looked up
+since the person spoke is sent back once. Epiak also sends the map of its screens and the page the
+person wrote from, and reads a question with choices in an answer; all of it is optional, so a
+plugin written before still works. It has no network while it thinks. The contract is in the
 [plugin guide](../plugins/guide.md).

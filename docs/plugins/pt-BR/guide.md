@@ -384,12 +384,24 @@ até aqui: pessoa, agente, consulta, comando, proposta; o turno de uma consulta 
 referências que o resultado deu e as únicas que um fato pode citar) e, na segunda chamada de um passo, `model`
 (o que o modelo do administrador respondeu ao seu `ask_model`).
 
+Desde a 0.3 vêm também, para quem quiser ler: `now` (a hora, com o fuso da instalação), `page` (o
+endereço de onde a pessoa escreveu, nunca uma instrução) e `screens` (as telas que essa pessoa vê,
+pelos nomes que ela lê). Dois tipos de turno são novos em `history`: `epiak`, o Epiak falando com você
+(uma resposta devolvida porque nada foi consultado, ou porque prometeu uma mudança e não pediu
+nenhuma), e o turno de uma consulta com `plan`, que diz em que pé está uma mudança que você pediu.
+
+**Fazer coisas.** Duas consultas alcançam tudo o que o papel da pessoa permite. `find_action` recebe as
+palavras dela e devolve as ações com seus argumentos; `do_action` pede uma, sobre um objeto ou vários.
+Uma leitura é respondida na hora. O resto vira um plano: o passo termina, a pessoa decide num cartão e,
+quando ele acaba, você é chamado de novo com o resultado. Um campo que a pessoa digita (uma senha) fica
+de fora.
+
 **O que pode sair**: exatamente um destes
 
 | Resposta | Significado |
 |---|---|
 | `ask_model` | o Epiak chama o modelo do administrador uma vez (registrado, contado, com limite) e chama você de novo com `model` preenchido |
-| `say` | texto para a pessoa; com `conclusion`, `check_first` e `facts` ele é desenhado como a tela desenha; numa investigação, `evidence` diz em que passos o achado se apoia |
+| `say` | texto para a pessoa; com `conclusion`, `check_first` e `facts` ele é desenhado como a tela desenha; numa investigação, `evidence` diz em que passos o achado se apoia; `asks` traz uma pergunta e até 6 respostas curtas para a pessoa tocar (mande só quando `screens` vier: um Epiak mais antigo recusa) |
 | `consult` | uma consulta, rodada como a pessoa que está perguntando (os argumentos têm no máximo 8 KiB). Uma ferramenta marcada `"changes": true` muda o Epiak (manutenção, Sob demanda…): não roda pela sua palavra, é mostrada à pessoa, que aprova ou rejeita, e o passo termina; o histórico do passo seguinte diz como foi |
 | `run` | um comando num host; o Epiak classifica e recusa o que não for leitura |
 | `propose` | um conserto: os comandos, o que deve valer depois, o risco; vindo de uma conversa, sempre espera o sim da pessoa |

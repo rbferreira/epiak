@@ -1,0 +1,738 @@
+{
+ "GET /action-runs": {
+  "limit": "min 1; max 1000"
+ },
+ "GET /agent-updates": {
+  "limit": "min 1; max 1000"
+ },
+ "GET /ai/features/{feature}/preview": {
+  "raw_metrics": "query boolean: true or 1 means true, any other non-empty value false; omitted uses the feature's stored setting"
+ },
+ "GET /ai/usage": {
+  "month": "query string formatted YYYY-MM, e.g. 2026-12; defaults to current month in installation time zone"
+ },
+ "GET /audit": {
+  "limit": "max 1000",
+  "q_actions": "comma-separated action codes",
+  "since": "date-time",
+  "view": "one of people, epiak, sign_ins"
+ },
+ "GET /audit/counts": {
+  "q_actions": "comma-separated action codes whose words match q in the reader's language, e.g. \"login,logout\"; needs q",
+  "since": "date-time"
+ },
+ "GET /availability": {
+  "check": "int64 check id, needs host to be empty",
+  "from": "RFC3339 time, must be before to",
+  "host": "host name, needs check to be empty",
+  "include_maintenance": "one of true, false",
+  "to": "RFC3339 time, must be after from"
+ },
+ "GET /chart-events": {
+  "object": "host:<name> or check:<id>"
+ },
+ "GET /checks": {
+  "host": "name of an existing host (not id); empty means standalone; required for local checks; cannot change on PATCH; GET filters by it"
+ },
+ "GET /checks/heartbeats": {
+  "ids": "comma-separated check ids, at most 3000, read 300 at a time; every enabled check by default (also capped at 3000)",
+  "limit": "min 1; max 60"
+ },
+ "GET /containers": {
+  "q": "matches the name, engine name, Coolify resource, Compose project/service, image or host, ignoring case",
+  "view": "one of attention, running, stopped, all"
+ },
+ "GET /containers/events": {
+  "since": "date-time; default: 24 hours ago"
+ },
+ "GET /context/incidents/{id}": {
+  "format": "one of json, markdown"
+ },
+ "GET /context/objects/{key...}": {
+  "format": "one of json, markdown"
+ },
+ "GET /deliveries": {
+  "state": "one of pending, sent, failed, held, digested, all; pending, sent, failed, and, since spec 080, held (kept by the channel's quiet hours until the window ends) and digested (held, and sent in the digest). all, or none"
+ },
+ "GET /dependencies/candidates": {
+  "exclude": "the reference of the object being edited",
+  "limit": "min 1; max 100"
+ },
+ "GET /discovery/devices": {
+  "show": "one of ignored, all; default: new and known devices, not the ignored ones"
+ },
+ "GET /discovery/estimate": {
+  "pace": "one of quiet, normal, fast; defaults to the saved pace",
+  "port_list": "one of short, long"
+ },
+ "GET /discovery/new-devices": {
+  "since": "date-time"
+ },
+ "GET /forecasts": {
+  "host": "only the forecasts of this host"
+ },
+ "GET /guide/search": {
+  "lang": "en or pt-BR; the reader's language by default",
+  "limit": "min 1; max 5",
+  "q": "max length 500; words in either language; case and accents ignored"
+ },
+ "GET /health-reports": {
+  "kind": "one of report, checkup"
+ },
+ "GET /hosts/{name}/package-preview": {
+  "package": "a host package's id, or none"
+ },
+ "GET /incidents": {
+  "limit": "integer, minimum 1; maximum number of incidents returned. No upper bound shown",
+  "object": "an object key (e.g. host:web1, check:42), not a display name; filters incidents to that object",
+  "since": "RFC3339Nano timestamp, e.g. 2026-12-17T10:00:00Z; lower time bound of the incident list",
+  "sort": "one of opened, resolved; opened: newest opened first; resolved: the one that ended last first (the overview's last incident)",
+  "state": "one of open, resolved, all; empty allowed (treated as unset). Filters incidents by state",
+  "until": "RFC3339Nano timestamp, e.g. 2026-12-17T10:00:00Z; upper time bound of the incident list"
+ },
+ "GET /insights": {
+  "from": "date-time",
+  "label": "key=value",
+  "to": "date-time",
+  "tz": "local (Epiak's time zone), utc, or an IANA zone name such as America/Sao_Paulo"
+ },
+ "GET /knowledge": {
+  "q": "max length 200; words; case and accents ignored",
+  "status": "one of draft, confirmed, archived, all; all lists every status, newest first",
+  "subject": "an exact subject",
+  "type": "one of resolution, runbook, known_issue, postmortem, note"
+ },
+ "GET /knowledge/retrieve": {
+  "incident": "an incident id",
+  "object": "an object key"
+ },
+ "GET /thresholds/{id}/backtest": {
+  "for_s": "integer seconds, 0–86400; required query parameter in backtest, optional JSON integer elsewhere",
+  "margin": "non-negative finite float; optional query string in backtest, nullable JSON number in PATCH (null clears), plain JSON number in PUT",
+  "value": "finite float (no NaN/Inf); required query parameter in backtest, optional JSON number in PATCH and PUT"
+ },
+ "GET /tokens": {
+  "all": "query parameter; only the exact string \"true\" triggers everyone's tokens and requires admin permission; any other value or omission lists only the caller's own tokens"
+ },
+ "PATCH /alert-rules/{id}": {
+  "enabled": "true enables the alert rule; false disables it, so it is not evaluated. Omitted on create defaults to enabled",
+  "expr": "a PromQL expression that answers only while something is wrong",
+  "for_s": "seconds the condition must hold",
+  "labels": "an object of text, e.g. {\"team\":\"core\"}: the whole set",
+  "name": "lowercase letters, digits, dot, underscore and hyphen, at most 63, unique",
+  "severity": "string severity level"
+ },
+ "PATCH /channels/{id}": {
+  "chat_id": "telegram only (kind telegram): numeric id, optional minus, 1–20 digits, or @username of 5–32 letters/digits/underscores; e.g. -1001234567890 or @mychannel",
+  "enabled": "true lets the channel receive notifications when sending; false excludes it from the enabled channels used for sending",
+  "from": "email sender address; belongs to email channels (kind email)",
+  "host": "email only: the SMTP server's name",
+  "kind": "one of telegram, webhook, email, ntfy, discord, slack; required on create; on update must equal the channel's current kind",
+  "language": "one of en, pt-BR; empty defaults to en; on create initially the caller's user language",
+  "name": "lowercase letters, digits, dot, underscore and hyphen, at most 63, unique",
+  "port": "email only: the SMTP port, a whole number",
+  "quiet_hours": "null, or {from: \"22:00\", to: \"07:00\", days: [0 to 6, 0 is Sunday; empty is every day], always_from: critical or high, the lowest severity that still goes through}",
+  "regenerate_secret": "webhook only: true makes a new signing secret, shown once; false keeps it",
+  "security": "one of starttls, tls, none; email kind only",
+  "templates": "map of event name to template string, e.g. {\"open\":\"text\"}; forbidden when kind is webhook",
+  "to": "email only: a list of addresses, e.g. [\"ana@example.com\"]",
+  "topic": "ntfy only: the topic",
+  "url": "webhook, ntfy, discord and slack: the http:// or https:// address it posts to",
+  "username": "email only: the SMTP user"
+ },
+ "PATCH /checks/{id}": {
+  "confirm_s": "seconds a failure must last before opening an incident; integer 0–3600, default 0",
+  "depends_on": "the whole list of what it depends on, e.g. [\"host:pve1\", \"check:12\"]",
+  "enabled": "true lets the scheduler run the check; false leaves it out, so it never runs and its state reads unknown",
+  "flapping": "true holds the messages of a check that keeps going up and down; false sends each one",
+  "host": "the host's name; it cannot be changed later",
+  "interval_s": "seconds between runs; 10–3600 (speed 600–86400); 0 defaults to 30 (speed 21600); must be ≥ timeout_s",
+  "micro_outages": "true counts failures too short to open an incident; false ignores them",
+  "name": "lowercase letters, digits, dot, underscore and hyphen, at most 63, unique",
+  "params": "object whose fields depend on type, e.g. ping {\"address\":\"192.0.2.1\"}, tcp adds port 1–65535; unknown fields dropped",
+  "recover_s": "seconds before recovery is confirmed; integer 0–3600, default 0",
+  "reminders": "true reminds while an incident about it is open and nobody took it; false sends no reminder",
+  "severity": "one of critical, high, medium, info; empty defaults to high",
+  "timeout_s": "seconds; 1..interval_s (speed: 20..min(interval_s,120)); 0 defaults to min(10,interval_s), speed min(40,interval_s); needs interval_s",
+  "type": "one of ping, tcp, dns, http, tls, speed",
+  "vantage_rule": "one of all, any",
+  "vantages": "the whole list of where it is tested from: \"server\" or \"agent:<host>\", e.g. [\"server\", \"agent:edge\"]"
+ },
+ "PATCH /coolify/instances/{name}": {
+  "enabled": "true lets readers collect from this instance; false keeps it stored but skipped by readers",
+  "interval_s": "integer seconds, 30 to 600; 0 defaults to 60",
+  "name": "pattern lowercase letters, digits, dot, underscore, hyphen; at most 63",
+  "tls_ca_pem": "empty clears it",
+  "tls_fingerprint": "the certificate's SHA-256 fingerprint",
+  "url": "no user, path or query"
+ },
+ "PATCH /discovery/devices/{id}": {
+  "name": "max length 255",
+  "seen": "true records that someone opened the device; false does nothing, leaving its seen mark unchanged",
+  "state": "one of , known, ignored",
+  "type": "one of , router, switch, access-point, printer, camera, nas, server, workstation, phone, tv, iot, unknown",
+  "vendor": "max length 100"
+ },
+ "PATCH /discovery/exclusions/{id}": {
+  "entry": "an address",
+  "note": "max length 200"
+ },
+ "PATCH /discovery/ranges/{id}": {
+  "agent": "the host whose agent scans the range",
+  "cidr": "IPv4, /16 or smaller",
+  "interval_s": "min 600; max 604800",
+  "name": "max length 100",
+  "scan_from": "server, or agent with the agent's host in agent",
+  "schedule_enabled": "true lets an enabled schedule start scans of the range automatically; false stops scheduled scanning, leaving manual scans only"
+ },
+ "PATCH /discovery/rules/{id}": {
+  "enabled": "true lets the rule match devices after a scan and create hosts; false makes it match nothing",
+  "labels": "an object of text put on the hosts it creates",
+  "name": "max length 100",
+  "package": "a host package, or empty",
+  "ports": "list of integer; min 1; max 65535; at most 20; every one must be open",
+  "range_id": "int64 id or JSON null for any range",
+  "vendor": "max length 100; a word the vendor contains, in any case"
+ },
+ "PATCH /hosts/{name}": {
+  "address": "DNS name or IP address, no port or scheme; 1–253 characters",
+  "depends_on": "the whole list of what it depends on, e.g. [\"host:pve1\"]; what is left out is taken away",
+  "disabled": "true keeps the host and its history but monitors nothing about it; false resumes monitoring",
+  "host_check": "the name of the check of this host that says whether it is up, or null",
+  "labels": "the whole set of labels as an object, e.g. {\"env\":\"prod\"}: give the ones it has too, since what is left out is taken away",
+  "name": "lowercase letters, digits, dot, underscore and hyphen, at most 63, unique",
+  "package": "a monitoring package's id, or null for none",
+  "ping": "true also creates the host's ping check and makes it the host check; false creates no ping check",
+  "stopped_normal": "true marks the guest expected off, starting on demand, so stopped state and failures while stopped raise nothing; false removes that"
+ },
+ "PATCH /hosts/{name}/containers/{container}": {
+  "expected": "true: the container must always be there, and an incident opens when it disappears; false takes that back"
+ },
+ "PATCH /maintenance/{id}": {
+  "active": "false ends a window that is running now and keeps its record: this is how a maintenance is ended early; true starts a switch",
+  "cron": "kind cron: five fields, e.g. \"0 3 * * 1\"; with duration_s",
+  "duration_s": "integer seconds, 60–604800 (7 days); required for weekly, monthly, cron kinds",
+  "ends_at": "kind once: a time after starts_at; kind switch: leave it out",
+  "kind": "once (from starts_at to ends_at), switch (on until someone ends it), weekly, monthly or cron",
+  "local_start": "local time HH:MM, hours 00–23, minutes 00–59; required for weekly and monthly kinds",
+  "month_day": "integer 1–31, day of month; mutually exclusive with month_week; used when kind=monthly",
+  "month_week": "integer 1–5 (5 means last); requires month_weekday; mutually exclusive with month_day; used when kind=monthly",
+  "month_weekday": "one of sun, mon, tue, wed, thu, fri, sat; required with month_week when kind=monthly",
+  "note": "why, at most 500 characters",
+  "object": "host:<name> or check:<id>, e.g. host:web1",
+  "starts_at": "kind once: a time as 2026-01-31T09:00:00Z; now is the present time",
+  "weekdays": "kind weekly: a list of sun, mon, tue, wed, thu, fri, sat, e.g. [\"mon\",\"fri\"]; with local_start and duration_s"
+ },
+ "PATCH /me/charts/{id}": {
+  "period": "one of 1h, 6h, 24h, 7d, 30d, 1y, 5y",
+  "title": "max length 100"
+ },
+ "PATCH /me/views/{id}": {
+  "name": "view name string, trimmed; must be non-empty and unique per user; conflict returns view_name_taken"
+ },
+ "PATCH /panels/{id}": {
+  "content": "one of overview, charts, charts_alerts"
+ },
+ "PATCH /plugins/{name}": {
+  "acknowledge_unofficial": "true acknowledges the unofficial plugin's unreviewed-code notice, permitting activation and testing; false leaves acknowledgment unchanged, never revoking it",
+  "active": "true activates the plugin, letting it run if settings and hosts pass checks; false deactivates it, stopping its runs",
+  "approved_hosts": "the whole list of addresses the plugin may reach",
+  "http_cap_mib": "min 1; max 16",
+  "interval_s": "min 30; max 3600",
+  "memory_mib": "min 16; max 256",
+  "settings": "object; values by key; an empty secret keeps the stored one",
+  "timeout_s": "min 1; max 300"
+ },
+ "PATCH /proxmox/clusters/{name}": {
+  "enabled": "true includes the cluster among enabled ones readers poll; false excludes it from that list, so readers never read it",
+  "interval_s": "min 30; max 600",
+  "name": "lowercase letters, digits, dot, underscore and hyphen, at most 63, unique; it cannot be changed",
+  "tls_ca_pem": "optional PEM CA certificate(s); Empty string clears it. Example: \"-----BEGIN CERTIFICATE-----\\n...\\n-----END CERTIFICATE-----\\n\"",
+  "tls_fingerprint": "the SHA-256 shown by a first try",
+  "token_id": "e.g. \"epiak@pve!monitor\"",
+  "url": "e.g. \"https://192.0.2.10:8006\""
+ },
+ "PATCH /settings": {
+  "agent_auto_update": "true lets agents follow the server's version by themselves, in waves; false leaves them on their current version",
+  "agent_url": "https:// address with host, no user/password, query, fragment or path (only \"/\"), e.g. https://10.0.0.5:8443; empty follows public_url",
+  "backup_dir": "an absolute filesystem path; equal to the default backup directory (<data>/backups) it keeps following the data directory",
+  "backup_enabled": "true makes backups on schedule; false stops them",
+  "backup_frequency": "one of hourly, daily, weekly",
+  "backup_keep": "integer number of backups kept, 1 to 365",
+  "blip_count": "integer count, 2 to 1000",
+  "blip_severity": "one of critical, high, medium, info",
+  "blip_window_s": "integer seconds, 60 to 86400",
+  "check_retry_s": "integer seconds, 5 to 60",
+  "default_series_limit": "integer series count, 100 to 1000000",
+  "escalation_count": "integer, 0 (off) or 2 to 50; used with escalation_window_s",
+  "escalation_window_s": "integer seconds, 3600–2592000; window in which escalation_count-th incident of an object escalates one severity level",
+  "flap_changes": "integer state changes, 2–50, counted within flap_window_s to detect flapping",
+  "flap_quiet_s": "integer seconds, 60–86400; quiet period ending a flap condition",
+  "flap_window_s": "integer seconds, 60–86400; window in which flap_changes state changes count as flapping",
+  "heartbeat_enabled": "true GETs the heartbeat URL every interval while the engine loop runs, requiring a URL; false sends no heartbeat",
+  "heartbeat_interval_s": "integer seconds, 30–86400; interval Epiak GETs heartbeat_url while the engine loop runs",
+  "heartbeat_url": "http:// or https:// address with host and no user/password, or empty; required non-empty when heartbeat_enabled is true",
+  "history_retention_days": "days incidents and the audit log are kept, 30 to 1825",
+  "knowledge_draft_threshold_s": "seconds, 0 to 86400: an incident shorter than this writes no knowledge draft",
+  "mcp_enabled": "true makes the MCP endpoint answer clients; false keeps it from answering",
+  "ports_probe": "true tries one TCP connect to a host's new listening port; false leaves reachability unchecked, no reachable port alerts",
+  "public_url": "the http:// or https:// address people open Epiak at, or empty",
+  "query_concurrency": "integer 1–64; maximum concurrent queries",
+  "query_max_samples": "integer 100000–1000000000; maximum samples per query",
+  "query_timeout_s": "integer seconds, 1–600; query timeout",
+  "raw_retention_days": "days metrics are kept in full detail, 1 to 90",
+  "reminder_critical_s": "integer seconds, 300–86400; reminder interval for critical incidents",
+  "reminder_high_s": "integer seconds, 300–86400; reminder interval for high incidents",
+  "remote_write_enabled": "true makes the remote-write endpoint accept Prometheus writes; false leaves it not answering",
+  "remote_write_series_cap": "integer 100–1000000; max active series per remote-write source (API token)",
+  "self_profile": "one of standard, small",
+  "telegram_ack_linked_only": "true limits Telegram \"I'm on it\" to linked operators and administrators; false opens it to anyone in a configured chat",
+  "timezone": "an IANA name, as America/Sao_Paulo, or empty for the machine's",
+  "total_retention_days": "days metrics are kept in all, at most 1825",
+  "vantage_hosts": "list of up to 8 unique host names matching lowercase letters, digits, dot, underscore, hyphen; at most 63, e.g. empty list allowed"
+ },
+ "PATCH /status-pages/{id}": {
+  "entries": "the whole list in order, 1 to 30: {kind: host, check or label; ref: the host's name, the check's number as text, or key=value; display_name}; keep the ones already there, e.g. [{\"kind\":\"check\",\"ref\":\"7\",\"display_name\":\"API\"}]",
+  "name": "at most 100 characters, unique",
+  "open": "true serves this page publicly without a secret, only one such page allowed; false requires the secret link to view it",
+  "rotate": "true issues a new secret link and immediately invalidates the old one; false leaves the existing link unchanged"
+ },
+ "PATCH /targets/{name}": {
+  "auth": "{kind: one of none, basic, bearer, username: string, secret: string}",
+  "confirm_s": "seconds a collection failure must persist before opening an incident; integer 1–3600, default 60",
+  "enabled": "true makes collection scrape this target; false leaves it stored but uncollected, so no series arrive from it",
+  "filter": "{mode: one of none, keep, drop, patterns: list of string}",
+  "host": "name of an existing host (not id); string or \"\" for none; unknown name rejected",
+  "interval_s": "min 10; max 3600",
+  "labels": "object mapping label names to string values, e.g. {\"env\":\"prod\"}; keys match [a-zA-Z_][a-zA-Z0-9_]*, no leading __, not job/instance/host",
+  "name": "lowercase letters, digits, dot, underscore and hyphen, at most 63, unique; it cannot be changed",
+  "series_limit": "maximum series kept per target; integer 1–1000000, or null to remove the limit",
+  "timeout_s": "min 1",
+  "tls": "{ca_pem: string, skip_verify: boolean}",
+  "url": "uri"
+ },
+ "PATCH /thresholds/{id}": {
+  "enabled": "true turns the threshold on for every host; false turns it off",
+  "for_s": "seconds it must last, 0 to 86400",
+  "margin": "how far back it must come to close",
+  "restore_default": "true resets value, duration, margin and severity to shipped defaults (other fields still apply); false leaves them unchanged",
+  "severity": "one of critical, high, medium, info",
+  "value": "the number that opens an incident, in the threshold's own unit (a percentage as 95)"
+ },
+ "PATCH /users/{id}": {
+  "disabled": "true disables the account, stopping it from signing in; false enables it back, letting a stopped one in",
+  "language": "one of en, pt-BR",
+  "role": "one of admin, operator, viewer",
+  "utc": "true shows times in UTC on screen; false does not"
+ },
+ "POST /ai/host-accesses": {
+  "hosts": "the list of host names the access reaches, e.g. [\"web1\"]",
+  "mode": "one of diagnose, repair_ask, repair_auto",
+  "name": "max length 100",
+  "port": "the SSH port, a whole number; 22 when left out",
+  "user": "a Linux user name; never root"
+ },
+ "POST /ai/promql": {
+  "question": "max length 1000"
+ },
+ "POST /ai/promql/preview": {
+  "question": "max length 1000"
+ },
+ "POST /ai/promql/rating": {
+  "token": "the suggestion's own token, as its answer gave it",
+  "verdict": "one of up, down"
+ },
+ "POST /ai/provider/test": {
+  "base_url": "the http:// or https:// address of the provider's API",
+  "kind": "one of ollama, openai",
+  "model": "the model's name, as the provider has it"
+ },
+ "POST /alert-rules": {
+  "enabled": "true enables the alert rule; false disables it, so it is not evaluated. Omitted on create defaults to enabled",
+  "expr": "a PromQL expression that answers only while something is wrong",
+  "for_s": "seconds the condition must hold",
+  "labels": "an object of text, e.g. {\"team\":\"core\"}: the whole set",
+  "name": "lowercase letters, digits, dot, underscore and hyphen, at most 63, unique",
+  "severity": "one of critical, high, medium, info"
+ },
+ "POST /alert-rules/check": {
+  "expr": "a PromQL expression that answers only while something is wrong"
+ },
+ "POST /backups": {
+  "parts": "list of one of config, history, metrics"
+ },
+ "POST /backups/estimate": {
+  "parts": "list of one of config, history, metrics"
+ },
+ "POST /bulk": {
+  "action": "one of disable, enable, remove",
+  "dry_run": "true only shows what would happen, writing nothing; false does it",
+  "objects": "list of string; e.g. \"host:web1\"; at most 200; host:<name>, check:<id> or target:<name>; duplicates collapse"
+ },
+ "POST /channels": {
+  "chat_id": "telegram only (kind telegram): numeric id, optional minus, 1–20 digits, or @username of 5–32 letters/digits/underscores; e.g. -1001234567890 or @mychannel",
+  "enabled": "true lets the channel receive notifications when sending; false excludes it from the enabled channels used for sending",
+  "from": "email sender address; belongs to email channels (kind email)",
+  "host": "email only: the SMTP server's name",
+  "kind": "one of telegram, webhook, email, ntfy, discord, slack; required on create; on update must equal the channel's current kind",
+  "language": "one of en, pt-BR; empty defaults to en; on create initially the caller's user language",
+  "name": "lowercase letters, digits, dot, underscore and hyphen, at most 63, unique",
+  "port": "email only: the SMTP port, a whole number",
+  "quiet_hours": "null, or {from: \"22:00\", to: \"07:00\", days: [0 to 6, 0 is Sunday; empty is every day], always_from: critical or high, the lowest severity that still goes through}",
+  "regenerate_secret": "leave it out: Epiak sets it",
+  "security": "one of starttls, tls, none; email kind only",
+  "templates": "map of event name to template string, e.g. {\"open\":\"text\"}; forbidden when kind is webhook",
+  "to": "email only: a list of addresses, e.g. [\"ana@example.com\"]",
+  "topic": "ntfy only: the topic",
+  "url": "webhook, ntfy, discord and slack: the http:// or https:// address it posts to",
+  "username": "email only: the SMTP user"
+ },
+ "POST /channels/{id}/preview": {
+  "event": "listed by GET /templates; exact spelling required"
+ },
+ "POST /checks": {
+  "confirm_s": "seconds a failure must last before opening an incident; integer 0–3600, default 0",
+  "depends_on": "the whole list of what it depends on, e.g. [\"host:pve1\", \"check:12\"]",
+  "enabled": "true lets the scheduler run the check; false leaves it out, so it never runs and its state reads unknown",
+  "flapping": "true holds the messages of a check that keeps going up and down; false sends each one",
+  "host": "the host's name; it cannot be changed later",
+  "interval_s": "seconds between runs; 10–3600 (speed 600–86400); 0 defaults to 30 (speed 21600); must be ≥ timeout_s",
+  "micro_outages": "true counts failures too short to open an incident; false ignores them",
+  "name": "lowercase letters, digits, dot, underscore and hyphen, at most 63, unique",
+  "params": "object whose fields depend on type, e.g. ping {\"address\":\"192.0.2.1\"}, tcp adds port 1–65535; unknown fields dropped",
+  "recover_s": "seconds before recovery is confirmed; integer 0–3600, default 0",
+  "reminders": "true reminds while an incident about it is open and nobody took it; false sends no reminder",
+  "severity": "one of critical, high, medium, info; empty defaults to high",
+  "timeout_s": "seconds; 1..interval_s (speed: 20..min(interval_s,120)); 0 defaults to min(10,interval_s), speed min(40,interval_s); needs interval_s",
+  "type": "one of ping, tcp, dns, http, tls, speed",
+  "vantage_rule": "one of all, any",
+  "vantages": "the whole list of where it is tested from: \"server\" or \"agent:<host>\", e.g. [\"server\", \"agent:edge\"]"
+ },
+ "POST /checks/test": {
+  "confirm_s": "seconds a failure must last before opening an incident; integer 0–3600, default 0",
+  "depends_on": "the whole list of what it depends on, e.g. [\"host:pve1\", \"check:12\"]",
+  "enabled": "true lets the scheduler run the check; false leaves it out, so it never runs and its state reads unknown",
+  "flapping": "true holds the messages of a check that keeps going up and down; false sends each one",
+  "host": "the host's name; it cannot be changed later",
+  "id": "id of an existing stored check to test; nonzero loads its host and stored secret; omit for an unsaved check",
+  "interval_s": "seconds between runs; 10–3600 (speed 600–86400); 0 defaults to 30 (speed 21600); must be ≥ timeout_s",
+  "micro_outages": "true counts failures too short to open an incident; false ignores them",
+  "name": "lowercase letters, digits, dot, underscore and hyphen, at most 63, unique",
+  "params": "object whose fields depend on type, e.g. ping {\"address\":\"192.0.2.1\"}, tcp adds port 1–65535; unknown fields dropped",
+  "recover_s": "seconds before recovery is confirmed; integer 0–3600, default 0",
+  "reminders": "true reminds while an incident about it is open and nobody took it; false sends no reminder",
+  "severity": "one of critical, high, medium, info; empty defaults to high",
+  "timeout_s": "seconds; 1..interval_s (speed: 20..min(interval_s,120)); 0 defaults to min(10,interval_s), speed min(40,interval_s); needs interval_s",
+  "type": "one of ping, tcp, dns, http, tls, speed",
+  "vantage_rule": "one of all, any",
+  "vantages": "the whole list of where it is tested from: \"server\" or \"agent:<host>\", e.g. [\"server\", \"agent:edge\"]"
+ },
+ "POST /coolify/instances": {
+  "enabled": "true lets readers collect from this instance; false keeps it stored but skipped by readers",
+  "interval_s": "integer seconds, 30 to 600; 0 defaults to 60",
+  "name": "pattern lowercase letters, digits, dot, underscore, hyphen; at most 63",
+  "tls_ca_pem": "empty clears it",
+  "tls_fingerprint": "the certificate's SHA-256 fingerprint",
+  "url": "no user, path or query"
+ },
+ "POST /coolify/test": {
+  "enabled": "true lets readers collect from this instance; false keeps it stored but skipped by readers",
+  "interval_s": "integer seconds, 30 to 600; 0 defaults to 60",
+  "name": "pattern lowercase letters, digits, dot, underscore, hyphen; at most 63",
+  "tls_ca_pem": "empty clears it",
+  "tls_fingerprint": "the certificate's SHA-256 fingerprint",
+  "url": "no user, path or query"
+ },
+ "POST /discovery/devices/hosts": {
+  "ids": "list of integer; at most 500"
+ },
+ "POST /discovery/exclusions": {
+  "entry": "an address",
+  "note": "max length 200"
+ },
+ "POST /discovery/ranges": {
+  "agent": "the host whose agent scans the range",
+  "cidr": "IPv4, /16 or smaller",
+  "interval_s": "min 600; max 604800",
+  "name": "max length 100",
+  "scan_from": "server, or agent with the agent's host in agent",
+  "schedule_enabled": "true lets an enabled schedule start scans of the range automatically; false stops scheduled scanning, leaving manual scans only"
+ },
+ "POST /discovery/rules": {
+  "enabled": "true lets the rule match devices after a scan and create hosts; false makes it match nothing",
+  "labels": "an object of text put on the hosts it creates",
+  "name": "max length 100",
+  "package": "a host package, or empty",
+  "ports": "list of integer; min 1; max 65535; at most 20; every one must be open",
+  "range_id": "int64 id or JSON null for any range",
+  "vendor": "max length 100; a word the vendor contains, in any case"
+ },
+ "POST /health-reports": {
+  "kind": "one of report, checkup",
+  "send": "true also sends it to its channel; false only builds it"
+ },
+ "POST /host-matches/confirm": {
+  "host": "required, non-empty host name: the host that keeps going after the link. Needs with",
+  "name": "optional; must equal host or with (the kept name); defaults to host's. Setting it to with renames host. Needs host and with",
+  "with": "required, non-empty host name: the host created for the plugin's object, removed by the link. Needs host"
+ },
+ "POST /host-matches/dismiss": {
+  "host": "required, non-empty host name: the host that keeps going after the link. Needs with",
+  "name": "optional; must equal host or with (the kept name); defaults to host's. Setting it to with renames host. Needs host and with",
+  "with": "required, non-empty host name: the host created for the plugin's object, removed by the link. Needs host"
+ },
+ "POST /hosts": {
+  "address": "DNS name or IP address, no port or scheme; 1–253 characters",
+  "depends_on": "the whole list of what it depends on, e.g. [\"host:pve1\"]; what is left out is taken away",
+  "disabled": "true keeps the host and its history but monitors nothing about it; false resumes monitoring",
+  "host_check": "the name of the check of this host that says whether it is up, or null",
+  "labels": "the whole set of labels as an object, e.g. {\"env\":\"prod\"}: give the ones it has too, since what is left out is taken away",
+  "name": "lowercase letters, digits, dot, underscore and hyphen, at most 63, unique",
+  "package": "a monitoring package's id, or null for none",
+  "ping": "true also creates the host's ping check and makes it the host check; false creates no ping check",
+  "stopped_normal": "true marks the guest expected off, starting on demand, so stopped state and failures while stopped raise nothing; false removes that"
+ },
+ "POST /hosts/{name}/agent/uninstall": {
+  "revoke_only": "revoke the certificate without asking the agent"
+ },
+ "POST /hosts/{name}/dependency-suggestions/accept": {
+  "target": "the host name"
+ },
+ "POST /hosts/{name}/dependency-suggestions/dismiss": {
+  "target": "the host name"
+ },
+ "POST /hosts/{name}/diagnostics/{diagnostic}/run": {
+  "incident": "integer incident id whose timeline receives the diagnostic output; optional body field; example: 42",
+  "param": "max length 120; pattern ^[A-Za-z0-9:_.@][A-Za-z0-9:_.@-]*$"
+ },
+ "POST /incidents/{id}/cause/rating": {
+  "of": "one of rules, model; default: model when it wrote a cause, else rules",
+  "verdict": "one of up, down"
+ },
+ "POST /incidents/{id}/watch/accept": {
+  "note": "max length 500"
+ },
+ "POST /knowledge": {
+  "body": "max length 20000",
+  "fields": "an object of text by the type's fields: resolution {symptom, cause, fix}, runbook {when, steps, url}, known_issue {symptom, workaround, until}, postmortem {summary, impact, cause, fix, follow_ups}, note {}",
+  "incidents": "a list of incident numbers it came from",
+  "model": "max length 200; tokens only: the model that wrote it; makes origin ai",
+  "status": "one of draft, confirmed; create only; a token always gets draft",
+  "subjects": "a list of what it is about, e.g. [\"host:web1\", \"check:7\", \"label:role=web\"]",
+  "title": "max length 200",
+  "type": "one of resolution, runbook, known_issue, postmortem, note"
+ },
+ "POST /knowledge/discard": {
+  "ids": "list of integer; at most 200"
+ },
+ "POST /knowledge/{id}/confirm": {
+  "body": "max length 20000",
+  "fields": "an object of text by the type's fields: resolution {symptom, cause, fix}, runbook {when, steps, url}, known_issue {symptom, workaround, until}, postmortem {summary, impact, cause, fix, follow_ups}, note {}",
+  "incidents": "a list of incident numbers it came from",
+  "model": "max length 200; tokens only: the model that wrote it; makes origin ai",
+  "status": "one of draft, confirmed; create only; a token always gets draft",
+  "subjects": "a list of what it is about, e.g. [\"host:web1\", \"check:7\", \"label:role=web\"]",
+  "title": "max length 200",
+  "type": "one of resolution, runbook, known_issue, postmortem, note"
+ },
+ "POST /knowledge/{id}/rewrite/accept": {
+  "rewrite": "the id a rewrite of this draft answered"
+ },
+ "POST /maintenance": {
+  "active": "false ends a window that is running now and keeps its record: this is how a maintenance is ended early; true starts a switch",
+  "cron": "kind cron: five fields, e.g. \"0 3 * * 1\"; with duration_s",
+  "duration_s": "integer seconds, 60–604800 (7 days); required for weekly, monthly, cron kinds",
+  "ends_at": "kind once: a time after starts_at; kind switch: leave it out",
+  "kind": "once (from starts_at to ends_at), switch (on until someone ends it), weekly, monthly or cron",
+  "local_start": "local time HH:MM, hours 00–23, minutes 00–59; required for weekly and monthly kinds",
+  "month_day": "integer 1–31, day of month; mutually exclusive with month_week; used when kind=monthly",
+  "month_week": "integer 1–5 (5 means last); requires month_weekday; mutually exclusive with month_day; used when kind=monthly",
+  "month_weekday": "one of sun, mon, tue, wed, thu, fri, sat; required with month_week when kind=monthly",
+  "note": "why, at most 500 characters",
+  "object": "host:<name> or check:<id>, e.g. host:web1",
+  "starts_at": "kind once: a time as 2026-01-31T09:00:00Z; now is the present time",
+  "weekdays": "kind weekly: a list of sun, mon, tue, wed, thu, fri, sat, e.g. [\"mon\",\"fri\"]; with local_start and duration_s"
+ },
+ "POST /maintenance/preview": {
+  "active": "false ends a window that is running now and keeps its record: this is how a maintenance is ended early; true starts a switch",
+  "cron": "kind cron: five fields, e.g. \"0 3 * * 1\"; with duration_s",
+  "duration_s": "integer seconds, 60–604800 (7 days); required for weekly, monthly, cron kinds",
+  "ends_at": "kind once: a time after starts_at; kind switch: leave it out",
+  "kind": "once (from starts_at to ends_at), switch (on until someone ends it), weekly, monthly or cron",
+  "local_start": "local time HH:MM, hours 00–23, minutes 00–59; required for weekly and monthly kinds",
+  "month_day": "integer 1–31, day of month; mutually exclusive with month_week; used when kind=monthly",
+  "month_week": "integer 1–5 (5 means last); requires month_weekday; mutually exclusive with month_day; used when kind=monthly",
+  "month_weekday": "one of sun, mon, tue, wed, thu, fri, sat; required with month_week when kind=monthly",
+  "note": "why, at most 500 characters",
+  "object": "host:<name> or check:<id>, e.g. host:web1",
+  "starts_at": "kind once: a time as 2026-01-31T09:00:00Z; now is the present time",
+  "weekdays": "kind weekly: a list of sun, mon, tue, wed, thu, fri, sat, e.g. [\"mon\",\"fri\"]; with local_start and duration_s"
+ },
+ "POST /me/charts": {
+  "chart": "one of cpu, memory, filesystems, disk, network, load; kind host",
+  "created_at": "leave it out: Epiak sets it",
+  "expr": "max length 4000; kind query",
+  "host": "kind host",
+  "id": "leave it out: Epiak sets it",
+  "kind": "one of host, query",
+  "period": "one of 1h, 6h, 24h, 7d, 30d, 1y, 5y",
+  "position": "leave it out: Epiak sets it",
+  "title": "max length 100",
+  "unit": "one of none, percent, bytes, bytes_per_second, seconds; kind query",
+  "version": "int64; read from ETag response header"
+ },
+ "POST /me/views": {
+  "created_at": "leave it out: Epiak sets it",
+  "id": "leave it out: Epiak sets it",
+  "label": "what the saved view is called",
+  "name": "view name string, trimmed; must be non-empty and unique per user; conflict returns view_name_taken",
+  "search": "the filters of the screen as its address has them, e.g. state=down&label=role:web",
+  "version": "int64; read from ETag response header"
+ },
+ "POST /panels": {
+  "charts": "the panel's charts, as the reading of a panel gives them; leave it out for none",
+  "content": "one of overview, charts, charts_alerts",
+  "name": "max length 60"
+ },
+ "POST /panels/{id}/charts": {
+  "charts": "the charts to add, as the reading of a panel gives them"
+ },
+ "POST /proxmox/clusters": {
+  "enabled": "true includes the cluster among enabled ones readers poll; false excludes it from that list, so readers never read it",
+  "interval_s": "min 30; max 600",
+  "name": "lowercase letters, digits, dot, underscore and hyphen, at most 63, unique",
+  "tls_ca_pem": "optional PEM CA certificate(s); Empty string clears it. Example: \"-----BEGIN CERTIFICATE-----\\n...\\n-----END CERTIFICATE-----\\n\"",
+  "tls_fingerprint": "the SHA-256 shown by a first try",
+  "token_id": "e.g. \"epiak@pve!monitor\"",
+  "url": "e.g. \"https://192.0.2.10:8006\""
+ },
+ "POST /proxmox/test": {
+  "enabled": "true includes the cluster among enabled ones readers poll; false excludes it from that list, so readers never read it",
+  "interval_s": "min 30; max 600",
+  "name": "lowercase letters, digits, dot, underscore and hyphen, at most 63, unique",
+  "tls_ca_pem": "optional PEM CA certificate(s); Empty string clears it. Example: \"-----BEGIN CERTIFICATE-----\\n...\\n-----END CERTIFICATE-----\\n\"",
+  "tls_fingerprint": "the SHA-256 shown by a first try",
+  "token_id": "e.g. \"epiak@pve!monitor\"",
+  "url": "e.g. \"https://192.0.2.10:8006\""
+ },
+ "POST /settings/backup-offsite/test": {
+  "kind": "one of none, s3, sftp",
+  "s3": "{endpoint: string; max length 500; http(s)://host[:port], no path, region: string; max length 500; default us-east-1, bucket: string; max length 500, prefix: string; max length 500; key prefix",
+  "sftp": "{host: string; max length 500, port: integer; min 1; max 65535; default 22, username: string; max length 500, auth: one of password, key, directory: string; max length 500; remote directory"
+ },
+ "POST /status-pages": {
+  "entries": "the whole list in order, 1 to 30: {kind: host, check or label; ref: the host's name, the check's number as text, or key=value; display_name}; keep the ones already there, e.g. [{\"kind\":\"check\",\"ref\":\"7\",\"display_name\":\"API\"}]",
+  "name": "at most 100 characters, unique",
+  "open": "true serves this page publicly without a secret, only one such page allowed; false requires the secret link to view it",
+  "rotate": "true issues a new secret link and immediately invalidates the old one; false leaves the existing link unchanged"
+ },
+ "POST /targets": {
+  "auth": "{kind: one of none, basic, bearer, username: string, secret: string}",
+  "confirm_s": "seconds a collection failure must persist before opening an incident; integer 1–3600, default 60",
+  "enabled": "true makes collection scrape this target; false leaves it stored but uncollected, so no series arrive from it",
+  "filter": "{mode: one of none, keep, drop, patterns: list of string}",
+  "host": "name of an existing host (not id); string or \"\" for none; unknown name rejected",
+  "interval_s": "min 10; max 3600",
+  "labels": "object mapping label names to string values, e.g. {\"env\":\"prod\"}; keys match [a-zA-Z_][a-zA-Z0-9_]*, no leading __, not job/instance/host",
+  "name": "lowercase letters, digits, dot, underscore and hyphen, at most 63, unique",
+  "series_limit": "maximum series kept per target; integer 1–1000000, or null to remove the limit",
+  "timeout_s": "min 1",
+  "tls": "{ca_pem: string, skip_verify: boolean}",
+  "url": "uri"
+ },
+ "POST /tokens": {
+  "expires_at": "date-time",
+  "name": "what the token is for, free text",
+  "scope": "one of read, read-write"
+ },
+ "POST /users": {
+  "language": "one of en, pt-BR",
+  "role": "one of admin, operator, viewer",
+  "username": "the name they sign in with, unique"
+ },
+ "PUT /ai/cap": {
+  "monthly_tokens": "min 0; max 1000000000000"
+ },
+ "PUT /ai/features/{feature}": {
+  "enabled": "true turns the feature on, needing a provider; incident summary starts from now, never summarizing past incidents; false switches it off",
+  "model": "the model's name, as the provider has it; empty uses the provider's",
+  "raw_metrics": "true also sends the raw figures to the model; false sends only Epiak's summary of them"
+ },
+ "PUT /ai/host-access": {
+  "enabled": "true turns the feature on, needing a provider; incident summary starts from now, never summarizing past incidents; false switches it off"
+ },
+ "PUT /ai/host-accesses/{id}": {
+  "hosts": "the whole list of host names the access reaches",
+  "mode": "one of diagnose, repair_ask, repair_auto",
+  "name": "max length 100",
+  "port": "the SSH port, a whole number",
+  "user": "a Linux user name; never root"
+ },
+ "PUT /ai/provider": {
+  "base_url": "the http:// or https:// address of the provider's API",
+  "kind": "one of ollama, openai",
+  "model": "the model's name, as the provider has it"
+ },
+ "PUT /hosts/{name}/ports/{proto}/{port}/accepted": {
+  "accepted": "true accepts the port so it stops alerting; false takes the acceptance back. Either change is recorded in the audit log"
+ },
+ "PUT /incidents/{id}/watch": {
+  "minutes": "min 5; max 1440; metric targets",
+  "note": "max length 500; what was done",
+  "target": "an object key from watch.targets",
+  "times": "min 3; max 1000; check targets: passes in a row, covering at least 5 minutes",
+  "value": "metric targets: the value to stay on the good side of"
+ },
+ "PUT /knowledge/{id}": {
+  "body": "max length 20000",
+  "fields": "an object of text by the type's fields: resolution {symptom, cause, fix}, runbook {when, steps, url}, known_issue {symptom, workaround, until}, postmortem {summary, impact, cause, fix, follow_ups}, note {}",
+  "incidents": "a list of incident numbers it came from",
+  "model": "max length 200; tokens only: the model that wrote it; makes origin ai",
+  "status": "one of draft, confirmed; create only; a token always gets draft",
+  "subjects": "a list of what it is about, e.g. [\"host:web1\", \"check:7\", \"label:role=web\"]",
+  "title": "max length 200",
+  "type": "one of resolution, runbook, known_issue, postmortem, note"
+ },
+ "PUT /label-colors": {
+  "color": "one of blue, cyan, teal, indigo, violet, plum, magenta, mauve, brown, slate, or a colour as #rrggbb (green is #22c55e); empty takes the colour off",
+  "key": "the label's key, e.g. role",
+  "value": "the label's value, e.g. dns"
+ },
+ "PUT /me/charts/order": {
+  "ids": "list of integer"
+ },
+ "PUT /panels/{id}/charts/order": {
+  "ids": "list of integer"
+ },
+ "PUT /routing": {
+  "rules": "the whole list of rules, as GET /routing gives it; what is left out is taken away",
+  "schedules": "the whole list of schedules, as GET /routing gives it; what is left out is taken away"
+ },
+ "PUT /settings/backup-offsite": {
+  "kind": "one of none, s3, sftp",
+  "s3": "{endpoint: string; max length 500; http(s)://host[:port], no path, region: string; max length 500; default us-east-1, bucket: string; max length 500, prefix: string; max length 500; key prefix",
+  "sftp": "{host: string; max length 500, port: integer; min 1; max 65535; default 22, username: string; max length 500, auth: one of password, key, directory: string; max length 500; remote directory"
+ },
+ "PUT /settings/discovery": {
+  "extra_ports": "list of integer",
+  "oui_enabled": "true names a device's maker from its MAC address; false does not",
+  "pace": "one of quiet, normal, fast",
+  "passive_enabled": "true also listens to what devices announce on the network; false only scans",
+  "port_list": "one of short, long"
+ },
+ "PUT /settings/health-report": {
+  "checkup": "{enabled: boolean, time: string; HH:MM on Mondays, in Epiak's time zone, channel: string}",
+  "report": "{enabled: boolean, period: one of daily, weekly, monthly, time: string; HH:MM in Epiak's time zone, weekday: integer; min 0; max 6; weekly; Sunday is 0, month_day: integer; min 1; max 28; monthly, channel: string",
+  "version": "the version the reading of these settings gave"
+ },
+ "PUT /settings/two-factor": {
+  "policy": "one of off, admins, everyone"
+ },
+ "PUT /thresholds/{id}/hosts/{name}": {
+  "enabled": "true keeps this threshold on for this host; false turns it off for this host only",
+  "for_s": "seconds it must last, 0 to 86400",
+  "margin": "how far back it must come to close",
+  "severity": "one of critical, high, medium, info",
+  "value": "the number that opens an incident, in the threshold's own unit (a percentage as 95)"
+ }
+}

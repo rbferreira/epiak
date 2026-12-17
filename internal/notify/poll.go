@@ -28,7 +28,8 @@ type tgUpdate struct {
 			Username  string `json:"username"`
 		} `json:"from"`
 		Message *struct {
-			Chat struct {
+			MessageID int64 `json:"message_id"`
+			Chat      struct {
 				ID       int64  `json:"id"`
 				Username string `json:"username"`
 			} `json:"chat"`
@@ -127,11 +128,14 @@ func (s *Service) poll(ctx context.Context, token string, chans []Resolved) {
 		}
 		for _, u := range updates {
 			offset = max(offset, u.UpdateID+1)
-			if u.Message != nil {
+			switch {
+			case u.Message != nil:
 				s.handleLinkMessage(ctx, t, u)
-				continue
+			case u.CallbackQuery != nil && strings.HasPrefix(u.CallbackQuery.Data, planPrefix):
+				s.handlePlanPress(ctx, t, u)
+			default:
+				s.handlePress(ctx, t, chans, u)
 			}
-			s.handlePress(ctx, t, chans, u)
 		}
 	}
 }
