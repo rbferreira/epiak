@@ -1372,6 +1372,9 @@ func (e *Engine) resolveBy(w *writer, inc *incident, at time.Time, resolution, b
 	if resolution == Recovered && e.nodes[inc.root].Occurrence {
 		resolution = Noted // something that happened does not come back to normal (spec 099)
 	}
+	if at.Before(inc.openedAt) {
+		at = inc.openedAt // a reading that began before the tick opened it, and ended after
+	}
 	delete(e.open, inc.id)
 	if e.byRoot[inc.root] == inc {
 		delete(e.byRoot, inc.root)
@@ -1584,6 +1587,12 @@ func (e *Engine) Acknowledge(ctx context.Context, id int64, by string) (Snapshot
 	return e.snapshot(inc), nil
 }
 
+// readingGrace is how long past its confirmation time a failure waits for a reading before the tick
+// confirms it alone. What is read every minute and confirms in a minute has its next reading on its
+// way at that very moment: the tick opened incidents that the reading, 15 to 95 ms later, closed (#468).
+// shortcut: a reading slower than this still loses, when that is seen use each object's own interval.
+const readingGrace = 5 * time.Second
+
 // Tick runs everything driven by time: confirmations of objects that stopped reporting,
 // reminders, the end of maintenance, the end of instability and of micro-outages.
 func (e *Engine) Tick(ctx context.Context) {
@@ -1594,7 +1603,7 @@ func (e *Engine) Tick(ctx context.Context) {
 		for _, key := range e.sortedKeys() {
 			s := e.state[key]
 			n, ok := e.nodes[key]
-			if ok && s.failing && !s.confirmed && now.Sub(s.since) >= confirmAfter(n, s) {
+			if ok && s.failing && !s.confirmed && now.Sub(s.since) >= confirmAfter(n, s)+readingGrace {
 				s.confirmed = true
 				if err := e.confirm(w, key, now); err != nil {
 					return err
