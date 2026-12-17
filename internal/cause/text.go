@@ -16,6 +16,9 @@ type Words struct {
 	Catalog *i18n.Catalog
 	// Reason renders an incident's failure reason as messages say it (notify.Renderer.Reason).
 	Reason func(lang, reason string) string
+	// Name renders the name of an incident that is a situation and not an object ("@code|host|…") as
+	// its title says it (notify.Renderer.Name).
+	Name func(lang, name string) string
 }
 
 // Text is the candidate's sentence in lang.
@@ -27,6 +30,9 @@ func (w Words) Text(lang string, c Candidate) string {
 		reason := p["reason"]
 		if w.Reason != nil {
 			reason = w.Reason(lang, reason)
+		}
+		if name := p["name"]; w.Name != nil && strings.HasPrefix(name, "@") { // a whole sentence, which opens nothing by itself (#457)
+			return w.msg(lang, "cause_"+c.Kind+"_situation", map[string]any{"situation": w.Name(lang, name), "id": p["id"], "ago": ago})
 		}
 		return w.msg(lang, "cause_"+c.Kind, map[string]any{"name": p["name"], "id": p["id"], "ago": ago, "reason": reason})
 	case Change:

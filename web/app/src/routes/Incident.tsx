@@ -27,7 +27,7 @@ import { WatchPanel } from "../components/WatchPanel";
 import { timelineWhat, formatValue, type WatchView } from "../components/watchModel";
 import { affected, closedNotResolved, closing, dataStopped, joinClosing, namesText, story, type StoryLine, type StoryNotice } from "./incident-story";
 import { formatDuration } from "../forms/fields";
-import { duration } from "./timeline-data";
+import { duration, stateKey } from "./timeline-data";
 import s from "./Incident.module.css";
 
 interface Impact {
@@ -193,7 +193,7 @@ export default function Incident() {
         <div className={s.headMain}>
           <div className={s.badges}>
             <SeverityBadge severity={inc.severity} resolved={resolved} />
-            <Mark>{t(closed ? "incident.state.closed" : "incident.state." + inc.state)}</Mark>
+            <Mark>{t(stateKey(inc))}</Mark>
             {inc.maintenance && <Mark tone="maintenance">{t("incident.in_maintenance")}</Mark>}
           </div>
           <h1 className={s.title}>{inc.title || inc.root_name}</h1>

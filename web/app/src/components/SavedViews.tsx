@@ -85,7 +85,7 @@ export function SavedViews({ filter, onApply }: { filter: ViewFilter; onApply: (
         {current ? current.name : t("views.button")}
       </button>
       {open && (
-        <div id="saved-views-panel" className={s.panel} role="region" aria-label={t("views.button")} onKeyDown={close}>
+        <div id="saved-views-panel" className={s.panel} data-float role="region" aria-label={t("views.button")} onKeyDown={close}>
           {views.length === 0 ? (
             <p className={s.muted}>{t("views.none")}</p>
           ) : (

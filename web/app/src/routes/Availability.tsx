@@ -575,7 +575,7 @@ function ObjectPicker({
         {label} ▾
       </button>
       {open && (
-        <div className={s.pickPanel} role="dialog" aria-label={t("availability.choose")} data-motion="pop" data-state="open">
+        <div className={s.pickPanel} data-float role="dialog" aria-label={t("availability.choose")} data-motion="pop" data-state="open">
           <input type="search" value={search} placeholder={t("overview.search")} aria-label={t("overview.search")} onChange={(e) => setSearch(e.target.value)} autoFocus />
           <div className={s.quick}>
             <button

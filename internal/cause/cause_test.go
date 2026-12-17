@@ -401,6 +401,14 @@ func TestWords(t *testing.T) {
 	if got := w.Text("en", dep); got != "db-01, which it depends on, opened incident #41 2 min earlier (unit_failed)" {
 		t.Errorf("en: %q", got)
 	}
+	// Another incident whose name is a situation is told by its sentence, never by its code (#457).
+	w.Name = func(_, name string) string { return "Port 18470 of " + strings.Split(name, "|")[1] + " is open" }
+	port := Candidate{Kind: Nearby, Params: map[string]string{"name": "@linux_port_exposed|lab|tcp|18470", "id": "644", "minutes": "6", "reason": "@threshold|1"}}
+	for lang, want := range map[string]string{"en": "incident #644, “Port 18470 of lab is open”, opened 6 min earlier", "pt-BR": "o incidente #644, “Port 18470 of lab is open”, foi aberto 6 min antes"} {
+		if got := w.Text(lang, port); got != want {
+			t.Errorf("%s: %q", lang, got)
+		}
+	}
 	if got := w.Text("pt-BR", dep); !strings.Contains(got, "abriu o incidente #41 2 min antes") {
 		t.Errorf("pt-BR: %q", got)
 	}

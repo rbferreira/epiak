@@ -29,6 +29,7 @@ async function freePort(): Promise<number> {
 }
 
 test.beforeAll(async () => {
+  test.setTimeout(180_000); // the incident opens within a minute on a quiet machine, not on a busy runner
   port = await freePort(); // nothing listens on it yet: the check fails
   srv = await start();
   ({ send } = await session(srv.url));

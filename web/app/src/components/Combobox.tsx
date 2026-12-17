@@ -100,7 +100,7 @@ export function Combobox({ label, value, onChange, options, describedBy, invalid
         }}
         onKeyDown={onKeyDown}
       />
-      <ul id={listId} role="listbox" aria-label={label} className={s.list} hidden={!expanded}>
+      <ul id={listId} role="listbox" aria-label={label} className={s.list} data-float hidden={!expanded}>
         {shown.map((o, i) => (
           <li
             key={o}

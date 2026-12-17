@@ -145,7 +145,7 @@ export function RangePicker({ value, onChange, presets = lengths }: { value: Ran
         {label}
       </button>
       {open && (
-        <div className={s.panel} id={ids.panel} role="dialog" aria-label={t("range.title")} data-side={side} data-motion="pop" data-state="open" ref={panel}>
+        <div className={s.panel} id={ids.panel} data-float role="dialog" aria-label={t("range.title")} data-side={side} data-motion="pop" data-state="open" ref={panel}>
           <div className={s.presets} ref={glide.box}>
             <span ref={glide.hover} className={`${g.follow} ${s.presetHover}`} aria-hidden="true" />
             <span ref={glide.mark} className={`${g.mark} ${s.presetMark}`} aria-hidden="true" />

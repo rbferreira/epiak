@@ -24,6 +24,7 @@ import { CheckVantageRows } from "./CheckVantageRows";
 import { serverOnly, type Rule, type VantageStatus, type VantageWarning } from "./checkVantagesModel";
 import { Fact, HostHeader } from "./HostHeader";
 import f from "./Form.module.css";
+import { stateKey } from "./timeline-data";
 import s from "./Host.module.css";
 
 interface CheckDetail {
@@ -55,6 +56,7 @@ interface IncidentRow {
   state: string;
   reason: string;
   opened_at: string;
+  resolution?: string | null;
 }
 
 // mbit writes a measured speed, with the unit.
@@ -234,7 +236,7 @@ export default function Check() {
                     </Link>
                     {sub && <span className={s.incReason}>{sub}</span>}
                   </span>
-                  <span className={s.incState}>{t("incident.state." + i.state)}</span>
+                  <span className={s.incState}>{t(stateKey(i))}</span>
                   <When at={i.opened_at} now={now} since />
                 </li>
               );

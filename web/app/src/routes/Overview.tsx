@@ -14,7 +14,7 @@ import { Since, useTimeZone } from "../components/Time";
 import { useNow } from "../components/useNow";
 import { fetchHostMetrics } from "./host-metrics";
 import { ForecastPanel, ForecastText, useForecasts } from "./Forecasts";
-import { alertAction, CALM_UNDER, checkCounter, lastResolved, nearestForecast, severitySplit, watched, type ResolvedIncident } from "./overviewModel";
+import { alertAction, CALM_UNDER, checkCounter, lastEnded, nearestForecast, severitySplit, watched, type ResolvedIncident } from "./overviewModel";
 import { forecastWhen, type Forecast } from "./forecast-data";
 import type { IncidentSummary, Overview as Data, OverviewRow } from "./overview-data";
 import { Timeline } from "./Timeline";
@@ -298,11 +298,11 @@ function CalmFacts({ rows, checks, forecasts }: { rows: OverviewRow[]; checks: n
   const now = useNow();
   const resolved = useQuery({
     queryKey: ["incidents", "last-resolved"],
-    queryFn: () => get<ResolvedIncident[]>("/incidents?state=resolved&sort=resolved&limit=1"),
+    queryFn: () => get<ResolvedIncident[]>("/incidents?state=resolved&sort=resolved&limit=20"),
     staleTime: 60_000,
     retry: 0,
   });
-  const last = lastResolved(resolved.data ?? []);
+  const last = lastEnded(resolved.data ?? []);
   const next = nearestForecast(forecasts);
   const when = next ? forecastWhen(next) : null;
   const n = watched(rows, checks);
@@ -315,12 +315,9 @@ function CalmFacts({ rows, checks, forecasts }: { rows: OverviewRow[]; checks: n
             <span className={s.factBig}>{last ? <Since iso={last.at} now={now} /> : "—"}</span>
             <span className={s.factText}>
               {last ? (
-                <>
-                  <Link to={`/incidents/${last.id}`} className={s.alertName}>
-                    {last.name}
-                  </Link>{" "}
-                  {t("overview.calm_resolved")}
-                </>
+                <Link to={`/incidents/${last.id}`} className={s.alertName}>
+                  {last.says}
+                </Link>
               ) : (
                 t("overview.calm_none")
               )}
