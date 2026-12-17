@@ -14,8 +14,9 @@ import (
 
 type triggerKey struct{}
 
-// withTrigger names who the call is for, as the record of the model's calls shows it.
-func withTrigger(ctx context.Context, name string) context.Context {
+// WithTrigger names who the call is for, as the record of the model's calls shows it: a person's
+// name in a conversation, study.Trigger for a night.
+func WithTrigger(ctx context.Context, name string) context.Context {
 	return context.WithValue(ctx, triggerKey{}, name)
 }
 

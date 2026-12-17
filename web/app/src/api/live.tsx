@@ -88,7 +88,7 @@ export function LiveProvider({ children, onBye }: Props) {
       source = new EventSource(PREFIX + "/events", { withCredentials: true });
       source.onopen = () => {
         setStatus("live");
-        changed([["overview"], ["incidents"], ["incident"], ["knowledge"], ["plan"]]); // what changed while away
+        changed([["overview"], ["incidents"], ["incident"], ["knowledge"], ["plan"], ["agent-notes"], ["agent-nights"]]); // what changed while away
       };
       source.onerror = () => {
         setStatus("offline");
@@ -104,6 +104,7 @@ export function LiveProvider({ children, onBye }: Props) {
         const id = planEventId((ev as MessageEvent<string>).data);
         changed([id !== null ? ["plan", id] : ["plan"]]);
       });
+      source.addEventListener("study", () => changed([["agent-notes"], ["agent-nights"]]));
       source.addEventListener("bye", (ev) => {
         const reason = byeReason((ev as MessageEvent<string>).data);
         source?.close();

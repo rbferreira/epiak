@@ -17,6 +17,9 @@ const Version = 1
 const (
 	PlaceChat          = "chat"
 	PlaceInvestigation = "investigation"
+	// PlaceStudy is a night of the learning mode (spec 115): In.Study holds the material and the only
+	// answer that counts is Out.Study. An agent that answers anything else cannot study.
+	PlaceStudy = "study"
 )
 
 // Roles of the person who asks; what they may do here follows from it.
@@ -72,6 +75,9 @@ const (
 	MaxChoices            = 6
 	MaxChoiceLen          = 80
 	MaxPage               = 300
+	MaxStudyOps           = 40 // operations of one study answer
+	MaxNoteIDs            = 10 // notes a join takes in
+	MaxOpSources          = 32
 )
 
 // Text limits, in bytes once the surrounding white space is trimmed.
@@ -84,6 +90,10 @@ const (
 	MaxCommandLen  = 2000
 	MaxConsultArgs = 8 << 10
 	MaxModelPrompt = 200 << 10
+	// MaxNoteText is a study operation's text in bytes: the notebook holds it to 300 characters, one
+	// at a time, which in Portuguese may take more bytes than that.
+	MaxNoteText = 1200
+	MaxNoteWord = 300 // a subject, a kind, a source's kind, ref or day
 )
 
 // In is one call of agent_turn: where the turn happens, who asks, what they may use here, what
@@ -106,6 +116,20 @@ type In struct {
 	// Now is the time of the installation, with its offset (RFC 3339): "for two hours" and "today's"
 	// mean nothing without it.
 	Now string `json:"now,omitempty"`
+	// Study is set in the place study only (spec 115). An older plugin does not read it.
+	Study *Study `json:"study,omitempty"`
+}
+
+// Study is one request of a night: the material of a group of subjects, which Marshal fences as
+// data; whether it is a night's changes (night) or the whole window (general); the administrator's
+// guidance, in their words; and the limits the notebook holds each operation to.
+type Study struct {
+	Kind          string `json:"kind"`
+	Material      string `json:"material" i18n:"external"`
+	Guidance      string `json:"guidance,omitempty" i18n:"external"`
+	MaxOps        int    `json:"max_ops"`
+	MaxPerSubject int    `json:"max_per_subject"`
+	MaxText       int    `json:"max_text"` // characters
 }
 
 // Screen is one screen of the interface, by the name the person reads, with what it holds and the
@@ -206,6 +230,32 @@ type Out struct {
 	Run      *Run      `json:"run,omitempty"`
 	Propose  *Propose  `json:"propose,omitempty"`
 	End      *End      `json:"end,omitempty"`
+	Study    *StudyOut `json:"study,omitempty"`
+}
+
+// StudyOut is the answer of the place study: the operations on the notebook, none when there is
+// nothing to learn, and no prose.
+type StudyOut struct {
+	Ops []NoteOp `json:"ops"`
+}
+
+// NoteOp is one operation, with the fields of notebook.Op: add, join, correct or archive.
+type NoteOp struct {
+	Do      string       `json:"do"`
+	Note    int64        `json:"note,omitempty"`
+	Notes   []int64      `json:"notes,omitempty"`
+	Subject string       `json:"subject,omitempty"`
+	Kind    string       `json:"kind,omitempty"`
+	Text    string       `json:"text,omitempty" i18n:"external"`
+	EveryS  int64        `json:"every_s,omitempty"`
+	Sources []NoteSource `json:"sources,omitempty"`
+}
+
+// NoteSource is a source the material gave, copied as it was given.
+type NoteSource struct {
+	Kind string `json:"kind"`
+	Ref  string `json:"ref"`
+	Day  string `json:"day"`
 }
 
 // AskModel asks Epiak to call the administrator's model once (recorded, counted, capped) and to

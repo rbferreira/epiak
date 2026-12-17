@@ -59,6 +59,7 @@ func TestEveryEditChangesOnlyWhatItSays(t *testing.T) {
 		map[string]any{"kind": "host", "ref": "web1", "display_name": "Website"}, map[string]any{"kind": "check", "ref": fmt.Sprint(check), "display_name": "Site"}}})
 	user := make1("/users", map[string]any{"username": "olga", "password": newPassword, "role": "viewer", "language": "pt-BR"})
 	entry := make1("/knowledge", map[string]any{"type": "resolution", "title": "nas down", "subjects": []string{"host:nas1"}, "fields": map[string]string{"symptom": "no ping", "fix": "reboot"}})
+	note := make1("/agent/notes", map[string]any{"subject": "host:nas1", "kind": "fact", "text": "nas1 holds the backups"})
 	lan := make1("/discovery/ranges", map[string]any{"name": "lab", "cidr": "192.0.2.0/30"})
 	excluded := make1("/discovery/exclusions", map[string]any{"entry": "192.0.2.7", "note": "printer"})
 	found := make1("/discovery/rules", map[string]any{"name": "ssh", "ports": []int{22}, "labels": map[string]string{"via": "ssh"}, "range_id": lan})
@@ -88,6 +89,7 @@ func TestEveryEditChangesOnlyWhatItSays(t *testing.T) {
 		skip  string
 	}
 	edits := map[string]edit{
+		"PATCH /agent/notes/{id}":          {args: map[string]any{"id": note, "text": "nas1 holds every backup"}, field: "text", moves: []string{"confirmed_at", "person_at"}},
 		"PATCH /alert-rules/{id}":          {args: map[string]any{"id": rule, "severity": "high"}, field: "severity"},
 		"PATCH /channels/{id}":             {args: map[string]any{"id": channel, "enabled": false}, field: "enabled"},
 		"PATCH /checks/{id}":               {args: map[string]any{"id": check, "interval_s": 120.0}, field: "interval_s"},
@@ -114,6 +116,7 @@ func TestEveryEditChangesOnlyWhatItSays(t *testing.T) {
 		"PUT /panels/{id}/charts/order":    {args: map[string]any{"id": panel, "ids": order(fmt.Sprintf("/panels/%v/charts", panel))}},
 		"PUT /routing": {args: map[string]any{"schedules": []any{map[string]any{"name": "weekly", "timezone": "America/Sao_Paulo", "weekday": 1.0, "handover": "09:00", "starts_on": "2026-12-14",
 			"members": []any{map[string]any{"user": "olga", "channels": []any{"hooks"}}}}}}, field: "schedules", moves: []string{"on_call"}},
+		"PUT /settings/agent-learning":                    {args: map[string]any{"hour": 5.0}, field: "hour"},
 		"PUT /settings/discovery":                         {args: map[string]any{"pace": "quiet"}, field: "pace", moves: []string{"wait_s", "rate"}},
 		"PUT /settings/two-factor":                        {skip: "needs the administrator's own second factor first; it is one field"},
 		"PUT /thresholds/{id}/hosts/{name}":               {args: map[string]any{"id": limit, "name": "web1", "value": 95.0}, field: "value"},

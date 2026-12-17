@@ -135,6 +135,9 @@ var HistoryTables = []string{
 	"incident_watches",                                          // spec 090
 	"investigations", "investigation_steps", "repair_proposals", // spec 104
 	"absences", // spec 111
+	// Spec 115: the notebook cites this history and is learned from it, so it goes where the history
+	// goes; it is not transient, since it belongs to no person and outlives a restore.
+	"agent_nights", "agent_notes", "agent_note_sources",
 }
 
 // transientTables hold what belongs to one installation as it is now: the notification state of

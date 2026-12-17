@@ -254,6 +254,10 @@ type Service struct {
 	// Plans reads the plans the conversations made (spec 114); nil: a plan's turn says only its
 	// number.
 	Plans Plans
+	// Notes is what Epibot's notebook holds, settled, about a step's subjects (spec 115): the
+	// conversation's incident and host, the page's host and the words the person last wrote. nil or
+	// "": nothing.
+	Notes func(ctx context.Context, incident int64, host, page, words string) (string, error)
 
 	wg      sync.WaitGroup
 	mu      sync.Mutex

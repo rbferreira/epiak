@@ -1,0 +1,104 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* Settings › AI — Learning mode section and its "What would be sent" dialog (spec 115).
+   Tokens only; matches Knowledge.module.css and Forms.module.css dialogs. */
+.whyNot {
+  grid-column: 1 / -1;
+  margin: 0;
+  max-width: 72ch;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.whyNot a {
+  color: var(--strong);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+.guidanceFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.counter {
+  font: 400 12px/1.3 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.counter[data-over] {
+  color: var(--crit);
+  font-weight: 600;
+}
+
+.guidanceArea[aria-invalid="true"] {
+  border-color: var(--crit);
+}
+
+/* Preview dialog for long JSON material (as KnowledgeSection's manual copy dialog). */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgb(0 0 0 / 0.45);
+}
+
+.dialog {
+  position: fixed;
+  z-index: 61;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(92vw, 760px);
+  max-height: 86vh;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 18px 20px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  box-shadow: var(--float-shadow);
+  border-radius: var(--r-panel);
+  min-width: 0;
+}
+
+.dialog h2 {
+  margin: 0;
+  font: 600 15px/1.25 var(--font);
+  color: var(--strong);
+}
+
+.dialogDesc {
+  margin: 0;
+  max-width: 72ch;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.material {
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-small);
+  font: 400 12px/1.5 var(--mono);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-height: 140px;
+}
+
+.dialogButtons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}

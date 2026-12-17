@@ -69,6 +69,14 @@ export function planTitle(action: string, count: number, t: Translate = defaultT
 // The fields of checks, hosts, maintenance, thresholds, knowledge, channels, users and panels
 // that have plain names in the catalogs (`plan.field.<field>`).
 export const KNOWN_FIELDS: ReadonlySet<string> = new Set([
+  // Epibot's notebook and its learning mode
+  "guidance",
+  "hour",
+  "max_tokens",
+  "pinned",
+  "subject",
+  "text",
+  "weekday",
   // Checks
   "interval_s",
   "timeout_s",

@@ -1551,6 +1551,106 @@
  },
  {
   "method": "GET",
+  "path": "/agent/notes",
+  "query": [
+   "state",
+   "subject"
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/agent/notes",
+  "fields": [
+   {
+    "name": "subject",
+    "type": "string"
+   },
+   {
+    "name": "kind",
+    "type": "string"
+   },
+   {
+    "name": "text",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "PATCH",
+  "path": "/agent/notes/{id}",
+  "fields": [
+   {
+    "name": "text",
+    "type": "*string"
+   },
+   {
+    "name": "pinned",
+    "type": "*bool"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/agent/notes/{id}"
+ },
+ {
+  "method": "POST",
+  "path": "/agent/notes/{id}/confirm"
+ },
+ {
+  "method": "GET",
+  "path": "/agent/nights"
+ },
+ {
+  "method": "POST",
+  "path": "/agent/nights"
+ },
+ {
+  "method": "GET",
+  "path": "/agent/nights/preview"
+ },
+ {
+  "method": "POST",
+  "path": "/agent/nights/{id}/undo"
+ },
+ {
+  "method": "GET",
+  "path": "/settings/agent-learning"
+ },
+ {
+  "method": "PUT",
+  "path": "/settings/agent-learning",
+  "fields": [
+   {
+    "name": "enabled",
+    "type": "bool"
+   },
+   {
+    "name": "hour",
+    "type": "int"
+   },
+   {
+    "name": "weekday",
+    "type": "int"
+   },
+   {
+    "name": "max_tokens",
+    "type": "int64"
+   },
+   {
+    "name": "guidance",
+    "type": "string"
+   },
+   {
+    "name": "version",
+    "type": "int64"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "GET",
   "path": "/events"
  },
  {

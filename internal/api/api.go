@@ -61,6 +61,7 @@ import (
 	"github.com/rbferreira/epiak/internal/settings"
 	"github.com/rbferreira/epiak/internal/sla"
 	"github.com/rbferreira/epiak/internal/statuspages"
+	"github.com/rbferreira/epiak/internal/study"
 	"github.com/rbferreira/epiak/internal/targets"
 	"github.com/rbferreira/epiak/internal/thresholds"
 	"github.com/rbferreira/epiak/internal/tlscert"
@@ -106,6 +107,10 @@ type API struct {
 
 	// Spec 044: the health report and the weekly check-up.
 	HealthReports *healthreport.Service
+
+	// Spec 115: what Epibot learns by itself, and its settings.
+	Study     *study.Night
+	Learnings *study.LearningStore
 
 	// Spec 065: network discovery (ranges, scans, the Found list).
 	Discovery *discovery.Manager
@@ -282,6 +287,9 @@ func (a *API) Register() {
 	}
 	a.registerAgent()
 	a.registerPlans() // spec 114
+	if a.Study != nil {
+		a.registerLearning() // spec 115
+	}
 	a.registerMCP()
 	if a.RemoteWrite != nil {
 		a.registerRemoteWrite()
@@ -459,6 +467,9 @@ func (a *API) mapError(err error) error {
 		return e
 	}
 	if e, ok := planError(err); ok {
+		return e
+	}
+	if e, ok := notebookError(err); ok {
 		return e
 	}
 	if e, ok := hostAIError(err); ok {

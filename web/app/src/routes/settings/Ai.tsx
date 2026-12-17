@@ -6,6 +6,15 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { ApiError, del, get, patch, post, put } from "../../api/client";
+import {
+  getLearningSettings,
+  learningSettingsKey,
+  listNights,
+  nightsQueryKey,
+  saveLearningSettings,
+  type LearningSettings,
+  type NightsResponse,
+} from "../../api/learning";
 import { Empty } from "../../components/Empty";
 import { SettingsFrame } from "../../components/SettingsFrame";
 import { dayTime, stamp, useTimeZone } from "../../components/Time";
@@ -20,6 +29,8 @@ import { placeError, useForm } from "../../forms/useForm";
 import { useUnsaved } from "../../forms/useUnsaved";
 import f from "../Form.module.css";
 import { HostAccessSection } from "./HostAccessSection";
+import { LearningSection } from "./LearningSection";
+import { learningBody, toLearningDraft, validateLearningDraft } from "../learningModel";
 import c from "./Settings.module.css";
 import { capBody, capFill, capWarnAt, ollamaDefault, pretty, providerBody, switchState, totals, type CapStatus, type Feature, type FeatureUsage, type Kind, type Provider } from "./aiModel";
 
@@ -90,6 +101,14 @@ export default function Ai() {
   const features = useQuery({ queryKey: ["ai", "features"], queryFn: () => get<Feature[]>("/ai/features") });
   const cap = useQuery({ queryKey: ["ai", "cap"], queryFn: () => get<CapStatus>("/ai/cap") });
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => get<McpSettings>("/settings") });
+  const learning = useQuery({
+    queryKey: learningSettingsKey,
+    queryFn: () => getLearningSettings().catch((e: unknown) => (e instanceof ApiError && e.status === 404 ? null : Promise.reject(e))),
+  });
+  const nights = useQuery({
+    queryKey: nightsQueryKey,
+    queryFn: () => listNights().catch(() => null),
+  });
 
   if (provider.isPending) return <p role="status" data-motion="wait">{t("common.loading")}</p>;
   return (
@@ -99,6 +118,8 @@ export default function Ai() {
         features={features.data ?? []}
         cap={cap.data}
         settings={settings.data}
+        learning={learning.data ?? undefined}
+        nights={nights.data ?? undefined}
       />
     </SettingsFrame>
   );
@@ -109,17 +130,21 @@ function AiForm({
   features,
   cap,
   settings,
+  learning,
+  nights,
 }: {
   provider: Provider | null;
   features: Feature[];
   cap: CapStatus | undefined;
   settings: McpSettings | undefined;
+  learning: LearningSettings | undefined;
+  nights: NightsResponse | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const tz = useTimeZone();
   const now = useNow();
   const qc = useQueryClient();
-  const ids = { provider: useId(), features: useId(), hosts: useId(), cap: useId(), mcp: useId() };
+  const ids = { provider: useId(), features: useId(), hosts: useId(), learning: useId(), cap: useId(), mcp: useId() };
 
   // Provider draft
   const reloadProvider = async () => {
@@ -166,6 +191,18 @@ function AiForm({
     if (settings && !mcpDirtyRaw && !mcpConflict) resetMcp(toMcpDraft(settings));
   }, [settings, mcpDirtyRaw, mcpConflict, resetMcp]);
 
+  // Learning mode draft
+  const reloadLearning = async () => {
+    const fresh = await getLearningSettings();
+    qc.setQueryData<LearningSettings>(learningSettingsKey, fresh);
+    return toLearningDraft(fresh);
+  };
+  const learningForm = useForm(toLearningDraft(learning), reloadLearning, t("common.network_error"));
+  const { dirty: learningDirtyRaw, conflict: learningConflict, reset: resetLearning } = learningForm;
+  useEffect(() => {
+    if (learning && !learningDirtyRaw && !learningConflict) resetLearning(toLearningDraft(learning));
+  }, [learning, learningDirtyRaw, learningConflict, resetLearning]);
+
   const [saved, setSaved] = useState(false);
 
   const draftOf = (x: Feature): FeatureDraft => featureDrafts[x.feature] ?? { enabled: x.enabled, model: x.model, raw_metrics: x.raw_metrics };
@@ -190,8 +227,10 @@ function AiForm({
   });
   const capDirty = !!cap && capForm.dirty;
   const mcpDirty = !!settings && mcpForm.dirty;
-  const dirty = provForm.dirty || dirtyFeatures.length > 0 || capDirty || mcpDirty;
-  const saving = provForm.saving || savingFeatures || capForm.saving || mcpForm.saving;
+  const learningDirty = learningForm.dirty;
+  const learningValid = !learningDirty || Object.keys(validateLearningDraft(learningForm.draft)).length === 0;
+  const dirty = provForm.dirty || dirtyFeatures.length > 0 || learningDirty || capDirty || mcpDirty;
+  const saving = provForm.saving || savingFeatures || learningForm.saving || capForm.saving || mcpForm.saving;
   const leave = useUnsaved(dirty);
 
   const changes: string[] = [
@@ -210,9 +249,23 @@ function AiForm({
       if (d.raw_metrics !== x.raw_metrics) out.push(t("ai.feature_raw_metrics", { feature: name }));
       return out;
     }),
+    ...(learningDirty
+      ? learningForm.changes({
+          enabled: t("learning.switch_label"),
+          hour: t("learning.hour"),
+          weekday: t("learning.weekday"),
+          max_tokens: t("learning.max_tokens"),
+          guidance: t("learning.guidance"),
+        })
+      : []),
     ...(capDirty ? capForm.changes({ monthly_tokens: t("ai.cap_field") }) : []),
     ...(mcpDirty ? mcpForm.changes({ mcp_enabled: t("ai.mcp_on") }) : []),
   ];
+
+  const editLearning = <K extends keyof LearningSettings>(k: K, v: LearningSettings[K]) => {
+    setSaved(false);
+    learningForm.set(k, v);
+  };
 
   const editProv = <K extends keyof ProviderDraft>(k: K, v: ProviderDraft[K]) => {
     setSaved(false);
@@ -253,6 +306,7 @@ function AiForm({
 
   const saveAll = async (ev: FormEvent) => {
     ev.preventDefault();
+    if (!learningValid) return;
     setSaved(false);
     let allOk = true;
 
@@ -291,6 +345,16 @@ function AiForm({
       setSavingFeatures(false);
     }
 
+    if (learningDirty) {
+      const ok = await learningForm.submit(async (draft) => {
+        const out = await saveLearningSettings(learningBody(draft), draft.version);
+        qc.setQueryData<LearningSettings>(learningSettingsKey, out);
+        void qc.invalidateQueries({ queryKey: nightsQueryKey });
+        return toLearningDraft(out);
+      });
+      if (!ok) allOk = false;
+    }
+
     if (capDirty && cap) {
       const ok = await capForm.submit(async (draft) => {
         const out = await put<CapStatus>("/ai/cap", capBody(draft.monthly_tokens), { ifMatch: draft.version });
@@ -323,6 +387,7 @@ function AiForm({
     provForm.revert();
     setFeatureDrafts({});
     setFeatureErrors({});
+    learningForm.revert();
     capForm.revert();
     mcpForm.revert();
   };
@@ -434,6 +499,14 @@ function AiForm({
 
         <HostAccessSection id={ids.hosts} />
 
+        <LearningSection
+          id={ids.learning}
+          featuresId={ids.features}
+          form={learningForm}
+          nights={nights}
+          onEdit={editLearning}
+        />
+
         {cap && (
           <section className={f.section} aria-labelledby={ids.cap}>
             <div className={f.about}>
@@ -543,7 +616,7 @@ function AiForm({
           </div>
         </section>
       </fieldset>
-      <SaveBar dirty={dirty} saving={saving} saved={saved} changes={changes} onDiscard={discard} />
+      <SaveBar dirty={dirty} canSave={learningValid} saving={saving} saved={saved} changes={changes} onDiscard={discard} />
       <Confirm
         open={removing}
         title={t("ai.remove_title")}

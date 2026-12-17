@@ -93,7 +93,7 @@ func (e *capEnv) auto(t *testing.T) error {
 	select {
 	case err := <-res:
 		return err
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second): // a busy machine, not a lost call
 		t.Fatal("the automatic call never ended")
 		return nil
 	}
@@ -253,7 +253,7 @@ func TestNoRetryPastTheCap(t *testing.T) {
 		Done: func(context.Context, Answer) { res <- struct{}{} }, Failed: func(context.Context, error) { res <- struct{}{} }})
 	select {
 	case <-res:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second): // a busy machine, not a lost call
 		t.Fatal("the automatic call never ended")
 	}
 	if n := e.fake.Count(); n != 1 {

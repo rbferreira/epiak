@@ -34,6 +34,7 @@ const Password = lazy(() => import("./routes/Password"));
 const TwoFactorRequired = lazy(() => import("./routes/TwoFactorRequired"));
 const NotFound = lazy(() => import("./routes/NotFound"));
 const Agent = lazy(() => import("./routes/Agent"));
+const Learning = lazy(() => import("./routes/Learning"));
 const Incident = lazy(() => import("./routes/Incident"));
 const Incidents = lazy(() => import("./routes/Incidents"));
 const Host = lazy(() => import("./routes/Host"));
@@ -218,6 +219,8 @@ const router = createBrowserRouter(
         <Route path="/incidents" element={<Incidents />} />
         <Route path="/incidents/:id" element={<PerPage param="id"><Incident /></PerPage>} />
         <Route path="/conversations" element={<Agent />} />
+        <Route path="/conversations/notes" element={<Learning tab="notes" />} />
+        <Route path="/conversations/nights" element={<Learning tab="nights" />} />
         <Route path="/conversations/:id" element={<Agent />} />
         <Route path="/knowledge" element={<Knowledge />} />
         <Route path="/knowledge/:id" element={<KnowledgeEntry />} />

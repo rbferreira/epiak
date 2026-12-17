@@ -160,6 +160,39 @@ upload), your sign-in, second factor, sessions and Telegram pairing, the pages f
 the public status page, and its own conversations, cards and repairs: those are yours, on their
 screens.
 
+## Learning mode
+
+With the learning mode on, Epibot studies your installation every night and keeps what is worth
+remembering in a notebook of its own: how something usually fails and recovers, what fails together,
+what the team found out about it. Later, when you ask about one of those things, it already knows.
+
+It is off until an administrator turns it on, in **Settings › AI › Learning mode**, where the hour, the
+day of the weekly study, the tokens a night may spend and a guidance in your own words are set too.
+**See what would be sent** shows the exact text before anything leaves. It needs an agent plugin that
+knows how to study (Epibot does from version 0.3.0) and the agent's feature on.
+
+**When it runs.** Every night at the hour you chose, over what changed since the night before, and once
+a week over the last 90 days. If Epiak was off at that hour and comes back within three hours, it
+studies then; later than that, it waits for the next night. An administrator can also ask for a study
+at any time with **Study now**.
+
+**What it reads.** Only what Epiak itself measured or a person wrote and confirmed: hosts, checks,
+dependencies, when incidents opened and closed, what repeats, and the confirmed knowledge entries. Error
+texts, logs, command output, drafts and what a model wrote never go: a line planted in any of them
+would otherwise be remembered for good. Incidents still open are left out too.
+
+**What it writes.** Short notes, each about one subject and resting on evidence you can open. The only
+thing a night changes is the notebook; no host, check or setting is touched. A new note is **tentative**:
+Epibot uses it in conversations only after its evidence falls on three different days, or after an
+operator confirms it. A note that tells the reader what to do is refused.
+
+**Conversations › What Epibot knows** lists the notes by subject. An operator can confirm, edit, pin or
+delete any of them, and write one. A note you wrote, edited or pinned is yours: no night changes it. The
+**Nights** tab says what each night did, or why it did not run, and can undo the last one that wrote.
+
+The notebook is history: a backup without history leaves it out. The settings are in the configuration
+file, and importing a file never turns the mode on.
+
 ## What is kept, and who sees it
 
 - **Your conversations are yours.** Nobody else reads them, an administrator included. They are

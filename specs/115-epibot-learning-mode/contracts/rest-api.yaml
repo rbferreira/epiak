@@ -1,0 +1,120 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 115 (Epibot's learning mode)
+  version: 0.115.0
+  description: >
+    What Epibot wrote in its notebook, the nights it studied, and the settings of the learning mode
+    (ADR-0024). Every route is for a signed-in person in a session, never an API token or a wall panel.
+    Anyone signed in reads the notes and the nights; an operator corrects them; an administrator sets the
+    mode and studies now. Errors and authentication are as in specs 001 and 004. Times are UTC RFC 3339.
+paths:
+  /agent/notes:
+    get:
+      summary: The notes, by subject. state is tentative, settled (the default is both) or archived; subject narrows to one
+      parameters:
+        - { name: state, in: query, schema: { type: string, enum: [tentative, settled, archived] } }
+        - { name: subject, in: query, schema: { type: string }, description: "host:web1, check:12, label:env=prod or installation" }
+      responses:
+        "200":
+          description: "{ notes: [Note], counts: { tentative, settled, archived } }, counts of all whatever the filter"
+        "403": { description: "session_required, panel_read_only" }
+    post:
+      summary: A note a person writes; settled at once, and no night changes it
+      requestBody: { content: { application/json: { schema: { type: object, properties: { subject: { type: string }, kind: { type: string, enum: [fact, pattern] }, text: { type: string, maxLength: 300 } } } } } }
+      responses:
+        "201": { description: The note }
+        "400": { description: "invalid_input (field subject, kind or text), note_instructs, note_subject_unknown" }
+        "409": { description: "note_subject_full, notebook_full" }
+  /agent/notes/{id}:
+    patch:
+      summary: Edit the text (the note is then the person's) or pin it; If-Match is its version
+      requestBody: { content: { application/json: { schema: { type: object, properties: { text: { type: string }, pinned: { type: boolean } } } } } }
+      responses:
+        "200": { description: The note }
+        "400": { description: "invalid_input, note_instructs" }
+        "404": { description: not_found }
+        "409": { description: "version_conflict, note_archived" }
+    delete:
+      summary: Delete a note for good
+      responses: { "204": { description: Deleted }, "404": { description: not_found } }
+  /agent/notes/{id}/confirm:
+    post:
+      summary: Confirm a tentative note; it is settled and enters conversations
+      responses: { "200": { description: The note }, "404": { description: not_found }, "409": { description: note_archived } }
+  /agent/nights:
+    get:
+      summary: The last 60 nights, newest first
+      responses:
+        "200":
+          description: "{ nights: [Night], studying: boolean, next: when the next one is due or null, can_study: boolean, why_not: no_agent, agent_cannot_study, feature_off or null }"
+    post:
+      summary: Study now, the general study, in the background; it does not move the schedule. Administrators
+      responses:
+        "202": { description: Accepted }
+        "409": { description: "study_running, study_unavailable" }
+  /agent/nights/{id}/undo:
+    post:
+      summary: Put the notebook back as it was before the last night that wrote. Operators
+      responses: { "204": { description: Undone }, "404": { description: not_found }, "409": { description: night_not_last } }
+  /agent/nights/preview:
+    get:
+      summary: What would be sent to the model now, the first group as it is. Administrators
+      responses: { "200": { description: "{ material: string (JSON), bytes: integer, groups: integer }" } }
+  /settings/agent-learning:
+    get:
+      responses: { "200": { description: Learning, with its ETag } }
+    put:
+      summary: Administrators. If-Match is the version. Turned on only with the agent feature on
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/Learning" } } } }
+      responses:
+        "200": { description: Learning }
+        "400": { description: "invalid_input, out_of_range" }
+        "409": { description: "version_conflict, study_unavailable" }
+components:
+  schemas:
+    Note:
+      type: object
+      properties:
+        id: { type: integer }
+        subject: { type: string }
+        subject_name: { type: string, description: "the host's or the check's name as the screens show it; empty for the installation and when it is gone" }
+        text: { type: string }
+        kind: { type: string, enum: [fact, pattern] }
+        state: { type: string, enum: [tentative, settled, archived] }
+        written_by: { type: string, enum: [agent, person] }
+        pinned: { type: boolean }
+        confirmed_by: { type: string }
+        confirmed_at: { type: string }
+        seen: { type: integer, description: on how many different days its evidence falls }
+        first_seen: { type: string, description: a date }
+        last_seen: { type: string }
+        every_s: { type: integer, description: "a pattern's period, absent when it has none" }
+        why_archived: { type: string, enum: [night, joined, subject_gone, pattern_absent, not_seen] }
+        archived_at: { type: string }
+        updated_at: { type: string }
+        version: { type: integer }
+        sources: { type: array, items: { type: object, properties: { kind: { type: string, enum: [incident, check, host, knowledge] }, ref: { type: string }, day: { type: string }, name: { type: string, description: "a host's or check's name, an entry's title; empty when it is gone" } } } }
+    Night:
+      type: object
+      properties:
+        id: { type: integer }
+        kind: { type: string, enum: [night, general, now] }
+        state: { type: string, enum: [done, partial, failed, missed, undone] }
+        why: { type: string, enum: [off, late, no_agent, agent_cannot_study, feature_off, plugin_unreadable, model_unreadable, model_failed, token_ceiling, cap_reached, archives_over_quarter] }
+        due_at: { type: string }
+        started_at: { type: string }
+        ended_at: { type: string }
+        tokens: { type: integer }
+        counts: { type: object, properties: { added: { type: integer }, joined: { type: integer }, corrected: { type: integer }, archived: { type: integer }, refused: { type: integer }, skipped: { type: integer } } }
+        undone_by: { type: string }
+        undone_at: { type: string }
+        can_undo: { type: boolean, description: it is the last one that wrote }
+    Learning:
+      type: object
+      properties:
+        enabled: { type: boolean, default: false }
+        hour: { type: integer, minimum: 0, maximum: 23, default: 3 }
+        weekday: { type: integer, minimum: 0, maximum: 6, default: 0, description: of the general study; 0 is Sunday }
+        max_tokens: { type: integer, minimum: 10000, maximum: 2000000, default: 200000, description: of one night }
+        guidance: { type: string, maxLength: 2000 }
+        version: { type: integer }

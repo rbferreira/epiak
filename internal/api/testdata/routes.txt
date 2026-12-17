@@ -2,6 +2,15 @@ token GET /api/v1/action-runs
 token GET /api/v1/action-runs/{id}
 session GET /api/v1/agent
 token GET /api/v1/agent-updates
+session GET /api/v1/agent/nights
+session POST /api/v1/agent/nights
+session GET /api/v1/agent/nights/preview
+session POST /api/v1/agent/nights/{id}/undo
+session GET /api/v1/agent/notes
+session POST /api/v1/agent/notes
+session DELETE /api/v1/agent/notes/{id}
+session PATCH /api/v1/agent/notes/{id}
+session POST /api/v1/agent/notes/{id}/confirm
 token GET /api/v1/agents
 session reauth POST /api/v1/agents/update
 token GET /api/v1/agents/vantages
@@ -240,6 +249,8 @@ token GET /api/v1/routing
 token PUT /api/v1/routing
 token GET /api/v1/settings
 token PATCH /api/v1/settings
+session GET /api/v1/settings/agent-learning
+session PUT /api/v1/settings/agent-learning
 token GET /api/v1/settings/backup-offsite
 session reauth PUT /api/v1/settings/backup-offsite
 token POST /api/v1/settings/backup-offsite/test

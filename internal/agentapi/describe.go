@@ -22,6 +22,8 @@ var (
 type Agent struct {
 	Name        string              `json:"name"`
 	Suggestions map[string][]string `json:"suggestions"`
+	// Studies says it knows the place study (spec 115); a module from before that says nothing.
+	Studies bool `json:"studies,omitempty"`
 }
 
 // Validate says whether the block a plugin's describe gives is acceptable: the name and each

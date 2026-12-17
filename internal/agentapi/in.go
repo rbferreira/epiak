@@ -12,12 +12,17 @@ import (
 )
 
 // Marshal writes the In a plugin receives, fencing as data the text that came from outside
-// (Context, and a history entry's Result and Output) so a plugin can tell what a host reported
-// from what Epiak asked (FR-007). Nothing else is fenced or cut. An empty text stays empty and is
-// left out of the document.
+// (Context, a history entry's Result and Output, and a study's material) so a plugin can tell what
+// a host reported from what Epiak asked (FR-007). Nothing else is fenced or cut. An empty text stays
+// empty and is left out of the document.
 func (in In) Marshal() ([]byte, error) {
 	if in.Context != "" {
 		in.Context = untrusted.Fence(in.Context)
+	}
+	if in.Study != nil {
+		s := *in.Study // a copy, as for the history
+		s.Material = untrusted.Fence(s.Material)
+		in.Study = &s
 	}
 	if len(in.History) > 0 {
 		// A copy, so fencing does not reach back into the caller's history.

@@ -29,6 +29,9 @@ func (a *Agent) Suggestions(lang string) []string {
 	return s[agentapi.LangEN]
 }
 
+// Studies says the plugin knows the place study (spec 115).
+func (a *Agent) Studies() bool { return a.r.cfg.Describe.Agent.Studies }
+
 // Turn runs one agent_turn: it marshals the turn with the text from outside fenced as data, calls
 // the plugin under its own time limit and reads its one answer.
 func (a *Agent) Turn(ctx context.Context, in agentapi.In) (agentapi.Out, error) {

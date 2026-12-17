@@ -166,6 +166,41 @@ TLS, o envio de um plugin), o seu login, o segundo fator, as sessões e o paream
 as páginas dos painéis de parede e a página pública de status, e as próprias conversas, cartões e
 consertos dele: esses são seus, nas telas deles.
 
+## Modo Aprender
+
+Com o Modo Aprender ligado, o Epibot estuda a sua instalação toda noite e guarda num caderno dele o que
+vale a pena lembrar: como uma coisa costuma falhar e voltar, o que falha junto, o que a equipe descobriu
+sobre ela. Depois, quando você pergunta sobre uma dessas coisas, ele já sabe.
+
+Ele vem desligado até um administrador ligar, em **Ajustes › IA › Modo Aprender**. Ali também se escolhem
+a hora, o dia do estudo semanal, quantos tokens uma noite pode gastar e uma orientação com as suas
+palavras. **Ver o que seria enviado** mostra o texto exato antes de qualquer coisa sair. Ele precisa de um
+plugin de agente que saiba estudar (o Epibot sabe a partir da versão 0.3.0) e da função do agente ligada.
+
+**Quando roda.** Toda noite, na hora que você escolheu, sobre o que mudou desde a noite anterior, e uma
+vez por semana sobre os últimos 90 dias. Se o Epiak estava desligado nessa hora e voltou em até três
+horas, ele estuda quando voltar; depois disso, espera a noite seguinte. Um administrador também pode
+pedir um estudo a qualquer momento, em **Estudar agora**.
+
+**O que ele lê.** Só o que o próprio Epiak mediu ou o que uma pessoa escreveu e confirmou: hosts,
+checagens, dependências, quando os incidentes abriram e fecharam, o que se repete e as notas confirmadas
+do Saber. Textos de erro, logs, saídas de comando, rascunhos e o que um modelo escreveu nunca vão: uma
+linha plantada em qualquer um deles ficaria na memória para sempre. Incidentes ainda abertos também ficam
+de fora.
+
+**O que ele escreve.** Notas curtas, cada uma sobre um assunto e apoiada em fontes que você pode abrir.
+Uma noite só muda o caderno; nenhum host, checagem ou ajuste é alterado. Uma nota nova fica **em
+observação**: o Epibot só a usa nas conversas depois que ela aparece em três dias diferentes, ou depois
+que um operador confirma. Uma nota que diz ao leitor o que fazer é recusada.
+
+**Conversas › O que o Epibot sabe** lista as notas por assunto. Um operador pode confirmar, editar, fixar
+ou apagar qualquer uma, e escrever as suas. A nota que você escreveu, editou ou fixou é sua: nenhuma noite
+mexe nela. A aba **Noites** diz o que cada noite fez, ou por que não rodou, e pode desfazer a última que
+escreveu.
+
+O caderno é histórico: um backup sem histórico deixa o caderno de fora. Os ajustes vão no arquivo de
+configuração, e importar um arquivo nunca liga o modo.
+
 ## O que fica guardado, e quem vê
 
 - **As suas conversas são suas.** Ninguém mais lê, nem um administrador. Elas ficam listadas em
