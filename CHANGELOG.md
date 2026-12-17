@@ -7,6 +7,16 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-17
+
+### Fixed
+
+- **No more alerts for what is already back.** What is read every minute and confirms in a minute, such as
+  Coolify, Proxmox and the hosts they report, could have its failure confirmed by the clock while the reading
+  that said it was back was on its way: the incident opened and closed in the same instant, with a message for
+  each. Now the clock waits five seconds for that reading. A failure nobody reports again is still told, those
+  five seconds later. (#468)
+
 ## [0.5.2] - 2026-12-17
 
 ### Changed
@@ -875,6 +885,7 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
 [Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.9...HEAD
+[0.5.3]: https://github.com/rbferreira/epiak/releases/tag/v0.5.3
 [0.5.2]: https://github.com/rbferreira/epiak/releases/tag/v0.5.2
 [0.5.1]: https://github.com/rbferreira/epiak/releases/tag/v0.5.1
 [0.5.0]: https://github.com/rbferreira/epiak/releases/tag/v0.5.0
