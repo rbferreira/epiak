@@ -26,6 +26,7 @@ const Trigger = "auto:study"
 const (
 	maxAsks  = 2
 	maxTurns = 4
+	nightOps = 12 // operations asked of one group: more was a list of incidents, not what is worth knowing (#460)
 )
 
 // Why a group was skipped or a night stopped short.
@@ -228,7 +229,7 @@ func (n *Night) group(ctx context.Context, brain agentapi.Brain, g Group, kind, 
 		// Nobody asks: Epiak does, and nothing runs anywhere.
 		Person:  agentapi.Person{Name: "Epiak", Role: agentapi.RoleObserver},
 		Allowed: agentapi.Allowed{Tools: []agentapi.Tool{}, Hosts: []agentapi.Host{}},
-		Study: &agentapi.Study{Kind: kind, Material: string(g.JSON), Guidance: guidance, MaxOps: agentapi.MaxStudyOps,
+		Study: &agentapi.Study{Kind: kind, Material: string(g.JSON), Guidance: guidance, MaxOps: nightOps,
 			MaxPerSubject: notebook.MaxPerSubject, MaxText: notebook.MaxText}}
 	var tokens int64
 	asks := 0

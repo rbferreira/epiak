@@ -7,6 +7,15 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-17
+
+### Changed
+
+- **The learning mode writes fewer and plainer notes.** A note is one short sentence that names things as a
+  person does, never by a key such as check:12. What only informs, like a container's new image, is no
+  longer studied. An outage of many hosts at once is told once, for the installation, and not again under
+  each host. The Epibot plugin is 0.3.1. (#460)
+
 ## [0.4.0] - 2026-12-17
 
 ### Added
@@ -831,6 +840,7 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
 [Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.9...HEAD
+[0.4.1]: https://github.com/rbferreira/epiak/releases/tag/v0.4.1
 [0.4.0]: https://github.com/rbferreira/epiak/releases/tag/v0.4.0
 [0.3.3]: https://github.com/rbferreira/epiak/releases/tag/v0.3.3
 [0.3.2]: https://github.com/rbferreira/epiak/releases/tag/v0.3.2
