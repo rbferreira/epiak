@@ -99,6 +99,7 @@ func (s *scripted) ask(_ context.Context, system, user string, _ json.RawMessage
 	defer s.mu.Unlock()
 	s.prompts = append(s.prompts, system+"\n"+user)
 	host := subjectRe.FindStringSubmatch(user)[1]
+	name := strings.TrimPrefix(host, "host:")
 	if _, ok := s.seen[host]; !ok {
 		s.order = append(s.order, host)
 		for _, m := range sourceRe.FindAllStringSubmatch(user, -1) {
@@ -112,11 +113,11 @@ func (s *scripted) ask(_ context.Context, system, user string, _ json.RawMessage
 	var ops []map[string]any
 	switch len(s.order) {
 	case 1:
-		ops = append(ops, add("pattern", 13*3600, host+" fails every 13 hours and recovers in 5 minutes", own[0], own[2], own[4]))
+		ops = append(ops, add("pattern", 13*3600, name+" fails every 13 hours and recovers in 5 minutes", own[0], own[2], own[4]))
 	case 2:
 		first := s.seen[s.order[0]]
-		ops = append(ops, add("fact", 0, host+" fails a few minutes after "+s.order[0], own[0], first[0]),
-			add("fact", 0, host+" has failed about 70 times since October", own[1], own[3]))
+		ops = append(ops, add("fact", 0, name+" fails a few minutes after "+strings.TrimPrefix(s.order[0], "host:"), own[0], first[0]),
+			add("fact", 0, name+" has failed about 70 times since October", own[1], own[3]))
 	default:
 		if strings.Contains(user, "could not be used") {
 			return "Nothing worth keeping tonight; the failures look routine.", 30, 20, nil
@@ -160,7 +161,7 @@ func TestEpibotStudiesANight(t *testing.T) {
 			t.Errorf("ask %d: the instructions, the guidance or the fence are missing", i+1)
 		}
 	}
-	if !strings.Contains(s.prompts[3], "holds 41 operations; at most 40") {
+	if !strings.Contains(s.prompts[3], "holds 41 operations; at most 12") {
 		t.Errorf("the retry does not say what was wrong: %q", s.prompts[3][len(s.prompts[3])-300:])
 	}
 	var tokens int64

@@ -34,12 +34,13 @@ type repeatOut struct {
 // or more: the times are the smaller of how many incidents of each side had one of the other near.
 type pairOut struct {
 	Subjects [2]string         `json:"subjects"`
+	Names    [2]string         `json:"names"`
 	Times    int               `json:"times"`
 	Sources  []notebook.Source `json:"sources"`
 }
 
 // repeats are the buckets of weekday and hour, in the zone, where minTimes incidents of one subject
-// opened; an incident joined to another is not one more.
+// opened; an incident joined to another is not one more, nor is one of a wave.
 func repeats(incs []*incident, loc *time.Location) []repeatOut {
 	type key struct {
 		subject       string
@@ -47,7 +48,7 @@ func repeats(incs []*incident, loc *time.Location) []repeatOut {
 	}
 	buckets := map[key][]*incident{}
 	for _, i := range incs {
-		if i.resolution == "merged" {
+		if i.resolution == "merged" || i.wide {
 			continue
 		}
 		o := i.opened.In(loc)
@@ -70,7 +71,7 @@ func repeats(incs []*incident, loc *time.Location) []repeatOut {
 // pairs are the subjects whose incidents come together; joined ones count, since being joined is
 // how Epiak said they came together.
 func pairs(incs []*incident, loc *time.Location) []pairOut {
-	sorted := slices.Clone(incs)
+	sorted := slices.DeleteFunc(slices.Clone(incs), func(i *incident) bool { return i.wide }) // a wave is told once
 	slices.SortStableFunc(sorted, func(a, b *incident) int { return a.opened.Compare(b.opened) })
 	type key [2]string
 	near := map[key]map[*incident]bool{}

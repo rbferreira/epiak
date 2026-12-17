@@ -198,7 +198,7 @@ func TestPlantedText(t *testing.T) {
 	}
 	// 01:30 UTC on the 14th is 22:30 of Sunday the 13th in São Paulo.
 	if inc.Opened != "2026-12-13 22:30" || inc.Weekday != "sunday" || inc.Hour != 22 || inc.Source.Day != "2026-12-13" ||
-		inc.DurationS != 600 || inc.TakenBy != "ana" || inc.ClosedHow != "recovered" || inc.Subject != "check:1" {
+		inc.DurationS != 600 || inc.TakenBy != "ana" || inc.ClosedHow != "came back" || inc.Subject != "check:1" {
 		t.Errorf("the incident: %+v", inc)
 	}
 	if !slices.Contains(groups[0].Material.Sources, notebook.Source{Kind: "incident", Ref: "1", Day: "2026-12-13"}) {
@@ -357,5 +357,58 @@ func TestOnlyWhatEndedIsStudied(t *testing.T) {
 	}
 	if thr, host, about := crossed("Disk of the NAS · nas1"); thr != "Disk of the NAS" || host != "nas1" || about != "" {
 		t.Errorf("a person's rule: %q %q %q", thr, host, about)
+	}
+}
+
+// What only informs is not studied; what only happened has no duration; many hosts failing at once is
+// one wave of the installation, and neither a pair nor a repeat of any of them (#460).
+func TestAWideOutageIsToldOnce(t *testing.T) {
+	f := newFixture(t)
+	f.exec(t, `WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < 6)
+		INSERT INTO hosts (id, name, address, created_at, updated_at) SELECT i, 'h' || i, 'a', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z' FROM c`)
+	f.exec(t, `INSERT INTO checks (id, host_id, name, type, params, interval_s, severity, enabled, created_at, updated_at) VALUES (7, 1, 'http', 'http', '{}', 60, 'high', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`)
+	// Three nights: h1 to h6 fall within two minutes; h1 and h2 fall together, alone, three other days.
+	f.exec(t, `WITH RECURSIVE d(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM d WHERE n < 2), c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < 6)
+		INSERT INTO incidents (root, root_name, severity, state, opened_at, resolved_at, resolution)
+		SELECT 'host:h' || i, 'h' || i, 'high', 'resolved', strftime('%Y-%m-%dT%H:%M:%SZ', '2026-12-01 03:00:00', '+' || n || ' days', '+' || (i * 20) || ' seconds'),
+			strftime('%Y-%m-%dT%H:%M:%SZ', '2026-12-01 03:10:00', '+' || n || ' days'), 'recovered' FROM d, c`)
+	f.exec(t, `WITH RECURSIVE d(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM d WHERE n < 2)
+		INSERT INTO incidents (root, root_name, severity, state, opened_at, resolved_at, resolution)
+		SELECT r, 'x', 'high', 'resolved', strftime('%Y-%m-%dT%H:%M:%SZ', '2026-12-10 09:00:00', '+' || (n * 27) || ' hours'),
+			strftime('%Y-%m-%dT%H:%M:%SZ', '2026-12-10 09:05:00', '+' || (n * 27) || ' hours'), 'no_data' FROM d, (SELECT 'check:7' AS r UNION SELECT 'host:h2')`)
+	f.exec(t, `INSERT INTO incidents (root, root_name, severity, state, opened_at, resolved_at, resolution) VALUES
+		('threshold:1/a', '@linux_container_image_changed|h3|blog', 'info', 'resolved', '2026-12-15T10:00:00Z', '2026-12-15T11:00:00Z', 'noted'),
+		('threshold:2/b', '@linux_reboot_unclean|h4', 'critical', 'resolved', '2026-12-16T10:00:00Z', '2026-12-16T11:00:00Z', 'noted')`)
+	groups, _ := f.build(t, KindGeneral, time.Time{})
+	if len(groups) != 1 {
+		t.Fatalf("%d groups", len(groups))
+	}
+	var m groupOut
+	if err := json.Unmarshal(groups[0].JSON, &m); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Waves) != 3 || m.Waves[0].Count != 6 || m.Waves[0].Minutes != 10 || m.Waves[0].Names[0] != "h1" || m.Waves[0].Kinds["not_answering"] != 6 {
+		t.Errorf("waves: %+v", m.Waves)
+	}
+	if len(m.Together) != 1 || m.Together[0].Names != [2]string{"h1/http", "h2"} || m.Together[0].Times != 3 {
+		t.Errorf("together: %+v", m.Together)
+	}
+	if len(m.Repeats) != 0 {
+		t.Errorf("a wave repeats under each host: %+v", m.Repeats)
+	}
+	wide, events := 0, 0
+	for _, i := range m.Incidents {
+		if i.Wide {
+			wide++
+		}
+		if i.Event {
+			events++
+			if i.Closed != "" || i.DurationS != 0 || i.Threshold != "linux_reboot_unclean" {
+				t.Errorf("an event with an end: %+v", i)
+			}
+		}
+	}
+	if wide != 18 || events != 1 || strings.Contains(string(groups[0].JSON), "image_changed") {
+		t.Errorf("%d wide, %d events: %s", wide, events, groups[0].JSON)
 	}
 }

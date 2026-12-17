@@ -110,3 +110,14 @@ many wait and carries their cards.
 6. Twenty questions with and without the notebook (SC-002).
 
 Each step passes the gate alone. Nothing is on until step 4 lets an administrator turn it on.
+
+## After the first real night (#460)
+
+Seventy-four notes on a homelab of 76 hosts: right, too many, too long, with keys and codes in them. So:
+
+- `info` incidents are not read; one closed as `noted` is an event, with no duration.
+- A **wave** is five or more hosts failing within five minutes of each other. Its incidents are marked
+  `wide`, leave the repeats and the pairs, and the wave is listed once, for the installation.
+- A pair carries the names of its two sides; how an incident closed is said in words.
+- One group answers at most 12 operations. A text with a key of the material is asked for again, once, and
+  then dropped alone.

@@ -58,6 +58,7 @@ type incident struct {
 	takenBy                     string
 	mergedInto                  int64
 	subject                     string // the notebook's key: host:…, check:… or installation
+	wide                        bool   // one of a wave
 }
 
 type entry struct {
@@ -91,6 +92,9 @@ func load(ctx context.Context, d *db.DB, nb *notebook.Store, now time.Time) (*in
 		var opened, resolved string
 		if err := r.Scan(&i.id, &i.root, &i.rootName, &i.severity, &i.state, &opened, &resolved, &i.takenBy, &i.mergedInto, &i.resolution); err != nil {
 			return err
+		}
+		if i.severity == "info" { // it only informs (a new image): nothing failed, so there is nothing to learn from it
+			return nil
 		}
 		i.opened, _ = db.ParseTime(opened)
 		i.resolved, _ = db.ParseTime(resolved)

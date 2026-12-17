@@ -69,16 +69,20 @@ type checkOut struct {
 }
 
 type incidentOut struct {
-	Subject   string          `json:"subject"`
-	Object    string          `json:"object,omitempty"`    // the key Epiak gave it, when it is not the subject
-	Threshold string          `json:"threshold,omitempty"` // the threshold it crossed, for one of a threshold
-	About     string          `json:"about,omitempty"`     // and what on the host: a container, a port, a disk
-	Severity  string          `json:"severity"`
-	Opened    string          `json:"opened"`
-	Weekday   string          `json:"weekday"`
-	Hour      int             `json:"hour"`
-	Closed    string          `json:"closed"`
-	DurationS int64           `json:"duration_s"`
+	Subject   string `json:"subject"`
+	Object    string `json:"object,omitempty"`    // the key Epiak gave it, when it is not the subject
+	Threshold string `json:"threshold,omitempty"` // the threshold it crossed, for one of a threshold
+	About     string `json:"about,omitempty"`     // and what on the host: a container, a port, a disk
+	Severity  string `json:"severity"`
+	Opened    string `json:"opened"`
+	Weekday   string `json:"weekday"`
+	Hour      int    `json:"hour"`
+	// Event says it is something that happened and not something that lasted: it has no end.
+	Event     bool   `json:"event,omitempty"`
+	Closed    string `json:"closed,omitempty"`
+	DurationS int64  `json:"duration_s,omitempty"`
+	// Wide says it was part of a wave: many hosts failing within minutes.
+	Wide      bool            `json:"wide,omitempty"`
 	TakenBy   string          `json:"taken_by,omitempty"`
 	JoinedTo  int64           `json:"joined_to,omitempty"`
 	ClosedHow string          `json:"closed_how,omitempty"`
@@ -111,6 +115,7 @@ type groupOut struct {
 	Incidents []incidentOut `json:"incidents"`
 	Repeats   []repeatOut   `json:"repeats"`
 	Together  []pairOut     `json:"together"`
+	Waves     []waveOut     `json:"waves,omitempty"`
 	Knowledge []entryOut    `json:"knowledge"`
 	Notes     []noteOut     `json:"notes"`
 	LeftOut   int           `json:"incidents_left_out,omitempty"`
@@ -124,6 +129,7 @@ type unit struct {
 	incidents []*incident // listed, oldest first
 	repeats   []repeatOut
 	pairs     []pairOut
+	waves     []waveOut
 	entries   []*entry
 	notes     []notebook.Note
 	changed   bool
@@ -213,6 +219,9 @@ func (b *builder) units() []*unit {
 		u.checks = append(u.checks, c)
 		u.changed = u.changed || after(c.updated)
 	}
+	if w := in.waves(in.incidents, b.r.Loc); len(w) > 0 {
+		get(notebook.Installation).waves = w
+	}
 	for _, i := range in.incidents {
 		if i.resolved.IsZero() { // what goes on now is on Epiak's screens, and tomorrow a note of it would be wrong
 			continue
@@ -228,6 +237,7 @@ func (b *builder) units() []*unit {
 		u.repeats = append(u.repeats, rp)
 	}
 	for _, p := range pairs(in.incidents, b.r.Loc) {
+		p.Names = [2]string{in.nameOf(p.Subjects[0]), in.nameOf(p.Subjects[1])}
 		for _, key := range slices.Compact([]string{in.unitOf(p.Subjects[0]), in.unitOf(p.Subjects[1])}) {
 			get(key).pairs = append(get(key).pairs, p)
 		}
@@ -370,6 +380,12 @@ func (b *builder) group(units []*unit) Group {
 				out.Together = append(out.Together, p)
 			}
 		}
+		for _, wv := range u.waves {
+			for _, s := range wv.Sources {
+				cite(s)
+			}
+			out.Waves = append(out.Waves, wv)
+		}
 		for _, e := range u.entries {
 			if !entrySeen[e.id] {
 				entrySeen[e.id] = true
@@ -391,13 +407,18 @@ func (b *builder) incident(i *incident, cite func(notebook.Source) notebook.Sour
 	loc := b.r.Loc
 	o := i.opened.In(loc)
 	io := incidentOut{Subject: i.subject, Severity: i.severity, Opened: o.Format("2006-01-02 15:04"), Weekday: weekday(o.Weekday()),
-		Hour: o.Hour(), TakenBy: clean(i.takenBy), JoinedTo: i.mergedInto, ClosedHow: i.resolution, Source: cite(source(i, loc))}
+		Hour: o.Hour(), TakenBy: clean(i.takenBy), JoinedTo: i.mergedInto, Wide: i.wide, Source: cite(source(i, loc))}
 	if strings.HasPrefix(i.root, "threshold:") { // its key is a number and a hash, which say nothing
 		threshold, _, about := crossed(i.rootName)
 		io.Threshold, io.About = clean(threshold), clean(about)
 	} else if obj := clean(i.root); obj != i.subject {
 		io.Object = obj
 	}
+	if i.resolution == "noted" { // Epiak closes it after a time of its own, which says nothing
+		io.Event = true
+		return io
+	}
+	io.ClosedHow = endings[i.resolution]
 	io.Closed = i.resolved.In(loc).Format("2006-01-02 15:04")
 	io.DurationS = int64(i.resolved.Sub(i.opened).Seconds())
 	return io

@@ -38,8 +38,8 @@ func TestStudyAsksTheModel(t *testing.T) {
 	if !strings.Contains(a.User, fenced(material)) || !strings.Contains(a.User, "since the last night") {
 		t.Errorf("the material: %q", a.User)
 	}
-	// About four characters a token in English: under 900 tokens.
-	if n := len(studySystem(studyIn(pluginkit.LangEN))); n > 3400 {
+	// About four characters a token in English: under 1,100 tokens.
+	if n := len(studySystem(studyIn(pluginkit.LangEN))); n > 4400 {
 		t.Errorf("the instructions are %d bytes", n)
 	}
 	var schema map[string]any
@@ -108,5 +108,23 @@ func TestStudyRetriesOnceThenEnds(t *testing.T) {
 	in.Model = &pluginkit.AgentModelReply{Error: "provider down"}
 	if out := turn(in); out.End == nil {
 		t.Errorf("a model that could not be reached: %+v", out)
+	}
+}
+
+// A text with a key of the material ("check:12") is asked for again, once; what still has one is
+// dropped and the rest is used (#460).
+func TestAKeyInATextIsAskedAgain(t *testing.T) {
+	answer := `{"ops": [{"do": "add", "note": 0, "notes": [], "subject": "check:12", "kind": "fact", "text": "It falls with check:36 and host:web1", "every_s": 0, "sources": []},
+		{"do": "add", "note": 0, "notes": [], "subject": "check:12", "kind": "fact", "text": "The http check of web1 fails at 14:00", "every_s": 0, "sources": []}]}`
+	in := studyIn(pluginkit.LangEN)
+	in.Model = &pluginkit.AgentModelReply{Text: answer, Attempt: 1}
+	out := turn(in)
+	if out.AskModel == nil || !strings.Contains(out.AskModel.User, "operation 1 writes check:36") {
+		t.Fatalf("not asked again: %+v", out)
+	}
+	in.Model.Attempt = lastAttempt
+	out = turn(in)
+	if out.Study == nil || len(out.Study.Ops) != 1 || out.Study.Ops[0].Text != "The http check of web1 fails at 14:00" {
+		t.Fatalf("the last answer: %+v", out.Study)
 	}
 }
