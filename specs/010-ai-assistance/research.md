@@ -104,7 +104,7 @@ server, the timeout and retry, what is recorded and the raw metrics window; this
     a new `knowledge.Store.CreateByAI` (draft, origin `ai`, the model named, author "Epiak AI"). It
     never touches the resolution draft.
   - **Rewrite**: `POST /knowledge/{id}/rewrite` asks the model (front of the queue) and returns a
-    proposal with an id, kept in memory for one hour; `POST /knowledge/{id}/rewrite/accept` with `rewrite`
+    proposal with an id, kept in memory for a day (an hour until #453); `POST /knowledge/{id}/rewrite/accept` with `rewrite`
     (that id) takes the proposal's text, which keeps the entry a draft and sets its model. The audit entry
     names the person.
 - **Rationale**: reuses the drafter's cursor pattern, its filter and the store's draft rules; a

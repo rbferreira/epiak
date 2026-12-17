@@ -2497,7 +2497,7 @@
   "rewrite.ask": "Rewrite with AI",
   "rewrite.current": "Now",
   "rewrite.discard": "Keep mine",
-  "rewrite.expired": "The draft changed or the proposal is more than an hour old. Ask again.",
+  "rewrite.expired": "The draft changed or the proposal is more than a day old. Ask again.",
   "rewrite.explain": "The model proposes a clearer version of this draft. You compare it with the original and choose; nothing changes before that.",
   "rewrite.proposal": "Proposed by {{model}}",
   "rewrite.title": "Rewrite with AI",

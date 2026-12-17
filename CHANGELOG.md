@@ -7,6 +7,14 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-17
+
+### Fixed
+
+- **A long review queue can be approved after it is rewritten.** A rewrite waited one hour to be accepted,
+  and a queue of hundreds takes most of an hour to rewrite: the first ones would have failed. It waits a
+  day now, and what a card showed is confirmed even when Epiak restarted in between. (#453)
+
 ## [0.3.0] - 2026-12-17
 
 ### Added
@@ -781,6 +789,7 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
 [Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.9...HEAD
+[0.3.1]: https://github.com/rbferreira/epiak/releases/tag/v0.3.1
 [0.3.0]: https://github.com/rbferreira/epiak/releases/tag/v0.3.0
 [0.2.12]: https://github.com/rbferreira/epiak/releases/tag/v0.2.12
 [0.2.11]: https://github.com/rbferreira/epiak/releases/tag/v0.2.11
