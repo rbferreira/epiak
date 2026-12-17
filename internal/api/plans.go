@@ -70,7 +70,12 @@ func (a *API) getPlan(w http.ResponseWriter, r *http.Request, p auth.Principal) 
 		}
 	}
 	pl.Says = actions.Sentence(pl.Action, a.language(r))
-	server.WriteJSON(w, http.StatusOK, pl)
+	if pl.State != plans.Waiting { // the card shows them to be approved; asked again at every item, a long queue's weigh a megabyte
+		for i := range pl.Items {
+			pl.Items[i].Changes = []plans.Change{}
+		}
+	}
+	server.WriteJSONGzip(w, r, http.StatusOK, pl)
 	return nil
 }
 

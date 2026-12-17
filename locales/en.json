@@ -500,7 +500,7 @@
   "reserved_label": "The key \"{name}\" is one Epiak sets itself (host, check, type, state, maintenance, job and instance) and cannot be used as a label key. Choose another.",
   "promql_question_required": "Write the question first.",
   "reset_own_two_factor": "To turn off your own two-factor sign-in, use My settings.",
-  "rewrite_expired": "This proposal is no longer valid: the draft changed or an hour went by. Ask for a new one.",
+  "rewrite_expired": "This proposal is no longer valid: the draft changed or a day went by. Ask for a new one.",
   "sign_in_expired": "The sign-in expired. Start again with your password.",
   "suggestion_expired": "This suggestion is no longer valid: an hour went by. Ask again.",
   "secret_required": "The token's secret is required.",

@@ -682,3 +682,37 @@ func TestForEachKeepsItsLimit(t *testing.T) {
 		t.Errorf("%d items, want the 5 asked for", len(pl.Items))
 	}
 }
+
+// A restart forgets the rewrites, not what was approved: the entry is confirmed as the card showed it.
+func TestAcceptRewritesAfterARestart(t *testing.T) {
+	f := newFixture(t)
+	f.api.put("/knowledge/1", map[string]any{"id": 1, "type": "resolution", "title": "Draft", "body": "same", "fields": map[string]any{"symptom": "no ping", "fix": "reboot"},
+		"subjects": []string{"host:web1"}, "incidents": []int{7}, "status": "draft", "version": 3})
+	var confirmed call
+	f.api.when(func(c call) (int, any, bool) {
+		switch {
+		case strings.HasSuffix(c.Path, "/rewrite"):
+			return http.StatusOK, map[string]any{"rewrite": "r1", "title": "Better", "body": "same", "fields": map[string]any{"symptom": "no ping", "fix": "rebooted it"}}, true
+		case strings.HasSuffix(c.Path, "/accept"):
+			return http.StatusConflict, map[string]any{"code": "rewrite_expired"}, true
+		case strings.HasSuffix(c.Path, "/confirm"):
+			confirmed = c
+			return http.StatusOK, map[string]any{"id": 1}, true
+		}
+		return 0, nil, false
+	})
+	rw := f.build(t, ana, 2, Ask{Action: knowledgeRewrite, Items: []map[string]any{{"id": 1}}})
+	if err := f.s.Start(ctx, ana, rw.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.s.wait()
+	got := f.approve(t, ana, f.build(t, ana, 2, Ask{Action: "accept_rewrites", Args: map[string]any{"plan": rw.ID}}).ID, Decision{})
+	if states(got) != "done" {
+		t.Fatalf("%s %+v", states(got), got.Items[0].Detail)
+	}
+	want := map[string]any{"type": "resolution", "title": "Better", "body": "same", "fields": map[string]any{"symptom": "no ping", "fix": "rebooted it"},
+		"subjects": []any{"host:web1"}, "incidents": []any{7.0}}
+	if confirmed.Version != "3" || !reflect.DeepEqual(confirmed.Body, want) {
+		t.Errorf("confirmed at %s: %v", confirmed.Version, confirmed.Body)
+	}
+}

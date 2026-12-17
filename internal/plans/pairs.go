@@ -154,16 +154,20 @@ func rewriteChanges(e entry, prop proposal) []Change {
 // is rewritten and still waits: the item fails and says so.
 func runAcceptRewrite(ctx context.Context, s *Service, p Person, pl Plan, it Item) (string, *Detail) {
 	get, _ := actions.Get(knowledgeGet) // a draft always has a version, which is what is compared
-	if _, state, detail := s.unchanged(ctx, p, pl.Agent, get, it); state != "" {
+	obj, state, detail := s.unchanged(ctx, p, pl.Agent, get, it)
+	if state != "" {
 		return state, detail
 	}
 	path := fill("/knowledge/{id}/rewrite/accept", it.Args)
 	status, answer, err := s.caller.Call(ctx, p, pl.Agent, http.MethodPost, path, nil, map[string]any{"rewrite": it.Args["rewrite"]}, it.Version)
-	if state, detail := outcome(status, answer, err); state != Done {
-		return state, detail
-	}
 	var e entry
-	if err := json.Unmarshal(answer, &e); err != nil {
+	if err == nil && codeOf(answer) == "rewrite_expired" { // Epiak restarted since: what was approved is on the card, whole
+		if e, err = shownEntry(obj, it.Changes); err != nil {
+			return Failed, &Detail{Code: "call_failed", Params: map[string]string{"error": err.Error()}}
+		}
+	} else if state, detail := outcome(status, answer, err); state != Done {
+		return state, detail
+	} else if err := json.Unmarshal(answer, &e); err != nil {
 		return Failed, &Detail{Code: "rewritten_not_confirmed", Params: map[string]string{"error": err.Error()}}
 	}
 	body := map[string]any{"type": e.Type, "title": e.Title, "body": e.Body, "fields": e.Fields, "subjects": e.Subjects, "incidents": e.Incidents}
@@ -176,4 +180,28 @@ func runAcceptRewrite(ctx context.Context, s *Service, p Person, pl Plan, it Ite
 		return Failed, d
 	}
 	return Done, nil
+}
+
+// shownEntry is an entry as its card showed it: what it is now, with the changes that were approved.
+func shownEntry(obj map[string]any, changes []Change) (entry, error) {
+	var e entry
+	raw, err := json.Marshal(obj)
+	if err == nil {
+		err = json.Unmarshal(raw, &e)
+	}
+	if e.Fields == nil {
+		e.Fields = map[string]string{}
+	}
+	for _, c := range changes {
+		after, _ := c.After.(string)
+		switch field, isField := strings.CutPrefix(c.Field, "fields."); {
+		case isField:
+			e.Fields[field] = after
+		case c.Field == "title":
+			e.Title = after
+		case c.Field == "body":
+			e.Body = after
+		}
+	}
+	return e, err
 }

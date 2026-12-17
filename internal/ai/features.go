@@ -25,8 +25,9 @@ import (
 	"github.com/rbferreira/epiak/internal/knowledge"
 )
 
-// proposalLife is how long a rewrite proposal waits to be accepted (research R7).
-const proposalLife = time.Hour
+// proposalLife is how long a rewrite proposal waits to be accepted. A day, and not the hour of research
+// R7: a queue of hundreds takes most of an hour to rewrite, and its card waits after that (#453).
+const proposalLife = 24 * time.Hour
 
 // summaryPoll is how often the summarizer looks without being nudged.
 const summaryPoll = 10 * time.Second
@@ -418,7 +419,7 @@ func (a *Assist) rewriteUser(e knowledge.Entry) func(ctx context.Context, f Feat
 	}
 }
 
-// Rewrite asks the model to rewrite a draft for who, and keeps the proposal for an hour.
+// Rewrite asks the model to rewrite a draft for who, and keeps the proposal for proposalLife.
 func (a *Assist) Rewrite(ctx context.Context, who string, e knowledge.Entry) (Proposal, error) {
 	if e.Status != knowledge.Draft {
 		return Proposal{}, knowledge.ErrNotDraft

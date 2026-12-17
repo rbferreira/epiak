@@ -2497,7 +2497,7 @@
   "rewrite.ask": "Reescrever com IA",
   "rewrite.current": "Agora",
   "rewrite.discard": "Manter o meu",
-  "rewrite.expired": "O rascunho mudou ou a proposta tem mais de uma hora. Peça de novo.",
+  "rewrite.expired": "O rascunho mudou ou a proposta tem mais de um dia. Peça de novo.",
   "rewrite.explain": "O modelo propõe uma versão mais clara deste rascunho. Você compara com o original e escolhe; nada muda antes disso.",
   "rewrite.proposal": "Proposto por {{model}}",
   "rewrite.title": "Reescrever com IA",

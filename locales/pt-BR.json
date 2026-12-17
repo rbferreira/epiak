@@ -500,7 +500,7 @@
   "reserved_label": "A chave \"{name}\" é uma das que o próprio Epiak define (host, check, type, state, maintenance, job e instance) e não pode ser usada como chave de rótulo. Escolha outra.",
   "promql_question_required": "Escreva a pergunta primeiro.",
   "reset_own_two_factor": "Para desativar seu próprio login em duas etapas, use Minhas configurações.",
-  "rewrite_expired": "Esta proposta não vale mais: o rascunho mudou ou passou uma hora. Peça outra.",
+  "rewrite_expired": "Esta proposta não vale mais: o rascunho mudou ou passou um dia. Peça outra.",
   "sign_in_expired": "O login expirou. Comece de novo pela senha.",
   "suggestion_expired": "Esta sugestão não vale mais: passou uma hora. Pergunte de novo.",
   "secret_required": "O segredo do token é obrigatório.",
