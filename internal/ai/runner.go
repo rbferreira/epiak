@@ -363,10 +363,17 @@ func (r *Runner) provider(ctx context.Context, c Call) (Provider, string, error)
 		if in.Key != nil {
 			return p, *in.Key, nil
 		}
-		key, err := r.Store.Key(ctx)
+		saved, err := r.Store.Get(ctx)
 		if errors.Is(err, ErrNoProvider) {
-			err = nil
+			return p, "", nil
 		}
+		if err != nil || !saved.KeySet {
+			return p, "", err
+		}
+		if !SameEndpoint(saved.BaseURL, in.BaseURL) { // as when saving: the key goes only where it was given for
+			return p, "", fieldErr("key", "new_address_needs_key", nil)
+		}
+		key, err := r.Store.Key(ctx)
 		return p, key, err
 	}
 	p, err := r.Store.Get(ctx)

@@ -7,6 +7,14 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.2.12] - 2026-12-16
+
+### Security
+
+- **Testing the AI provider at another address no longer sends it the saved key.** An administrator's API
+  token, which may not change the provider, could have the key sent anywhere. The key is now asked for
+  again, as when saving. (#449)
+
 ## [0.2.11] - 2026-12-16
 
 ### Fixed

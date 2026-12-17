@@ -8,10 +8,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/rbferreira/epiak/internal/ai/aitest"
 	"github.com/rbferreira/epiak/internal/cause"
 )
 
@@ -93,6 +95,22 @@ func TestProviderAndFeatures(t *testing.T) {
 	e.expect(a.do("POST", "/ai/provider/test", map[string]any{"kind": "openai", "base_url": e.aiURL, "model": "other", "key": ""}), 200, "")
 	if k := e.ai.Keys(); k[len(k)-1] != aiKey {
 		t.Errorf("unsaved test key: %v", k)
+	}
+	// The saved key goes only to the address it was given for, saved or tested (#449).
+	elsewhere := aitest.New()
+	other := httptest.NewServer(elsewhere)
+	defer other.Close()
+	form := map[string]any{"kind": "openai", "base_url": other.URL, "model": "fake-1"}
+	e.expect(a.do("POST", "/ai/provider/test", form), 400, "new_address_needs_key")
+	form["key"] = ""
+	e.expect(a.do("POST", "/ai/provider/test", form), 400, "new_address_needs_key")
+	if k := elsewhere.Keys(); len(k) != 0 {
+		t.Fatalf("another address was called: %d times", len(k))
+	}
+	form["key"] = "typed-now"
+	e.expect(a.do("POST", "/ai/provider/test", form), 200, "")
+	if k := elsewhere.Keys(); len(k) != 1 || k[0] != "typed-now" {
+		t.Errorf("another address got %v", k)
 	}
 
 	feature := a.do("GET", "/ai/features", nil).list[0].(map[string]any)
