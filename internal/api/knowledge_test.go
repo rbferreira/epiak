@@ -214,6 +214,10 @@ func TestKnowledgeDiscardMany(t *testing.T) {
 		t.Errorf("status=all %v", r.body)
 	}
 	e.expect(admin.do("GET", "/knowledge?status=nope", nil), 400, "invalid_input")
+	e.expect(admin.do("GET", "/knowledge?words=some", nil), 400, "invalid_choice")
+	if n := len(admin.do("GET", "/knowledge?status=all&words=any&q=nowhere", nil).body["entries"].([]any)); n != 0 {
+		t.Errorf("words=any found %d", n)
+	}
 
 	body := map[string]any{"ids": []any{ids[0], ids[1], kept.body["id"], 9999}}
 	e.expect(vera.do("POST", "/knowledge/discard", body), 403, "forbidden")

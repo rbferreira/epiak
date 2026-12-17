@@ -572,7 +572,14 @@ func (a *API) deleteCheck(w http.ResponseWriter, r *http.Request, p auth.Princip
 
 func (a *API) listIncidents(w http.ResponseWriter, r *http.Request, _ auth.Principal) error {
 	q := r.URL.Query()
-	f := incident.Filter{State: q.Get("state"), Object: q.Get("object")}
+	f := incident.Filter{State: q.Get("state"), Object: q.Get("object"), Host: q.Get("host")}
+	if f.Host != "" && a.Engine != nil {
+		for _, n := range a.Engine.Graph() {
+			if n.Host == f.Host {
+				f.On = append(f.On, n.Key)
+			}
+		}
+	}
 	switch f.State {
 	case "", "open", "resolved", "all":
 	default:

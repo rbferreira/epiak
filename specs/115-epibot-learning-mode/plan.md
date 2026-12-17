@@ -141,3 +141,13 @@ with it**, 1.7 consultations an answer against 0.9, and no question that was rig
 does not prove: the notes (`evals-notes.json`) are four that `qwen4-max` wrote in a real study of that demo,
 put there by hand; the five questions gained are about them; and it is one run. `-learn` has the model study
 first, and refuses a round whose study wrote nothing: `qwen3.7-max` writes no note.
+
+## The four it missed both ways (#464)
+
+Asked again on 17 December 2026 with `qwen4-max`, the model of the maintainer's installation, two runs each and
+no notebook: 6 of 8, 25 consultations. The container killed for lack of memory was missed both times, and the
+start order was answered from the list of hosts, without the runbook, which a search in Portuguese did not
+find: the grading by patterns had let it pass. With a host's incidents bringing those of everything on it,
+the times on `list_incidents` and a search that falls back to any of the words: **8 of 8, 16 consultations**,
+and the start order comes from the runbook. Eight conversations on a demo are not the twenty questions: those
+were not asked again.

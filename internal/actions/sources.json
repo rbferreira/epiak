@@ -1230,7 +1230,8 @@
    "q",
    "status",
    "subject",
-   "type"
+   "type",
+   "words"
   ]
  },
  {
@@ -2092,6 +2093,7 @@
   "method": "GET",
   "path": "/incidents",
   "query": [
+   "host",
    "limit",
    "object",
    "since",

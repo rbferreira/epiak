@@ -193,7 +193,8 @@ Uma noite só muda o caderno; nenhum host, checagem ou ajuste é alterado. Uma n
 observação**: o Epibot só a usa nas conversas depois que ela aparece em três dias diferentes, ou depois
 que um operador confirma. Uma nota que diz ao leitor o que fazer é recusada.
 
-**Conversas › O que o Epibot sabe** lista as notas por assunto. Um operador pode confirmar, editar, fixar
+A tela do Epibot tem abas no topo: **Conversas**, **O que ele sabe**, **Noites** e, para operadores,
+**Propostas**. **O que ele sabe** lista as notas por assunto. Um operador pode confirmar, editar, fixar
 ou apagar qualquer uma, e escrever as suas. A nota que você escreveu, editou ou fixou é sua: nenhuma noite
 mexe nela. A aba **Noites** diz o que cada noite fez, ou por que não rodou, e pode desfazer a última que
 escreveu.
@@ -201,7 +202,7 @@ escreveu.
 **O que ele propõe.** Depois do estudo semanal, e de um que você pedir, o Epiak prepara o que arrumaria o
 Saber: os rascunhos da fila de revisão reescritos pela IA, até quarenta por vez, do mais antigo para o mais
 novo, e as notas cujos hosts ou checagens não existem mais, para arquivar. Cada grupo é um cartão em
-**Conversas › O que o Epibot sabe › Propostas**, com o antes e o depois de cada nota, uma marca ao lado,
+**Epibot › Propostas**, com o antes e o depois de cada nota, uma marca ao lado,
 **Aprovar** e **Recusar**. Qualquer operador decide, em até uma semana; nada muda até lá, e enquanto um
 cartão espera, outro do mesmo tipo não é feito. Uma resolução sem a correção nunca é reescrita: só quem
 resolveu sabe como foi.

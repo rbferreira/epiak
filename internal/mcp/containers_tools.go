@@ -36,7 +36,7 @@ const maxContainers = 200
 
 func listContainersTool() Tool {
 	return Tool{Name: "list_containers", Method: "GET", Path: "/containers",
-		Description: "The containers of the hosts running Docker or Podman: host, name, image, state (running, exited, restarting, gone...), health, Compose project and the open incident, if there is one. view is attention (an open incident, unhealthy, or down and not asked to stop; the default), running, stopped or all; host narrows to one host; q matches the name, image or Compose project. Never labels, ports, ids or environment.",
+		Description: "The containers of the hosts running Docker or Podman: host, name, image, state (running, exited, restarting, gone...), health, Compose project and the open incident, if there is one. view is attention (an open incident, unhealthy, or down and not asked to stop; the default), running, stopped or all; host narrows to one host; q matches the name, image or Compose project. This is how they are now: one that died and came back, from lack of memory or in a loop of restarts, is in list_incidents, with its host and state all. Never labels, ports, ids or environment.",
 		Args: []Arg{{Name: "view", Type: "string", Enum: containerViews, Description: "attention (default), running, stopped or all"},
 			{Name: "host", Type: "string", Description: "a host's name"},
 			{Name: "q", Type: "string", Description: "words to look for in the name, image or Compose project"}},

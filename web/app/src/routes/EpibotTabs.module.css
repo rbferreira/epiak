@@ -1,0 +1,10 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* As the tabs of Insights: wider than a phone, they scroll inside their own strip, never the page,
+   and the strip's right edge fades into a gap so a cut tab reads as "more this way". */
+.tabs { max-width: 640px; min-width: 0; overflow-x: auto; }
+@media (max-width: 640px) {
+  .tabs { max-width: none; padding-right: 28px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+  .tabs > [role="radiogroup"] { width: max-content; }
+}

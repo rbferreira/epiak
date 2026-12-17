@@ -186,14 +186,15 @@ thing a night changes is the notebook; no host, check or setting is touched. A n
 Epibot uses it in conversations only after its evidence falls on three different days, or after an
 operator confirms it. A note that tells the reader what to do is refused.
 
-**Conversations › What Epibot knows** lists the notes by subject. An operator can confirm, edit, pin or
+Epibot's place has tabs at the top: **Conversations**, **What it knows**, **Nights** and, for operators,
+**Proposals**. **What it knows** lists the notes by subject. An operator can confirm, edit, pin or
 delete any of them, and write one. A note you wrote, edited or pinned is yours: no night changes it. The
 **Nights** tab says what each night did, or why it did not run, and can undo the last one that wrote.
 
 **What it proposes.** After the weekly study, and after one you ask for, Epiak prepares what would tidy the
 knowledge base: the drafts of the review queue rewritten by the AI, up to forty at a time, oldest first,
-and the entries whose every host or check is gone, to archive. Each is one card under **Conversations ›
-What Epibot knows › Proposals**, with each entry before and after, a tick beside it, **Approve** and
+and the entries whose every host or check is gone, to archive. Each is one card under **Epibot ›
+Proposals**, with each entry before and after, a tick beside it, **Approve** and
 **Decline**. Any operator decides, within a week; nothing changes until then, and while a card waits no
 other of its kind is made. A resolution without its fix is never rewritten: only who fixed it knows how.
 

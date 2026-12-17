@@ -8,8 +8,6 @@ import { useTranslation } from "react-i18next";
 import { Link, NavLink, useLocation, useNavigate, useParams } from "react-router";
 import { useAgent, type AgentInfo, type Conversation, type ConversationView } from "../api/agent";
 import { ApiError, del, get, post } from "../api/client";
-import { listProposals, proposalsQueryKey } from "../api/learning";
-import { can, useMe } from "../api/session";
 import { BackLink } from "../components/BackLink";
 import { Empty } from "../components/Empty";
 import { Icon } from "../components/Icon";
@@ -19,6 +17,7 @@ import { useNow } from "../components/useNow";
 import { Confirm } from "../forms/Confirm";
 import { Turns } from "./AgentTurn";
 import { canSend, doingText, groupConversations, mayText, subjectOf, tokensOf, turnsOf } from "./agentModel";
+import { EpibotTabs } from "./EpibotTabs";
 import NotFound from "./NotFound";
 import s from "./Agent.module.css";
 
@@ -114,8 +113,6 @@ function Chat({ info, id }: { info: AgentInfo; id: number | null }) {
       if (e instanceof ApiError && e.code === "conversation_busy") void qc.invalidateQueries({ queryKey: ["conversation", id] });
     },
   });
-  const operator = can(useMe().data, "operator");
-  const proposals = useQuery({ queryKey: proposalsQueryKey, queryFn: listProposals, enabled: operator }).data?.waiting ?? 0;
   const decide = useMutation({
     mutationFn: ({ seq, what }: { seq: number; what: "approve" | "reject" }) => post(`/conversations/${id}/proposals/${seq}/${what}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["conversation", id] }),
@@ -156,19 +153,12 @@ function Chat({ info, id }: { info: AgentInfo; id: number | null }) {
 
   return (
     <div className={s.page}>
+      <EpibotTabs tab="conversations" />
       <div className={s.chat} data-view={inTalk ? "talk" : "list"}>
         <nav className={s.convs} aria-label={t("agent.list")}>
           <Link to="/conversations?new=1" className={`${s.secondary} ${s.new}`}>
             {t("agent.new")}
           </Link>
-          <Link to="/conversations/notes" className={`${s.quiet} ${s.new}`}>
-            {t("learning.title", { name })}
-          </Link>
-          {proposals > 0 && (
-            <Link to="/conversations/proposals" className={`${s.quiet} ${s.new}`}>
-              {t("learning.proposals_waiting", { count: proposals })}
-            </Link>
-          )}
           {groups.map((g) => (
             <div key={g.key}>
               <h2>{t("agent.group_" + g.key)}</h2>

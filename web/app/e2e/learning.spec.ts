@@ -254,12 +254,17 @@ test("notes tab, nights tab, and settings section work end to end", async ({ pag
   await learningApi(page);
   await login(page, "/conversations");
 
-  // Reached from Conversations under New conversation.
-  await page.getByRole("link", { name: "What Epibot knows" }).click();
+  // The tabs are first on the conversation screen, and lead back to it.
+  await page.getByRole("radio", { name: "What it knows" }).click();
   await expect(page).toHaveURL(/\/conversations\/notes$/);
   await expect(page.getByRole("heading", { level: 1, name: "What Epibot knows" })).toBeVisible();
   await expect(page.getByText(/studies every night/)).toBeVisible();
   await expect(page.getByText("Tentative", { exact: true }).first()).toBeVisible();
+
+  await page.getByRole("radio", { name: "Conversations" }).click();
+  await expect(page.getByRole("link", { name: "New conversation" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("radio", { name: "What it knows" })).toBeChecked();
 
   // Folded sources open and link to /incidents/15 and /knowledge/3.
   await page.getByText("2 sources").click();
@@ -302,13 +307,14 @@ test("both tabs and Settings › AI pass axe and fit 390 px in light and dark th
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page, "/conversations/notes");
 
-  const paths = ["/conversations/notes", "/conversations/nights", "/conversations/proposals", "/settings/ai"];
+  const paths = ["/conversations", "/conversations?new=1", "/conversations/notes", "/conversations/nights", "/conversations/proposals", "/settings/ai"];
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     for (const path of paths) {
       await page.goto(srv.url + path);
       await page.waitForTimeout(300);
       expect(await overflow(page), `${scheme} ${path}`).toBeLessThanOrEqual(0);
+      if (path.startsWith("/conversations")) await expect(page.getByRole("radio", { checked: true }).first(), path).toBeInViewport({ ratio: 1 });
       await noSeriousViolations(page, `${scheme} ${path}`);
     }
   }

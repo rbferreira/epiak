@@ -193,3 +193,29 @@ func TestSearchRanking(t *testing.T) {
 		t.Errorf("equal matches must go newest first: %v (old %d, new %d, title %d)", got, twinOld, twinNew, inTitle)
 	}
 }
+
+// Any word is enough when asked so: a question in one language finds the entry in another by the
+// words it carries in both, and words that say nothing find nothing (#464).
+func TestSearchAnyWord(t *testing.T) {
+	s, _ := newStore(t)
+	in := resolutionIn()
+	in.Type, in.Title, in.Body, in.Fields = Note, "Start order after a power cut", "dns1 first", nil
+	e, err := s.Create(ctx, alex, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		filter Filter
+		want   int
+	}{
+		{Filter{Query: "ordem ligar order power"}, 0},
+		{Filter{Query: "ordem ligar order power", AnyWord: true}, 1},
+		{Filter{Query: "ordem ligar", AnyWord: true}, 0},
+		{Filter{Query: "que para the", AnyWord: true}, 0},
+	} {
+		p, err := s.Search(ctx, c.filter)
+		if err != nil || len(p.Entries) != c.want || p.Total != c.want || (c.want == 1 && p.Entries[0].ID != e.ID) {
+			t.Errorf("%+v: %+v %v", c.filter, p, err)
+		}
+	}
+}
