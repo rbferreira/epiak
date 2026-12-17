@@ -2534,6 +2534,10 @@
   "path": "/plans/{id}/stop"
  },
  {
+  "method": "POST",
+  "path": "/plans/{id}/undo"
+ },
+ {
   "method": "GET",
   "path": "/plugins"
  },

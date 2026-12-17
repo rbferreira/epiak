@@ -522,9 +522,6 @@
   "title": "max length 200",
   "type": "one of resolution, runbook, known_issue, postmortem, note"
  },
- "POST /knowledge/discard": {
-  "ids": "list of integer; at most 200"
- },
  "POST /knowledge/{id}/confirm": {
   "body": "max length 20000",
   "fields": "an object of text by the type's fields: resolution {symptom, cause, fix}, runbook {when, steps, url}, known_issue {symptom, workaround, until}, postmortem {summary, impact, cause, fix, follow_ups}, note {}",

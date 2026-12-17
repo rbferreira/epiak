@@ -1075,6 +1075,7 @@
   "agent_summary_plan": "A plan, on its card.",
   "plan_decided": "This plan was already decided.",
   "plan_expired": "This plan waited without an answer and expired. Ask the agent for it again.",
+  "plan_not_undoable": "This can no longer be undone: an hour went by, or it was undone already.",
   "plan_not_running": "This plan is not running.",
   "plan_secret_missing": "Fill in this field before approving.",
   "plan_refused": "Epiak will not run this plan as it is.",

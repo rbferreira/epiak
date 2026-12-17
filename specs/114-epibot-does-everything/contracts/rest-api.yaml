@@ -44,3 +44,11 @@ paths:
         "403": { description: "session_required, panel_read_only" }
         "404": { description: not_found }
         "409": { description: plan_not_running }
+  /plans/{id}/undo:
+    post:
+      summary: Put back what a plan changed of the person's own (a saved view, a pinned chart), within an hour and once; undo on the plan says when it can be
+      responses:
+        "204": { description: Put back }
+        "403": { description: "session_required, panel_read_only" }
+        "404": { description: not_found }
+        "409": { description: "plan_not_undoable, plan_refused (what was changed was changed again since)" }

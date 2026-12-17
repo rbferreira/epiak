@@ -213,3 +213,76 @@ func TestEveryEditChangesOnlyWhatItSays(t *testing.T) {
 		})
 	}
 }
+
+// FR-007: a person's own things change without asking, and can be put back for an hour, once.
+func TestUndoPutsBackAPersonsOwnThings(t *testing.T) {
+	e := newEnv(t, newPassword)
+	a := adminClient(e)
+	e.agent.turn(true, nil)
+	me := e.planPersonOfClient(a)
+	conv := e.conversationOf(a)
+	e.expect(a.do("POST", "/hosts", map[string]any{"name": "web1", "address": "192.0.2.10"}), 201, "")
+	views := func() string {
+		var out []string
+		for _, v := range a.do("GET", "/me/views", nil).list {
+			m := v.(map[string]any)
+			out = append(out, fmt.Sprintf("%v|%v|%v", m["name"], m["search"], m["label"]))
+		}
+		return strings.Join(out, " ")
+	}
+	run := func(action string, args map[string]any) int64 {
+		t.Helper()
+		pl := e.build(me, conv, plans.Ask{Action: action, Args: args})
+		if err := e.api.Plans.Start(context.Background(), me, pl.ID); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.waitPlan(me, pl.ID); got.Items[0].State != plans.Done {
+			t.Fatalf("%s: %s %+v", action, got.Items[0].State, got.Items[0].Detail)
+		}
+		return pl.ID
+	}
+	undo := func(id int64) resp { return a.do("POST", fmt.Sprintf("/plans/%d/undo", id), nil) }
+
+	made := run("POST /me/views", map[string]any{"name": "prod", "search": "web", "label": "role=web"})
+	if r := a.do("GET", fmt.Sprintf("/plans/%d", made), nil); r.body["undo"] != true {
+		t.Errorf("the plan does not offer it: %s", r.raw)
+	}
+	other := e.as("viewer")
+	e.expect(other.do("POST", fmt.Sprintf("/plans/%d/undo", made), nil), 404, "not_found")
+	e.expect(undo(made), 204, "")
+	if got := views(); got != "" {
+		t.Errorf("created and undone: %q", got)
+	}
+	e.expect(undo(made), 409, "plan_not_undoable") // once
+	if r := a.do("GET", fmt.Sprintf("/plans/%d", made), nil); r.body["undo"] != nil || r.body["detail"].(map[string]any)["code"] != "undone" {
+		t.Errorf("after it was undone: %s", r.raw)
+	}
+
+	id := a.do("POST", "/me/views", map[string]any{"name": "prod", "search": "web", "label": "role=web"}).body["id"]
+	renamed := run("PATCH /me/views/{id}", map[string]any{"id": id, "name": "production"})
+	e.expect(undo(renamed), 204, "")
+	if got := views(); got != "prod|web|role=web" {
+		t.Errorf("renamed and undone: %q", got)
+	}
+	gone := run("DELETE /me/views/{id}", map[string]any{"id": id})
+	if got := views(); got != "" {
+		t.Fatalf("not deleted: %q", got)
+	}
+	e.expect(undo(gone), 204, "")
+	if got := views(); got != "prod|web|role=web" {
+		t.Errorf("deleted and undone: %q", got)
+	}
+
+	chart := run("POST /me/charts", map[string]any{"title": "memory", "kind": "host", "host": "web1", "chart": "memory", "period": "24h"})
+	e.clock.Advance(plans.UndoLife)
+	e.expect(undo(chart), 409, "plan_not_undoable") // too late
+
+	taken := run("PATCH /me/views/{id}", map[string]any{"id": a.do("GET", "/me/views", nil).list[0].(map[string]any)["id"], "name": "x"})
+	e.expect(a.do("POST", "/me/views", map[string]any{"name": "prod", "search": "y"}), 201, "")
+	if r := undo(taken); r.status != 409 || r.body["code"] != "plan_refused" { // its old name is taken now
+		t.Errorf("%d %s", r.status, r.raw)
+	}
+	if r := a.do("GET", fmt.Sprintf("/plans/%d", taken), nil); r.body["undo"] != true {
+		t.Errorf("a refused undo may be tried again: %s", r.raw)
+	}
+}

@@ -375,6 +375,9 @@ func (s *Service) runItem(ctx context.Context, p Person, pl Plan, it Item, secre
 	if state == Done && a.MakesSecret { // for the person's one reading, and nowhere else
 		s.keepMade(pl.ID, p.ID, it.N, answer)
 	}
+	if state == Done && a.Risk == actions.Own {
+		return state, detail, putBack(a, it, obj, answer)
+	}
 	if state != Done || pl.Action != knowledgeRewrite || len(answer) > maxAnswer { // only what a pair takes up
 		answer = nil
 	}

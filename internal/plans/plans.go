@@ -188,6 +188,7 @@ type Plan struct {
 	DecidedBy      string       `json:"decided_by,omitempty"`
 	DecidedIn      string       `json:"decided_in,omitempty"`
 	Items          []Item       `json:"items"`
+	Undo           bool         `json:"undo,omitempty"` // it can be put back now, for a screen
 
 	userID int64 // 0: the learning mode's
 }

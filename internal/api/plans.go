@@ -40,6 +40,7 @@ func (a *API) registerPlans() {
 	a.handle("GET", "/plans/{id}", acc, a.getPlan)
 	a.handle("POST", "/plans/{id}/decide", acc, a.decidePlan)
 	a.handle("POST", "/plans/{id}/stop", acc, a.stopPlan)
+	a.handle("POST", "/plans/{id}/undo", acc, a.undoPlan)
 }
 
 // planPerson is a person as plans knows them: the role is the account's.
@@ -69,7 +70,7 @@ func (a *API) getPlan(w http.ResponseWriter, r *http.Request, p auth.Principal) 
 			pl.Items[i].Made = made[pl.Items[i].N]
 		}
 	}
-	pl.Says = actions.Sentence(pl.Action, a.language(r))
+	pl.Says, pl.Undo = actions.Sentence(pl.Action, a.language(r)), a.Plans.Undoable(pl)
 	if pl.State != plans.Waiting { // the card shows them to be approved; asked again at every item, a long queue's weigh a megabyte
 		for i := range pl.Items {
 			pl.Items[i].Changes = []plans.Change{}
@@ -135,6 +136,19 @@ func (a *API) stopPlan(w http.ResponseWriter, r *http.Request, p auth.Principal)
 	return nil
 }
 
+// undoPlan puts back a person's own things a plan changed, within the hour (FR-007).
+func (a *API) undoPlan(w http.ResponseWriter, r *http.Request, p auth.Principal) error {
+	id, err := a.planID(r)
+	if err != nil {
+		return err
+	}
+	if err := a.Plans.Undo(r.Context(), planPerson(p.User), id); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
 // actionRoute is the key of the access table for a catalogue action ("POST /users").
 func actionRoute(action string) string {
 	method, path, _ := strings.Cut(action, " ")
@@ -153,6 +167,8 @@ func planError(err error) (error, bool) {
 		return server.Errorf(http.StatusConflict, "plan_expired", nil), true
 	case errors.Is(err, plans.ErrNotRunning):
 		return server.Errorf(http.StatusConflict, "plan_not_running", nil), true
+	case errors.Is(err, plans.ErrNotUndoable):
+		return server.Errorf(http.StatusConflict, "plan_not_undoable", nil), true
 	case errors.Is(err, plans.ErrInterfaceOnly), errors.Is(err, plans.ErrNeedsApproval):
 		return server.Errorf(http.StatusConflict, "plan_decided", nil), true
 	case errors.Is(err, plans.ErrSecretMissing):

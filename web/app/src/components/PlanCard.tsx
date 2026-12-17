@@ -6,7 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { ApiError } from "../api/client";
-import { decidePlan, getPlan, planQueryKey, stopPlan, type Plan, type PlanChange, type PlanItem, type PlanState } from "../api/plans";
+import { decidePlan, getPlan, planQueryKey, stopPlan, undoPlan, type Plan, type PlanChange, type PlanItem, type PlanState } from "../api/plans";
 import { CopyText } from "./CopyText";
 import { Mark, type MarkTone } from "./Mark";
 import { When } from "./When";
@@ -117,6 +117,7 @@ export function PlanCard({ id, onSettled }: PlanCardProps) {
   const [deciding, setDeciding] = useState<"approve" | "decline" | null>(null);
   const [stopping, setStopping] = useState(false);
   const [stopSent, setStopSent] = useState(false);
+  const [undoing, setUndoing] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [conflictNote, setConflictNote] = useState<string | null>(null);
 
@@ -271,6 +272,19 @@ export function PlanCard({ id, onSettled }: PlanCardProps) {
       }
     } finally {
       setDeciding(null);
+    }
+  };
+
+  const requestUndo = async () => {
+    setUndoing(true);
+    setActionError(null);
+    try {
+      await undoPlan(id);
+    } catch (e) {
+      setActionError(e instanceof ApiError ? e.message : t("common.network_error"));
+    } finally {
+      await qc.invalidateQueries({ queryKey: planQueryKey(id) });
+      setUndoing(false);
     }
   };
 
@@ -544,6 +558,18 @@ export function PlanCard({ id, onSettled }: PlanCardProps) {
       )}
 
       {ENDED.has(plan.state) && <EndedBody plan={plan} keptMade={keptMade} t={t} />}
+      {plan.undo && (
+        <div className={s.buttons}>
+          <button type="button" className={s.secondary} disabled={undoing} aria-busy={undoing} onClick={() => void requestUndo()}>
+            {t(undoing ? "plan.undoing" : "plan.undo")}
+          </button>
+        </div>
+      )}
+      {ENDED.has(plan.state) && actionError && (
+        <p className={s.error} role="alert">
+          {actionError}
+        </p>
+      )}
     </section>
   );
 }

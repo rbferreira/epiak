@@ -4749,6 +4749,9 @@
   "plan.action.knowledge_create_one": "Criar {{count}} nota de conhecimento",
   "plan.action.knowledge_create_other": "Criar {{count}} notas de conhecimento",
   "plan.action.knowledge_create_zero": "Criar {{count}} notas de conhecimento",
+  "plan.action.knowledge_discard_one": "Descartar {{count}} rascunho",
+  "plan.action.knowledge_discard_other": "Descartar {{count}} rascunhos",
+  "plan.action.knowledge_discard_zero": "Descartar {{count}} rascunhos",
   "plan.action.knowledge_rewrite_one": "Reescrever {{count}} rascunho com IA",
   "plan.action.knowledge_rewrite_other": "Reescrever {{count}} rascunhos com IA",
   "plan.action.knowledge_rewrite_zero": "Reescrever {{count}} rascunhos com IA",
@@ -4850,6 +4853,7 @@
   "plan.detail.stopped_by": "Interrompido por {{person}}.",
   "plan.detail.stopped_by_generic": "Interrompido antes de terminar.",
   "plan.detail.store_failed": "Interrompido por um erro ao salvar o andamento.",
+  "plan.detail.undone": "Desfeito. Está tudo como era antes.",
   "plan.detail.unknown_outcome": "O servidor reiniciou enquanto isto rodava; confira o estado atual.",
   "plan.expired": "Expirou sem resposta. Nada mudou.",
   "plan.expires": "Expira",
@@ -5085,6 +5089,8 @@
   "plan.unchoosable_title_one": "Não pode ser escolhido ({{count}})",
   "plan.unchoosable_title_other": "Não podem ser escolhidos ({{count}})",
   "plan.unchoosable_title_zero": "Não podem ser escolhidos ({{count}})",
+  "plan.undo": "Desfazer",
+  "plan.undoing": "Desfazendo…",
   "plan.where.interface": "na interface",
   "plan.where.telegram": "no Telegram"
 }
