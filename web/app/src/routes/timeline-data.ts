@@ -63,6 +63,14 @@ export function afterName(e: TimelineEvent, t: Translate): string {
 // noted says the incident stood for something that happened, closed as noted: it did not "last".
 export const noted = (i: Pick<IncidentSnapshot, "resolution">) => i.resolution === "noted";
 
+// stateKey is an incident's state in one word: what came back was resolved, what only informs is a
+// notice, and the rest was closed.
+export function stateKey(i: { state: string; resolution?: string | null }): string {
+  if (i.state !== "resolved") return "incident.state." + i.state;
+  if (i.resolution === "noted") return "timeline24.noted";
+  return !i.resolution || i.resolution === "recovered" ? "incident.state.resolved" : "incident.state.closed";
+}
+
 // closedFor is how a closed incident ends in a list: how long it lasted, and why it closed when it
 // did not come back ("lasted 1 d · closed: the host was set to On demand"); something that happened
 // was only noted.

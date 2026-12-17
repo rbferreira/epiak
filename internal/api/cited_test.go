@@ -22,7 +22,7 @@ func TestCitedAnswerOnTheIncident(t *testing.T) {
 	a := adminClient(e)
 	enableAI(t, e, a, "probable_cause")
 	ctx := context.Background()
-	words := cause.Words{Catalog: e.api.Renderer.Catalog, Reason: e.api.Renderer.Reason}
+	words := cause.Words{Catalog: e.api.Renderer.Catalog, Reason: e.api.Renderer.Reason, Name: e.api.Renderer.Name}
 	e.api.Bundles.Cause = func(ctx context.Context, id int64, lang string) *knowledge.CauseSignal {
 		c, err := e.api.Causes.Get(ctx, id)
 		if err != nil {

@@ -173,7 +173,7 @@ func (d *Demo) seedAnswer(ctx context.Context, database *db.DB, inv *inventory.S
 	gitTaken := gitOpened.Add(min(9*time.Minute, sc.Now.Sub(gitOpened)/3))
 
 	causes := &cause.Store{DB: database, Clock: clock.NewFake(sc.Now)}
-	words := cause.Words{Catalog: k.catalog, Reason: k.renderer.Reason}
+	words := cause.Words{Catalog: k.catalog, Reason: k.renderer.Reason, Name: k.renderer.Name}
 	builder := &knowledge.Builder{Catalog: k.catalog, Reason: k.renderer.Reason, Name: k.renderer.Name,
 		Retriever: &knowledge.Retriever{Store: &knowledge.Store{DB: database, Clock: clock.NewFake(sc.Now)}, Graph: k.graph,
 			Labels: func(ctx context.Context, host string) (map[string]string, error) {

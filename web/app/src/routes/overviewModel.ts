@@ -6,22 +6,26 @@
 // so it is tested without a browser.
 import type { Forecast } from "./forecast-data";
 import type { IncidentSummary, OverviewRow } from "./overview-data";
+import { noted, titleOf } from "./timeline-data";
 
-// A resolved incident, as the incident list sends it.
+// An incident that ended, as the incident list sends it.
 export interface ResolvedIncident {
   id: number;
   root_name: string;
   resolved_at: string | null;
+  resolution?: string | null;
+  title?: string;
+  closing?: string;
 }
 
-// lastResolved is the incident that was resolved most recently, with its end.
-export function lastResolved(list: ResolvedIncident[]): { id: number; name: string; at: string } | null {
-  let best: { id: number; name: string; at: string } | null = null;
-  for (const i of list) {
-    if (!i.resolved_at) continue;
-    if (!best || Date.parse(i.resolved_at) > Date.parse(best.at)) best = { id: i.id, name: i.root_name, at: i.resolved_at };
-  }
-  return best;
+// lastEnded is the incident that ended most recently, in the sentence that says how it ended. What
+// only informs (noted) or went into another incident ended nothing: it is there, by its title, only
+// when there is nothing else.
+export function lastEnded(list: ResolvedIncident[]): { id: number; says: string; at: string } | null {
+  const ended = list.flatMap((i) => (i.resolved_at ? [{ ...i, resolved_at: i.resolved_at }] : [])).sort((a, b) => Date.parse(b.resolved_at) - Date.parse(a.resolved_at));
+  const real = ended.find((i) => !noted(i) && i.resolution !== "merged");
+  const last = real ?? ended[0];
+  return last ? { id: last.id, says: (real && last.closing) || titleOf(last), at: last.resolved_at } : null;
 }
 
 // nearestForecast is the one that crosses its limit first, if any forecast exists.

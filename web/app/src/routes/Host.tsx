@@ -52,6 +52,7 @@ import { PackageChoice } from "./PackageChoice";
 import { noPackageKind } from "./host-package";
 import { fetchTemperature } from "./host-temperature";
 import f from "./Form.module.css";
+import { stateKey } from "./timeline-data";
 import s from "./Host.module.css";
 
 interface HostView {
@@ -110,6 +111,7 @@ interface IncidentRow {
   reason: string;
   opened_at: string;
   resolved_at: string | null;
+  resolution?: string | null;
 }
 
 interface Action {
@@ -548,7 +550,7 @@ export default function Host() {
                     </Link>
                     {sub && <span className={s.incReason}>{sub}</span>}
                   </span>
-                  <span className={s.incState}>{t("incident.state." + i.state)}</span>
+                  <span className={s.incState}>{t(stateKey(i))}</span>
                   <When at={i.opened_at} now={now} since />
                 </li>
               );

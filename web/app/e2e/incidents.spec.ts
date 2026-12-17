@@ -78,17 +78,17 @@ test("opens on Open with its count, and each counter is a view the address and t
   await expect(counter(page, "Open")).toHaveText(new RegExp(`^Open\\s*${open.length}\\s*1 high · 1 medium$`));
   // Its number and rule are in the colour of the worst severity open.
   await expect(counter(page, "Open")).toHaveAttribute("data-alert", "high");
-  await expect(counter(page, "Resolved")).toHaveText(/^Resolved\s*1\s*in the last 7 days$/);
+  await expect(counter(page, "Closed")).toHaveText(/^Closed\s*1\s*in the last 7 days$/);
   await expect(counter(page, "All")).toHaveText(new RegExp(`^All\\s*${open.length + 1}\\D`));
   await expect(cards(page, "Open")).toHaveCount(open.length);
   // The period is offered only where resolved incidents are shown.
   await expect(page.getByRole("button", { name: "Last 7 days", exact: true })).toHaveCount(0);
 
-  await counter(page, "Resolved").click();
+  await counter(page, "Closed").click();
   await expect(page).toHaveURL(/[?&]view=resolved/);
-  await expect(counter(page, "Resolved")).toHaveAttribute("aria-pressed", "true");
-  await expect(resolvedRows(page, "Resolved")).toHaveCount(1);
-  await expect(resolvedRows(page, "Resolved")).toContainText("gamma");
+  await expect(counter(page, "Closed")).toHaveAttribute("aria-pressed", "true");
+  await expect(resolvedRows(page, "Closed")).toHaveCount(1);
+  await expect(resolvedRows(page, "Closed")).toContainText("gamma");
   await expect(page.getByRole("button", { name: "Last 7 days", exact: true })).toBeVisible();
 
   await page.goBack();
@@ -117,7 +117,7 @@ test("All shows the open and the resolved in two groups with their counts", asyn
   await expect(counter(page, "All")).toHaveAttribute("aria-pressed", "true");
   const all = page.getByRole("region", { name: "All", exact: true });
   await expect(all.getByRole("heading", { name: /^Open\s+2$/ })).toBeVisible();
-  await expect(all.getByRole("heading", { name: /^Resolved in the last 7 days\s+1$/ })).toBeVisible();
+  await expect(all.getByRole("heading", { name: /^Closed in the last 7 days\s+1$/ })).toBeVisible();
   await expect(cards(page, "All")).toHaveCount(2);
   await expect(resolvedRows(page, "All")).toHaveCount(1);
   // The open group comes first.
@@ -140,11 +140,11 @@ test("the Timeline keeps its cards; the counters stay, and one goes back to the 
   await expect(page).toHaveURL(/view=timeline/);
   await expect(page.locator("li[data-side]").first()).toBeVisible();
   await expect(views(page).locator('[aria-pressed="true"]')).toHaveCount(0);
-  await expect(counter(page, "Resolved")).toHaveText(/^Resolved\s*1\D/);
-  await counter(page, "Resolved").click();
+  await expect(counter(page, "Closed")).toHaveText(/^Closed\s*1\D/);
+  await counter(page, "Closed").click();
   await expect(page).toHaveURL(/view=resolved/);
   await expect(page.locator("li[data-side]")).toHaveCount(0);
-  await expect(resolvedRows(page, "Resolved")).toHaveCount(1);
+  await expect(resolvedRows(page, "Closed")).toHaveCount(1);
 });
 
 test("at 390 px nothing scrolls sideways, in any view", async ({ page }) => {

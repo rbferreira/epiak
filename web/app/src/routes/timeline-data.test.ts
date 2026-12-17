@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { afterName, byDay, closedFor, lineName, titleOf, duration, groupEvents, lastDay, periodEvents, withNewDevices, type IncidentSnapshot } from "./timeline-data";
+import { afterName, byDay, closedFor, lineName, titleOf, duration, groupEvents, lastDay, periodEvents, stateKey, withNewDevices, type IncidentSnapshot } from "./timeline-data";
 
 const base: IncidentSnapshot = {
   id: 1,
@@ -261,5 +261,19 @@ describe("timeline sentence pieces", () => {
         if (k.startsWith("timeline24.container_")) expect([k, /^[\s,.;:·]/.test(v)]).toEqual([k, false]);
       }
     }
+  });
+});
+
+// Only what came back was resolved (#457).
+describe("stateKey", () => {
+  it("tells what was resolved from what was closed and from a notice", () => {
+    const of = (state: string, resolution?: string | null) => stateKey({ state, resolution });
+    expect([of("open"), of("resolved", "recovered"), of("resolved", null), of("resolved", "on_demand"), of("resolved", "noted")]).toEqual([
+      "incident.state.open",
+      "incident.state.resolved",
+      "incident.state.resolved",
+      "incident.state.closed",
+      "timeline24.noted",
+    ]);
   });
 });

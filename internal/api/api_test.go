@@ -218,7 +218,7 @@ func newEnv(t testing.TB, adminPassword string) *env {
 		States: func() map[string]incident.ObjectState { return eng.Objects(clk.Now()) }}
 	// Spec 010 parts.
 	a.Causes = &cause.Store{DB: d, Clock: clk}
-	a.CauseWords = cause.Words{Catalog: cat, Reason: rend.Reason}
+	a.CauseWords = cause.Words{Catalog: cat, Reason: rend.Reason, Name: rend.Name}
 	fake := aitest.New()
 	fakeSrv := aitest.Start(fake)
 	t.Cleanup(fakeSrv.Close)

@@ -7,6 +7,19 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-17
+
+### Fixed
+
+- **A menu opens over the whole screen in the glass looks.** On Availability, Insights and Epiak from the
+  inside, the panel below covered half of the period menu. (#456)
+- **What only informs is not said to be resolved.** The overview said that a container "was updated to a new
+  image was resolved": its last incident is now told in the sentence of how it ended, and notices are left
+  out of it. A host's and a check's page call a notice a notice, and the Resolved tab of the incidents is
+  called Closed, since it also holds what was closed without coming back. (#457)
+- **A probable cause never shows an internal code.** When the cause was another incident of a threshold, its
+  sentence began with a code; it now quotes that incident's title. (#457)
+
 ## [0.3.2] - 2026-12-17
 
 ### Added
@@ -801,6 +814,7 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
 [Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.9...HEAD
+[0.3.3]: https://github.com/rbferreira/epiak/releases/tag/v0.3.3
 [0.3.2]: https://github.com/rbferreira/epiak/releases/tag/v0.3.2
 [0.3.1]: https://github.com/rbferreira/epiak/releases/tag/v0.3.1
 [0.3.0]: https://github.com/rbferreira/epiak/releases/tag/v0.3.0

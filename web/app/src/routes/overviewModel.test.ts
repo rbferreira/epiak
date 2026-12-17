@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { Forecast } from "./forecast-data";
-import { alertAction, checkCounter, lastResolved, nearestForecast, severitySplit, watched } from "./overviewModel";
+import { alertAction, checkCounter, lastEnded, nearestForecast, severitySplit, watched } from "./overviewModel";
 
 const fc = (host: string, crosses_at: string): Forecast => ({
   host,
@@ -17,18 +17,24 @@ const fc = (host: string, crosses_at: string): Forecast => ({
   computed_at: "2026-11-29T00:00:00Z",
 });
 
-describe("lastResolved", () => {
-  it("is the one resolved last, not the one opened last", () => {
-    const got = lastResolved([
+describe("lastEnded", () => {
+  const image = { id: 12, root_name: "@image", title: "The container obsnew on the host flow was updated to a new image", closing: "Only an informative record", resolution: "noted", resolved_at: "2026-11-27T10:00:00Z" };
+  it("is the one that ended last, not the one opened last, in the sentence of how it ended", () => {
+    const got = lastEnded([
       { id: 9, root_name: "a", resolved_at: "2026-11-20T10:00:00Z" },
-      { id: 4, root_name: "b", resolved_at: "2026-11-25T10:00:00Z" },
+      { id: 4, root_name: "b", title: "The host b is down", closing: "The host b answers again", resolution: "recovered", resolved_at: "2026-11-25T10:00:00Z" },
       { id: 11, root_name: "c", resolved_at: null },
+      { id: 13, root_name: "d", resolution: "merged", resolved_at: "2026-11-26T10:00:00Z" },
+      image,
     ]);
-    expect(got).toEqual({ id: 4, name: "b", at: "2026-11-25T10:00:00Z" });
+    expect(got).toEqual({ id: 4, says: "The host b answers again", at: "2026-11-25T10:00:00Z" });
   });
-  it("is nothing when none was resolved", () => {
-    expect(lastResolved([])).toBeNull();
-    expect(lastResolved([{ id: 1, root_name: "a", resolved_at: null }])).toBeNull();
+  it("says what happened, and not that it was resolved, when there are only notices", () => {
+    expect(lastEnded([image])).toEqual({ id: 12, says: image.title, at: image.resolved_at });
+  });
+  it("is nothing when none ended", () => {
+    expect(lastEnded([])).toBeNull();
+    expect(lastEnded([{ id: 1, root_name: "a", resolved_at: null }])).toBeNull();
   });
 });
 

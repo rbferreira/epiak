@@ -492,6 +492,10 @@ body::before {
   pointer-events: none;
   background: var(--canvas-image);
 }
+/* A glass surface is a layer of its own (backdrop-filter), so what opens inside one stays under the
+   next surface whatever its own z-index. While something floats (data-float), each layer it is in
+   goes above the ones beside it, and under the bars (30). No weight: a class's own z-index stands. */
+:where(main :has([data-float]:not([hidden]))) { z-index: 20; }
 /* The grid background, a device choice (Settings › Appearance), for Instrument: a glass look has
    its own canvas. */
 :root[data-grid="on"]:not([data-look^="glass"]) body {

@@ -807,7 +807,7 @@ function RowMenu({ name, to, host, admin, open, onOpen }: { name: string; to: st
         <Icon name="more" size={16} />
       </button>
       {shown.mounted && (
-        <ul className={c.menu} ref={list} data-motion="pop" data-state={shown.state}>
+        <ul className={c.menu} data-float ref={list} data-motion="pop" data-state={shown.state}>
           <li ref={glide.hover} className={`${g.follow} ${c.menuMark}`} aria-hidden="true" />
           <li>
             <Link to={to} onClick={() => onOpen(false)}>

@@ -485,7 +485,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 			}
 			return charts
 		}}
-	causeWords := cause.Words{Catalog: catalog, Reason: renderer.Reason}
+	causeWords := cause.Words{Catalog: catalog, Reason: renderer.Reason, Name: renderer.Name}
 	finder := newCauses(causeStore, causeFinder, causeWords, database, clk, log)
 	renderer.Cause = finder.text
 	var mon *monitoring
