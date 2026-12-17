@@ -33,7 +33,7 @@ API's permission, limits, validation and audit apply unchanged. "Needs" is the A
 | Tool | Input | Route | Needs |
 |---|---|---|---|
 | `get_status` | — | `GET /overview` | read |
-| `list_incidents` | `state?` (open, resolved, all), `object?`, `limit?` (≤200) | `GET /incidents` | read |
+| `list_incidents` | `state?` (open, resolved, all; all when a time is given), `object?` (a host's key brings everything on it, #464), `since?`, `until?`, `limit?` (≤200) | `GET /incidents` | read |
 | `get_incident` | `id` | `GET /incidents/{id}` | read |
 | `get_incident_context` | `id`, `format?` (json, markdown) | `GET /context/incidents/{id}` | read |
 | `list_hosts` | — | `GET /hosts` | read |
@@ -42,7 +42,7 @@ API's permission, limits, validation and audit apply unchanged. "Needs" is the A
 | `list_maintenance` | `object?` | `GET /maintenance`, narrowed to one object (spec 113) | read |
 | `query_metrics` | `query`, `time?` or `start`+`end`+`step` | `GET /prometheus/api/v1/query` or `GET /prometheus/api/v1/query_range` (the Prometheus API, mounted apart from `/api/v1`; ADR-0010 limits) | read |
 | `get_insights` | `from?`, `to?`, `label?` | `GET /insights` | read |
-| `search_knowledge` | `q`, `type?`, `subject?`, `limit?` (≤50) | `GET /knowledge` | read |
+| `search_knowledge` | `q` (every word; any word when no entry has all, #464), `type?`, `subject?`, `limit?` (≤50) | `GET /knowledge` | read |
 | `get_knowledge_entry` | `id` | `GET /knowledge/{id}` | read |
 | `create_knowledge_draft` | `type`, `title`, `body?`, `fields?`, `subjects`, `incidents?`, `model?` | `POST /knowledge` (always a draft for a token) | operate, read-write token |
 | `acknowledge_incident` | `id` | `POST /incidents/{id}/ack` | operate, read-write token |

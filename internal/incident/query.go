@@ -21,9 +21,13 @@ var ErrNotFound = errors.New("incident: not found")
 type Filter struct {
 	State  string // open (open and unstable), resolved, or all
 	Object string // root or impacted object key
-	Since  time.Time
-	Until  time.Time // incidents that opened before it; zero for no bound
-	Limit  int
+	// Host is a host's name: the incidents of the host itself and of everything on it. On are the
+	// keys of what is on it now; what is gone is known by the host its key or its coded name names.
+	Host  string
+	On    []string
+	Since time.Time
+	Until time.Time // incidents that opened before it; zero for no bound
+	Limit int
 	// ByResolved orders by when the incident ended, newest first, instead of by when it opened:
 	// the last incident to end is not always among the last to open.
 	ByResolved bool
@@ -114,6 +118,22 @@ func List(ctx context.Context, d *db.DB, f Filter) ([]Snapshot, error) {
 	if f.Object != "" {
 		q += ` AND (root = ? OR id IN (SELECT incident_id FROM incident_impacts WHERE object = ?))`
 		args = append(args, f.Object, f.Object)
+	}
+	if f.Host != "" {
+		key, container, on := "host:"+f.Host, "container:"+f.Host+"/", f.On
+		if on == nil {
+			on = []string{}
+		}
+		keys, err := json.Marshal(on)
+		if err != nil {
+			return nil, fmt.Errorf("incident: list: %w", err)
+		}
+		// "@linux_oom|web1|db" names its host between the first two bars.
+		q += ` AND (root = ? OR id IN (SELECT incident_id FROM incident_impacts WHERE object = ?)
+			OR root IN (SELECT value FROM json_each(?)) OR substr(root, 1, length(?)) = ?
+			OR (substr(root_name, 1, 1) = '@' AND instr(root_name, '|') > 0
+				AND substr(root_name || '|', instr(root_name, '|'), length(?) + 2) = '|' || ? || '|'))`
+		args = append(args, key, key, string(keys), container, container, f.Host, f.Host)
 	}
 	if !f.Since.IsZero() { // still open, or resolved after since
 		q += ` AND (resolved_at IS NULL OR resolved_at >= ?)`

@@ -61,6 +61,7 @@ func matchAny(text string) string {
 // Filter narrows a list of entries.
 type Filter struct {
 	Query   string
+	AnyWord bool // any word of Query is enough, best match first; without it every word must match
 	Type    string
 	Status  string // default confirmed; All lists every status
 	Subject string
@@ -119,10 +120,14 @@ func (s *Store) Search(ctx context.Context, f Filter) (Page, error) {
 		args = append(args, f.Subject)
 	}
 	cond := strings.Join(where, " AND ")
-	if m := matchAll(f.Query); m != "" {
+	match := matchAll
+	if f.AnyWord {
+		match = matchAny
+	}
+	if m := match(f.Query); m != "" {
 		return s.searchText(ctx, f, m, cond, args)
 	} else if strings.TrimSpace(f.Query) != "" {
-		return Page{Entries: []Entry{}}, nil // only signs: nothing can match
+		return Page{Entries: []Entry{}}, nil // only signs, or words that say nothing: nothing can match
 	}
 	order := "e.updated_at DESC, e.id DESC"
 	if f.Status == Draft {

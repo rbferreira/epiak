@@ -8,6 +8,18 @@ info:
     Anyone signed in reads the notes and the nights; an operator corrects them; an administrator sets the
     mode and studies now. Errors and authentication are as in specs 001 and 004. Times are UTC RFC 3339.
 paths:
+  /incidents:
+    get:
+      summary: The incidents, as in specs 002 and 083, of a host and everything on it (#464)
+      parameters:
+        - { name: host, in: query, schema: { type: string }, description: "a host's name: its own incidents, the ones that took it down, and those of its checks, containers and limits, gone or not. object=host:NAME keeps to the first two" }
+  /knowledge:
+    get:
+      summary: Entries, as in specs 009 and 084, by any of the words (#464)
+      parameters:
+        - { name: words, in: query, schema: { type: string, enum: [all, any], default: all }, description: "all: every word of q must match; any: one is enough, best match first, and words that say nothing (que, the) are left out" }
+      responses:
+        "400": { description: "invalid_choice: an unknown value of words" }
   /agent/notes:
     get:
       summary: The notes, by subject. state is tentative, settled (the default is both) or archived; subject narrows to one

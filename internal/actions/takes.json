@@ -87,6 +87,7 @@
   "package": "a host package's id, or none"
  },
  "GET /incidents": {
+  "host": "a host's name, not its key; the incidents of the host and of everything on it: its checks, containers and limits",
   "limit": "integer, minimum 1; maximum number of incidents returned. No upper bound shown",
   "object": "an object key (e.g. host:web1, check:42), not a display name; filters incidents to that object",
   "since": "RFC3339Nano timestamp, e.g. 2026-12-17T10:00:00Z; lower time bound of the incident list",
@@ -104,7 +105,8 @@
   "q": "max length 200; words; case and accents ignored",
   "status": "one of draft, confirmed, archived, all; all lists every status, newest first",
   "subject": "an exact subject",
-  "type": "one of resolution, runbook, known_issue, postmortem, note"
+  "type": "one of resolution, runbook, known_issue, postmortem, note",
+  "words": "all (every word of q must match; the default) or any (one is enough, best match first)"
  },
  "GET /knowledge/retrieve": {
   "incident": "an incident id",

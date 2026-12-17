@@ -56,14 +56,6 @@
   gap: 10px;
 }
 
-.tabs {
-  display: flex;
-}
-
-.tabs > div {
-  min-width: min(260px, 100%);
-}
-
 /* ---- Write-a-note form ---- */
 .composer {
   display: grid;

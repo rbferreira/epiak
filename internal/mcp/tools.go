@@ -179,12 +179,22 @@ var Tools = []Tool{
 			return c.get(ctx, "/health-score", nil)
 		}},
 	{Name: "list_incidents", Method: "GET", Path: "/incidents",
-		Description: "Incidents, newest first. state is open (the default), resolved or all; object narrows to one object key, such as host:web-01.",
+		Description: "Incidents, newest first. state is open (what is wrong now; the default), resolved or all: whatever is about the past, such as whether something ever failed, how often or for how long, needs all. object narrows to one object; a host's key, such as host:web-01, brings the incidents of everything on it too: its checks, containers and limits. since and until narrow to what was going on between two times, and then state is all by default: with a few minutes on each side of an incident and no object, they say what else failed with it.",
 		Args: []Arg{{Name: "state", Type: "string", Enum: []string{"open", "resolved", "all"}, Description: "which incidents"},
 			{Name: "object", Type: "string", Description: "an object key, such as host:web-01 or check:12"},
+			{Name: "since", Type: "string", Description: "RFC 3339: still going on at this time, or opened after it"},
+			{Name: "until", Type: "string", Description: "RFC 3339: opened before this time"},
 			{Name: "limit", Type: "integer", Description: "at most this many, up to 200"}},
 		Run: func(ctx context.Context, c *caller, a map[string]any) ([]byte, error) {
-			return c.get(ctx, "/incidents", values(a, "state", "object", "limit"))
+			q := values(a, "state", "object", "since", "until", "limit")
+			if host, ok := strings.CutPrefix(q.Get("object"), "host:"); ok && host != "" {
+				q.Del("object")
+				q.Set("host", host)
+			}
+			if q.Get("state") == "" && (q.Has("since") || q.Has("until")) {
+				q.Set("state", "all")
+			}
+			return c.get(ctx, "/incidents", q)
 		}},
 	{Name: "get_incident", Method: "GET", Path: "/incidents/{id}",
 		Description: "One incident: its timeline, what it impacted, who took it, the messages sent, its probable cause by the rules and, when a model wrote one, the model's answer with each claim's facts (probable_cause.model_answer), and whether a fix is being watched and held (watch). Read-only.",
@@ -298,8 +308,8 @@ var Tools = []Tool{
 			return c.get(ctx, "/guide/sections/"+url.PathEscape(id), nil)
 		}},
 	{Name: "search_knowledge", Method: "GET", Path: "/knowledge",
-		Description: "Search what the team knows: resolutions, runbooks, known issues, postmortems and notes. q is words; subject narrows to an object key.",
-		Args: []Arg{{Name: "q", Type: "string", Description: "words to look for"},
+		Description: "Search what the team knows: resolutions, runbooks (how something is done here, step by step), known issues, postmortems and notes. q is words; an entry with all of them comes first, and when none has all, those with any of them, best first. Entries are in the language their author wrote, often English: put the words in q in that language too. subject narrows to an object key.",
+		Args: []Arg{{Name: "q", Type: "string", Description: "words to look for, such as ordem ligar energia start order power"},
 			{Name: "type", Type: "string", Enum: []string{"resolution", "runbook", "known_issue", "postmortem", "note"}, Description: "one type"},
 			{Name: "subject", Type: "string", Description: "an object key, such as host:nas"},
 			{Name: "limit", Type: "integer", Description: "at most this many, up to 50"}},
@@ -310,6 +320,17 @@ var Tools = []Tool{
 				n = 20
 			}
 			q.Set("limit", strconv.FormatInt(n, 10))
+			raw, err := c.get(ctx, "/knowledge", q)
+			if err != nil || q.Get("q") == "" {
+				return raw, err
+			}
+			var page struct {
+				Total int `json:"total"`
+			}
+			if err := json.Unmarshal(raw, &page); err != nil || page.Total > 0 {
+				return raw, err
+			}
+			q.Set("words", "any")
 			return c.get(ctx, "/knowledge", q)
 		}},
 	{Name: "get_knowledge_entry", Method: "GET", Path: "/knowledge/{id}",

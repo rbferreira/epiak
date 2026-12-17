@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rbferreira/epiak/internal/auth"
+	"github.com/rbferreira/epiak/internal/db"
 )
 
 func adminClient(e *env) *client {
@@ -359,6 +360,24 @@ func TestDependenciesOnAnyObjectAPI(t *testing.T) {
 	}
 	if c, _ := r.list[0].(map[string]any); c["ref"] != sql || c["kind"] != "check" || c["label"] != "db1/sql" {
 		t.Errorf("candidate: %v", r.list[0])
+	}
+}
+
+// TestIncidentsOfAHostAndWhatIsOnIt (#464): asked by host, the list has the incident of a check of
+// the host too; asked by object, only what is about the host itself.
+func TestIncidentsOfAHostAndWhatIsOnIt(t *testing.T) {
+	e := newEnv(t, newPassword)
+	a := adminClient(e)
+	e.expect(a.do("POST", "/hosts", map[string]any{"name": "db1", "address": "192.0.2.5"}), 201, "")
+	r := a.do("POST", "/checks", map[string]any{"host": "db1", "name": "sql", "type": "tcp", "params": map[string]any{"port": 5432}})
+	e.expect(r, 201, "")
+	sqlExec(e, `INSERT INTO incidents (id, root, root_name, severity, state, opened_at, resolved_at, resolution)
+		VALUES (41, ?, 'db1/sql', 'high', 'resolved', ?, ?, 'recovered')`, fmt.Sprintf("check:%d", int64(r.body["id"].(float64))),
+		db.FormatTime(e.clock.Now().Add(-time.Hour)), db.FormatTime(e.clock.Now().Add(-23*time.Minute)))
+	for q, want := range map[string]int{"host=db1&state=all": 1, "host=db1": 0, "object=host:db1&state=all": 0, "host=db&state=all": 0} {
+		if r := a.do("GET", "/incidents?"+q, nil); r.status != 200 || len(r.list) != want {
+			t.Errorf("%s: %d %v, want %d", q, r.status, r.list, want)
+		}
 	}
 }
 

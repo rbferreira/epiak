@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -67,6 +68,44 @@ func TestProtocol(t *testing.T) {
 	_, out = post(t, s, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_incident","arguments":{"id":"x"}}}`, false)
 	if res := out["result"].(map[string]any); res["isError"] != true {
 		t.Errorf("bad id: %v", out)
+	}
+}
+
+// TestAsksTheWiderQuestion: a host's key asks for everything on the host, a time with no state for
+// every state, and words no entry has all of for the entries with any of them (#464).
+func TestAsksTheWiderQuestion(t *testing.T) {
+	var asked []string
+	s := &Server{API: func() http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			asked = append(asked, strings.TrimPrefix(r.URL.String(), "/api/v1"))
+			total := 0
+			if q := r.URL.Query(); q.Get("words") == "any" || q.Get("q") == "disk" {
+				total = 1
+			}
+			_ = json.NewEncoder(w).Encode(map[string]int{"total": total})
+		})
+	}}
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+		want []string
+	}{
+		{"list_incidents", map[string]any{"object": "host:db 1", "state": "all"}, []string{"/incidents?host=db+1&state=all"}},
+		{"list_incidents", map[string]any{"object": "host:"}, []string{"/incidents?object=host%3A"}}, // never every host's
+		{"list_incidents", map[string]any{"object": "check:7"}, []string{"/incidents?object=check%3A7"}},
+		{"list_incidents", map[string]any{"until": "2026-10-26T05:30:00Z"}, []string{"/incidents?state=all&until=2026-10-26T05%3A30%3A00Z"}},
+		{"list_incidents", map[string]any{"until": "2026-10-26T05:30:00Z", "state": "open"}, []string{"/incidents?state=open&until=2026-10-26T05%3A30%3A00Z"}},
+		{"search_knowledge", map[string]any{"q": "disk"}, []string{"/knowledge?limit=20&q=disk"}},
+		{"search_knowledge", map[string]any{"q": "ordem order"}, []string{"/knowledge?limit=20&q=ordem+order", "/knowledge?limit=20&q=ordem+order&words=any"}},
+		{"search_knowledge", map[string]any{"type": "runbook"}, []string{"/knowledge?limit=20&type=runbook"}},
+	} {
+		asked = nil
+		if _, err := s.RunRead(t.Context(), c.tool, c.args); err != nil {
+			t.Errorf("%s %v: %v", c.tool, c.args, err)
+		}
+		if !slices.Equal(asked, c.want) {
+			t.Errorf("%s %v asked %v, want %v", c.tool, c.args, asked, c.want)
+		}
 	}
 }
 

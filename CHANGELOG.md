@@ -7,6 +7,22 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-17
+
+### Changed
+
+- **What Epibot knows is one click away.** The notebook, the nights and the proposals were behind a quiet
+  link in the list of conversations. Epibot's place now has tabs at the top, on a computer and on a phone:
+  Conversations, What it knows, Nights, and Proposals with how many wait. (#466)
+
+### Fixed
+
+- **Epibot finds what happened on a host, not only to it.** Asked whether a container of a host ever died for
+  lack of memory, it looked at the containers as they are now and said no; asked for a host's incidents, it
+  got only the host's own outages. Now those of its checks, containers and limits come too; it can ask what else failed around a time; and a search of the
+  knowledge base that finds nothing with every word tries with any of them. The same reads are on the MCP
+  server, and the API takes `host` on `GET /incidents` and `words` on `GET /knowledge`. (#464)
+
 ## [0.5.1] - 2026-12-17
 
 ### Fixed
@@ -859,6 +875,7 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
 [Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.9...HEAD
+[0.5.2]: https://github.com/rbferreira/epiak/releases/tag/v0.5.2
 [0.5.1]: https://github.com/rbferreira/epiak/releases/tag/v0.5.1
 [0.5.0]: https://github.com/rbferreira/epiak/releases/tag/v0.5.0
 [0.4.1]: https://github.com/rbferreira/epiak/releases/tag/v0.4.1

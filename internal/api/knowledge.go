@@ -138,6 +138,13 @@ func (a *API) knowledgeChanged(id int64) {
 func (a *API) listKnowledge(w http.ResponseWriter, r *http.Request, _ auth.Principal) error {
 	q := r.URL.Query()
 	f := knowledge.Filter{Query: q.Get("q"), Type: q.Get("type"), Status: q.Get("status"), Subject: q.Get("subject")}
+	switch q.Get("words") {
+	case "", "all":
+	case "any":
+		f.AnyWord = true
+	default:
+		return server.Errorf(http.StatusBadRequest, "invalid_choice", map[string]any{"field": "words", "allowed": "all, any"})
+	}
 	if len(f.Query) > 200 {
 		return server.Errorf(http.StatusBadRequest, "invalid_input", nil)
 	}
