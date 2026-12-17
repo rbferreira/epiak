@@ -4,6 +4,7 @@
 // Epibot's learning mode (spec 115, ADR-0024): what Epibot wrote in its notebook, the nights it
 // studied, what would be sent, and the settings of the learning mode.
 import { del, get, patch, post, put } from "./client";
+import type { PlanState } from "./plans";
 
 export type NoteKind = "fact" | "pattern";
 export type NoteState = "tentative" | "settled" | "archived";
@@ -121,6 +122,23 @@ export interface StudyPreview {
   groups: number;
 }
 
+// Proposal is a card of the weekly study: it belongs to nobody, and any operator decides it.
+export interface Proposal {
+  id: number;
+  action: string;
+  says: string;
+  state: PlanState;
+  items: number;
+  created_at: string;
+  expires_at: string;
+  decided_by?: string;
+}
+
+export interface ProposalsResponse {
+  proposals: Proposal[];
+  waiting: number;
+}
+
 export interface LearningSettings {
   enabled: boolean;
   hour: number;
@@ -134,6 +152,7 @@ export type LearningSettingsBody = Omit<LearningSettings, "version">;
 
 export const notesQueryKey = ["agent-notes"] as const;
 export const nightsQueryKey = ["agent-nights"] as const;
+export const proposalsQueryKey = ["agent-proposals"] as const;
 export const learningSettingsKey = ["settings", "agent-learning"] as const;
 
 export function listNotes(params?: { state?: NoteState; subject?: string }): Promise<NotesResponse> {
@@ -170,6 +189,10 @@ export function studyNow(): Promise<unknown> {
 
 export function undoNight(id: number): Promise<unknown> {
   return post(`/agent/nights/${id}/undo`);
+}
+
+export function listProposals(): Promise<ProposalsResponse> {
+  return get<ProposalsResponse>("/agent/proposals");
 }
 
 export function getStudyPreview(): Promise<StudyPreview> {

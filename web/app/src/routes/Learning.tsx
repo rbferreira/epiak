@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { useAgent } from "../api/agent";
 import { ApiError } from "../api/client";
-import { listNights, nightsQueryKey, notesQueryKey, studyNow, type NightsResponse } from "../api/learning";
+import { listNights, listProposals, nightsQueryKey, notesQueryKey, proposalsQueryKey, studyNow, type NightsResponse } from "../api/learning";
 import { can, useMe } from "../api/session";
 import { BackLink } from "../components/BackLink";
 import { Segmented } from "../components/Segmented";
@@ -16,17 +16,20 @@ import { useNow } from "../components/useNow";
 import { formatClockHour, lastCompletedNight, nightCountParts } from "./learningModel";
 import { LearningNights } from "./LearningNights";
 import { LearningNotes } from "./LearningNotes";
+import { LearningProposals } from "./LearningProposals";
 import s from "./Learning.module.css";
 
-export type LearningTab = "notes" | "nights";
+export type LearningTab = "notes" | "nights" | "proposals";
 
 const tabPaths: Record<LearningTab, string> = {
   notes: "/conversations/notes",
   nights: "/conversations/nights",
+  proposals: "/conversations/proposals",
 };
 
-// Learning hosts the two tabs of Epibot's learning mode (spec 115): What Epibot knows
-// (/conversations/notes) and Nights (/conversations/nights), reached from Conversations.
+// Learning hosts the tabs of Epibot's learning mode (spec 115): What Epibot knows
+// (/conversations/notes), Nights (/conversations/nights) and, for who may decide them, Proposals
+// (/conversations/proposals), reached from Conversations.
 export default function Learning({ tab }: { tab: LearningTab }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -44,6 +47,11 @@ export default function Learning({ tab }: { tab: LearningTab }) {
     queryFn: listNights,
     refetchInterval: (q) => (q.state.data?.studying ? 2_000 : false),
   });
+
+  // Only who may decide them sees the proposals.
+  const operator = can(me, "operator");
+  const proposals = useQuery({ queryKey: proposalsQueryKey, queryFn: listProposals, enabled: operator });
+  const waiting = proposals.data?.waiting ?? 0;
 
   // When a running study finishes, refresh the notes list too.
   const wasStudying = useRef(false);
@@ -108,11 +116,14 @@ export default function Learning({ tab }: { tab: LearningTab }) {
           options={[
             { value: "notes", label: t("learning.tab_notes") },
             { value: "nights", label: t("learning.tab_nights") },
+            ...(operator ? [{ value: "proposals" as const, label: waiting > 0 ? t("learning.tab_proposals_n", { count: waiting }) : t("learning.tab_proposals") }] : []),
           ]}
         />
       </div>
 
-      {tab === "notes" ? (
+      {tab === "proposals" && operator ? (
+        <LearningProposals data={proposals.data} isPending={proposals.isPending} error={proposals.error} onRetry={() => void proposals.refetch()} />
+      ) : tab === "notes" || tab === "proposals" ? (
         <LearningNotes modeOn={modeOn} hasNights={(data?.nights.length ?? 0) > 0} />
       ) : (
         <LearningNights

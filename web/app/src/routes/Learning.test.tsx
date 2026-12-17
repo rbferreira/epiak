@@ -8,7 +8,7 @@ import i18next from "i18next";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { Night, NightsResponse, Note, NotesResponse } from "../api/learning";
+import type { Night, NightsResponse, Note, NotesResponse, ProposalsResponse } from "../api/learning";
 import type { Role } from "../api/session";
 import en from "../locales/en.json";
 import ptBR from "../locales/pt-BR.json";
@@ -132,6 +132,7 @@ function stubApi(opts: {
   notes?: NotesResponse;
   nights?: NightsResponse;
   hosts?: { name: string }[];
+  proposals?: ProposalsResponse;
   onWrite?: (method: string, path: string, body: unknown, headers: Record<string, string>) => { status?: number; json?: unknown } | undefined;
 } = {}) {
   const calls: ApiCall[] = [];
@@ -172,6 +173,10 @@ function stubApi(opts: {
       if (method === "GET" && path === "/agent/nights") {
         return new Response(JSON.stringify(nightsRes), { status: 200, headers: { "Content-Type": "application/json" } });
       }
+      if (path === "/agent/proposals") {
+        if (role === "viewer") return new Response(JSON.stringify({ code: "forbidden", message: "no" }), { status: 403, headers: { "Content-Type": "application/json" } });
+        return new Response(JSON.stringify(opts.proposals ?? { proposals: [], waiting: 0 }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
       if (opts.onWrite) {
         const res = opts.onWrite(method, path, body, headers);
         if (res) {
@@ -188,7 +193,7 @@ function stubApi(opts: {
 
 function mount(tab: LearningTab = "notes") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const initial = tab === "notes" ? "/conversations/notes" : "/conversations/nights";
+  const initial = `/conversations/${tab}`;
   return render(
     <QueryClientProvider client={qc}>
       <I18nextProvider i18n={i18n}>
@@ -196,6 +201,7 @@ function mount(tab: LearningTab = "notes") {
           <Routes>
             <Route path="/conversations/notes" element={<Learning tab="notes" />} />
             <Route path="/conversations/nights" element={<Learning tab="nights" />} />
+            <Route path="/conversations/proposals" element={<Learning tab="proposals" />} />
           </Routes>
         </MemoryRouter>
       </I18nextProvider>
@@ -409,5 +415,39 @@ describe("Nights (/conversations/nights)", () => {
     expect(await screen.findByText("2 new, 1 corrected")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Study now" })).toBeNull();
+  });
+});
+
+// The cards of the weekly study (spec 115): what waits is a whole card, what was decided one line.
+describe("Proposals (/conversations/proposals)", () => {
+  const proposals: ProposalsResponse = {
+    waiting: 1,
+    proposals: [
+      { id: 7, action: "accept_rewrites", says: "Accept the AI rewrites.", state: "waiting", items: 1, created_at: "2026-12-20T06:05:00Z", expires_at: "2026-12-27T06:05:00Z" },
+      { id: 4, action: "POST /knowledge/{id}/archive", says: "Archive an entry.", state: "declined", items: 3, created_at: "2026-12-13T06:05:00Z", expires_at: "2026-12-20T06:05:00Z", decided_by: "bia" },
+    ],
+  };
+  const plan = {
+    id: 7, agent: "Epibot", action: "accept_rewrites", says: "Accept the AI rewrites.", risk: "change", note: "", secrets: [], state: "waiting",
+    created_at: "2026-12-20T06:05:00Z", expires_at: "2026-12-27T06:05:00Z",
+    items: [{ n: 1, name: "git1 503", args: { id: 3, rewrite: "r" }, version: "1", changes: [{ field: "title", before: "git1 503", after: "git1 answers 503 after a restart" }], chosen: true, state: "waiting" }],
+  };
+  it("shows the waiting card whole, to approve, and the decided ones as a line", async () => {
+    const calls = stubApi({ proposals, onWrite: (method, path) => (method === "GET" && path === "/plans/7" ? { json: plan } : path === "/plans/7/decide" ? { status: 202 } : undefined) });
+    mount("proposals");
+    expect(await screen.findAllByText("git1 503")).not.toHaveLength(0); // its name, and what it was before
+    expect(screen.getByRole("radio", { name: "Proposals (1)" })).toBeInTheDocument();
+    expect(screen.getByText(/What the draft did not say/)).toBeInTheDocument();
+    expect(screen.getByText("Archive 3 knowledge entries")).toBeInTheDocument();
+    expect(screen.getByText("bia")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Approve/ }));
+    await waitFor(() => expect(calls.some((c) => c.path === "/plans/7/decide" && (c.body as { approve: boolean }).approve)).toBe(true));
+  });
+  it("is not there for a viewer, who reads the notes", async () => {
+    const calls = stubApi({ role: "viewer", proposals });
+    mount("proposals");
+    expect(await screen.findByText("Planned updates happen on Wednesday nights.")).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /Proposals/ })).toBeNull();
+    expect(calls.some((c) => c.path === "/agent/proposals")).toBe(false);
   });
 });

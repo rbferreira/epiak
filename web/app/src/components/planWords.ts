@@ -10,7 +10,7 @@ export type Translate = (key: string, opts?: Record<string, unknown>) => string;
 
 const defaultT: Translate = (key, opts) => i18next.t(key, opts);
 
-// The nineteen actions used most, mapped to their catalog key (with _zero, _one and _other forms).
+// The actions used most, mapped to their catalog key (with _zero, _one and _other forms).
 export const ACTION_KEYS: Readonly<Record<string, string>> = {
   accept_rewrites: "plan.action.accept_rewrites",
   "POST /knowledge/{id}/rewrite": "plan.action.knowledge_rewrite",
@@ -32,6 +32,7 @@ export const ACTION_KEYS: Readonly<Record<string, string>> = {
   "DELETE /hosts/{name}": "plan.action.host_delete",
   "DELETE /checks/{id}": "plan.action.check_delete",
   "DELETE /knowledge/{id}": "plan.action.knowledge_discard",
+  "POST /knowledge/{id}/archive": "plan.action.knowledge_archive",
 };
 
 const METHOD_KEYS: Readonly<Record<string, string>> = {

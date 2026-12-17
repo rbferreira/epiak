@@ -67,8 +67,10 @@ type Night struct {
 	// For Keep and what a person asks of it.
 	Clock   clock.Clock
 	Loc     func() *time.Location
-	Changed func()        // a study started or ended
-	Wake    chan struct{} // of one place: Keep looks again
+	Changed func() // a study started or ended
+	// After runs once a general study, of the schedule or asked for, ended well: what Epiak then prepares.
+	After func(ctx context.Context, kind string, out notebook.Outcome)
+	Wake  chan struct{} // of one place: Keep looks again
 
 	studying atomic.Bool // a study runs, or a person asked for one and Keep is about to run it
 }
@@ -329,7 +331,10 @@ func (n *Night) study(ctx context.Context, req Request, due time.Time) error {
 		defer n.Changed()
 	}
 	defer n.studying.Store(false)
-	_, err := n.Run(ctx, req, due)
+	out, err := n.Run(ctx, req, due)
+	if err == nil && n.After != nil && req.Kind != KindNight && (out.State == notebook.Done || out.State == notebook.Partial) {
+		n.After(ctx, req.Kind, out)
+	}
 	return err
 }
 

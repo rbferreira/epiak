@@ -46,6 +46,9 @@ func run() error {
 	wait := flag.Duration("wait", 4*time.Minute, "the longest one message may take")
 	oracleFile := flag.String("oracle", "", "a file of API calls that do each request the right way: they stand in for the model, to prove the grading accepts a correct change")
 	idle := flag.Duration("idle", 0, "a pause before the second snapshot, to see what the demo changes by itself")
+	months := flag.Int("months", 1, "months of history in the demo")
+	study := flag.Bool("learn", false, "have Epibot study the installation before each request (spec 115)")
+	notesFile := flag.String("notes", "", "a file of notes put in the notebook before each request, in place of a study")
 	flag.Parse()
 
 	cases, err := loadCases(*evals)
@@ -76,7 +79,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	cfg := Config{Epiak: *epiak, Wasm: wasm, Wait: *wait, Idle: *idle, Oracle: oracle, Provider: providerConf{BaseURL: *baseURL, Model: *model}}
+	cfg := Config{Epiak: *epiak, Wasm: wasm, Wait: *wait, Idle: *idle, Months: *months, Learn: *study, Oracle: oracle, Provider: providerConf{BaseURL: *baseURL, Model: *model}}
+	if *notesFile != "" {
+		if cfg.Notes, err = os.ReadFile(*notesFile); err != nil {
+			return err
+		}
+	}
 	if *fake {
 		base, stop, err := startFake()
 		if err != nil {

@@ -11,6 +11,7 @@ session POST /api/v1/agent/notes
 session DELETE /api/v1/agent/notes/{id}
 session PATCH /api/v1/agent/notes/{id}
 session POST /api/v1/agent/notes/{id}/confirm
+session GET /api/v1/agent/proposals
 token GET /api/v1/agents
 session reauth POST /api/v1/agents/update
 token GET /api/v1/agents/vantages

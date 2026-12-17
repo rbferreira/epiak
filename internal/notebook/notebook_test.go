@@ -290,8 +290,8 @@ func TestSubjectGone(t *testing.T) {
 	}
 }
 
-// Settled gives the settled notes of the subjects asked and of the installation, pinned first, then
-// the most seen and the most recent, within the bytes given.
+// Settled gives what bears on the question first: the subjects asked, then what shares its words, then
+// the others, within the bytes given.
 func TestSettled(t *testing.T) {
 	f := newFixture(t)
 	three := []Source{inc(1, 1), inc(2, 2), inc(3, 3)}
@@ -300,7 +300,7 @@ func TestSettled(t *testing.T) {
 		add("host:web1", "web1 runs redis", append(three, inc(4, 9))...),             // 2: seen 4
 		add("host:web1", "web1 runs php", inc(1, 1)),                                 // 3: tentative
 		add(Installation, "the backup runs at 02:00", three...),                      // 4
-		add("host:nas1", "nas1 runs samba", three...),                                // 5: not asked
+		add("host:nas1", "nas1 runs samba", three...),                                // 5: another subject
 	)
 	if _, err := f.s.Confirm(ctx, "ana", 3); err != nil { // settled, seen 1
 		t.Fatal(err)
@@ -308,8 +308,9 @@ func TestSettled(t *testing.T) {
 	if _, err := f.s.Pin(ctx, 3, f.note(t, 3).Version, true); err != nil {
 		t.Fatal(err)
 	}
+	question := ""
 	got := func(limit int) string {
-		ns, err := f.s.Settled(ctx, []string{"host:web1"}, limit)
+		ns, err := f.s.Settled(ctx, []string{"host:web1"}, question, limit)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -319,9 +320,14 @@ func TestSettled(t *testing.T) {
 		}
 		return strings.Join(ids, " ")
 	}
-	if g := got(4096); g != "3 2 1 4" {
+	if g := got(4096); g != "3 2 1 4 5" {
 		t.Errorf("all: %s", g)
 	}
+	question = "o que tem no Samba?"
+	if g := got(4096); g != "3 2 1 5 4" {
+		t.Errorf("what shares a word comes before the rest: %s", g)
+	}
+	question = ""
 	if g := got(len("web1 runs php") + len("web1 runs redis") + len("web1 runs nginx behind a balancer on port 8080")); g != "3 2 1" {
 		t.Errorf("within the bytes: %s", g)
 	}

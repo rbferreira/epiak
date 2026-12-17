@@ -190,6 +190,16 @@ operator confirms it. A note that tells the reader what to do is refused.
 delete any of them, and write one. A note you wrote, edited or pinned is yours: no night changes it. The
 **Nights** tab says what each night did, or why it did not run, and can undo the last one that wrote.
 
+**What it proposes.** After the weekly study, and after one you ask for, Epiak prepares what would tidy the
+knowledge base: the drafts of the review queue rewritten by the AI, up to forty at a time, oldest first,
+and the entries whose every host or check is gone, to archive. Each is one card under **Conversations ›
+What Epibot knows › Proposals**, with each entry before and after, a tick beside it, **Approve** and
+**Decline**. Any operator decides, within a week; nothing changes until then, and while a card waits no
+other of its kind is made. A resolution without its fix is never rewritten: only who fixed it knows how.
+
+An operator who linked a Telegram account gets the same cards in their own chat with the bot, without a
+sound, after a message that says what the week's study wrote. The first to decide decides for everybody.
+
 The notebook is history: a backup without history leaves it out. The settings are in the configuration
 file, and importing a file never turns the mode on.
 

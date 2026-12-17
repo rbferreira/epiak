@@ -94,10 +94,14 @@ and correcting notes: operators; the settings: administrators. Each is in the ca
 
 ### Proposals
 
-Sunday's last request, in a step that gets the drafts and the entries and cannot write a note, returns
-at most one list of each kind: `rewrite` (through the rewriting plan and `accept_rewrites`), `join` and
-`archive`. They become plans without an owner, decided by any operator; the weekly message names how
-many wait and carries their cards.
+`internal/tidy`, after a general study: no new place in the contract, since nothing here needs the agent to
+choose. `accept_rewrites` over up to 40 drafts, each rewritten by `ai.Assist.Rewrite` as the queue's button
+does (a draft without its fix costs no call; three failures in a row, or the cap, end it), and
+`POST /knowledge/{id}/archive` over the entries whose every subject is gone. Plans without an owner,
+decided by any operator. `plan_messages` takes one row a plan and chat (migration 0061), so each linked
+operator has their own copy, with their own ticks.
+
+Joining entries that say the same is left out until a knowledge base is large enough to have them.
 
 ## Order
 
@@ -121,3 +125,19 @@ Seventy-four notes on a homelab of 76 hosts: right, too many, too long, with key
 - A pair carries the names of its two sides; how an incident closed is said in words.
 - One group answers at most 12 operations. A text with a key of the material is asked for again, once, and
   then dropped alone.
+
+## The twenty questions (SC-002)
+
+`evals.json` here, over a demo of three months, graded by patterns in the answer:
+
+    epiboteval -evals specs/115-epibot-learning-mode/evals.json -months 3 [-notes specs/115-epibot-learning-mode/evals-notes.json]
+
+The first rounds found #463: the notebook had the answer and the conversation did not get it, since a note
+came only with a host named exactly, and people say jellyfin and not media1. Now `notebook.Settled` puts
+what bears on the question first and fills what is left.
+
+With that, on 17 December 2026, one run a side with `qwen3.7-max`: **9 of 20 without the notebook, 14 of 20
+with it**, 1.7 consultations an answer against 0.9, and no question that was right became wrong. What it
+does not prove: the notes (`evals-notes.json`) are four that `qwen4-max` wrote in a real study of that demo,
+put there by hand; the five questions gained are about them; and it is one run. `-learn` has the model study
+first, and refuses a round whose study wrote nothing: `qwen3.7-max` writes no note.

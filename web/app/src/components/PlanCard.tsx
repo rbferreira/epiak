@@ -70,13 +70,14 @@ function isLongNote(note: string): boolean {
 
 export interface PlanCardProps {
   id: number;
+  why?: (count: number) => string; // why Epiak proposes it, under the heading
   onSettled?: () => void;
 }
 
 // PlanCard draws one plan in a conversation (spec 114): Epiak's heading, Epibot's quiet note,
 // choosable items with per-item changes and extra args, secret fields, Approve/Decline, running
 // progress with Stop, and ended counts with problems first and open.
-export function PlanCard({ id, onSettled }: PlanCardProps) {
+export function PlanCard({ id, why, onSettled }: PlanCardProps) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const baseId = useId();
@@ -326,6 +327,7 @@ export function PlanCard({ id, onSettled }: PlanCardProps) {
             {title.text}
           </h3>
           {(!title.known || plan.risk === "alone") && (says ? <p className={s.says}>{says}</p> : !title.known && title.address && <code className={s.address}>{title.address}</code>)}
+          {why && <p className={s.says}>{why(items.length)}</p>}
         </div>
         <Mark tone={badge.tone} dot={badge.dot}>
           {t(badge.key)}
@@ -377,7 +379,10 @@ export function PlanCard({ id, onSettled }: PlanCardProps) {
                     const open = single ? !singleClosed : openItems.has(item.n);
                     const rawChanges = item.changes ?? [];
                     const own = split.byItem.get(item.n) ?? { n: item.n, changes: rawChanges, befores: [], args: extraArgs(item.args, rawChanges) };
-                    const ownArgs = own.args.filter(([, v]) => v !== item.name); // the item's name already says it
+                    // The item's name already says it. What an agent asked for shows every other argument; on a
+                    // card Epiak made itself, the number is the link's.
+                    const numbered = why !== undefined && itemLink(plan.action, item.args) !== null;
+                    const ownArgs = own.args.filter(([k, v]) => v !== item.name && !(k === "id" && numbered));
                     const singleShortBefore =
                       !single && own.changes.length === 0 && ownArgs.length === 0 && own.befores.length === 1 && !isLongValue(own.befores[0]?.before);
                     const hasDetails = !singleShortBefore && (own.changes.length > 0 || ownArgs.length > 0 || own.befores.length > 0);

@@ -1616,6 +1616,10 @@
  },
  {
   "method": "GET",
+  "path": "/agent/proposals"
+ },
+ {
+  "method": "GET",
   "path": "/settings/agent-learning"
  },
  {

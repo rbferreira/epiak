@@ -119,18 +119,30 @@ func buildAcceptRewrites(ctx context.Context, s *Service, p Person, a Ask) ([]It
 		if err := json.Unmarshal(raw, &e); err != nil {
 			return nil, refuse("%s answered an entry it cannot read", knowledgeGet)
 		}
-		it := Item{N: len(items) + 1, Name: e.Title, Args: map[string]any{"id": done.Args["id"], "rewrite": prop.Rewrite},
-			Version: done.Version, Changes: rewriteChanges(e, prop), Chosen: true, State: Waiting}
-		if f, ok := required[e.Type]; ok && strings.TrimSpace(prop.Fields[f]) == "" {
-			it.Chosen, it.State = false, Left
-			it.Detail = &Detail{Code: "missing_field", Params: map[string]string{"field": f}}
-		}
-		items = append(items, it)
+		items = append(items, rewriteItem(len(items)+1, e, done.Args, done.Version, prop))
 	}
 	if len(items) == 0 {
 		return nil, refuse("plan %d rewrote no draft that is still there", from.ID)
 	}
 	return items, nil
+}
+
+// rewriteItem is a rewritten draft on the card: left out, with what it lacks, when it could not be
+// confirmed.
+func rewriteItem(n int, e entry, args map[string]any, version string, prop proposal) Item {
+	it := Item{N: n, Name: e.Title, Args: map[string]any{"id": args["id"], "rewrite": prop.Rewrite},
+		Version: version, Changes: rewriteChanges(e, prop), Chosen: true, State: Waiting}
+	if f, ok := required[e.Type]; ok && strings.TrimSpace(prop.Fields[f]) == "" {
+		it.Chosen, it.State = false, Left
+		it.Detail = &Detail{Code: "missing_field", Params: map[string]string{"field": f}}
+	}
+	return it
+}
+
+// Confirmable says whether a draft has what its type cannot be confirmed without.
+func Confirmable(typ string, fields map[string]string) bool {
+	f, ok := required[typ]
+	return !ok || strings.TrimSpace(fields[f]) != ""
 }
 
 // rewriteChanges is the text before and after: title, body and each field that differs.

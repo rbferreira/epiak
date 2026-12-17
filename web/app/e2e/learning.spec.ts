@@ -196,6 +196,7 @@ async function learningApi(page: Page, opts: LearningMockOpts = {}) {
     },
   );
 
+  await page.route("**/api/v1/agent/proposals", (route) => json(route, { proposals: [], waiting: 0 }));
   await page.route(
     (u) => u.pathname.startsWith("/api/v1/agent/nights"),
     async (route) => {
@@ -301,7 +302,7 @@ test("both tabs and Settings › AI pass axe and fit 390 px in light and dark th
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page, "/conversations/notes");
 
-  const paths = ["/conversations/notes", "/conversations/nights", "/settings/ai"];
+  const paths = ["/conversations/notes", "/conversations/nights", "/conversations/proposals", "/settings/ai"];
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     for (const path of paths) {

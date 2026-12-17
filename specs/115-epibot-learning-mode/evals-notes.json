@@ -1,0 +1,22 @@
+[
+ {
+  "subject": "check:18",
+  "kind": "pattern",
+  "text": "O http do git1 responde 503 por cerca de dez minutos depois que o serviço reinicia, enquanto a migração do banco ainda está em curso, e volta sozinho."
+ },
+ {
+  "subject": "host:media1",
+  "kind": "fact",
+  "text": "O jellyfin do media1 responde 502 por 15 a 30 minutos quando a varredura da biblioteca trava o banco SQLite; a varredura foi movida para as 04:00 e termina sozinha."
+ },
+ {
+  "subject": "check:14",
+  "kind": "pattern",
+  "text": "O http do web1 falha às quintas-feiras às 17:01 e volta sozinho em 2 a 3 minutos."
+ },
+ {
+  "subject": "host:pve1",
+  "kind": "fact",
+  "text": "Em 6/11 uma queda de energia derrubou o pve1 e todas as VMs dele (DNS, proxy, site, banco e git) por mais de 4 horas; a bateria do nobreak não segurou a carga por dois minutos."
+ }
+]

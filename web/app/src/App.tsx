@@ -221,6 +221,7 @@ const router = createBrowserRouter(
         <Route path="/conversations" element={<Agent />} />
         <Route path="/conversations/notes" element={<Learning tab="notes" />} />
         <Route path="/conversations/nights" element={<Learning tab="nights" />} />
+        <Route path="/conversations/proposals" element={<Learning tab="proposals" />} />
         <Route path="/conversations/:id" element={<Agent />} />
         <Route path="/knowledge" element={<Knowledge />} />
         <Route path="/knowledge/:id" element={<KnowledgeEntry />} />
