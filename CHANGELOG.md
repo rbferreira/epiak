@@ -7,6 +7,30 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-17
+
+### Added
+
+- **Epibot does what you can do in the interface.** Ask in your own words: "accept every draft of the
+  review queue", "put tier=core on these three hosts", "create bia as an operator". It finds the action
+  among everything Epiak can do, and your role decides what it may ask for. (#447)
+- **One card for the whole request.** Reading, and preparing a rewrite, happen at once. Anything that
+  changes something waits on one card: what will be done and to what, with the value before and after;
+  untick what you do not want, approve once, follow it, stop it. Deleting, users, and what its screen
+  protects with your password ask for it on the card, and what you type there never reaches the
+  assistant, the log or the database. (#447, ADR-0023)
+- **The same card in Telegram.** One that waits two minutes goes to the private chat of the account you
+  linked, with a button for each item. What needs a password is approved in Epiak only. (#447)
+- **Epibot knows where you are.** The page you came from, the time, the names of the screens, and what
+  each setting accepts. When a word could be two things it asks, with the answers to tap. (#447)
+- **An evaluation of the assistant**, `tools/epiboteval`: forty requests as people write them, against
+  real demo servers, graded by what changed on the server and not by another model. (#447)
+
+### Changed
+
+- **Rewriting a draft with AI never fills what the draft left empty.** A model would write a likely fix
+  where nobody had written one. The field stays empty, for who solved it. (#447)
+
 ## [0.2.12] - 2026-12-16
 
 ### Security
@@ -757,6 +781,10 @@ How to check what you downloaded: [docs/guide/verify-release.md](docs/guide/veri
   repository ([docs/decisions/](docs/decisions/), [specs/](specs/)).
 
 [Unreleased]: https://github.com/rbferreira/epiak/compare/v0.2.9...HEAD
+[0.3.0]: https://github.com/rbferreira/epiak/releases/tag/v0.3.0
+[0.2.12]: https://github.com/rbferreira/epiak/releases/tag/v0.2.12
+[0.2.11]: https://github.com/rbferreira/epiak/releases/tag/v0.2.11
+[0.2.10]: https://github.com/rbferreira/epiak/releases/tag/v0.2.10
 [0.2.9]: https://github.com/rbferreira/epiak/releases/tag/v0.2.9
 [0.2.8]: https://github.com/rbferreira/epiak/releases/tag/v0.2.8
 [0.2.7]: https://github.com/rbferreira/epiak/releases/tag/v0.2.7

@@ -47,6 +47,8 @@ const (
 	TurnTool     = "tool"
 	TurnCommand  = "command"
 	TurnProposal = "proposal"
+	// TurnEpiak is Epiak speaking to the plugin, in Text: an answer it sent back (spec 114).
+	TurnEpiak = "epiak"
 )
 
 // States of a proposal in the history.
@@ -85,6 +87,22 @@ type AgentIn struct {
 	Context string           `json:"context,omitempty"`
 	History []AgentTurn      `json:"history,omitempty"`
 	Model   *AgentModelReply `json:"model,omitempty"`
+	// Spec 114, both optional: an older Epiak sends neither. Screens is the map of the interface this
+	// person sees, in their language; Page is the path the person wrote from ("/hosts/web1"), so
+	// "this host" is that page's.
+	Screens []AgentScreen `json:"screens,omitempty"`
+	Page    string        `json:"page,omitempty"`
+	// Now is the time of the installation, with its offset (RFC 3339); an older Epiak sends none.
+	Now string `json:"now,omitempty"`
+}
+
+// AgentScreen is one screen of the interface: its path, its name as the person reads it, what is
+// there and the other names people use for it.
+type AgentScreen struct {
+	Path string   `json:"path"`
+	Name string   `json:"name"`
+	What string   `json:"what,omitempty"`
+	Also []string `json:"also,omitempty"`
 }
 
 // AgentPerson is who asks: their name and their role, which decides what Epiak allows.
@@ -124,9 +142,9 @@ type AgentSubject struct {
 	Host     string `json:"host,omitempty"`
 }
 
-// AgentTurn is one history entry, oldest first. Role says which fields it uses: person and agent
-// carry Text; tool Name, Args and Result; command Host, Command, Ran, Exit, Output and Refused;
-// proposal ID and State.
+// AgentTurn is one history entry, oldest first. Role says which fields it uses: person, agent and
+// epiak carry Text; tool Name, Args and Result, and Plan when do_action made one; command Host,
+// Command, Ran, Exit, Output and Refused; proposal ID and State.
 type AgentTurn struct {
 	Role   string          `json:"role,omitempty"`
 	Text   string          `json:"text,omitempty"`
@@ -144,6 +162,17 @@ type AgentTurn struct {
 	Refused string   `json:"refused,omitempty"`
 	ID      int64    `json:"id,omitempty"`
 	State   string   `json:"state,omitempty"`
+	// Plan is where a plan of do_action stands, read again at every step (spec 114).
+	Plan *AgentPlanState `json:"plan,omitempty"`
+}
+
+// AgentPlanState is a plan an agent asked for: its number (accept_rewrites names it), its action,
+// its state (waiting, running, done, stopped, interrupted, declined, expired) and its items by state.
+type AgentPlanState struct {
+	ID     int64          `json:"id"`
+	Action string         `json:"action"`
+	State  string         `json:"state"`
+	Counts map[string]int `json:"counts,omitempty"`
 }
 
 // AgentModelReply is what the administrator's model answered to the plugin's ask_model, or why it
@@ -186,6 +215,16 @@ type AgentSay struct {
 	// Evidence, in an investigation, is the numbers of the steps a finding rests on (1 is the
 	// first command of the session), at most 32. A conversation does not read it.
 	Evidence []int `json:"evidence,omitempty"`
+	// Asks, in a conversation, is a question to the person with choices they tap (spec 114): at most
+	// 6, each at most 80 characters on one line. Send it only to an Epiak that sends Screens: an older
+	// one refuses a field it does not know.
+	Asks *AgentAsks `json:"asks,omitempty"`
+}
+
+// AgentAsks is a question to the person and its choices.
+type AgentAsks struct {
+	Question string   `json:"question"`
+	Choices  []string `json:"choices"`
 }
 
 // AgentFact is one sentence resting on something Epiak gave in a tool's result. Ref is that

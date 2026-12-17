@@ -444,7 +444,9 @@ func (a *Assist) Rewrite(ctx context.Context, who string, e knowledge.Entry) (Pr
 		p.Body = fields["body"]
 		for _, k := range knowledge.FieldNames(e.Type) {
 			p.Fields[k] = e.Fields[k]
-			if v, ok := fields[k]; ok {
+			// What the draft does not say, the rewrite does not either: a model fills an empty "fix"
+			// with a likely one, and what fixed it is known only to who did.
+			if v := fields[k]; v != "" && strings.TrimSpace(e.Fields[k]) != "" {
 				p.Fields[k] = v
 			}
 		}

@@ -107,7 +107,8 @@ export async function session(
 // withAgent installs the project's agent plugin (the Epibot module `make plugins` builds, beside
 // EPIAK_BIN) and turns it on, as an administrator would, and waits until the server says an agent
 // is on. A body that is a Buffer is sent as it is (the module), with the content type given.
-export async function withAgent(url: string): Promise<void> {
+// model is where the provider answers; by default nowhere.
+export async function withAgent(url: string, model = "http://127.0.0.1:9/v1"): Promise<void> {
   const wasm = join(dirname(process.env.EPIAK_BIN ?? ""), "plugins", "epibot.wasm");
   if (!existsSync(wasm)) throw new Error(`${wasm} is missing: run "make plugins" at the tree's root before the browser tests that need an agent`);
   const { api, send } = await session(url);
@@ -117,8 +118,8 @@ export async function withAgent(url: string): Promise<void> {
   await send("POST", "/plugins", readFileSync(wasm), { "Content-Type": "application/wasm" });
   await reauth();
   await send("PATCH", "/plugins/epibot", { active: true, acknowledge_unofficial: true }, { "If-Match": await etagOf("/plugins/epibot") });
-  // The agent is an AI feature: it needs a provider to be turned on. Nothing here asks it anything.
-  await send("PUT", "/ai/provider", { kind: "openai", base_url: "http://127.0.0.1:9/v1", model: "none-1", key: "sk-e2e" });
+  // The agent is an AI feature: it needs a provider to be turned on.
+  await send("PUT", "/ai/provider", { kind: "openai", base_url: model, model: "none-1", key: "sk-e2e" });
   const features = (await send("GET", "/ai/features")) as { feature: string; version: number }[];
   const version = features.find((f) => f.feature === "agent")?.version;
   await send("PUT", "/ai/features/agent", { enabled: true }, { "If-Match": String(version) });

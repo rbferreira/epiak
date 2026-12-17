@@ -1,0 +1,593 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* PlanCard (spec 114, DESIGN.md §1, §4, §6, §9, §11): one card for an agent's whole request.
+   Tokens only; saturated colour only on what waits or is dangerous; never a coloured card. */
+.primary { composes: primary from "./Button.module.css"; }
+.secondary { composes: secondary from "./Button.module.css"; }
+.quiet { composes: quiet from "./Button.module.css"; }
+.danger { composes: secondary danger from "./Button.module.css"; }
+
+.card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--surface-ground);
+  border: 1px solid var(--surface-edge);
+  box-shadow: var(--surface-shadow);
+  border-radius: var(--r-panel);
+  -webkit-backdrop-filter: var(--surface-filter);
+  backdrop-filter: var(--surface-filter);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: baseline;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.titleBlock {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font: 600 15px/1.25 var(--font);
+  color: var(--strong);
+  overflow-wrap: anywhere;
+}
+
+.address {
+  font: 400 12px/1.3 var(--mono);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.says {
+  margin: 0;
+  font: 400 13px/1.4 var(--font);
+  color: var(--muted);
+  max-width: 72ch;
+  overflow-wrap: anywhere;
+}
+
+/* Shared changes and arguments across all choosable items ("In all of them"). */
+.common {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-small);
+  min-width: 0;
+}
+
+/* Epibot's own note, quiet and marked as its own, capped to 3 lines until expanded. */
+.noteBlock {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  max-width: 72ch;
+  min-width: 0;
+}
+
+.noteText {
+  margin: 0;
+  font: 400 13.5px/1.45 var(--font);
+  color: var(--muted);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.textBtn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: 500 12.5px/1.3 var(--font);
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.textBtn:hover {
+  color: var(--strong);
+  text-decoration-color: var(--strong);
+}
+
+.search {
+  min-height: var(--control-h);
+  width: 100%;
+  max-width: 320px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-small);
+  background: var(--raised);
+  color: var(--strong);
+  font: 400 13.5px/1.3 var(--font);
+}
+
+.items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  border-top: 1px solid var(--line);
+}
+
+.item {
+  display: grid;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.itemRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  align-items: center;
+  min-width: 0;
+}
+
+.itemMain {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.checkLabel {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.itemName {
+  font: 600 14px/1.3 var(--font);
+  color: var(--strong);
+  overflow-wrap: anywhere;
+}
+
+.summary {
+  font: 400 13px/1.35 var(--font);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.expandBtn {
+  composes: quiet from "./Button.module.css";
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+/* Opened item details: changes and extra arguments. */
+.details {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-small);
+  min-width: 0;
+}
+
+.changeList {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+}
+
+.changeRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.changeStack {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.fieldLabel {
+  font: 600 12px/1.3 var(--font);
+  color: var(--muted);
+}
+
+.fieldCode {
+  font: 500 12px/1.3 var(--mono);
+  color: var(--muted);
+}
+
+.inlineDiff {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  align-items: baseline;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.beforeVal {
+  color: var(--muted);
+}
+
+.arrow {
+  color: var(--muted);
+}
+
+.afterVal {
+  color: var(--strong);
+  font-weight: 500;
+}
+
+.textBox {
+  display: grid;
+  gap: 2px;
+  padding: 7px 10px;
+  border-left: 2px solid var(--line-2);
+  background: var(--panel);
+  border-radius: var(--r-small);
+  max-width: 72ch;
+  min-width: 0;
+}
+
+.textBoxAfter {
+  border-left-color: var(--strong);
+}
+
+.boxTag {
+  font: 600 11px/1.2 var(--font);
+  color: var(--muted);
+}
+
+.longText {
+  margin: 0;
+  font: 400 13px/1.45 var(--font);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.preVal {
+  margin: 0;
+  padding: 6px 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-small);
+  font: 400 12px/1.45 var(--mono);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: auto;
+  max-width: 72ch;
+}
+
+.argsSection {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+
+.argsTitle {
+  font: 600 12px/1.2 var(--font);
+  color: var(--muted);
+}
+
+/* Unchoosable items group at the end while waiting. */
+.group {
+  display: grid;
+  gap: 6px;
+  padding-top: 4px;
+  min-width: 0;
+}
+
+.groupTitle {
+  margin: 0;
+  font: 600 12px/1.25 var(--font);
+  color: var(--muted);
+}
+
+.groupList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.groupItem {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  padding: 6px 10px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-small);
+  font-size: 13px;
+  min-width: 0;
+}
+
+.itemLink {
+  color: var(--strong);
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+}
+
+.itemLink:hover {
+  text-decoration-color: var(--strong);
+}
+
+/* Secret inputs while waiting. */
+.secrets {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.secretNotice {
+  margin: 0;
+  font: 400 12.5px/1.4 var(--font);
+  color: var(--muted);
+  max-width: 72ch;
+}
+
+.secretField {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.secretInput {
+  min-height: var(--control-h);
+  width: 100%;
+  max-width: 320px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-small);
+  background: var(--raised);
+  color: var(--strong);
+  font: 400 14px/1.3 var(--font);
+}
+
+.secretHint {
+  margin: 0;
+  font: 400 12px/1.35 var(--font);
+  color: var(--muted);
+}
+
+/* Foot: buttons and expiry. */
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 4px;
+  min-width: 0;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.expires {
+  display: inline-flex;
+  gap: 5px;
+  align-items: baseline;
+  font: 400 12px/1.3 var(--font);
+  color: var(--muted);
+}
+
+/* Running state: progress bar, current item, Stop. */
+.running {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.progressRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.progressCount {
+  font: 500 13px/1.2 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--strong);
+}
+
+.currentName {
+  margin: 0;
+  font: 400 13px/1.35 var(--font);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.track {
+  width: 100%;
+  height: 6px;
+  background: var(--well);
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  background: var(--strong);
+  transition: width var(--dur-base) var(--ease-out);
+}
+
+/* Ended state: counts, attention items open, rest folded, made secret copy box. */
+.counts {
+  margin: 0;
+  font: 500 13.5px/1.4 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--strong);
+}
+
+.reasonLine {
+  margin: 0;
+  font: 400 13px/1.4 var(--font);
+  color: var(--muted);
+  max-width: 72ch;
+}
+
+.attention {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.attentionItem {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-small);
+  min-width: 0;
+}
+
+.attentionHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.folded {
+  border: 1px solid var(--line);
+  border-radius: var(--r-small);
+  background: var(--raised);
+  min-width: 0;
+}
+
+.folded > summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 10px;
+  font: 400 12.5px/1.3 var(--mono);
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.folded > summary::-webkit-details-marker {
+  display: none;
+}
+
+.folded > summary::before {
+  content: "▸";
+}
+
+.folded[open] > summary::before {
+  content: "▾";
+}
+
+.foldedList {
+  list-style: none;
+  margin: 0;
+  padding: 4px 12px 10px;
+  display: grid;
+  gap: 6px;
+}
+
+.foldedItem {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+  font-size: 13px;
+  color: var(--text);
+  min-width: 0;
+}
+
+.madeBlock {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--raised);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-small);
+  min-width: 0;
+}
+
+.madeTitle {
+  margin: 0;
+  font: 600 13px/1.25 var(--font);
+  color: var(--strong);
+}
+
+.error {
+  margin: 0;
+  font: 400 13px/1.4 var(--font);
+  color: var(--crit);
+}
+
+.quietLine {
+  margin: 0;
+  font: 400 13px/1.4 var(--font);
+  color: var(--muted);
+  max-width: 72ch;
+}
+
+@media (max-width: 520px) {
+  .card {
+    padding: 12px;
+  }
+
+  .search,
+  .secretInput {
+    max-width: none;
+  }
+
+  .foot {
+    align-items: flex-start;
+  }
+}

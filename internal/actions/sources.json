@@ -1,0 +1,3667 @@
+[
+ {
+  "method": "GET",
+  "path": "/agent"
+ },
+ {
+  "method": "GET",
+  "path": "/conversations"
+ },
+ {
+  "method": "POST",
+  "path": "/conversations",
+  "fields": [
+   {
+    "name": "text",
+    "type": "string"
+   },
+   {
+    "name": "incident",
+    "type": "int64"
+   },
+   {
+    "name": "host",
+    "type": "string"
+   },
+   {
+    "name": "page",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/conversations/{id}"
+ },
+ {
+  "method": "POST",
+  "path": "/conversations/{id}/messages",
+  "fields": [
+   {
+    "name": "text",
+    "type": "string"
+   },
+   {
+    "name": "page",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/conversations/{id}/proposals/{seq}/approve"
+ },
+ {
+  "method": "POST",
+  "path": "/conversations/{id}/proposals/{seq}/reject"
+ },
+ {
+  "method": "DELETE",
+  "path": "/conversations/{id}"
+ },
+ {
+  "method": "GET",
+  "path": "/hosts/{name}/agent"
+ },
+ {
+  "method": "POST",
+  "path": "/hosts/{name}/agent/install"
+ },
+ {
+  "method": "GET",
+  "path": "/agents"
+ },
+ {
+  "method": "GET",
+  "path": "/agents/vantages"
+ },
+ {
+  "method": "GET",
+  "path": "/hosts/{name}/actions"
+ },
+ {
+  "method": "POST",
+  "path": "/hosts/{name}/actions/{action}/run"
+ },
+ {
+  "method": "POST",
+  "path": "/hosts/{name}/diagnostics/{diagnostic}/run",
+  "fields": [
+   {
+    "name": "param",
+    "type": "string"
+   },
+   {
+    "name": "incident",
+    "type": "int64"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/action-runs",
+  "query": [
+   "host",
+   "limit"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/action-runs/{id}"
+ },
+ {
+  "method": "POST",
+  "path": "/hosts/{name}/agent/update"
+ },
+ {
+  "method": "POST",
+  "path": "/hosts/{name}/agent/uninstall",
+  "fields": [
+   {
+    "name": "revoke_only",
+    "type": "bool"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/agents/update"
+ },
+ {
+  "method": "GET",
+  "path": "/agent-updates",
+  "query": [
+   "host",
+   "limit"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/ai/provider"
+ },
+ {
+  "method": "PUT",
+  "path": "/ai/provider",
+  "fields": [
+   {
+    "name": "kind",
+    "type": "string"
+   },
+   {
+    "name": "base_url",
+    "type": "string"
+   },
+   {
+    "name": "model",
+    "type": "string"
+   },
+   {
+    "name": "key",
+    "type": "*string"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/ai/provider",
+  "if_match": true
+ },
+ {
+  "method": "POST",
+  "path": "/ai/provider/test",
+  "fields": [
+   {
+    "name": "kind",
+    "type": "string"
+   },
+   {
+    "name": "base_url",
+    "type": "string"
+   },
+   {
+    "name": "model",
+    "type": "string"
+   },
+   {
+    "name": "key",
+    "type": "*string"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/ai/features"
+ },
+ {
+  "method": "PUT",
+  "path": "/ai/features/{feature}",
+  "fields": [
+   {
+    "name": "enabled",
+    "type": "*bool"
+   },
+   {
+    "name": "model",
+    "type": "*string"
+   },
+   {
+    "name": "raw_metrics",
+    "type": "*bool"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "GET",
+  "path": "/ai/features/{feature}/preview",
+  "query": [
+   "raw_metrics"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/ai/usage",
+  "query": [
+   "month"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/ai/cap"
+ },
+ {
+  "method": "PUT",
+  "path": "/ai/cap",
+  "fields": [
+   {
+    "name": "monthly_tokens",
+    "type": "int64"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "GET",
+  "path": "/ai/status"
+ },
+ {
+  "method": "POST",
+  "path": "/knowledge/{id}/rewrite",
+  "if_match": true
+ },
+ {
+  "method": "POST",
+  "path": "/knowledge/{id}/rewrite/accept",
+  "fields": [
+   {
+    "name": "rewrite",
+    "type": "string"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "GET",
+  "path": "/audit",
+  "query": [
+   "action",
+   "actor",
+   "limit",
+   "q",
+   "q_actions",
+   "since",
+   "view"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/audit/counts",
+  "query": [
+   "action",
+   "actor",
+   "q",
+   "q_actions",
+   "since",
+   "view"
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/auth/login",
+  "fields": [
+   {
+    "name": "username",
+    "type": "string"
+   },
+   {
+    "name": "password",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/auth/login/second-factor",
+  "fields": [
+   {
+    "name": "pending",
+    "type": "string"
+   },
+   {
+    "name": "code",
+    "type": "string"
+   },
+   {
+    "name": "recovery_code",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/auth/logout"
+ },
+ {
+  "method": "POST",
+  "path": "/auth/password",
+  "fields": [
+   {
+    "name": "current_password",
+    "type": "string"
+   },
+   {
+    "name": "new_password",
+    "type": "string"
+   },
+   {
+    "name": "revoke_tokens",
+    "type": "bool"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/me"
+ },
+ {
+  "method": "GET",
+  "path": "/availability",
+  "query": [
+   "check",
+   "from",
+   "host",
+   "include_maintenance",
+   "to"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/backups"
+ },
+ {
+  "method": "POST",
+  "path": "/backups",
+  "fields": [
+   {
+    "name": "parts",
+    "type": "[]string"
+   },
+   {
+    "name": "password",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/backups/estimate",
+  "fields": [
+   {
+    "name": "parts",
+    "type": "[]string"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/backups/{id}"
+ },
+ {
+  "method": "GET",
+  "path": "/backups/{id}/download"
+ },
+ {
+  "method": "POST",
+  "path": "/restore"
+ },
+ {
+  "method": "POST",
+  "path": "/incidents/{id}/cause/rating",
+  "fields": [
+   {
+    "name": "verdict",
+    "type": "string"
+   },
+   {
+    "name": "of",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/chart-events",
+  "query": [
+   "object"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/me/charts"
+ },
+ {
+  "method": "POST",
+  "path": "/me/charts",
+  "fields": [
+   {
+    "name": "id",
+    "type": "int64"
+   },
+   {
+    "name": "title",
+    "type": "string"
+   },
+   {
+    "name": "kind",
+    "type": "string"
+   },
+   {
+    "name": "host",
+    "type": "string"
+   },
+   {
+    "name": "chart",
+    "type": "string"
+   },
+   {
+    "name": "expr",
+    "type": "string"
+   },
+   {
+    "name": "unit",
+    "type": "string"
+   },
+   {
+    "name": "period",
+    "type": "string"
+   },
+   {
+    "name": "position",
+    "type": "int"
+   },
+   {
+    "name": "created_at",
+    "type": "time.Time"
+   },
+   {
+    "name": "version",
+    "type": "int64"
+   }
+  ]
+ },
+ {
+  "method": "PUT",
+  "path": "/me/charts/order",
+  "fields": [
+   {
+    "name": "ids",
+    "type": "[]int64"
+   }
+  ]
+ },
+ {
+  "method": "PATCH",
+  "path": "/me/charts/{id}",
+  "fields": [
+   {
+    "name": "title",
+    "type": "*string"
+   },
+   {
+    "name": "period",
+    "type": "*string"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/me/charts/{id}",
+  "if_match": true
+ },
+ {
+  "method": "GET",
+  "path": "/config/export"
+ },
+ {
+  "method": "POST",
+  "path": "/config/import/preview",
+  "query": [
+   "remove_missing"
+  ],
+  "raw": true
+ },
+ {
+  "method": "POST",
+  "path": "/config/import/apply",
+  "query": [
+   "diff_hash",
+   "remove_missing"
+  ],
+  "raw": true
+ },
+ {
+  "method": "GET",
+  "path": "/hosts/{name}/containers"
+ },
+ {
+  "method": "GET",
+  "path": "/containers",
+  "query": [
+   "q",
+   "view"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/containers/counts",
+  "query": [
+   "q"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/containers/events",
+  "query": [
+   "since"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/hosts/{name}/containers/{container}/charts"
+ },
+ {
+  "method": "PATCH",
+  "path": "/hosts/{name}/containers/{container}",
+  "fields": [
+   {
+    "name": "expected",
+    "type": "*bool"
+   }
+  ]
+ },
+ {
+  "method": "DELETE",
+  "path": "/hosts/{name}/containers/{container}"
+ },
+ {
+  "method": "GET",
+  "path": "/coolify/instances"
+ },
+ {
+  "method": "POST",
+  "path": "/coolify/instances",
+  "fields": [
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "url",
+    "type": "*string"
+   },
+   {
+    "name": "secret",
+    "type": "*string"
+   },
+   {
+    "name": "tls_fingerprint",
+    "type": "*string"
+   },
+   {
+    "name": "tls_ca_pem",
+    "type": "*string"
+   },
+   {
+    "name": "interval_s",
+    "type": "*int64"
+   },
+   {
+    "name": "enabled",
+    "type": "*bool"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/coolify/test",
+  "fields": [
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "url",
+    "type": "*string"
+   },
+   {
+    "name": "secret",
+    "type": "*string"
+   },
+   {
+    "name": "tls_fingerprint",
+    "type": "*string"
+   },
+   {
+    "name": "tls_ca_pem",
+    "type": "*string"
+   },
+   {
+    "name": "interval_s",
+    "type": "*int64"
+   },
+   {
+    "name": "enabled",
+    "type": "*bool"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/coolify/instances/{name}"
+ },
+ {
+  "method": "PATCH",
+  "path": "/coolify/instances/{name}",
+  "fields": [
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "url",
+    "type": "*string"
+   },
+   {
+    "name": "secret",
+    "type": "*string"
+   },
+   {
+    "name": "tls_fingerprint",
+    "type": "*string"
+   },
+   {
+    "name": "tls_ca_pem",
+    "type": "*string"
+   },
+   {
+    "name": "interval_s",
+    "type": "*int64"
+   },
+   {
+    "name": "enabled",
+    "type": "*bool"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/coolify/instances/{name}",
+  "if_match": true
+ },
+ {
+  "method": "POST",
+  "path": "/coolify/instances/{name}/test"
+ },
+ {
+  "method": "GET",
+  "path": "/settings/discovery"
+ },
+ {
+  "method": "PUT",
+  "path": "/settings/discovery",
+  "fields": [
+   {
+    "name": "pace",
+    "type": "*string"
+   },
+   {
+    "name": "port_list",
+    "type": "*string"
+   },
+   {
+    "name": "extra_ports",
+    "type": "*[]int"
+   },
+   {
+    "name": "oui_enabled",
+    "type": "*bool"
+   },
+   {
+    "name": "passive_enabled",
+    "type": "*bool"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "GET",
+  "path": "/discovery/estimate",
+  "query": [
+   "cidr",
+   "pace",
+   "port_list"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/discovery/status"
+ },
+ {
+  "method": "GET",
+  "path": "/discovery/ranges"
+ },
+ {
+  "method": "POST",
+  "path": "/discovery/ranges",
+  "fields": [
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "cidr",
+    "type": "*string"
+   },
+   {
+    "name": "schedule_enabled",
+    "type": "*bool"
+   },
+   {
+    "name": "interval_s",
+    "type": "*int64"
+   },
+   {
+    "name": "scan_from",
+    "type": "*string"
+   },
+   {
+    "name": "agent",
+    "type": "*string"
+   }
+  ]
+ },
+ {
+  "method": "PATCH",
+  "path": "/discovery/ranges/{id}",
+  "fields": [
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "cidr",
+    "type": "*string"
+   },
+   {
+    "name": "schedule_enabled",
+    "type": "*bool"
+   },
+   {
+    "name": "interval_s",
+    "type": "*int64"
+   },
+   {
+    "name": "scan_from",
+    "type": "*string"
+   },
+   {
+    "name": "agent",
+    "type": "*string"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/discovery/ranges/{id}",
+  "if_match": true
+ },
+ {
+  "method": "POST",
+  "path": "/discovery/ranges/{id}/scan"
+ },
+ {
+  "method": "GET",
+  "path": "/discovery/agents",
+  "query": [
+   "cidr"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/discovery/devices",
+  "query": [
+   "show"
+  ]
+ },
+ {
+  "method": "PATCH",
+  "path": "/discovery/devices/{id}",
+  "fields": [
+   {
+    "name": "state",
+    "type": "*string"
+   },
+   {
+    "name": "seen",
+    "type": "*bool"
+   },
+   {
+    "name": "vendor",
+    "type": "*string"
+   },
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "type",
+    "type": "*string"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/discovery/devices/hosts",
+  "fields": [
+   {
+    "name": "ids",
+    "type": "[]int64"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/discovery/new-devices",
+  "query": [
+   "since"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/discovery/rules"
+ },
+ {
+  "method": "POST",
+  "path": "/discovery/rules",
+  "fields": [
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "range_id",
+    "type": "json.RawMessage"
+   },
+   {
+    "name": "ports",
+    "type": "*[]int"
+   },
+   {
+    "name": "vendor",
+    "type": "*string"
+   },
+   {
+    "name": "package",
+    "type": "*string"
+   },
+   {
+    "name": "labels",
+    "type": "*map[string]string"
+   },
+   {
+    "name": "enabled",
+    "type": "*bool"
+   }
+  ]
+ },
+ {
+  "method": "PATCH",
+  "path": "/discovery/rules/{id}",
+  "fields": [
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "range_id",
+    "type": "json.RawMessage"
+   },
+   {
+    "name": "ports",
+    "type": "*[]int"
+   },
+   {
+    "name": "vendor",
+    "type": "*string"
+   },
+   {
+    "name": "package",
+    "type": "*string"
+   },
+   {
+    "name": "labels",
+    "type": "*map[string]string"
+   },
+   {
+    "name": "enabled",
+    "type": "*bool"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/discovery/rules/{id}",
+  "if_match": true
+ },
+ {
+  "method": "GET",
+  "path": "/discovery/exclusions"
+ },
+ {
+  "method": "POST",
+  "path": "/discovery/exclusions",
+  "fields": [
+   {
+    "name": "entry",
+    "type": "*string"
+   },
+   {
+    "name": "note",
+    "type": "*string"
+   }
+  ]
+ },
+ {
+  "method": "PATCH",
+  "path": "/discovery/exclusions/{id}",
+  "fields": [
+   {
+    "name": "entry",
+    "type": "*string"
+   },
+   {
+    "name": "note",
+    "type": "*string"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/discovery/exclusions/{id}",
+  "if_match": true
+ },
+ {
+  "method": "GET",
+  "path": "/forecasts",
+  "query": [
+   "host"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/guide/search",
+  "query": [
+   "lang",
+   "limit",
+   "q"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/guide/sections/{id}"
+ },
+ {
+  "method": "GET",
+  "path": "/hosts/{name}/health"
+ },
+ {
+  "method": "GET",
+  "path": "/settings/health-report"
+ },
+ {
+  "method": "PUT",
+  "path": "/settings/health-report",
+  "fields": [
+   {
+    "name": "report",
+    "type": "ReportSettings"
+   },
+   {
+    "name": "checkup",
+    "type": "CheckupSettings"
+   },
+   {
+    "name": "version",
+    "type": "int64"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "GET",
+  "path": "/health-reports",
+  "query": [
+   "kind"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/health-reports/{id}"
+ },
+ {
+  "method": "POST",
+  "path": "/health-reports",
+  "fields": [
+   {
+    "name": "kind",
+    "type": "string"
+   },
+   {
+    "name": "send",
+    "type": "bool"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/health-score"
+ },
+ {
+  "method": "POST",
+  "path": "/settings/heartbeat/test"
+ },
+ {
+  "method": "GET",
+  "path": "/checks/heartbeats",
+  "query": [
+   "ids",
+   "limit"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/ai/host-access"
+ },
+ {
+  "method": "PUT",
+  "path": "/ai/host-access",
+  "fields": [
+   {
+    "name": "enabled",
+    "type": "bool"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "GET",
+  "path": "/ai/host-accesses"
+ },
+ {
+  "method": "POST",
+  "path": "/ai/host-accesses",
+  "fields": [
+   {
+    "name": "name",
+    "type": "string"
+   },
+   {
+    "name": "user",
+    "type": "string"
+   },
+   {
+    "name": "port",
+    "type": "int"
+   },
+   {
+    "name": "mode",
+    "type": "string"
+   },
+   {
+    "name": "hosts",
+    "type": "[]string"
+   },
+   {
+    "name": "private_key",
+    "type": "*string"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/ai/host-accesses/{id}"
+ },
+ {
+  "method": "PUT",
+  "path": "/ai/host-accesses/{id}",
+  "fields": [
+   {
+    "name": "name",
+    "type": "string"
+   },
+   {
+    "name": "user",
+    "type": "string"
+   },
+   {
+    "name": "port",
+    "type": "int"
+   },
+   {
+    "name": "mode",
+    "type": "string"
+   },
+   {
+    "name": "hosts",
+    "type": "[]string"
+   },
+   {
+    "name": "private_key",
+    "type": "*string"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/ai/host-accesses/{id}",
+  "if_match": true
+ },
+ {
+  "method": "POST",
+  "path": "/ai/host-accesses/{id}/hosts/{host}/test"
+ },
+ {
+  "method": "POST",
+  "path": "/ai/host-accesses/{id}/hosts/{host}/approve",
+  "fields": [
+   {
+    "name": "fingerprint",
+    "type": "string"
+   },
+   {
+    "name": "key_type",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/incidents/{id}/investigations"
+ },
+ {
+  "method": "POST",
+  "path": "/incidents/{id}/investigations"
+ },
+ {
+  "method": "GET",
+  "path": "/investigations/{id}"
+ },
+ {
+  "method": "POST",
+  "path": "/investigations/{id}/approve"
+ },
+ {
+  "method": "POST",
+  "path": "/investigations/{id}/decline",
+  "fields": [
+   {
+    "name": "reason",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/investigations/{id}/rating",
+  "fields": [
+   {
+    "name": "verdict",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/status/inside"
+ },
+ {
+  "method": "GET",
+  "path": "/insights",
+  "query": [
+   "from",
+   "label",
+   "label_key",
+   "search",
+   "to",
+   "tz"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/knowledge",
+  "query": [
+   "q",
+   "status",
+   "subject",
+   "type"
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/knowledge",
+  "fields": [
+   {
+    "name": "type",
+    "type": "string"
+   },
+   {
+    "name": "title",
+    "type": "string"
+   },
+   {
+    "name": "body",
+    "type": "string"
+   },
+   {
+    "name": "fields",
+    "type": "map[string]string"
+   },
+   {
+    "name": "subjects",
+    "type": "[]string"
+   },
+   {
+    "name": "incidents",
+    "type": "[]int64"
+   },
+   {
+    "name": "status",
+    "type": "string"
+   },
+   {
+    "name": "model",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/knowledge/summary"
+ },
+ {
+  "method": "POST",
+  "path": "/knowledge/discard",
+  "fields": [
+   {
+    "name": "ids",
+    "type": "[]int64"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/knowledge/export",
+  "query": [
+   "archived",
+   "drafts"
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/knowledge/import/preview",
+  "raw": true
+ },
+ {
+  "method": "POST",
+  "path": "/knowledge/import/apply",
+  "query": [
+   "diff_hash"
+  ],
+  "raw": true
+ },
+ {
+  "method": "GET",
+  "path": "/knowledge/retrieve",
+  "query": [
+   "incident",
+   "object"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/knowledge/{id}"
+ },
+ {
+  "method": "PUT",
+  "path": "/knowledge/{id}",
+  "fields": [
+   {
+    "name": "type",
+    "type": "string"
+   },
+   {
+    "name": "title",
+    "type": "string"
+   },
+   {
+    "name": "body",
+    "type": "string"
+   },
+   {
+    "name": "fields",
+    "type": "map[string]string"
+   },
+   {
+    "name": "subjects",
+    "type": "[]string"
+   },
+   {
+    "name": "incidents",
+    "type": "[]int64"
+   },
+   {
+    "name": "status",
+    "type": "string"
+   },
+   {
+    "name": "model",
+    "type": "string"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/knowledge/{id}",
+  "fields": [
+   {
+    "name": "type",
+    "type": "string"
+   },
+   {
+    "name": "title",
+    "type": "string"
+   },
+   {
+    "name": "body",
+    "type": "string"
+   },
+   {
+    "name": "fields",
+    "type": "map[string]string"
+   },
+   {
+    "name": "subjects",
+    "type": "[]string"
+   },
+   {
+    "name": "incidents",
+    "type": "[]int64"
+   },
+   {
+    "name": "status",
+    "type": "string"
+   },
+   {
+    "name": "model",
+    "type": "string"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "POST",
+  "path": "/knowledge/{id}/confirm",
+  "fields": [
+   {
+    "name": "type",
+    "type": "string"
+   },
+   {
+    "name": "title",
+    "type": "string"
+   },
+   {
+    "name": "body",
+    "type": "string"
+   },
+   {
+    "name": "fields",
+    "type": "map[string]string"
+   },
+   {
+    "name": "subjects",
+    "type": "[]string"
+   },
+   {
+    "name": "incidents",
+    "type": "[]int64"
+   },
+   {
+    "name": "status",
+    "type": "string"
+   },
+   {
+    "name": "model",
+    "type": "string"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "POST",
+  "path": "/knowledge/{id}/archive",
+  "fields": [
+   {
+    "name": "type",
+    "type": "string"
+   },
+   {
+    "name": "title",
+    "type": "string"
+   },
+   {
+    "name": "body",
+    "type": "string"
+   },
+   {
+    "name": "fields",
+    "type": "map[string]string"
+   },
+   {
+    "name": "subjects",
+    "type": "[]string"
+   },
+   {
+    "name": "incidents",
+    "type": "[]int64"
+   },
+   {
+    "name": "status",
+    "type": "string"
+   },
+   {
+    "name": "model",
+    "type": "string"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "POST",
+  "path": "/knowledge/{id}/restore",
+  "fields": [
+   {
+    "name": "type",
+    "type": "string"
+   },
+   {
+    "name": "title",
+    "type": "string"
+   },
+   {
+    "name": "body",
+    "type": "string"
+   },
+   {
+    "name": "fields",
+    "type": "map[string]string"
+   },
+   {
+    "name": "subjects",
+    "type": "[]string"
+   },
+   {
+    "name": "incidents",
+    "type": "[]int64"
+   },
+   {
+    "name": "status",
+    "type": "string"
+   },
+   {
+    "name": "model",
+    "type": "string"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "GET",
+  "path": "/context/incidents/{id}",
+  "query": [
+   "format"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/context/objects/{key...}",
+  "query": [
+   "format"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/labels"
+ },
+ {
+  "method": "PUT",
+  "path": "/label-colors",
+  "fields": [
+   {
+    "name": "key",
+    "type": "string"
+   },
+   {
+    "name": "value",
+    "type": "string"
+   },
+   {
+    "name": "color",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/events"
+ },
+ {
+  "method": "GET",
+  "path": "/overview"
+ },
+ {
+  "method": "GET",
+  "path": "/settling"
+ },
+ {
+  "method": "GET",
+  "path": "/host-matches"
+ },
+ {
+  "method": "POST",
+  "path": "/host-matches/confirm",
+  "fields": [
+   {
+    "name": "host",
+    "type": "string"
+   },
+   {
+    "name": "with",
+    "type": "string"
+   },
+   {
+    "name": "name",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/host-matches/dismiss",
+  "fields": [
+   {
+    "name": "host",
+    "type": "string"
+   },
+   {
+    "name": "with",
+    "type": "string"
+   },
+   {
+    "name": "name",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "DELETE",
+  "path": "/host-matches/links/{id}"
+ },
+ {
+  "method": "GET",
+  "path": "/hosts"
+ },
+ {
+  "method": "POST",
+  "path": "/hosts",
+  "fields": [
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "address",
+    "type": "*string"
+   },
+   {
+    "name": "labels",
+    "type": "*map[string]string"
+   },
+   {
+    "name": "depends_on",
+    "type": "*[]string"
+   },
+   {
+    "name": "host_check",
+    "type": "optional[*string]"
+   },
+   {
+    "name": "ping",
+    "type": "*bool"
+   },
+   {
+    "name": "package",
+    "type": "optional[*string]"
+   },
+   {
+    "name": "disabled",
+    "type": "*bool"
+   },
+   {
+    "name": "stopped_normal",
+    "type": "*bool"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/hosts/{name}"
+ },
+ {
+  "method": "PATCH",
+  "path": "/hosts/{name}",
+  "fields": [
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "address",
+    "type": "*string"
+   },
+   {
+    "name": "labels",
+    "type": "*map[string]string"
+   },
+   {
+    "name": "depends_on",
+    "type": "*[]string"
+   },
+   {
+    "name": "host_check",
+    "type": "optional[*string]"
+   },
+   {
+    "name": "ping",
+    "type": "*bool"
+   },
+   {
+    "name": "package",
+    "type": "optional[*string]"
+   },
+   {
+    "name": "disabled",
+    "type": "*bool"
+   },
+   {
+    "name": "stopped_normal",
+    "type": "*bool"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "GET",
+  "path": "/hosts/{name}/package-preview",
+  "query": [
+   "package"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/hosts/{name}/rename-preview"
+ },
+ {
+  "method": "DELETE",
+  "path": "/hosts/{name}",
+  "if_match": true
+ },
+ {
+  "method": "GET",
+  "path": "/checks",
+  "query": [
+   "host"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/dependencies/candidates",
+  "query": [
+   "exclude",
+   "limit",
+   "q"
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/checks",
+  "fields": [
+   {
+    "name": "host",
+    "type": "*string"
+   },
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "type",
+    "type": "*string"
+   },
+   {
+    "name": "params",
+    "type": "*inventory.Params"
+   },
+   {
+    "name": "secret",
+    "type": "*string"
+   },
+   {
+    "name": "interval_s",
+    "type": "*int64"
+   },
+   {
+    "name": "timeout_s",
+    "type": "*int64"
+   },
+   {
+    "name": "confirm_s",
+    "type": "*int64"
+   },
+   {
+    "name": "recover_s",
+    "type": "*int64"
+   },
+   {
+    "name": "severity",
+    "type": "*string"
+   },
+   {
+    "name": "flapping",
+    "type": "*bool"
+   },
+   {
+    "name": "micro_outages",
+    "type": "*bool"
+   },
+   {
+    "name": "reminders",
+    "type": "*bool"
+   },
+   {
+    "name": "depends_on",
+    "type": "*[]string"
+   },
+   {
+    "name": "enabled",
+    "type": "*bool"
+   },
+   {
+    "name": "vantages",
+    "type": "*[]string"
+   },
+   {
+    "name": "vantage_rule",
+    "type": "*string"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/checks/test",
+  "fields": [
+   {
+    "name": "host",
+    "type": "*string"
+   },
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "type",
+    "type": "*string"
+   },
+   {
+    "name": "params",
+    "type": "*inventory.Params"
+   },
+   {
+    "name": "secret",
+    "type": "*string"
+   },
+   {
+    "name": "interval_s",
+    "type": "*int64"
+   },
+   {
+    "name": "timeout_s",
+    "type": "*int64"
+   },
+   {
+    "name": "confirm_s",
+    "type": "*int64"
+   },
+   {
+    "name": "recover_s",
+    "type": "*int64"
+   },
+   {
+    "name": "severity",
+    "type": "*string"
+   },
+   {
+    "name": "flapping",
+    "type": "*bool"
+   },
+   {
+    "name": "micro_outages",
+    "type": "*bool"
+   },
+   {
+    "name": "reminders",
+    "type": "*bool"
+   },
+   {
+    "name": "depends_on",
+    "type": "*[]string"
+   },
+   {
+    "name": "enabled",
+    "type": "*bool"
+   },
+   {
+    "name": "vantages",
+    "type": "*[]string"
+   },
+   {
+    "name": "vantage_rule",
+    "type": "*string"
+   },
+   {
+    "name": "id",
+    "type": "*int64"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/checks/{id}"
+ },
+ {
+  "method": "PATCH",
+  "path": "/checks/{id}",
+  "fields": [
+   {
+    "name": "host",
+    "type": "*string"
+   },
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "type",
+    "type": "*string"
+   },
+   {
+    "name": "params",
+    "type": "*inventory.Params"
+   },
+   {
+    "name": "secret",
+    "type": "*string"
+   },
+   {
+    "name": "interval_s",
+    "type": "*int64"
+   },
+   {
+    "name": "timeout_s",
+    "type": "*int64"
+   },
+   {
+    "name": "confirm_s",
+    "type": "*int64"
+   },
+   {
+    "name": "recover_s",
+    "type": "*int64"
+   },
+   {
+    "name": "severity",
+    "type": "*string"
+   },
+   {
+    "name": "flapping",
+    "type": "*bool"
+   },
+   {
+    "name": "micro_outages",
+    "type": "*bool"
+   },
+   {
+    "name": "reminders",
+    "type": "*bool"
+   },
+   {
+    "name": "depends_on",
+    "type": "*[]string"
+   },
+   {
+    "name": "enabled",
+    "type": "*bool"
+   },
+   {
+    "name": "vantages",
+    "type": "*[]string"
+   },
+   {
+    "name": "vantage_rule",
+    "type": "*string"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/checks/{id}",
+  "if_match": true
+ },
+ {
+  "method": "POST",
+  "path": "/bulk",
+  "fields": [
+   {
+    "name": "action",
+    "type": "string"
+   },
+   {
+    "name": "objects",
+    "type": "[]string"
+   },
+   {
+    "name": "dry_run",
+    "type": "bool"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/incidents",
+  "query": [
+   "limit",
+   "object",
+   "since",
+   "sort",
+   "state",
+   "until"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/incidents/{id}"
+ },
+ {
+  "method": "POST",
+  "path": "/incidents/{id}/ack"
+ },
+ {
+  "method": "GET",
+  "path": "/maintenance"
+ },
+ {
+  "method": "POST",
+  "path": "/maintenance",
+  "fields": [
+   {
+    "name": "object",
+    "type": "*string"
+   },
+   {
+    "name": "kind",
+    "type": "*string"
+   },
+   {
+    "name": "active",
+    "type": "*bool"
+   },
+   {
+    "name": "starts_at",
+    "type": "*time.Time"
+   },
+   {
+    "name": "ends_at",
+    "type": "*time.Time"
+   },
+   {
+    "name": "weekdays",
+    "type": "*[]string"
+   },
+   {
+    "name": "month_day",
+    "type": "*int"
+   },
+   {
+    "name": "month_week",
+    "type": "*int"
+   },
+   {
+    "name": "month_weekday",
+    "type": "*string"
+   },
+   {
+    "name": "cron",
+    "type": "*string"
+   },
+   {
+    "name": "local_start",
+    "type": "*string"
+   },
+   {
+    "name": "duration_s",
+    "type": "*int64"
+   },
+   {
+    "name": "note",
+    "type": "*string"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/maintenance/preview",
+  "fields": [
+   {
+    "name": "object",
+    "type": "*string"
+   },
+   {
+    "name": "kind",
+    "type": "*string"
+   },
+   {
+    "name": "active",
+    "type": "*bool"
+   },
+   {
+    "name": "starts_at",
+    "type": "*time.Time"
+   },
+   {
+    "name": "ends_at",
+    "type": "*time.Time"
+   },
+   {
+    "name": "weekdays",
+    "type": "*[]string"
+   },
+   {
+    "name": "month_day",
+    "type": "*int"
+   },
+   {
+    "name": "month_week",
+    "type": "*int"
+   },
+   {
+    "name": "month_weekday",
+    "type": "*string"
+   },
+   {
+    "name": "cron",
+    "type": "*string"
+   },
+   {
+    "name": "local_start",
+    "type": "*string"
+   },
+   {
+    "name": "duration_s",
+    "type": "*int64"
+   },
+   {
+    "name": "note",
+    "type": "*string"
+   }
+  ]
+ },
+ {
+  "method": "PATCH",
+  "path": "/maintenance/{id}",
+  "fields": [
+   {
+    "name": "object",
+    "type": "*string"
+   },
+   {
+    "name": "kind",
+    "type": "*string"
+   },
+   {
+    "name": "active",
+    "type": "*bool"
+   },
+   {
+    "name": "starts_at",
+    "type": "*time.Time"
+   },
+   {
+    "name": "ends_at",
+    "type": "*time.Time"
+   },
+   {
+    "name": "weekdays",
+    "type": "*[]string"
+   },
+   {
+    "name": "month_day",
+    "type": "*int"
+   },
+   {
+    "name": "month_week",
+    "type": "*int"
+   },
+   {
+    "name": "month_weekday",
+    "type": "*string"
+   },
+   {
+    "name": "cron",
+    "type": "*string"
+   },
+   {
+    "name": "local_start",
+    "type": "*string"
+   },
+   {
+    "name": "duration_s",
+    "type": "*int64"
+   },
+   {
+    "name": "note",
+    "type": "*string"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/maintenance/{id}",
+  "if_match": true
+ },
+ {
+  "method": "GET",
+  "path": "/channels"
+ },
+ {
+  "method": "POST",
+  "path": "/channels",
+  "fields": [
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "kind",
+    "type": "*string"
+   },
+   {
+    "name": "language",
+    "type": "*string"
+   },
+   {
+    "name": "chat_id",
+    "type": "*string"
+   },
+   {
+    "name": "url",
+    "type": "*string"
+   },
+   {
+    "name": "host",
+    "type": "*string"
+   },
+   {
+    "name": "port",
+    "type": "*int"
+   },
+   {
+    "name": "security",
+    "type": "*string"
+   },
+   {
+    "name": "username",
+    "type": "*string"
+   },
+   {
+    "name": "from",
+    "type": "*string"
+   },
+   {
+    "name": "to",
+    "type": "*[]string"
+   },
+   {
+    "name": "topic",
+    "type": "*string"
+   },
+   {
+    "name": "secret",
+    "type": "*string"
+   },
+   {
+    "name": "regenerate_secret",
+    "type": "bool"
+   },
+   {
+    "name": "templates",
+    "type": "*map[string]string"
+   },
+   {
+    "name": "enabled",
+    "type": "*bool"
+   },
+   {
+    "name": "quiet_hours",
+    "type": "optionalQuiet"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/channels/{id}"
+ },
+ {
+  "method": "PATCH",
+  "path": "/channels/{id}",
+  "fields": [
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "kind",
+    "type": "*string"
+   },
+   {
+    "name": "language",
+    "type": "*string"
+   },
+   {
+    "name": "chat_id",
+    "type": "*string"
+   },
+   {
+    "name": "url",
+    "type": "*string"
+   },
+   {
+    "name": "host",
+    "type": "*string"
+   },
+   {
+    "name": "port",
+    "type": "*int"
+   },
+   {
+    "name": "security",
+    "type": "*string"
+   },
+   {
+    "name": "username",
+    "type": "*string"
+   },
+   {
+    "name": "from",
+    "type": "*string"
+   },
+   {
+    "name": "to",
+    "type": "*[]string"
+   },
+   {
+    "name": "topic",
+    "type": "*string"
+   },
+   {
+    "name": "secret",
+    "type": "*string"
+   },
+   {
+    "name": "regenerate_secret",
+    "type": "bool"
+   },
+   {
+    "name": "templates",
+    "type": "*map[string]string"
+   },
+   {
+    "name": "enabled",
+    "type": "*bool"
+   },
+   {
+    "name": "quiet_hours",
+    "type": "optionalQuiet"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/channels/{id}",
+  "if_match": true
+ },
+ {
+  "method": "POST",
+  "path": "/channels/{id}/test"
+ },
+ {
+  "method": "POST",
+  "path": "/channels/{id}/preview",
+  "fields": [
+   {
+    "name": "event",
+    "type": "string"
+   },
+   {
+    "name": "template",
+    "type": "*string"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/templates"
+ },
+ {
+  "method": "GET",
+  "path": "/deliveries",
+  "query": [
+   "limit",
+   "state"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/settings/backup-offsite"
+ },
+ {
+  "method": "PUT",
+  "path": "/settings/backup-offsite",
+  "fields": [
+   {
+    "name": "kind",
+    "type": "string"
+   },
+   {
+    "name": "s3",
+    "type": "*S3"
+   },
+   {
+    "name": "sftp",
+    "type": "*SFTP"
+   },
+   {
+    "name": "secret",
+    "type": "*string"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "POST",
+  "path": "/settings/backup-offsite/test",
+  "fields": [
+   {
+    "name": "kind",
+    "type": "string"
+   },
+   {
+    "name": "s3",
+    "type": "*S3"
+   },
+   {
+    "name": "sftp",
+    "type": "*SFTP"
+   },
+   {
+    "name": "secret",
+    "type": "*string"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/panels"
+ },
+ {
+  "method": "POST",
+  "path": "/panels",
+  "fields": [
+   {
+    "name": "name",
+    "type": "string"
+   },
+   {
+    "name": "content",
+    "type": "string"
+   },
+   {
+    "name": "charts",
+    "type": "[]charts.Chart"
+   }
+  ]
+ },
+ {
+  "method": "PATCH",
+  "path": "/panels/{id}",
+  "fields": [
+   {
+    "name": "content",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "DELETE",
+  "path": "/panels/{id}"
+ },
+ {
+  "method": "GET",
+  "path": "/panels/{id}/charts"
+ },
+ {
+  "method": "POST",
+  "path": "/panels/{id}/charts",
+  "fields": [
+   {
+    "name": "charts",
+    "type": "[]charts.Chart"
+   }
+  ]
+ },
+ {
+  "method": "DELETE",
+  "path": "/panels/{id}/charts/{chart}"
+ },
+ {
+  "method": "PUT",
+  "path": "/panels/{id}/charts/order",
+  "fields": [
+   {
+    "name": "ids",
+    "type": "[]int64"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/panel/charts"
+ },
+ {
+  "method": "POST",
+  "path": "/panels/claim",
+  "fields": [
+   {
+    "name": "code",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/plans/{id}"
+ },
+ {
+  "method": "POST",
+  "path": "/plans/{id}/decide",
+  "fields": [
+   {
+    "name": "approve",
+    "type": "bool"
+   },
+   {
+    "name": "left",
+    "type": "[]int"
+   },
+   {
+    "name": "secrets",
+    "type": "map[string]string"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/plans/{id}/stop"
+ },
+ {
+  "method": "GET",
+  "path": "/plugins"
+ },
+ {
+  "method": "POST",
+  "path": "/plugins",
+  "query": [
+   "name",
+   "signature"
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/plugins/rescan"
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/{name}"
+ },
+ {
+  "method": "PATCH",
+  "path": "/plugins/{name}",
+  "fields": [
+   {
+    "name": "settings",
+    "type": "map[string]any"
+   },
+   {
+    "name": "approved_hosts",
+    "type": "*[]string"
+   },
+   {
+    "name": "memory_mib",
+    "type": "*int"
+   },
+   {
+    "name": "timeout_s",
+    "type": "*int"
+   },
+   {
+    "name": "interval_s",
+    "type": "*int"
+   },
+   {
+    "name": "http_cap_mib",
+    "type": "*int"
+   },
+   {
+    "name": "active",
+    "type": "*bool"
+   },
+   {
+    "name": "acknowledge_unofficial",
+    "type": "*bool"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/plugins/{name}",
+  "if_match": true
+ },
+ {
+  "method": "POST",
+  "path": "/plugins/{name}/test"
+ },
+ {
+  "method": "GET",
+  "path": "/hosts/{name}/ports"
+ },
+ {
+  "method": "PUT",
+  "path": "/hosts/{name}/ports/{proto}/{port}/accepted",
+  "fields": [
+   {
+    "name": "accepted",
+    "type": "*bool"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/ai/promql/preview",
+  "fields": [
+   {
+    "name": "question",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/ai/promql",
+  "fields": [
+   {
+    "name": "question",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/ai/promql/rating",
+  "fields": [
+   {
+    "name": "token",
+    "type": "string"
+   },
+   {
+    "name": "verdict",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/proxmox/clusters"
+ },
+ {
+  "method": "POST",
+  "path": "/proxmox/clusters",
+  "fields": [
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "url",
+    "type": "*string"
+   },
+   {
+    "name": "token_id",
+    "type": "*string"
+   },
+   {
+    "name": "secret",
+    "type": "*string"
+   },
+   {
+    "name": "tls_fingerprint",
+    "type": "*string"
+   },
+   {
+    "name": "tls_ca_pem",
+    "type": "*string"
+   },
+   {
+    "name": "interval_s",
+    "type": "*int64"
+   },
+   {
+    "name": "enabled",
+    "type": "*bool"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/proxmox/test",
+  "fields": [
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "url",
+    "type": "*string"
+   },
+   {
+    "name": "token_id",
+    "type": "*string"
+   },
+   {
+    "name": "secret",
+    "type": "*string"
+   },
+   {
+    "name": "tls_fingerprint",
+    "type": "*string"
+   },
+   {
+    "name": "tls_ca_pem",
+    "type": "*string"
+   },
+   {
+    "name": "interval_s",
+    "type": "*int64"
+   },
+   {
+    "name": "enabled",
+    "type": "*bool"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/proxmox/clusters/{name}"
+ },
+ {
+  "method": "PATCH",
+  "path": "/proxmox/clusters/{name}",
+  "fields": [
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "url",
+    "type": "*string"
+   },
+   {
+    "name": "token_id",
+    "type": "*string"
+   },
+   {
+    "name": "secret",
+    "type": "*string"
+   },
+   {
+    "name": "tls_fingerprint",
+    "type": "*string"
+   },
+   {
+    "name": "tls_ca_pem",
+    "type": "*string"
+   },
+   {
+    "name": "interval_s",
+    "type": "*int64"
+   },
+   {
+    "name": "enabled",
+    "type": "*bool"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/proxmox/clusters/{name}",
+  "if_match": true
+ },
+ {
+  "method": "POST",
+  "path": "/proxmox/clusters/{name}/test"
+ },
+ {
+  "method": "GET",
+  "path": "/remote-write"
+ },
+ {
+  "method": "GET",
+  "path": "/routing"
+ },
+ {
+  "method": "PUT",
+  "path": "/routing",
+  "fields": [
+   {
+    "name": "rules",
+    "type": "[]Rule"
+   },
+   {
+    "name": "schedules",
+    "type": "[]Schedule"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/alert-rules"
+ },
+ {
+  "method": "POST",
+  "path": "/alert-rules",
+  "fields": [
+   {
+    "name": "name",
+    "type": "string"
+   },
+   {
+    "name": "expr",
+    "type": "string"
+   },
+   {
+    "name": "for_s",
+    "type": "int64"
+   },
+   {
+    "name": "severity",
+    "type": "string"
+   },
+   {
+    "name": "labels",
+    "type": "map[string]string"
+   },
+   {
+    "name": "enabled",
+    "type": "*bool"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/alert-rules/check",
+  "fields": [
+   {
+    "name": "expr",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/alert-rules/{id}"
+ },
+ {
+  "method": "PATCH",
+  "path": "/alert-rules/{id}",
+  "fields": [
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "expr",
+    "type": "*string"
+   },
+   {
+    "name": "for_s",
+    "type": "*int64"
+   },
+   {
+    "name": "severity",
+    "type": "*string"
+   },
+   {
+    "name": "labels",
+    "type": "*map[string]string"
+   },
+   {
+    "name": "enabled",
+    "type": "*bool"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/alert-rules/{id}"
+ },
+ {
+  "method": "GET",
+  "path": "/settings"
+ },
+ {
+  "method": "PATCH",
+  "path": "/settings",
+  "fields": [
+   {
+    "name": "raw_retention_days",
+    "type": "*int64"
+   },
+   {
+    "name": "total_retention_days",
+    "type": "*int64"
+   },
+   {
+    "name": "history_retention_days",
+    "type": "optional[*int64]"
+   },
+   {
+    "name": "default_series_limit",
+    "type": "*int64"
+   },
+   {
+    "name": "query_timeout_s",
+    "type": "*int64"
+   },
+   {
+    "name": "query_max_samples",
+    "type": "*int64"
+   },
+   {
+    "name": "query_concurrency",
+    "type": "*int64"
+   },
+   {
+    "name": "backup_enabled",
+    "type": "*bool"
+   },
+   {
+    "name": "backup_frequency",
+    "type": "*string"
+   },
+   {
+    "name": "backup_keep",
+    "type": "*int64"
+   },
+   {
+    "name": "backup_dir",
+    "type": "*string"
+   },
+   {
+    "name": "public_url",
+    "type": "*string"
+   },
+   {
+    "name": "timezone",
+    "type": "*string"
+   },
+   {
+    "name": "check_retry_s",
+    "type": "*int64"
+   },
+   {
+    "name": "flap_changes",
+    "type": "*int64"
+   },
+   {
+    "name": "flap_window_s",
+    "type": "*int64"
+   },
+   {
+    "name": "flap_quiet_s",
+    "type": "*int64"
+   },
+   {
+    "name": "reminder_critical_s",
+    "type": "*int64"
+   },
+   {
+    "name": "reminder_high_s",
+    "type": "*int64"
+   },
+   {
+    "name": "blip_count",
+    "type": "*int64"
+   },
+   {
+    "name": "blip_window_s",
+    "type": "*int64"
+   },
+   {
+    "name": "knowledge_draft_threshold_s",
+    "type": "*int64"
+   },
+   {
+    "name": "blip_severity",
+    "type": "*string"
+   },
+   {
+    "name": "agent_auto_update",
+    "type": "*bool"
+   },
+   {
+    "name": "mcp_enabled",
+    "type": "*bool"
+   },
+   {
+    "name": "agent_url",
+    "type": "*string"
+   },
+   {
+    "name": "vantage_hosts",
+    "type": "*[]string"
+   },
+   {
+    "name": "self_profile",
+    "type": "*string"
+   },
+   {
+    "name": "escalation_count",
+    "type": "*int64"
+   },
+   {
+    "name": "escalation_window_s",
+    "type": "*int64"
+   },
+   {
+    "name": "heartbeat_enabled",
+    "type": "*bool"
+   },
+   {
+    "name": "heartbeat_url",
+    "type": "*string"
+   },
+   {
+    "name": "heartbeat_interval_s",
+    "type": "*int64"
+   },
+   {
+    "name": "remote_write_enabled",
+    "type": "*bool"
+   },
+   {
+    "name": "remote_write_series_cap",
+    "type": "*int64"
+   },
+   {
+    "name": "telegram_ack_linked_only",
+    "type": "*bool"
+   },
+   {
+    "name": "ports_probe",
+    "type": "*bool"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "PUT",
+  "path": "/settings/backup-password",
+  "fields": [
+   {
+    "name": "password",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/tls"
+ },
+ {
+  "method": "PUT",
+  "path": "/tls",
+  "fields": [
+   {
+    "name": "certificate_pem",
+    "type": "string"
+   },
+   {
+    "name": "key_pem",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/tls/check",
+  "fields": [
+   {
+    "name": "certificate_pem",
+    "type": "string"
+   },
+   {
+    "name": "key_pem",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/status"
+ },
+ {
+  "method": "GET",
+  "path": "/status-pages"
+ },
+ {
+  "method": "POST",
+  "path": "/status-pages",
+  "fields": [
+   {
+    "name": "name",
+    "type": "string"
+   },
+   {
+    "name": "open",
+    "type": "bool"
+   },
+   {
+    "name": "entries",
+    "type": "[]statuspages.Entry"
+   },
+   {
+    "name": "rotate",
+    "type": "bool"
+   }
+  ]
+ },
+ {
+  "method": "PATCH",
+  "path": "/status-pages/{id}",
+  "fields": [
+   {
+    "name": "name",
+    "type": "string"
+   },
+   {
+    "name": "open",
+    "type": "bool"
+   },
+   {
+    "name": "entries",
+    "type": "[]statuspages.Entry"
+   },
+   {
+    "name": "rotate",
+    "type": "bool"
+   }
+  ]
+ },
+ {
+  "method": "DELETE",
+  "path": "/status-pages/{id}"
+ },
+ {
+  "method": "GET",
+  "path": "/public/status/{slug}"
+ },
+ {
+  "method": "GET",
+  "path": "/public/status"
+ },
+ {
+  "method": "GET",
+  "path": "/targets"
+ },
+ {
+  "method": "POST",
+  "path": "/targets",
+  "fields": [
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "url",
+    "type": "*string"
+   },
+   {
+    "name": "interval_s",
+    "type": "*int64"
+   },
+   {
+    "name": "timeout_s",
+    "type": "*int64"
+   },
+   {
+    "name": "labels",
+    "type": "*map[string]string"
+   },
+   {
+    "name": "series_limit",
+    "type": "optional[*int64]"
+   },
+   {
+    "name": "filter",
+    "type": "*targets.Filter"
+   },
+   {
+    "name": "auth",
+    "type": "*struct { Kind string `json:\"kind\"` Username string `json:\"username\"` Secret string `json:\"secret\"` }"
+   },
+   {
+    "name": "tls",
+    "type": "*targets.TLS"
+   },
+   {
+    "name": "enabled",
+    "type": "*bool"
+   },
+   {
+    "name": "host",
+    "type": "*string"
+   },
+   {
+    "name": "confirm_s",
+    "type": "*int64"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/targets/{name}"
+ },
+ {
+  "method": "PATCH",
+  "path": "/targets/{name}",
+  "fields": [
+   {
+    "name": "name",
+    "type": "*string"
+   },
+   {
+    "name": "url",
+    "type": "*string"
+   },
+   {
+    "name": "interval_s",
+    "type": "*int64"
+   },
+   {
+    "name": "timeout_s",
+    "type": "*int64"
+   },
+   {
+    "name": "labels",
+    "type": "*map[string]string"
+   },
+   {
+    "name": "series_limit",
+    "type": "optional[*int64]"
+   },
+   {
+    "name": "filter",
+    "type": "*targets.Filter"
+   },
+   {
+    "name": "auth",
+    "type": "*struct { Kind string `json:\"kind\"` Username string `json:\"username\"` Secret string `json:\"secret\"` }"
+   },
+   {
+    "name": "tls",
+    "type": "*targets.TLS"
+   },
+   {
+    "name": "enabled",
+    "type": "*bool"
+   },
+   {
+    "name": "host",
+    "type": "*string"
+   },
+   {
+    "name": "confirm_s",
+    "type": "*int64"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/targets/{name}",
+  "if_match": true
+ },
+ {
+  "method": "GET",
+  "path": "/me/telegram"
+ },
+ {
+  "method": "POST",
+  "path": "/me/telegram/link"
+ },
+ {
+  "method": "DELETE",
+  "path": "/me/telegram"
+ },
+ {
+  "method": "GET",
+  "path": "/thresholds"
+ },
+ {
+  "method": "GET",
+  "path": "/thresholds/{id}"
+ },
+ {
+  "method": "PATCH",
+  "path": "/thresholds/{id}",
+  "fields": [
+   {
+    "name": "value",
+    "type": "*float64"
+   },
+   {
+    "name": "for_s",
+    "type": "*int64"
+   },
+   {
+    "name": "margin",
+    "type": "optional[*float64]"
+   },
+   {
+    "name": "severity",
+    "type": "*string"
+   },
+   {
+    "name": "enabled",
+    "type": "*bool"
+   },
+   {
+    "name": "restore_default",
+    "type": "bool"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "GET",
+  "path": "/thresholds/{id}/hosts/{name}"
+ },
+ {
+  "method": "PUT",
+  "path": "/thresholds/{id}/hosts/{name}",
+  "fields": [
+   {
+    "name": "value",
+    "type": "*float64"
+   },
+   {
+    "name": "for_s",
+    "type": "*int64"
+   },
+   {
+    "name": "margin",
+    "type": "*float64"
+   },
+   {
+    "name": "severity",
+    "type": "*string"
+   },
+   {
+    "name": "enabled",
+    "type": "*bool"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/thresholds/{id}/hosts/{name}",
+  "if_match": true
+ },
+ {
+  "method": "GET",
+  "path": "/thresholds/{id}/backtest",
+  "query": [
+   "for_s",
+   "margin",
+   "value"
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/tokens",
+  "query": [
+   "all"
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/tokens",
+  "fields": [
+   {
+    "name": "name",
+    "type": "string"
+   },
+   {
+    "name": "scope",
+    "type": "auth.Scope"
+   },
+   {
+    "name": "expires_at",
+    "type": "*time.Time"
+   }
+  ]
+ },
+ {
+  "method": "DELETE",
+  "path": "/tokens/{id}"
+ },
+ {
+  "method": "GET",
+  "path": "/hosts/{name}/dependency-suggestions"
+ },
+ {
+  "method": "POST",
+  "path": "/hosts/{name}/dependency-suggestions/accept",
+  "fields": [
+   {
+    "name": "target",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/hosts/{name}/dependency-suggestions/dismiss",
+  "fields": [
+   {
+    "name": "target",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/insights/tuning"
+ },
+ {
+  "method": "GET",
+  "path": "/auth/reauth"
+ },
+ {
+  "method": "POST",
+  "path": "/auth/reauth",
+  "fields": [
+   {
+    "name": "password",
+    "type": "string"
+   },
+   {
+    "name": "code",
+    "type": "string"
+   },
+   {
+    "name": "recovery_code",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/me/two-factor"
+ },
+ {
+  "method": "POST",
+  "path": "/me/two-factor/setup"
+ },
+ {
+  "method": "POST",
+  "path": "/me/two-factor/enable",
+  "fields": [
+   {
+    "name": "code",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "path": "/me/two-factor/disable"
+ },
+ {
+  "method": "POST",
+  "path": "/me/two-factor/recovery-codes"
+ },
+ {
+  "method": "GET",
+  "path": "/me/sessions"
+ },
+ {
+  "method": "DELETE",
+  "path": "/me/sessions/{id}"
+ },
+ {
+  "method": "POST",
+  "path": "/me/sessions/end-others"
+ },
+ {
+  "method": "GET",
+  "path": "/users/{id}/sessions"
+ },
+ {
+  "method": "DELETE",
+  "path": "/users/{id}/sessions"
+ },
+ {
+  "method": "DELETE",
+  "path": "/users/{id}/sessions/{sid}"
+ },
+ {
+  "method": "POST",
+  "path": "/users/{id}/two-factor/reset"
+ },
+ {
+  "method": "GET",
+  "path": "/settings/two-factor"
+ },
+ {
+  "method": "PUT",
+  "path": "/settings/two-factor",
+  "fields": [
+   {
+    "name": "policy",
+    "type": "auth.Policy"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "path": "/users"
+ },
+ {
+  "method": "POST",
+  "path": "/users",
+  "fields": [
+   {
+    "name": "username",
+    "type": "string"
+   },
+   {
+    "name": "password",
+    "type": "string"
+   },
+   {
+    "name": "role",
+    "type": "auth.Role"
+   },
+   {
+    "name": "language",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "PATCH",
+  "path": "/users/{id}",
+  "fields": [
+   {
+    "name": "role",
+    "type": "*auth.Role"
+   },
+   {
+    "name": "language",
+    "type": "*string"
+   },
+   {
+    "name": "utc",
+    "type": "*bool"
+   },
+   {
+    "name": "disabled",
+    "type": "*bool"
+   },
+   {
+    "name": "password",
+    "type": "*string"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/users/{id}",
+  "if_match": true
+ },
+ {
+  "method": "GET",
+  "path": "/me/views"
+ },
+ {
+  "method": "POST",
+  "path": "/me/views",
+  "fields": [
+   {
+    "name": "id",
+    "type": "int64"
+   },
+   {
+    "name": "name",
+    "type": "string"
+   },
+   {
+    "name": "search",
+    "type": "string"
+   },
+   {
+    "name": "label",
+    "type": "string"
+   },
+   {
+    "name": "created_at",
+    "type": "time.Time"
+   },
+   {
+    "name": "version",
+    "type": "int64"
+   }
+  ]
+ },
+ {
+  "method": "PATCH",
+  "path": "/me/views/{id}",
+  "fields": [
+   {
+    "name": "name",
+    "type": "string"
+   }
+  ],
+  "if_match": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/me/views/{id}",
+  "if_match": true
+ },
+ {
+  "method": "PUT",
+  "path": "/incidents/{id}/watch",
+  "fields": [
+   {
+    "name": "target",
+    "type": "string"
+   },
+   {
+    "name": "value",
+    "type": "*float64"
+   },
+   {
+    "name": "minutes",
+    "type": "*int"
+   },
+   {
+    "name": "times",
+    "type": "*int"
+   },
+   {
+    "name": "note",
+    "type": "string"
+   }
+  ]
+ },
+ {
+  "method": "DELETE",
+  "path": "/incidents/{id}/watch"
+ },
+ {
+  "method": "POST",
+  "path": "/incidents/{id}/watch/accept",
+  "fields": [
+   {
+    "name": "note",
+    "type": "string"
+   }
+  ]
+ }
+]

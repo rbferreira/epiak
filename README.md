@@ -42,7 +42,8 @@ and the fix, and the next failure of that host or check shows "last time, this f
 cause is proposed by rules, with no AI. Optionally, a model of your choice (a local one through
 Ollama works) writes summaries and a second probable cause whose claims each cite the facts they
 rest on, and an MCP server lets assistants read the same context. With the Epibot plugin you can
-also ask in your own words, and let an agent look into a host you gave it access to: it runs only
+also ask in your own words for anything you could do on the screens, and approve it on one card. It can
+look into a host you gave it access to: it runs only
 what Epiak's own rules call reading, and a repair is a plan that waits for your yes
 ([Epibot](docs/guide/epibot.md)).
 

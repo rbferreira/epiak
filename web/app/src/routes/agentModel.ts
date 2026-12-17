@@ -47,6 +47,8 @@ export type Turn =
       proposal?: { seq: number; at: string; body: ProposalBody };
       // A change to Epiak the agent asked for, which ends the step like a proposal (spec 113).
       change?: { seq: number; at: string; body: ToolBody };
+      // A plan card (spec 114), read from GET /plans/{id}.
+      plan?: { seq: number; at: string; id: number; body: ToolBody };
       note?: { seq: number; at: string; body: NoteBody };
     };
 
@@ -71,6 +73,10 @@ export function turnsOf(entries: Entry[]): Turn[] {
       case "tool":
       case "command":
         if (pending.length === 0) startedAt = prevAt || e.at;
+        if (e.role === "tool" && typeof e.body.plan === "number" && Number.isInteger(e.body.plan) && e.body.plan > 0) {
+          close(e.seq, e.at, { plan: { seq: e.seq, at: e.at, id: e.body.plan, body: e.body } });
+          break;
+        }
         if (e.role === "tool" && e.body.change) {
           close(e.seq, e.at, { change: { seq: e.seq, at: e.at, body: e.body } });
           break;
@@ -200,4 +206,17 @@ export function askLink(subject: { incident?: number; host?: string }): string {
   if (subject.incident) q.set("incident", String(subject.incident));
   if (subject.host) q.set("host", subject.host);
   return "/conversations?" + q.toString();
+}
+
+// asksOf normalizes AgentBody.asks into a question and its non-empty choices, or null when absent.
+export function asksOf(asks: AgentBody["asks"]): { question: string; choices: string[] } | null {
+  if (!asks) return null;
+  if (Array.isArray(asks)) {
+    const choices = asks.map((c) => c.trim()).filter(Boolean);
+    return choices.length > 0 ? { question: "", choices } : null;
+  }
+  const question = (asks.question ?? "").trim();
+  const choices = (asks.choices ?? []).map((c) => c.trim()).filter(Boolean);
+  if (!question && choices.length === 0) return null;
+  return { question, choices };
 }

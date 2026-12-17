@@ -238,9 +238,9 @@ func TestCopyClearAndRestoreHistory(t *testing.T) {
 }
 
 // TestConversationsStayOutOfABackupWithoutHistory: a conversation with the agent is private to the
-// people of one installation. A backup without history leaves it out with its entries and the
-// repair it proposed, and a restore without history neither fails on that repair nor brings the
-// conversation back.
+// people of one installation. A backup without history leaves it out with its entries, the repair
+// it proposed and the plans it made (the learning mode's too), and a restore without history
+// neither fails on that repair nor brings the conversation back.
 func TestConversationsStayOutOfABackupWithoutHistory(t *testing.T) {
 	d, path := openTemp(t)
 	ctx := context.Background()
@@ -249,7 +249,10 @@ func TestConversationsStayOutOfABackupWithoutHistory(t *testing.T) {
 			INSERT INTO conversations (id, user_id, title, agent, created_at, updated_at) VALUES (3, 7, 'Check web1', 'Epibot', 'x', 'x');
 			INSERT INTO conversation_entries (conversation_id, seq, at, role, body) VALUES (3, 1, 'x', 'person', '{}');
 			INSERT INTO repair_proposals (conversation_id, host, commands, expect, risk, state, created_at, expires_at)
-				VALUES (3, 'web1', '[]', '', '', 'waiting', 'x', 'x')`)
+				VALUES (3, 'web1', '[]', '', '', 'waiting', 'x', 'x');
+			INSERT INTO plans (id, user_id, conversation_id, agent, action, risk, created_at, expires_at)
+				VALUES (1, 7, 3, 'Epibot', 'PATCH /checks/{id}', 'change', 'x', 'x'), (2, NULL, NULL, 'Epibot', 'PATCH /checks/{id}', 'change', 'x', 'x');
+			INSERT INTO plan_items (plan_id, n, name, args) VALUES (1, 1, 'web1/ping', '{}'), (2, 1, 'web1/ping', '{}')`)
 		return err
 	})
 	if err != nil {
@@ -259,22 +262,22 @@ func TestConversationsStayOutOfABackupWithoutHistory(t *testing.T) {
 	if err := d.CopyTo(ctx, cp); err != nil {
 		t.Fatal(err)
 	}
-	counts := func(p string) [3]int {
+	counts := func(p string) [5]int {
 		c, _ := sql.Open("sqlite", dsn(p, true))
 		defer func() { _ = c.Close() }()
-		var n [3]int
-		for i, table := range []string{"conversations", "conversation_entries", "repair_proposals"} {
+		var n [5]int
+		for i, table := range []string{"conversations", "conversation_entries", "repair_proposals", "plans", "plan_items"} {
 			_ = c.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n[i])
 		}
 		return n
 	}
-	if n := counts(cp); n != [3]int{1, 1, 1} {
+	if n := counts(cp); n != [5]int{1, 1, 1, 2, 2} {
 		t.Fatalf("the full copy: %v", n)
 	}
 	if err := ClearHistory(ctx, cp); err != nil {
 		t.Fatal(err)
 	}
-	if n := counts(cp); n != [3]int{} {
+	if n := counts(cp); n != [5]int{} {
 		t.Fatalf("a backup without history still holds a conversation: %v", n)
 	}
 	if err := d.Close(); err != nil {
@@ -283,7 +286,7 @@ func TestConversationsStayOutOfABackupWithoutHistory(t *testing.T) {
 	if err := CopyHistory(ctx, cp, path); err != nil {
 		t.Fatalf("a restore without history, over an installation with a conversation's repair: %v", err)
 	}
-	if n := counts(cp); n != [3]int{} {
+	if n := counts(cp); n != [5]int{} {
 		t.Errorf("a restore without history carried a conversation over: %v", n)
 	}
 }

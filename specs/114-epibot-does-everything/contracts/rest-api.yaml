@@ -1,0 +1,46 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 114 (Epibot does everything)
+  version: 0.114.0
+  description: >
+    The plans an agent asks for (ADR-0023). Every route is for a signed-in person in a session, never
+    an API token or a wall panel. A plan is its owner's: another person's answers 404, the same as one
+    that does not exist; a plan of the learning mode, which has no owner, is any operator's or
+    administrator's. A plan is the JSON of plans.Plan. The live stream sends the event plan with
+    {id} when the plan or one of its items changes; panels never receive it. POST /conversations and
+    POST /conversations/{id}/messages take an optional page, a path of this interface. Errors and
+    authentication are as in specs 001 and 004.
+paths:
+  /plans/{id}:
+    get:
+      summary: A plan with its items. What an action made that holds a secret (a token) is on its item as made, once, to the person who approved, within ten minutes
+      responses:
+        "200": { description: The plan }
+        "403": { description: "session_required, panel_read_only" }
+        "404": { description: not_found }
+  /plans/{id}/decide:
+    post:
+      summary: Approve or decline a waiting plan; approved, it runs in the background as the person
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                approve: { type: boolean }
+                left: { type: array, items: { type: integer }, description: the items unticked }
+                secrets: { type: object, additionalProperties: { type: string }, description: the fields the person types; never kept }
+      responses:
+        "202": { description: Accepted }
+        "400": { description: "invalid_input, plan_secret_missing" }
+        "403": { description: "session_required, panel_read_only, forbidden, reauth_required (an action whose route asks for re-authentication)" }
+        "404": { description: not_found }
+        "409": { description: "plan_decided, plan_expired, plan_refused" }
+  /plans/{id}/stop:
+    post:
+      summary: Stop a running plan; the item running ends and the rest is left
+      responses:
+        "202": { description: Accepted }
+        "403": { description: "session_required, panel_read_only" }
+        "404": { description: not_found }
+        "409": { description: plan_not_running }

@@ -214,6 +214,9 @@ token GET /api/v1/panels/{id}/charts
 token POST /api/v1/panels/{id}/charts
 token PUT /api/v1/panels/{id}/charts/order
 token DELETE /api/v1/panels/{id}/charts/{chart}
+session GET /api/v1/plans/{id}
+session POST /api/v1/plans/{id}/decide
+session POST /api/v1/plans/{id}/stop
 token GET /api/v1/plugins
 session reauth POST /api/v1/plugins
 token POST /api/v1/plugins/rescan

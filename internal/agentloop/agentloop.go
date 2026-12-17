@@ -49,6 +49,9 @@ const (
 	maxHistory     = 96 << 10
 	maxHistoryItem = 100
 	maxStored      = 8 << 10
+	// maxPlans bounds the plans between two messages of the person: one that runs without approval
+	// ends in a new step, which could ask for another, without end.
+	maxPlans = 8
 )
 
 // Errors a caller maps to an answer.
@@ -118,6 +121,22 @@ type Tools interface {
 	Describe(ctx context.Context, p Person, name string, args json.RawMessage) (string, error)
 	// Act makes a change the person approved, as that person, with the role they have now.
 	Act(ctx context.Context, p Person, name string, args json.RawMessage) (result, summary string, refs []Ref, err error)
+	// Do answers do_action in a conversation (spec 114): a reading at once (plan 0), or a plan,
+	// which the step ends on. Its error is a refusal worded for the plugin.
+	Do(ctx context.Context, p Person, conversationID int64, args json.RawMessage) (result, summary string, refs []Ref, plan int64, err error)
+}
+
+// The tools of spec 114 that ask Epiak to act. do_action is answered by Tools.Do, with the
+// conversation; find_action, like a read tool, by Tools.Run.
+const (
+	ToolFindAction = "find_action"
+	ToolDoAction   = "do_action"
+)
+
+// Plans reads where a plan of a conversation stands (spec 114), for the history: the state, and
+// the same in the plugin's English with the first items that failed or were skipped.
+type Plans interface {
+	Plan(ctx context.Context, p Person, id int64) (state agentapi.PlanState, words string, err error)
 }
 
 // The states of a change the agent asked for (spec 113): it waits for the person, who approves or
@@ -230,10 +249,16 @@ type Service struct {
 	Timeout time.Duration
 	// Now is the time, for a change's expiry; nil: time.Now.
 	Now func() time.Time
+	// Zone is the installation's time zone, for the time the plugin is told; nil: UTC.
+	Zone func() *time.Location
+	// Plans reads the plans the conversations made (spec 114); nil: a plan's turn says only its
+	// number.
+	Plans Plans
 
-	wg    sync.WaitGroup
-	mu    sync.Mutex
-	doing map[int64]Doing
+	wg      sync.WaitGroup
+	mu      sync.Mutex
+	doing   map[int64]Doing
+	pending map[int64]Person // conversations a plan's end asked a step of, while one ran
 }
 
 func (s *Service) now() time.Time {
@@ -303,6 +328,12 @@ func cleanText(text string) (string, error) {
 // Start opens a conversation with the person's first question and begins its step in the
 // background. The conversation comes back already working.
 func (s *Service) Start(ctx context.Context, p Person, text string, subject chat.Subject) (chat.Conversation, error) {
+	return s.StartAt(ctx, p, text, "", subject)
+}
+
+// StartAt is Start from a page of the interface, which the agent is told (spec 114). The caller
+// has checked that page is a path of the interface.
+func (s *Service) StartAt(ctx context.Context, p Person, text, page string, subject chat.Subject) (chat.Conversation, error) {
 	text, err := cleanText(text)
 	if err != nil {
 		return chat.Conversation{}, err
@@ -315,7 +346,7 @@ func (s *Service) Start(ctx context.Context, p Person, text string, subject chat
 	if err != nil {
 		return chat.Conversation{}, err
 	}
-	if err := s.begin(ctx, p, c.ID, text); err != nil {
+	if err := s.begin(ctx, p, c.ID, text, page); err != nil {
 		_ = s.Store.Delete(ctx, p.ID, c.ID) // nothing was asked in it: it is not left in the list
 		return chat.Conversation{}, err
 	}
@@ -326,6 +357,11 @@ func (s *Service) Start(ctx context.Context, p Person, text string, subject chat
 // Say adds the person's message to one of their conversations and begins its step. A conversation
 // runs one step at a time: while one runs it answers ErrBusy.
 func (s *Service) Say(ctx context.Context, p Person, conversationID int64, text string) error {
+	return s.SayAt(ctx, p, conversationID, text, "")
+}
+
+// SayAt is Say from a page of the interface (spec 114).
+func (s *Service) SayAt(ctx context.Context, p Person, conversationID int64, text, page string) error {
 	text, err := cleanText(text)
 	if err != nil {
 		return err
@@ -333,15 +369,15 @@ func (s *Service) Say(ctx context.Context, p Person, conversationID int64, text 
 	if _, ok := s.Agent(ctx); !ok {
 		return ErrNoAgent
 	}
-	return s.begin(ctx, p, conversationID, text)
+	return s.begin(ctx, p, conversationID, text, page)
 }
 
 // begin marks the conversation working, writes the person's entry and starts the step.
-func (s *Service) begin(ctx context.Context, p Person, id int64, text string) error {
+func (s *Service) begin(ctx context.Context, p Person, id int64, text, page string) error {
 	if err := s.Store.SetWorking(ctx, p.ID, id, true); err != nil {
 		return err
 	}
-	if _, err := s.Store.Append(ctx, p.ID, id, "person", map[string]string{"text": text}, 0, 0); err != nil {
+	if _, err := s.Store.Append(ctx, p.ID, id, "person", personBody{Text: text, Page: page}, 0, 0); err != nil {
 		_ = s.Store.SetWorking(ctx, p.ID, id, false)
 		return err
 	}
@@ -349,23 +385,68 @@ func (s *Service) begin(ctx context.Context, p Person, id int64, text string) er
 	return nil
 }
 
-// launch runs the step in the background, after before when it is set.
+// launch runs the step in the background, after before when it is set. When it ends, a step a
+// plan's end asked for meanwhile runs.
 func (s *Service) launch(ctx context.Context, p Person, id int64, before func(ctx context.Context)) {
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
 		ctx := context.WithoutCancel(ctx)
+		s.mu.Lock()
+		delete(s.pending, id) // this step reads the history as it is now
+		s.mu.Unlock()
 		defer func() {
 			s.clearDoing(id)
 			if err := s.Store.SetWorking(ctx, p.ID, id, false); err != nil {
 				s.logf("a conversation could not be marked idle", "conversation", id, "err", err)
 			}
+			s.kick(ctx, id)
 		}()
 		if before != nil {
 			before(ctx)
 		}
 		s.step(ctx, p, id)
 	}()
+}
+
+// Resume runs the next step of a conversation whose plan ended, was declined or expired (spec
+// 114): the history says how it went. While a step runs, it runs after it. p is the
+// conversation's owner, as they are now.
+func (s *Service) Resume(ctx context.Context, p Person, conversationID int64) {
+	if _, ok := s.Agent(ctx); !ok {
+		return
+	}
+	s.mu.Lock()
+	if s.pending == nil {
+		s.pending = map[int64]Person{}
+	}
+	s.pending[conversationID] = p
+	s.mu.Unlock()
+	s.kick(ctx, conversationID)
+}
+
+// kick starts the step a conversation waits for, if it is idle.
+func (s *Service) kick(ctx context.Context, id int64) {
+	s.mu.Lock()
+	p, ok := s.pending[id]
+	s.mu.Unlock()
+	if !ok {
+		return
+	}
+	err := s.Store.SetWorking(ctx, p.ID, id, true)
+	if errors.Is(err, ErrBusy) {
+		return // the step running now kicks it when it ends
+	}
+	s.mu.Lock()
+	delete(s.pending, id)
+	s.mu.Unlock()
+	if err != nil {
+		if !errors.Is(err, ErrNotFound) {
+			s.logf("a conversation could not take up its plan", "conversation", id, "err", err)
+		}
+		return
+	}
+	s.launch(ctx, p, id, nil)
 }
 
 // Decide approves or rejects a proposal of one of the person's conversations, the entry numbered

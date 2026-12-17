@@ -38,7 +38,7 @@ func main() {}
 func describe() pluginkit.Description {
 	return pluginkit.Description{
 		Name:    "epibot",
-		Version: "0.1.0",
+		Version: "0.2.0",
 		Title:   "Epibot Agent",
 	}
 }
@@ -93,7 +93,7 @@ func promptFor(in pluginkit.AgentIn) (system, user string, schema json.RawMessag
 	if in.Place == pluginkit.PlaceInvestigation {
 		return investigationSystem(in), investigationUser(in), investigationSchema()
 	}
-	return chatSystem(in), chatUser(in), chatSchema()
+	return chatSystem(in), chatUser(in), chatSchema(in)
 }
 
 func actionFor(in pluginkit.AgentIn, text string) (pluginkit.AgentOut, error) {

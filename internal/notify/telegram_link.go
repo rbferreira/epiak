@@ -231,16 +231,18 @@ func LinkURL(bot, token string) string { return "https://t.me/" + bot + "?start=
 // acct is the Epiak account a Telegram id is linked to, for the acknowledgement's check.
 type acct struct {
 	linked   bool
+	id       int64
 	username string
 	role     string
+	language string
 	disabled bool
 }
 
-// linkedAccount returns the account linked to a Telegram id.
+// linkedAccount returns the account linked to a Telegram id, as it is in the database now.
 func (s *Service) linkedAccount(ctx context.Context, telegramID int64) (acct, error) {
 	var a acct
-	err := s.DB.Read().QueryRowContext(ctx, `SELECT u.username, u.role, u.disabled FROM telegram_links l
-		JOIN users u ON u.id = l.user_id WHERE l.telegram_id = ?`, telegramID).Scan(&a.username, &a.role, &a.disabled)
+	err := s.DB.Read().QueryRowContext(ctx, `SELECT u.id, u.username, u.role, COALESCE(u.language, ''), u.disabled FROM telegram_links l
+		JOIN users u ON u.id = l.user_id WHERE l.telegram_id = ?`, telegramID).Scan(&a.id, &a.username, &a.role, &a.language, &a.disabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return acct{}, nil
 	}

@@ -33,11 +33,17 @@ export interface Fact {
   to?: string;
 }
 
+export interface AgentAsk {
+  question?: string;
+  choices?: string[];
+}
+
 export interface AgentBody {
   text?: string;
   conclusion?: string;
   check_first?: string;
   facts?: Fact[];
+  asks?: AgentAsk | string[];
   dropped?: number;
 }
 
@@ -52,6 +58,7 @@ export interface ToolBody {
   ok: boolean;
   summary?: string;
   change?: ChangeState;
+  plan?: number;
 }
 
 export interface CommandBody {

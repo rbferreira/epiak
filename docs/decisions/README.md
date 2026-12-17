@@ -34,3 +34,6 @@ Structural decisions of Epiak, one file each. The why behind them is in
 | [0019](0019-collect-docker-containers-through-the-agent-as-sub-objects-of-their-host.md) | Collect Docker containers through the agent, as sub-objects of their host | accepted | 2026-11-29 |
 | [0020](0020-require-a-second-factor-with-totp-and-re-authentication.md) | Sign in with TOTP as the second factor, and re-authenticate before the actions that take over an account or the installation | accepted | 2026-11-29 |
 | [0021](0021-run-checks-from-agents-that-allow-it-on-the-host.md) | Run network checks from agents that allow it on the host, and combine the vantages with a rule | accepted | 2026-11-29 |
+| [0022](0022-give-an-agent-plugin-the-thinking-and-keep-the-acting-in-epiak.md) | Give an agent plugin the thinking, and keep the acting in Epiak | accepted, amended by 0023 | 2026-12-03 |
+| [0023](0023-let-the-agent-do-what-the-person-can-do-approved-by-risk.md) | Let the agent do what the person can do in Epiak, approved by risk and in one card a request | accepted | 2026-12-16 |
+| [0024](0024-let-the-agent-study-at-night-into-a-notebook-of-its-own.md) | Let the agent study the installation at night into a notebook of its own, and only propose changes to the team's knowledge | accepted | 2026-12-16 |

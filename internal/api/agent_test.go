@@ -19,6 +19,7 @@ import (
 	"github.com/rbferreira/epiak/internal/chat"
 	"github.com/rbferreira/epiak/internal/db"
 	"github.com/rbferreira/epiak/internal/i18n"
+	"github.com/rbferreira/epiak/internal/plans"
 )
 
 // testAgent is the agent plugin of the API tests: off until a test turns it on, and answering each
@@ -75,6 +76,8 @@ func wireAgent(a *API, cat *i18n.Catalog) *testAgent {
 	a.Agent = &agentloop.Service{Store: a.Conversations, Brains: ta, Models: noModel{}, Hosts: &agentloop.HostBridge{Inv: a.Investigations},
 		Words: cat, Audit: a.Audit, Log: a.Log, Timeout: 10 * time.Second}
 	a.Agent.Tools = NewAgentTools(a, cat)
+	a.Plans = plans.New(a.DB, a.Clock, a.PlanCaller(), a.PlanEvents()) // spec 114
+	a.Agent.Plans = a
 	return ta
 }
 

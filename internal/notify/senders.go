@@ -234,12 +234,24 @@ func (t *telegram) call(ctx context.Context, method string, in, out any) error {
 }
 
 func (t *telegram) send(ctx context.Context, chat, text string, replyTo int64, buttons []tgButton) (int64, error) {
+	return t.sendRows(ctx, chat, text, replyTo, oneRow(buttons))
+}
+
+// oneRow is a keyboard of one row, or none.
+func oneRow(buttons []tgButton) [][]tgButton {
+	if len(buttons) == 0 {
+		return nil
+	}
+	return [][]tgButton{buttons}
+}
+
+func (t *telegram) sendRows(ctx context.Context, chat, text string, replyTo int64, rows [][]tgButton) (int64, error) {
 	in := map[string]any{"chat_id": chat, "text": text, "link_preview_options": map[string]bool{"is_disabled": true}}
 	if replyTo != 0 {
 		in["reply_parameters"] = map[string]any{"message_id": replyTo, "allow_sending_without_reply": true}
 	}
-	if len(buttons) > 0 {
-		in["reply_markup"] = map[string]any{"inline_keyboard": [][]tgButton{buttons}}
+	if len(rows) > 0 {
+		in["reply_markup"] = map[string]any{"inline_keyboard": rows}
 	}
 	var msg struct {
 		MessageID int64 `json:"message_id"`
@@ -249,11 +261,16 @@ func (t *telegram) send(ctx context.Context, chat, text string, replyTo int64, b
 }
 
 func (t *telegram) edit(ctx context.Context, chat string, id int64, text string, buttons []tgButton) error {
-	in := map[string]any{"chat_id": chat, "message_id": id, "text": text, "link_preview_options": map[string]bool{"is_disabled": true},
-		"reply_markup": map[string]any{"inline_keyboard": [][]tgButton{}}}
-	if len(buttons) > 0 {
-		in["reply_markup"] = map[string]any{"inline_keyboard": [][]tgButton{buttons}}
+	return t.editRows(ctx, chat, id, text, oneRow(buttons))
+}
+
+// editRows replaces a message's text and keyboard; no rows removes the keyboard.
+func (t *telegram) editRows(ctx context.Context, chat string, id int64, text string, rows [][]tgButton) error {
+	if rows == nil {
+		rows = [][]tgButton{}
 	}
+	in := map[string]any{"chat_id": chat, "message_id": id, "text": text, "link_preview_options": map[string]bool{"is_disabled": true},
+		"reply_markup": map[string]any{"inline_keyboard": rows}}
 	err := t.call(ctx, "editMessageText", in, nil)
 	var te *tgError
 	if errors.As(err, &te) && (strings.Contains(te.Description, "not modified") || strings.Contains(te.Description, "not found")) {

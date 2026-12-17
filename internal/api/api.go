@@ -52,6 +52,7 @@ import (
 	"github.com/rbferreira/epiak/internal/offsite"
 	"github.com/rbferreira/epiak/internal/packages"
 	"github.com/rbferreira/epiak/internal/panels"
+	"github.com/rbferreira/epiak/internal/plans"
 	"github.com/rbferreira/epiak/internal/plugin"
 	"github.com/rbferreira/epiak/internal/portwatch"
 	"github.com/rbferreira/epiak/internal/proxmox"
@@ -171,6 +172,9 @@ type API struct {
 	// route answers and neither does the host AI's.
 	Agent         *agentloop.Service
 	Conversations *chat.Store
+	// Spec 114: what an agent asked Epiak to do, kept until a person decides it; nil: no plan
+	// route answers.
+	Plans *plans.Service
 
 	// Spec 036: the names renamed hosts had, read by the query layer; nil: none to refresh.
 	Aliases *hostalias.Map
@@ -277,6 +281,7 @@ func (a *API) Register() {
 		a.registerHostAI()
 	}
 	a.registerAgent()
+	a.registerPlans() // spec 114
 	a.registerMCP()
 	if a.RemoteWrite != nil {
 		a.registerRemoteWrite()
@@ -451,6 +456,9 @@ func (a *API) mapError(err error) error {
 		return e
 	}
 	if e, ok := agentError(err); ok {
+		return e
+	}
+	if e, ok := planError(err); ok {
 		return e
 	}
 	if e, ok := hostAIError(err); ok {
@@ -776,6 +784,8 @@ func (a *API) record(ctx context.Context, r *http.Request, p auth.Principal, act
 		Action: action, Object: object, Detail: detail, Source: a.source(r),
 	}
 	switch {
+	case p.Agent != "": // an item of a plan the person approved (spec 114)
+		e.ActorName = fmt.Sprintf("%s (%s)", p.User.Username, p.Agent)
 	case p.TokenID == agentPrincipalID: // a change the person approved in a conversation (spec 113)
 		e.ActorName = fmt.Sprintf("%s (%s)", p.User.Username, p.TokenName)
 	case p.TokenID != 0:

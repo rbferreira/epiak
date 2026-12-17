@@ -19,6 +19,7 @@ import (
 	"github.com/rbferreira/epiak/internal/db"
 	"github.com/rbferreira/epiak/internal/i18n"
 	"github.com/rbferreira/epiak/internal/incident"
+	"github.com/rbferreira/epiak/internal/plans"
 )
 
 // dbTimeout bounds a write that must finish although its caller's context ended.
@@ -165,6 +166,12 @@ type Service struct {
 	// Digested is told when a digest of what quiet hours held is queued (spec 080), for the audit
 	// log: the channel, how many notices were held, how many incidents the digest covers.
 	Digested func(ctx context.Context, channel string, held, incidents int)
+	// Spec 114, FR-006: the plans decided in Telegram, and what follows a decision taken there (the
+	// audit entry, the live stream, the conversation). Nil Plans: no plan goes to Telegram.
+	Plans       *plans.Service
+	PlanDecided func(ctx context.Context, p plans.Person, pl plans.Plan, approved bool, unticked int)
+	planMu      sync.Mutex          // one edit of a plan's message at a time, so the last one is the newest
+	planEdits   map[int64]time.Time // when each running plan's message was last edited
 }
 
 func (s *Service) init() {

@@ -86,6 +86,36 @@ func TestAgentTurnJSON(t *testing.T) {
 	}
 }
 
+// Spec 114's fields are additive: a turn of an older Epiak reads as before, and the new ones arrive
+// when sent.
+func TestAgentFieldsOfSpec114(t *testing.T) {
+	var old AgentIn
+	if err := json.Unmarshal([]byte(`{"v":1,"place":"chat","lang":"en","person":{"name":"ana","role":"admin"},"allowed":{"tools":[],"hosts":[],"steps_left":8},"subject":{},"history":[{"role":"person","text":"hi"}]}`), &old); err != nil {
+		t.Fatal(err)
+	}
+	if old.Screens != nil || old.Page != "" || old.History[0].Plan != nil {
+		t.Errorf("an older turn: %+v", old)
+	}
+	var in AgentIn
+	raw := `{"v":1,"screens":[{"path":"/knowledge","name":"Knowledge","also":["review queue"]}],"page":"/hosts/web1",` +
+		`"history":[{"role":"tool","name":"do_action","plan":{"id":7,"action":"accept_rewrites","state":"done","counts":{"done":4,"left":2}}},{"role":"epiak","text":"look first"}]}`
+	if err := json.Unmarshal([]byte(raw), &in); err != nil {
+		t.Fatal(err)
+	}
+	if len(in.Screens) != 1 || in.Screens[0].Also[0] != "review queue" || in.Page != "/hosts/web1" ||
+		in.History[0].Plan.ID != 7 || in.History[0].Plan.Counts["left"] != 2 || in.History[1].Role != TurnEpiak {
+		t.Errorf("%+v", in)
+	}
+	b, _ := json.Marshal(AgentSay{Text: "which one?"})
+	if strings.Contains(string(b), "asks") {
+		t.Errorf("an answer without a question carries asks: %s", b)
+	}
+	b, _ = json.Marshal(AgentSay{Text: "which one?", Asks: &AgentAsks{Question: "Which web?", Choices: []string{"web1", "web2"}}})
+	if !strings.Contains(string(b), `"asks":{"question":"Which web?","choices":["web1","web2"]}`) {
+		t.Errorf("%s", b)
+	}
+}
+
 func TestDiscoverJSONWithoutDiscover(t *testing.T) {
 	register(Plugin{Agent: func(AgentIn) AgentOut { return AgentOut{} }})
 	raw := DiscoverJSON([]byte(`{}`))

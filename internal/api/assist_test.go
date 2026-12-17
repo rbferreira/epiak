@@ -112,7 +112,8 @@ func TestRewrite(t *testing.T) {
 	r = a.do("POST", path+"/rewrite/accept", map[string]any{"rewrite": p.body["rewrite"]}, "If-Match", version)
 	e.expect(r, 200, "")
 	f := r.body["fields"].(map[string]any)
-	if r.body["status"] != "draft" || r.body["model"] != "fake-1" || r.body["title"] != "NAS drops off the network" || f["cause"] != "firmware" ||
+	if r.body["status"] != "draft" || r.body["model"] != "fake-1" || r.body["title"] != "NAS drops off the network" || f["fix"] != "reboot the NIC" || f["cause"] != nil || // the draft has no cause: the model's is a guess, and is dropped
+
 		len(r.body["subjects"].([]any)) != 1 {
 		t.Errorf("accepted: %v", r.body)
 	}

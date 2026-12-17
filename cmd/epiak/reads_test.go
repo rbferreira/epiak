@@ -182,6 +182,7 @@ func TestEveryToolAndReadRouteAnswers(t *testing.T) {
 			"/ai/host-accesses/{id}":                      "/ai/host-accesses/1",
 			"/conversations/{id}":                         "/conversations/1",
 			"/investigations/{id}":                        "/investigations/1",
+			"/plans/{id}":                                 "/plans/1",
 			"/plugins/{name}":                             "/plugins/none",
 		}
 		refused := map[string]int{ // right to refuse here, and why
@@ -195,6 +196,7 @@ func TestEveryToolAndReadRouteAnswers(t *testing.T) {
 			"/investigations/{id}":           404,
 			"/ai/provider":                   404, // no provider is set
 			"/panel/charts":                  403, // for a wall panel's session
+			"/plans/{id}":                    404, // no agent has asked for anything
 			"/plugins/{name}":                404, // none is installed
 			"/public/status/{slug}":          404, // the demo's page is the one of the address with no slug
 		}

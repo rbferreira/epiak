@@ -36,13 +36,23 @@ function byeReason(data: string): string {
   }
 }
 
+// planEventId reads the numeric plan id from a live "plan" event's JSON payload.
+export function planEventId(data: string): number | null {
+  try {
+    const id = Number((JSON.parse(data) as { id?: unknown } | null)?.id);
+    return Number.isInteger(id) && id > 0 ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 // batchKeys collects the query keys of changes that come close together and hands all of them to
 // flush once, after delay ms of quiet. A later change must not drop an earlier one's keys.
-export function batchKeys(flush: (keys: string[][]) => void, delay: number) {
-  const pending = new Map<string, string[]>();
+export function batchKeys(flush: (keys: (string | number)[][]) => void, delay: number) {
+  const pending = new Map<string, (string | number)[]>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   return {
-    add(keys: string[][]) {
+    add(keys: (string | number)[][]) {
       for (const k of keys) pending.set(JSON.stringify(k), k);
       clearTimeout(timer);
       timer = setTimeout(() => {
@@ -78,7 +88,7 @@ export function LiveProvider({ children, onBye }: Props) {
       source = new EventSource(PREFIX + "/events", { withCredentials: true });
       source.onopen = () => {
         setStatus("live");
-        changed([["overview"], ["incidents"], ["incident"], ["knowledge"]]); // what changed while away
+        changed([["overview"], ["incidents"], ["incident"], ["knowledge"], ["plan"]]); // what changed while away
       };
       source.onerror = () => {
         setStatus("offline");
@@ -90,6 +100,10 @@ export function LiveProvider({ children, onBye }: Props) {
       source.addEventListener("incident", () => changed([["overview"], ["incidents"], ["incident"], ["host"]]));
       source.addEventListener("config", () => changed([["overview"], ["host"], ["check"]]));
       source.addEventListener("knowledge", () => changed([["knowledge"]]));
+      source.addEventListener("plan", (ev) => {
+        const id = planEventId((ev as MessageEvent<string>).data);
+        changed([id !== null ? ["plan", id] : ["plan"]]);
+      });
       source.addEventListener("bye", (ev) => {
         const reason = byeReason((ev as MessageEvent<string>).data);
         source?.close();

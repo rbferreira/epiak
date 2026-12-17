@@ -5,8 +5,9 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import type { AgentBody, CommandBody, Fact, ProposalBody, ToolBody } from "../api/agent";
 import { Mark } from "../components/Mark";
+import { PlanCard } from "../components/PlanCard";
 import { When } from "../components/When";
-import { canDecide, canDecideChange, changeNote, changeTone, classTone, consulted, factKind, span, stateTone, type Turn } from "./agentModel";
+import { asksOf, canDecide, canDecideChange, changeNote, changeTone, classTone, consulted, factKind, span, stateTone, type Turn } from "./agentModel";
 import s from "./Agent.module.css";
 
 // A fact's link is a place of this site; anything else is only text.
@@ -27,17 +28,21 @@ export function Turns({
   canRun,
   onDecide,
   deciding,
+  onChoose,
+  busy = false,
 }: {
   turns: Turn[];
   name: string;
   canRun: boolean;
   onDecide: (seq: number, what: "approve" | "reject") => void;
   deciding: Deciding;
+  onChoose?: (choice: string) => void;
+  busy?: boolean;
 }) {
   const { t } = useTranslation();
   return (
     <>
-      {turns.map((turn) =>
+      {turns.map((turn, i) =>
         turn.kind === "person" ? (
           <div key={"p" + turn.seq} className={s.me}>
             <p className={s.meText}>
@@ -54,8 +59,9 @@ export function Turns({
               {turn.closedAt && <When at={turn.closedAt} inline />}
             </span>
             {turn.steps.length > 0 && <Steps turn={turn} />}
-            {turn.answer && <Answer a={turn.answer} />}
+            {turn.answer && <Answer a={turn.answer} onChoose={i === turns.length - 1 ? onChoose : undefined} busy={busy} />}
             {turn.proposal && <Proposal seq={turn.proposal.seq} p={turn.proposal.body} canRun={canRun} onDecide={onDecide} deciding={deciding} />}
+            {turn.plan && <PlanCard id={turn.plan.id} />}
             {turn.change && <Change seq={turn.change.seq} b={turn.change.body} canRun={canRun} onDecide={onDecide} deciding={deciding} />}
             {turn.note && (
               <p className={s.note} role="note">
@@ -126,9 +132,10 @@ function Command({ b }: { b: CommandBody }) {
 }
 
 // Answer: the conclusion first, what to check first under it, the facts as links with their kind
-// as a mark, then plain text. An answer with only text is a paragraph.
-function Answer({ a }: { a: AgentBody }) {
+// as a mark, then plain text and any question choices Epibot asks.
+function Answer({ a, onChoose, busy }: { a: AgentBody; onChoose?: (choice: string) => void; busy: boolean }) {
   const { t } = useTranslation();
+  const asked = asksOf(a.asks);
   return (
     <>
       {a.conclusion && (
@@ -150,6 +157,26 @@ function Answer({ a }: { a: AgentBody }) {
         </ul>
       )}
       {a.text && <p className={s.text}>{a.text}</p>}
+      {asked && (
+        <div className={s.asks}>
+          {asked.question && asked.question !== (a.text ?? "").trim() && <p className={s.text}>{asked.question}</p>}
+          {asked.choices.length > 0 && (
+            <div className={s.sugg} role="group" aria-label={t("agent.asks_choices")}>
+              {asked.choices.map((choice) => (
+                <button
+                  key={choice}
+                  type="button"
+                  className={`${s.secondary} ${s.suggest}`}
+                  disabled={busy || !onChoose}
+                  onClick={() => onChoose?.(choice)}
+                >
+                  {choice}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {(a.dropped ?? 0) > 0 && <p className={s.quietLine}>{t("agent.dropped", { count: a.dropped })}</p>}
     </>
   );

@@ -8,8 +8,11 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
+	"strings"
 
+	"github.com/rbferreira/epiak/internal/actions"
 	"github.com/rbferreira/epiak/internal/agentapi"
 	"github.com/rbferreira/epiak/internal/agentloop"
 	"github.com/rbferreira/epiak/internal/auth"
@@ -129,6 +132,7 @@ func (a *API) startConversation(w http.ResponseWriter, r *http.Request, p auth.P
 		Text     string `json:"text" i18n:"external"`
 		Incident int64  `json:"incident"`
 		Host     string `json:"host"`
+		Page     string `json:"page"` // where the person is (spec 114)
 	}
 	if err := decode(r, &in); err != nil {
 		return err
@@ -144,7 +148,7 @@ func (a *API) startConversation(w http.ResponseWriter, r *http.Request, p auth.P
 			return err
 		}
 	}
-	c, err := a.Agent.Start(r.Context(), a.personOf(r.Context(), p), in.Text, chat.Subject{Incident: in.Incident, Host: in.Host})
+	c, err := a.Agent.StartAt(r.Context(), a.personOf(r.Context(), p), in.Text, pagePath(in.Page), chat.Subject{Incident: in.Incident, Host: in.Host})
 	if err != nil {
 		return err
 	}
@@ -174,11 +178,12 @@ func (a *API) sayInConversation(w http.ResponseWriter, r *http.Request, p auth.P
 	}
 	var in struct {
 		Text string `json:"text" i18n:"external"`
+		Page string `json:"page"`
 	}
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	if err := a.Agent.Say(r.Context(), a.personOf(r.Context(), p), id, in.Text); err != nil {
+	if err := a.Agent.SayAt(r.Context(), a.personOf(r.Context(), p), id, in.Text, pagePath(in.Page)); err != nil {
 		return err
 	}
 	a.record(r.Context(), r, p, "conversation.message", "conversation:"+strconv.FormatInt(id, 10), nil)
@@ -226,6 +231,37 @@ func (a *API) deleteConversation(w http.ResponseWriter, r *http.Request, p auth.
 	a.record(r.Context(), r, p, "conversation.deleted", "conversation:"+strconv.FormatInt(id, 10), nil)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
+}
+
+// pageQuery is the only query a page keeps: the tab or the view a screen opens on.
+var pageQuery = regexp.MustCompile(`^(view|tab)=[a-z0-9_-]{1,30}$`)
+
+// pagePath is a page the person's browser says they are on, held to a path of this interface, or ""
+// when it is not one: it is a hint, so a message never fails over it. The agent reads it beside its
+// instructions and a person can be led to a link, so what a link can be filled with (the query but
+// for the view, the fragment, spaces, quotes) does not pass.
+func pagePath(page string) string {
+	path, _, _ := strings.Cut(page, "#")
+	path, query, _ := strings.Cut(path, "?")
+	if len(path) > agentapi.MaxPage || !strings.HasPrefix(path, "/") || strings.Contains(path, "//") || strings.Contains(path, "..") ||
+		strings.ContainsFunc(path, func(r rune) bool {
+			return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && !strings.ContainsRune("/-_.~:@", r)
+		}) {
+		return ""
+	}
+	if pageQuery.MatchString(query) {
+		query = "?" + query
+	} else {
+		query = ""
+	}
+	first, _, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
+	for _, s := range actions.Screens() {
+		p, _, _ := strings.Cut(strings.TrimPrefix(s.Path, "/"), "?")
+		if p, _, _ = strings.Cut(p, "/"); p == first || first == "" {
+			return path + query
+		}
+	}
+	return ""
 }
 
 // agentError maps the errors of conversations to answers.
@@ -284,15 +320,16 @@ func NewAgentTools(a *API, words agentloop.Messages) *AgentTools {
 	return &AgentTools{API: a, MCP: &mcp.Server{API: a.Server.Handler}, Words: words}
 }
 
-// List offers every tool that does not write, then the changes this person's role may make
-// (spec 113), which the loop never runs before the person approves them.
+// List offers every tool that does not write, then find_action and do_action (spec 114), through
+// which anything else is asked for. Spec 113's changing tools are no longer offered: they stay on
+// the MCP server, and a change already waiting in a conversation is still shown and made.
 func (t *AgentTools) List(p agentloop.Person) []agentapi.Tool {
 	var out []agentapi.Tool
 	for _, tool := range mcp.ReadTools() {
 		schema, _ := json.Marshal(tool.Schema())
 		out = append(out, agentapi.Tool{Name: tool.Name, What: tool.Description, Args: schema})
 	}
-	return append(out, changeTools(p)...)
+	return append(out, agentTools()...)
 }
 
 func roleFor(role string) auth.Role {
@@ -307,6 +344,10 @@ func roleFor(role string) auth.Role {
 
 // Run runs one read tool as the person.
 func (t *AgentTools) Run(ctx context.Context, p agentloop.Person, name string, args json.RawMessage) (string, string, []agentloop.Ref, error) {
+	if name == agentloop.ToolFindAction {
+		result, summary, err := t.findAction(p, args)
+		return result, summary, nil, err
+	}
 	var in map[string]any
 	if len(args) > 0 {
 		if err := json.Unmarshal(args, &in); err != nil {
@@ -325,14 +366,5 @@ func (t *AgentTools) Run(ctx context.Context, p agentloop.Person, name string, a
 	for i, f := range found {
 		refs[i] = agentloop.Ref{Ref: f.Ref, To: f.To}
 	}
-	summary := t.Words.Message(p.Language, "agent_summary_read", nil)
-	switch {
-	case n == 0:
-		summary = t.Words.Message(p.Language, "agent_summary_none", nil)
-	case n == 1:
-		summary = t.Words.Message(p.Language, "agent_summary_one", nil)
-	case n > 1:
-		summary = t.Words.Message(p.Language, "agent_summary_many", map[string]any{"n": n})
-	}
-	return string(body), summary, refs, nil
+	return string(body), t.summary(p.Language, n), refs, nil
 }

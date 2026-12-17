@@ -154,6 +154,35 @@ func (s *Say) clean() error {
 			return ErrEmpty
 		}
 	}
+	if s.Asks != nil {
+		return s.Asks.clean()
+	}
+	return nil
+}
+
+// clean holds a question to its limits: a question, and one to MaxChoices choices of one line each.
+func (a *Asks) clean() error {
+	var err error
+	if a.Question, err = clipText(a.Question, MaxReason); err != nil {
+		return err
+	}
+	if a.Question == "" || len(a.Choices) == 0 {
+		return ErrEmpty
+	}
+	if len(a.Choices) > MaxChoices {
+		return ErrTooMany
+	}
+	for i := range a.Choices {
+		if a.Choices[i], err = clipText(a.Choices[i], MaxChoiceLen); err != nil {
+			return err
+		}
+		if a.Choices[i] == "" {
+			return ErrEmpty
+		}
+		if strings.ContainsAny(a.Choices[i], "\n\r") {
+			return ErrBadCommand
+		}
+	}
 	return nil
 }
 

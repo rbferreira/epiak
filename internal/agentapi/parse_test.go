@@ -11,6 +11,21 @@ import (
 	"testing"
 )
 
+// TestAsksIsHeldToItsLimits: a question needs its words and one to six choices of one line.
+func TestAsksIsHeldToItsLimits(t *testing.T) {
+	for _, raw := range []string{
+		`{"say":{"text":"x","asks":{"question":"","choices":["a"]}}}`,
+		`{"say":{"text":"x","asks":{"question":"q","choices":[]}}}`,
+		`{"say":{"text":"x","asks":{"question":"q","choices":["a","b","c","d","e","f","g"]}}}`,
+		`{"say":{"text":"x","asks":{"question":"q","choices":["a\nb"]}}}`,
+		`{"say":{"text":"x","asks":{"question":"q","choices":["` + strings.Repeat("a", MaxChoiceLen+1) + `"]}}}`,
+	} {
+		if _, err := ParseOut([]byte(raw)); err == nil {
+			t.Errorf("%s was accepted", raw)
+		}
+	}
+}
+
 // TestParseOutAcceptsEachKind: every answer of the contract, in its smallest and its full form.
 func TestParseOutAcceptsEachKind(t *testing.T) {
 	for name, c := range map[string]struct {
@@ -42,6 +57,8 @@ func TestParseOutAcceptsEachKind(t *testing.T) {
 			want: Out{Propose: &Propose{Host: "web1", Problem: "nginx is not running", Evidence: []int{1, 2},
 				Commands: []ProposedCommand{{Command: "systemctl restart nginx", What: "start the service"}, {Command: "systemctl status nginx", What: "see that it stayed up"}},
 				Expect:   "the check of web1 passes again", Risk: "a brief gap while it starts"}}},
+		"say with a question": {raw: `{"say":{"text":"Which web?","asks":{"question":"Which one did you mean?","choices":["web1","web2"]}}}`,
+			want: Out{Say: &Say{Text: "Which web?", Asks: &Asks{Question: "Which one did you mean?", Choices: []string{"web1", "web2"}}}}},
 		"end minimal": {raw: `{"end":{}}`,
 			want: Out{End: &End{}}},
 		"end full": {raw: `{"end":{"reason":"Nothing left to check."}}`,

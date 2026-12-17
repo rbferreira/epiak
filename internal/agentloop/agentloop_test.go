@@ -73,6 +73,7 @@ type fakeTools struct {
 	acted       []string // name by person (role)
 	describeErr error
 	actErr      error
+	do          func(conversationID int64, args json.RawMessage) (result string, plan int64, err error)
 }
 
 func (t *fakeTools) List(Person) []agentapi.Tool { return t.list }
@@ -98,6 +99,18 @@ func (t *fakeTools) Act(_ context.Context, p Person, name string, _ json.RawMess
 		return "", "", nil, t.actErr
 	}
 	return `{"name":"web1","stopped_normal":true}`, "agent_change_done", []Ref{{Ref: "host:web1", To: "/hosts/web1"}}, nil
+}
+
+// Do answers do_action from t.do, or refuses when it is not set.
+func (t *fakeTools) Do(_ context.Context, _ Person, conversationID int64, args json.RawMessage) (string, string, []Ref, int64, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.ran = append(t.ran, "do_action")
+	if t.do == nil {
+		return "", "", nil, 0, errors.New("there is no such action")
+	}
+	result, plan, err := t.do(conversationID, args)
+	return result, "agent_summary_plan", nil, plan, err
 }
 
 func (t *fakeTools) actions() []string {
@@ -644,7 +657,7 @@ func TestRefusedProposalGoesOn(t *testing.T) {
 	}
 }
 
-// Every bound ends the step with its note.
+// Every bound ends the step with its note, when the plugin does not answer once told it is its last.
 func TestBoundsEndTheStepWithANote(t *testing.T) {
 	t.Run("consultations", func(t *testing.T) {
 		f := newFixture(t, func(int, agentapi.In) (agentapi.Out, error) { return consult("list_incidents"), nil })
@@ -669,7 +682,7 @@ func TestBoundsEndTheStepWithANote(t *testing.T) {
 			return agentapi.Out{Propose: &agentapi.Propose{Host: "db9", Commands: []agentapi.ProposedCommand{{Command: "uptime"}}}}, nil
 		})
 		c := f.start(person(ana), "q")
-		if noteCode(t, last(f.entries(person(ana), c.ID))) != NoteBoundSteps || len(f.brain.seen()) != MaxTurns {
+		if noteCode(t, last(f.entries(person(ana), c.ID))) != NoteBoundSteps || len(f.brain.seen()) != MaxTurns+1 { // and once more, for an answer
 			t.Errorf("the brain was asked %d times", len(f.brain.seen()))
 		}
 	})
@@ -745,11 +758,15 @@ func TestModelIsAskedBeforeEachAction(t *testing.T) {
 }
 
 func TestModelAnswerGoesBackToTheBrain(t *testing.T) {
+	var said string // an answer without looking is sent back once (spec 114): the model's words are kept
 	f := newFixture(t, func(n int, in agentapi.In) (agentapi.Out, error) {
 		if n == 1 {
 			return agentapi.Out{AskModel: &agentapi.AskModel{User: "u"}}, nil
 		}
-		return say("the model said " + in.Model.Text), nil
+		if in.Model != nil {
+			said = in.Model.Text
+		}
+		return say("the model said " + said), nil
 	})
 	c := f.start(person(ana), "q")
 	var b agentBody

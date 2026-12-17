@@ -199,7 +199,7 @@ test("Ask Epibot on an incident's and a host's page opens a conversation about i
   await field.fill("Check this alert");
   await field.press("Enter");
   await expect(page).toHaveURL(/\/conversations\/7$/);
-  expect(m.posted[0]?.body).toEqual({ text: "Check this alert", incident });
+  expect(m.posted[0]?.body).toEqual({ text: "Check this alert", incident, page: `/incidents/${incident}` }); // where the person came from
   await expect(page.getByRole("link", { name: `About incident #${incident}` })).toBeVisible();
 
   await page.goto(`${srv.url}/hosts/web1`);
