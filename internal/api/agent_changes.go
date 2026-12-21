@@ -15,6 +15,7 @@ import (
 	"github.com/rbferreira/epiak/internal/agentloop"
 	"github.com/rbferreira/epiak/internal/auth"
 	"github.com/rbferreira/epiak/internal/incident"
+	"github.com/rbferreira/epiak/internal/inventory"
 	"github.com/rbferreira/epiak/internal/mcp"
 )
 
@@ -144,6 +145,9 @@ func (t *AgentTools) Describe(ctx context.Context, p agentloop.Person, name stri
 		}
 		if d.AcknowledgedBy != nil && *d.AcknowledgedBy == p.Name {
 			return "", errors.New("this person has already taken this incident")
+		}
+		if d.Severity == inventory.Info {
+			return say("agent_change_acknowledge_incident_info", map[string]any{"id": id, "name": d.RootName}), nil
 		}
 		return say("agent_change_acknowledge_incident", map[string]any{"id": id, "name": d.RootName}), nil
 	case "set_on_demand":

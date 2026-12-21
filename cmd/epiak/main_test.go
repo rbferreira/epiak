@@ -13,10 +13,16 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/rbferreira/epiak/internal/clock"
+	"github.com/rbferreira/epiak/internal/i18n"
+	"github.com/rbferreira/epiak/internal/incident"
+	"github.com/rbferreira/epiak/internal/inventory"
+	"github.com/rbferreira/epiak/internal/notify"
+	"github.com/rbferreira/epiak/locales"
 )
 
 func TestParseConfig(t *testing.T) {
@@ -135,5 +141,48 @@ func TestParseReauthWindow(t *testing.T) {
 		if (err == nil) != ok {
 			t.Errorf("%s: %v", v, err)
 		}
+	}
+}
+
+func TestOpenBlockWiring(t *testing.T) {
+	cat, err := i18n.Load(locales.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &notify.Renderer{Catalog: cat}
+	loc := time.FixedZone("UTC-3", -3*3600)
+	alex := "alex"
+	t1 := time.Date(2026, 12, 20, 1, 54, 0, 0, time.UTC) // 2026-12-19 22:54 -03
+	t2 := time.Date(2026, 12, 20, 2, 10, 0, 0, time.UTC) // 2026-12-19 23:10 -03
+	open := []incident.Snapshot{
+		{ID: 691, Root: "threshold:1/web1", RootName: "@linux_security_updates|web1", Severity: inventory.Info, OpenedAt: t2},
+		{ID: 690, Root: "threshold:1/pve1", RootName: "@linux_security_updates|pve1", Severity: inventory.Info, OpenedAt: t1, AcknowledgedBy: &alex},
+		{ID: 688, Root: "host:web1", RootName: "web1", Severity: inventory.Critical, OpenedAt: t2},
+		{ID: 689, Root: "host:pve1", RootName: "pve1", Severity: inventory.High, OpenedAt: t1},
+	}
+
+	pt := openBlock(open, r, "pt-BR", loc)
+	lines := strings.Split(pt, "\n")
+	if len(lines) != 7 {
+		t.Fatalf("got %d lines:\n%s", len(lines), pt)
+	}
+	wantLines := []string{
+		"- incident 688 · critical · since 2026-12-19 23:10 · O host web1 está fora do ar",
+		"- incident 689 · high · since 2026-12-19 22:54 · O host pve1 está fora do ar",
+		"- incident 690 · info · since 2026-12-19 22:54 · O host pve1 tem atualizações de segurança pendentes · seen or taken by alex",
+		"- incident 691 · info · since 2026-12-19 23:10 · O host web1 tem atualizações de segurança pendentes",
+	}
+	for i, want := range wantLines {
+		if lines[3+i] != want {
+			t.Errorf("line %d:\ngot:  %q\nwant: %q", i, lines[3+i], want)
+		}
+	}
+
+	en := openBlock(open[:1], r, "en", loc)
+	if !strings.Contains(en, "The host web1 has security updates waiting") {
+		t.Errorf("en title: %s", en)
+	}
+	if empty := openBlock(nil, r, "en", loc); empty != "# Open right now\n\nNo incident is open right now." {
+		t.Errorf("empty: %q", empty)
 	}
 }

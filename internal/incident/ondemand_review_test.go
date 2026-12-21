@@ -24,7 +24,7 @@ func TestOnDemandRestartAgentFailsBeforeTheHostIsKnown(t *testing.T) {
 		want     []string
 	}{
 		{"no reader, host off", nil, true, nil},
-		{"no reader, host on: the agent opens after its minute", nil, false, []string{"agent:build-vm"}},
+		{"no reader, host on: the agent opens after its return time", nil, false, []string{"agent:build-vm"}},
 		{"reader says stopped", &fakeMuter{muted: map[string]bool{"host:build-vm": true}}, true, nil},
 		{"reader says running", &fakeMuter{running: map[string]bool{"host:build-vm": true}}, false, []string{"agent:build-vm"}},
 	} {
@@ -42,7 +42,7 @@ func TestOnDemandRestartAgentFailsBeforeTheHostIsKnown(t *testing.T) {
 					t.Fatalf("opened before the host was known: %v", open)
 				}
 			}
-			e.advance(3*time.Minute, 10*time.Second, c.hostDown, "host:build-vm")
+			e.advance(ReturnTime+time.Minute, 10*time.Second, c.hostDown, "host:build-vm")
 			if got := openRoots(e); strings.Join(got, ",") != strings.Join(c.want, ",") {
 				t.Errorf("open: %v, want %v", got, c.want)
 			}
@@ -64,14 +64,13 @@ func TestOnDemandUnknownHostHoldsForAWhileOnly(t *testing.T) {
 	if open := openRoots(e); len(open) != 0 {
 		t.Fatalf("opened while held: %v", open)
 	}
-	e.advance(4*time.Minute, 10*time.Second, true)
+	e.advance(2*time.Minute+ReturnTime, 10*time.Second, true)
 	if open := openRoots(e); len(open) != 1 {
 		t.Fatalf("still held after the bound: %v", open)
 	}
 }
 
-// A held check with a confirmation time and no release time confirms that long after the machine
-// is back, not the instant it boots.
+// A held check confirms its return time after the machine is back, not the instant it boots.
 func TestOnDemandHeldCheckConfirmsAfterItsTimeFromBoot(t *testing.T) {
 	h := ownedBy(host("build-vm"), "build-vm")
 	h.OnDemand = true
@@ -83,9 +82,9 @@ func TestOnDemandHeldCheckConfirmsAfterItsTimeFromBoot(t *testing.T) {
 		t.Fatalf("opened while off: %v", open)
 	}
 	e.advance(30*time.Second, 10*time.Second, false, "host:build-vm") // booting, the service still fails
-	e.advance(30*time.Second, 10*time.Second, true, "check:7")
+	e.advance(ReturnTime-60*time.Second, 10*time.Second, true, "check:7")
 	if open := openRoots(e); len(open) != 0 {
-		t.Fatalf("opened before its confirmation time from boot: %v", open)
+		t.Fatalf("opened before its return time from boot: %v", open)
 	}
 	e.advance(40*time.Second, 10*time.Second, true, "check:7")
 	if open := openRoots(e); len(open) != 1 || open[0] != "check:7" {

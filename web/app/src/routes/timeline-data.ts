@@ -54,7 +54,7 @@ export function afterName(e: TimelineEvent, t: Translate): string {
     case "opened":
       return i.reason ? " · " + i.reason : "";
     case "acknowledged":
-      return " " + t("timeline24.took", { name: titleOf(i) });
+      return " " + t(i.severity === "info" ? "timeline24.saw" : "timeline24.took", { name: titleOf(i) });
     default:
       return i.closing ? "" : " · " + t(closingKey(i.resolution));
   }

@@ -43,6 +43,39 @@ export interface Overview {
   objects: OverviewRow[];
 }
 
+// SEEN_STAYS_MS is how long an info incident someone has seen stays among the active alerts, counted
+// from its acknowledged_at (spec 117, FR-003): it does not vanish under the finger.
+export const SEEN_STAYS_MS = 60_000;
+
+type Seeable = Pick<IncidentSummary, "severity" | "acknowledged_by" | "acknowledged_at">;
+
+// leavesAt is the moment (ms) a seen info incident leaves the active alerts, or null for any other
+// incident. One seen with no time counts as seen long ago.
+export function leavesAt(i: Seeable): number | null {
+  if (i.severity !== "info" || !i.acknowledged_by) return null;
+  return i.acknowledged_at ? Date.parse(i.acknowledged_at) + SEEN_STAYS_MS : 0;
+}
+
+// activeAlerts is what the overview's alerts, their counts and the panel list at the time now (ms):
+// the open incidents less the info ones seen SEEN_STAYS_MS ago or more.
+export function activeAlerts<T extends Seeable>(incidents: T[], now: number): T[] {
+  return incidents.filter((i) => {
+    const at = leavesAt(i);
+    return at === null || now < at;
+  });
+}
+
+// nextLeave is the earliest moment after now when an info incident of the list leaves the active
+// alerts, or null when none is waiting to.
+export function nextLeave(incidents: Seeable[], now: number): number | null {
+  let next: number | null = null;
+  for (const i of incidents) {
+    const at = leavesAt(i);
+    if (at !== null && at > now && (next === null || at < next)) next = at;
+  }
+  return next;
+}
+
 // rank puts problems first: down, impacted, a host up with failing parts, unknown; then what is up,
 // then maintenance (it waits for someone, nobody has to look at it now: spec 078) and, last, what is
 // disabled.
@@ -85,8 +118,8 @@ export function filtered(rows: OverviewRow[], search: string, label: string): Ov
 
 // allWell is the first thing the overview says (FR-009): nothing down, nothing impacted, no
 // open incident.
-export function allWell(o: Overview): boolean {
-  return o.incidents.length === 0 && !o.counts.down && !o.counts.impacted;
+export function allWell(o: Overview, now: number = Date.now()): boolean {
+  return activeAlerts(o.incidents, now).length === 0 && !o.counts.down && !o.counts.impacted;
 }
 
 // href is the screen of a row; a target with no host has none until spec 006.

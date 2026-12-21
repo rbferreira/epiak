@@ -174,6 +174,7 @@ func (st *stepper) run(ctx context.Context) string {
 		}
 	}
 	st.notes(ctx)
+	st.open(ctx)
 	st.lookAhead(ctx)
 	var model *agentapi.ModelReply
 	for {

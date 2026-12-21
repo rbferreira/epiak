@@ -75,6 +75,7 @@ func TestTheFirstCallOfAConversationAsksTheModel(t *testing.T) {
 	s := out.AskModel.System
 	for _, want := range []string{"Epibot", "the assistant inside Epiak", "list_incidents", "the incidents of a host",
 		`"host":{"type":"string"}`, "web1", "repair_ask", fenceOpen, fenceClose, "at most six",
+		"Never say that Epiak does not watch, collect or know something",
 		"for a unit in the failed state, reset-failed and then start.", "English"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the system text does not carry %q:\n%s", want, s)

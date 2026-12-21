@@ -107,7 +107,7 @@ func (c *composer) message() (text string, ok bool, err error) {
 	case incident.EventOpened, incident.EventUnstable, incident.EventReminder, incident.EventStillDown, incident.EventResolved, incident.EventWatch:
 		return c.text(ev), true, nil
 	case incident.EventAcknowledged:
-		return firstLine(c.open()) + "\n" + c.text("acknowledged_line"), true, nil
+		return firstLine(c.open()) + "\n" + c.text(ackLineEvent(c.snap.Severity)), true, nil
 	case incident.EventMerged:
 		return c.text("merged_header") + "\n" + firstLine(c.open()), true, nil
 	case incident.EventCause:
@@ -408,7 +408,7 @@ func (s *Service) sendDiscord(ctx context.Context, ch Resolved, d *Delivery) err
 		if orig == 0 {
 			return nil
 		}
-		return edit(c.open()+"\n"+c.text("acknowledged_line"), openColor())
+		return edit(c.open()+"\n"+c.text(ackLineEvent(snap.Severity)), openColor())
 	case incident.EventMerged:
 		if orig == 0 {
 			return nil
@@ -421,7 +421,7 @@ func (s *Service) sendDiscord(ctx context.Context, ch Resolved, d *Delivery) err
 		case snap.ResolvedAt != nil:
 			return edit(c.text("resolved_header")+"\n\n"+c.open(), discordGray)
 		case acked:
-			return edit(c.open()+"\n"+c.text("acknowledged_line"), openColor())
+			return edit(c.open()+"\n"+c.text(ackLineEvent(snap.Severity)), openColor())
 		}
 		return edit(c.open(), openColor())
 	}

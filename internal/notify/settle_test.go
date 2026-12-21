@@ -110,7 +110,7 @@ func newOutageWith(t *testing.T, stopClean bool, away time.Duration, wrap func(*
 	}
 	o := &outage{t: t, s: s, clk: clk, eng: eng, bot: bot, start: start}
 	until := time.Time{}
-	if incident.Settles(stopClean, away) {
+	if incident.Settles(stopClean, away, false) {
 		eng.Settle(start.Add(-away), !stopClean)
 		until = start.Add(incident.SettleMax)
 	}

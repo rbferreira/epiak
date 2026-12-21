@@ -389,7 +389,7 @@ incident.
 - **FR-012b**: Collection targets attached to a host, and thresholds on their series, MUST stay silent
   while the host has an open incident, and MUST NOT be listed among its impacted objects.
 - **FR-013**: When the root of an incident recovers, every impacted object still failing MUST open
-  its own incident.
+  its own incident. (How long it has to come back first: spec 116, FR-001 to FR-004.)
 - **FR-014**: Dependencies MUST be: a check, an attached collection target, and a threshold
   incident on a series from that target depend on their host (automatic); anything else is declared
   by the administrator. A dependency that would create a cycle MUST be refused.

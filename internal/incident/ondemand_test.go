@@ -153,7 +153,7 @@ func TestOnDemand(t *testing.T) {
 				t.Fatalf("open after un-marking: %v, want the host's", open)
 			}
 		}},
-		{"on again with its agent still silent: the agent opens after its minute", func(t *testing.T, e *env) {
+		{"on again with its agent still silent: the agent opens after its return time", func(t *testing.T, e *env) {
 			e.reload(demandHost(true)...)
 			e.report(false, "host:build-vm", "agent:build-vm")
 			e.advance(90*time.Second, 10*time.Second, true, "host:build-vm")
@@ -163,7 +163,7 @@ func TestOnDemand(t *testing.T) {
 			if open := openRoots(e); len(open) != 0 {
 				t.Fatalf("opened while the machine boots: %v", open)
 			}
-			e.advance(60*time.Second, 10*time.Second, false, "host:build-vm")
+			e.advance(ReturnTime, 10*time.Second, false, "host:build-vm")
 			if open := openRoots(e); len(open) != 1 || open[0] != "agent:build-vm" {
 				t.Fatalf("open: %v, want the agent's", open)
 			}

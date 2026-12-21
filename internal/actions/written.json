@@ -283,24 +283,21 @@
   {
    "action": "GET /agent-updates",
    "risk": "read",
-   "en": "List available agent updates, optionally filtered by host, newest first up to a limit.",
-   "pt": "Liste as atualizações de agente disponíveis, podendo filtrar por host e limitar a quantidade.",
+   "en": "List the updates of Epiak's own agent, the epiak-agent program on each host: which host went from which version to which, newest first. Not the operating system's updates.",
+   "pt": "Liste as atualizações do agente do Epiak, o programa epiak-agent em cada host: de que versão para qual cada host foi, da mais recente para a mais antiga. Não são as atualizações do sistema operacional.",
    "words": [
-    "agent list",
+    "agent update",
+    "agent update history",
     "agent updates",
+    "agente atualizado",
     "agente desatualizado",
-    "atualização disponível",
+    "atualização do agente",
     "atualizações do agente",
-    "available agent versions",
-    "host",
-    "host updates",
+    "epiak-agent updates",
     "list agent updates",
-    "listar updates agente",
-    "new agent version",
-    "outdated agents",
-    "pendentes",
-    "pending agent updates",
-    "versões novas do agente"
+    "listar updates do agente",
+    "updates do agente",
+    "versão do agente"
    ]
   },
   {
@@ -2968,9 +2965,12 @@
   {
    "action": "GET /hosts/{name}/health",
    "risk": "read",
-   "en": "Show a host's overall health, combining agent status, signals and open incidents.",
-   "pt": "Mostre a saúde de um host, juntando agente, sinais coletados e incidentes abertos.",
+   "en": "Show a host's overall health, combining agent status, signals and open incidents. It includes the operating system's pending and security updates, a restart that is due, OOM kills, kernel faults, clock sync, swap, listening ports and the firewall. For every host at once, query the series epiak_updates_pending (kind security or all).",
+   "pt": "Mostre a saúde de um host, juntando agente, sinais coletados e incidentes abertos. Inclui as atualizações pendentes e de segurança do sistema operacional, reinício pendente, mortes por falta de memória, falhas de kernel, relógio, swap, portas abertas e o firewall. Para todos os hosts de uma vez, consulte a série epiak_updates_pending (kind security ou all).",
    "words": [
+    "atualizações de segurança",
+    "atualizações do sistema",
+    "atualizações pendentes",
     "como está o host",
     "health check",
     "host health",
@@ -2982,10 +2982,15 @@
     "how is the host doing",
     "is host healthy",
     "is this server ok",
+    "pacotes pendentes",
+    "patches",
+    "pending updates",
     "resumo do host",
     "saúde do host",
+    "security updates",
     "situação do servidor",
     "status do host",
+    "updates pending",
     "ver saúde"
    ]
   },

@@ -114,6 +114,28 @@ describe("what each view shows", () => {
   });
 });
 
+// Spec 117: an info incident someone has seen stays among the open ones; "Nobody on it" keeps only
+// what waits for someone.
+describe("an info incident that was seen", () => {
+  const opened = (id: number, severity: string, by: string | null) => ({
+    id,
+    root_name: "n" + id,
+    severity,
+    reason: "r",
+    opened_at: "2026-12-21T10:00:00Z",
+    acknowledged_by: by,
+  });
+  const open = [opened(1, "info", "alex"), opened(2, "info", null), opened(3, "high", null)];
+  const ids = (rows: { id: number }[] | null) => rows?.map((r) => r.id) ?? null;
+
+  it("is still counted and listed as open, and out of Nobody on it", () => {
+    expect(viewCounts(open, [])).toEqual({ open: 3, nobody: 2, resolved: 0, all: 3 });
+    expect(ids(inView("open", open, [], "", "").open)).toEqual([3, 1, 2]);
+    expect(ids(inView("nobody", open, [], "", "").open)).toEqual([3, 2]);
+    expect(ids(inView("open", open, [], "", "info").open)).toEqual([1, 2]);
+  });
+});
+
 describe("resolvedList", () => {
   const rows = [
     inc(1, "web1", "high", "2026-11-12T02:00:00Z"),

@@ -179,11 +179,14 @@ type incident struct {
 type objState struct {
 	failing   bool      // the last result failed
 	down      bool      // the last result failed before muting: an on-demand host that is off
-	since     time.Time // start of the current failure
+	since     time.Time // start of the current failure, or of its count since what it depends on came back
+	began     time.Time // start of the current failure, whatever came back since
 	confirmed bool      // the failure lasted the confirmation time
 	reason    string
 	waiting   bool      // confirmed, waiting for a pending ancestor
-	released  bool      // failing since a parent's incident ended: confirms after the node's ReleaseS
+	waitFor   string    // while waiting: the pending object it depends on, "" when it waits for the network
+	released  bool      // failing since what it depends on came back: its failure counts again from then
+	returning bool      // with released: it may be starting, and has the return time; set wherever released is
 	held      bool      // quiet and held by an ancestor's incident
 	deferred  bool      // confirmed while in maintenance: no incident until the maintenance ends (spec 032)
 	passWhy   string    // the last passing result's coded reason, what came back (spec 099)
@@ -737,7 +740,7 @@ func (e *Engine) closeOffDemand(w *writer, at time.Time) error {
 			continue
 		}
 		if s := e.state[inc.root]; s != nil && s.failing {
-			s.confirmed, s.recovering, s.waiting, s.held, s.since, s.released = false, false, false, false, at, true
+			s.confirmed, s.recovering, s.waiting, s.held, s.since, s.released, s.returning = false, false, false, false, at, true, true
 		}
 		if err := e.resolveBy(w, inc, at, OnDemand, e.onDemandActor(h, at)); err != nil {
 			return err
@@ -914,7 +917,7 @@ func (e *Engine) Report(key string, failing bool, reason string, at time.Time) {
 		if failing {
 			s.badAt = at
 			if !s.failing {
-				s.failing, s.since = true, at
+				s.failing, s.since, s.began = true, at, at
 			}
 			s.recovering = false // a failure inside the recovery window starts it over
 			s.reason = reason
@@ -1040,17 +1043,41 @@ func (e *Engine) confirm(w *writer, key string, at time.Time) error {
 	if e.holdSettling(key) {
 		return nil
 	}
-	for _, a := range e.ancestors(key) {
-		if as := e.state[a]; as != nil && as.failing && !as.confirmed {
-			s.waiting = true
-			return nil
-		}
+	if a := e.pendingAncestor(key); a != "" {
+		s.waiting, s.waitFor = true, a
+		return nil
 	}
 	if e.awaitNetwork(key, at) {
-		s.waiting = true
+		s.waiting, s.waitFor = true, ""
 		return nil
 	}
 	return e.openOwn(w, key, at)
+}
+
+// pendingAncestor is the nearest object key depends on that is failing and not decided yet: not
+// confirmed, or confirmed and itself waiting; "" when there is none. A dependent that opened while
+// its parent still waited was announced, and merged into the parent a moment later (#470). A
+// waiting ancestor that depends on key in turn is not waited for: dependencies that make a circle
+// are refused when they are declared, and if one ever exists two objects must not wait for each
+// other for ever.
+func (e *Engine) pendingAncestor(key string) string {
+	for _, a := range e.ancestors(key) {
+		if as := e.state[a]; as != nil && as.failing && (!as.confirmed || as.waiting && !e.descendsFrom(a, key)) {
+			return a
+		}
+	}
+	return ""
+}
+
+// ancestorOut says whether something key depends on is failing, in any way, or has an incident
+// open and was not heard from since a restart.
+func (e *Engine) ancestorOut(key string) bool {
+	for _, a := range e.ancestors(key) {
+		if as := e.state[a]; as != nil && as.failing || as == nil && e.byRoot[a] != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // The two waits of a server-side probe's failure before it opens an incident of its own (spec 019,
@@ -1093,26 +1120,44 @@ func (e *Engine) failingNow(key string) bool {
 	return s == nil || s.failing
 }
 
-// settleWaiting re-evaluates objects waiting for an ancestor's outcome.
+// settleWaiting re-evaluates objects waiting for an ancestor's outcome. What others depend on goes
+// first, so a dependent sees what its parent became instead of announcing itself ahead of it.
 func (e *Engine) settleWaiting(w *writer, at time.Time) error {
 	// Usually nothing waits, and sorting every key each time cost most of the engine's CPU with
 	// thousands of objects (benchmark of ADR-0011).
-	waiting := false
-	for _, s := range e.state {
+	var waiting []string
+	for key, s := range e.state {
 		if s.waiting {
-			waiting = true
-			break
+			waiting = append(waiting, key)
 		}
 	}
-	if !waiting {
+	if len(waiting) == 0 {
 		return nil
 	}
-	for _, key := range e.sortedKeys() {
+	depth := make(map[string]int, len(waiting))
+	for _, key := range waiting {
+		depth[key] = len(e.ancestors(key))
+	}
+	sort.Slice(waiting, func(i, j int) bool {
+		if depth[waiting[i]] != depth[waiting[j]] {
+			return depth[waiting[i]] < depth[waiting[j]]
+		}
+		return waiting[i] < waiting[j]
+	})
+	for _, key := range waiting {
 		s := e.state[key]
 		if !s.waiting {
-			continue
+			continue // joined an incident that opened earlier in this pass
 		}
 		s.waiting = false
+		if s.waitFor != "" && !slices.Contains(e.nodes[key].Vantage, s.waitFor) && !e.ancestorOut(key) && at.Sub(s.began) < ReturnMax {
+			// What it waited for came back without ever opening an incident: a guest whose node
+			// answered again is still starting. It gets its return time, counted from now, as one
+			// released by a parent's incident (FR-013, #470). The network's return has its own
+			// quiet time, in confirm (spec 019).
+			s.confirmed, s.since, s.released, s.returning = false, at, true, true
+			continue
+		}
 		if err := e.confirm(w, key, at); err != nil {
 			return err
 		}
@@ -1440,20 +1485,38 @@ func (e *Engine) releaseImpacts(w *writer, inc *incident, at time.Time) error {
 	for _, key := range e.sortedKeys() {
 		s := e.state[key]
 		if s.failing && s.confirmed && !s.recovering && e.byRoot[key] == nil && e.impactOf[key] == nil && e.descendsFrom(key, inc.root) {
+			// Released by the network's return, nothing has to start: the time of before (spec 019).
 			s.held, s.waiting, s.confirmed, s.since, s.released = false, false, false, at, true
+			s.returning = !slices.Contains(e.nodes[key].Vantage, inc.root)
 		}
 	}
 	return nil
 }
 
-// confirmAfter is how long s must fail before it counts: its node's confirmation time, or its
-// release time when the failure outlived a parent's incident.
+// ReturnTime is how long an object has to come back after what it depends on came back, before its
+// failure counts (FR-013, #470): a guest starts after its node answers, and its services after it.
+// On 21 December 2026 the guests of a restarted node answered 10 to 40 s after it and their
+// services 35 to 70 s after; three minutes is that with room for a slow one.
+// shortcut: one time for every kind of object, make it a setting when someone needs another.
+const ReturnTime = 3 * time.Minute
+
+// ReturnMax is how old a failure may be and still be given time because something it depends on came
+// back: a parent that keeps failing for a moment and returning must not postpone for ever the
+// incident of a dependent that never comes back.
+const ReturnMax = 15 * time.Minute
+
+// confirmAfter is how long s must fail before it counts: its node's confirmation time; when the
+// failure outlived what it depends on, the node's release time if longer, and the return time when
+// it may be starting.
 func confirmAfter(n inventory.Node, s *objState) time.Duration {
-	d := n.ConfirmS
-	if s.released && n.ReleaseS > d {
-		d = n.ReleaseS
+	d := time.Duration(n.ConfirmS) * time.Second
+	if s.released {
+		d = max(d, time.Duration(n.ReleaseS)*time.Second)
+		if s.returning {
+			d = max(d, ReturnTime)
+		}
 	}
-	return time.Duration(d) * time.Second
+	return d
 }
 
 // recoverAfter is how long s must pass before its failure ends: its node's recovery time.
@@ -1674,7 +1737,7 @@ func (e *Engine) openDeferred(w *writer, now time.Time) error {
 			// again from now, as one released by a closing parent, so an agent reconnecting while the
 			// machine boots opens nothing.
 			s.waited = e.onDemandUnknown(key, now)
-			s.deferred, s.offHeld, s.confirmed, s.since, s.released = false, false, false, now, true
+			s.deferred, s.offHeld, s.confirmed, s.since, s.released, s.returning = false, false, false, now, true, true
 			continue
 		}
 		if s.recovering || e.inMaintenance(key, now) {

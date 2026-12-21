@@ -176,8 +176,10 @@ func TestNodeOutageIsOneIncident(t *testing.T) {
 	e.sent.reset()
 	e.advance(10*time.Second, 10*time.Second, false, "host:pve1")
 	e.advance(10*time.Second, 10*time.Second, false, deps[1:]...)
-	e.expect("resolved:pve1") // a guest still down must fail for its confirmation time again
-	e.advance(60*time.Second, 10*time.Second, true, deps[0])
+	e.expect("resolved:pve1") // a guest still down has its return time, counted from the node's recovery
+	e.advance(ReturnTime-30*time.Second, 10*time.Second, true, deps[0])
+	e.expect("resolved:pve1")
+	e.advance(30*time.Second, 10*time.Second, true, deps[0])
 	e.expect("resolved:pve1", "opened:guest1")
 	if open := e.eng.Open(); len(open) != 1 || open[0].Root != "host:guest1" {
 		t.Errorf("after recovery: %+v", open)
@@ -185,8 +187,8 @@ func TestNodeOutageIsOneIncident(t *testing.T) {
 }
 
 // An agent confirms at once, its minute of silence being the confirmation. When its host's node
-// comes back, that minute was counted during the outage: an agent still reconnecting must be silent
-// for a minute again, from the recovery, before it is an incident of its own (FR-013).
+// comes back, that minute was counted during the outage: an agent still reconnecting has the return
+// time, from the recovery, before its silence is an incident of its own (FR-013).
 func agentBehindNode(t *testing.T) *env {
 	agent := inventory.Node{Key: "agent:guest1", Name: "guest1", Parents: []string{"host:guest1"}, Severity: inventory.High, ReleaseS: 60}
 	e := newEnv(t, host("pve1"), host("guest1", "pve1"), agent)
@@ -210,9 +212,9 @@ func TestAgentReconnectingAfterItsNodeIsNotAnIncident(t *testing.T) {
 	}
 }
 
-func TestAgentSilentAfterItsNodeOpensAfterAMinute(t *testing.T) {
+func TestAgentSilentAfterItsNodeOpensAfterItsReturnTime(t *testing.T) {
 	e := agentBehindNode(t)
-	e.advance(40*time.Second, 10*time.Second, true, "agent:guest1")
+	e.advance(ReturnTime-20*time.Second, 10*time.Second, true, "agent:guest1")
 	e.expect("resolved:pve1")
 	e.advance(30*time.Second, 10*time.Second, true, "agent:guest1")
 	e.expect("resolved:pve1", "opened:guest1")
@@ -544,7 +546,7 @@ func TestQuietDependents(t *testing.T) {
 		t.Fatalf("a quiet dependent must not be listed: %+v", open)
 	}
 	e.advance(10*time.Second, 10*time.Second, false, "host:pve1")
-	e.advance(70*time.Second, 10*time.Second, true, "target:node")
+	e.advance(ReturnTime+10*time.Second, 10*time.Second, true, "target:node")
 	e.expect("opened:pve1", "resolved:pve1", "opened:node")
 }
 

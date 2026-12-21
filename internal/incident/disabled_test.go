@@ -225,9 +225,9 @@ func TestOnDemandHostOffIsSilentWithoutAReader(t *testing.T) {
 	if got := e.eng.State("host:win11", e.clk.Now()); got != "maintenance" {
 		t.Errorf("host: %q", got)
 	}
-	// On again, the service fails: a real incident.
+	// On again, the service fails past its return time: a real incident.
 	e.report(false, "host:win11")
-	e.advance(90*time.Second, 10*time.Second, true, "check:1")
+	e.advance(ReturnTime+30*time.Second, 10*time.Second, true, "check:1")
 	e.expect("opened:win11/svc1")
 }
 

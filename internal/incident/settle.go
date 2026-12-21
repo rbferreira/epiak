@@ -35,9 +35,13 @@ const (
 	EventSettled  = "settled"
 )
 
-// Settles says whether a start settles: the previous stop was not clean, or Epiak was away for
-// SettleAway or more. A restart for a release (clean, a few seconds) does not.
-func Settles(clean bool, away time.Duration) bool { return !clean || away >= SettleAway }
+// Settles says whether a start settles: the previous stop was not clean, Epiak was away for
+// SettleAway or more, or the machine it runs on restarted while it was away, however quickly (#471:
+// a node that restarts in 85 s takes Epiak and its neighbours down together, cleanly). A restart for
+// a release (clean, a few seconds, the same boot) does not.
+func Settles(clean bool, away time.Duration, rebooted bool) bool {
+	return !clean || away >= SettleAway || rebooted
+}
 
 // SettleReport is what a settling message says (spec 101, FR-011).
 type SettleReport struct {

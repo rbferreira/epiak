@@ -13,7 +13,7 @@ Um host com agente também diz ao Epiak com quais máquinas ele abre conexões: 
 
 Só hosts cujo endereço é um IP são reconhecidos, e só o que o agente vê na leitura de uma vez por minuto. Não se sugere uma dependência que você já tem, uma que criaria um ciclo, nem um endereço que dois hosts compartilham. Agentes de versões anteriores não reportam nada.
 
-Quando um host tem um incidente aberto, as falhas do que depende dele entram nesse incidente como **afetados**. Quando o host volta, qualquer item que ainda esteja com falha um minuto depois (seu tempo de confirmação) abre seu próprio incidente. Assim, uma máquina virtual que ainda está inicializando após o retorno de seu nó não é relatada como um problema próprio.
+Quando um host tem um incidente aberto, as falhas do que depende dele entram nesse incidente como **afetados**. Quando o host volta, o que depende dele tem **três minutos** para voltar também (ou o seu próprio tempo de confirmação, se for maior) antes de a falha contar. Assim, uma máquina virtual que ainda está ligando depois que o nó voltou não vira um problema à parte. Cada nível conta a partir da volta daquilo de que depende: a máquina a partir do nó, o serviço a partir da máquina. O mesmo vale quando o pai falhou por tão pouco tempo que nem abriu incidente, como um nó que reinicia em menos de um minuto.
 
 ## Quando o problema é a rede: o caminho do próprio Epiak
 
@@ -48,6 +48,8 @@ Canais são chats do Telegram, webhooks, e-mail, ntfy, Discord e Slack (veja adi
 A primeira linha de cada mensagem informa a gravidade, o problema e a quantidade afetada, então apenas a prévia no celular é suficiente: `🔴 pve1 is down · +10 impacted`. No Telegram, lembretes e a resolução são respostas à primeira mensagem, e a primeira mensagem é editada para mostrar a resolução e sua duração.
 
 **"Atuar"** interrompe os lembretes e mostra quem está atuando no incidente. Operadores e administradores usam isso no Epiak; no Telegram, só operadores e administradores que vincularam a conta do Telegram (veja Telegram abaixo) podem pressioná-lo, e o incidente e o log de auditoria registram o usuário do Epiak. Uma instalação atualizada de uma versão anterior continua deixando qualquer pessoa em um chat configurado pressionar, com o nome do Telegram, até um administrador ligar a chave. Em qualquer caso, um clique só reconhece um incidente cuja mensagem foi para aquele chat. A resolução ainda é notificada.
+
+**Um incidente de informação é visto, não assumido.** O que só informa (um contêiner recebeu uma imagem nova, há atualizações pendentes) não tem ninguém para atuar: o botão diz **"Ciente"**, na visão geral, na página do incidente e na notificação. Ao clicar, a linha passa a dizer "Ciente: …"; um minuto depois o aviso sai sozinho dos alertas ativos, da contagem e do painel, para todos, e a lista de incidentes continua mostrando o incidente como aberto, com quem ficou ciente. Ele não é encerrado: termina sozinho, como antes. As outras severidades mantêm "Atuar".
 
 ## Acompanhando a correção
 
@@ -228,5 +230,7 @@ Uma mensagem que não pode ser entregue é tentada novamente, com atrasos cresce
 ## O próprio Epiak
 
 O Epiak informa quando inicia, quando é parado intencionalmente e quando inicia após uma parada sem encerramento limpo ("reiniciado inesperadamente"). O aviso de início diz quanto tempo o Epiak ficou fora: "Ficou 9s parado" ou, depois de uma queda, "Ficou fora cerca de 2m", contado a partir da última vez em que se sabia que ele estava rodando (ele anota isso a cada 30 segundos). Uma falha no backup automático ou no resumo abre um incidente Medium, assim como qualquer outro problema.
+
+Depois de uma queda, o Epiak avisa uma vez só. Quando ele volta de uma parada que não foi limpa, de dois minutos ou mais fora, ou com a máquina onde ele roda tendo reiniciado nesse meio-tempo (por mais rápido que seja), tudo em volta também está ligando: por até dez minutos ele não abre alerta, e então uma mensagem diz o que voltou e o que não voltou. Reiniciar para trocar de versão, sem reiniciar a máquina, não espera.
 
 O motivo de um incidente aparece no idioma de quem lê. O que só o sistema sabe dizer, um endereço ou um erro da rede, fica como veio, entre parênteses: "o ping não pôde ser enviado (sendto: invalid argument)".

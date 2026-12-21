@@ -7,6 +7,31 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-21
+
+### Changed
+
+- **An info alert is seen, not taken.** An incident that only informs no longer says "Nobody took it yet"
+  or offers "I'm on it". Its button says "Got it" ("Ciente"), on the overview, on its page, in Telegram and
+  in Epibot's card; pressing it turns the row into "Seen by …", and a minute later the notice leaves the active alerts,
+  their count and the panel by itself, for everyone. The incidents list still shows it as open, with who saw it, and it ends by itself as before. (#474)
+
+### Fixed
+
+- **What starts after its parent is no longer an alert.** When a node answered again after a restart, every
+  machine on it that was still starting opened an incident in that instant and closed it seconds later, and so
+  did the services of a machine that had just answered. Now what depends on something that came back has three
+  minutes to come back too, level by level, whether the parent's failure had opened an incident or not; and a
+  dependent never announces itself ahead of the parent that then lists it. (#470)
+- **Epiak waits when its own machine restarted.** A node restarting in under two minutes took Epiak and its
+  neighbours down together, cleanly, and Epiak came back alerting for neighbours that were still starting. A
+  start now settles, with one summary, whenever the machine it runs on restarted while it was away. (#471)
+- **Epibot looks before it says Epiak lacks something.** Asked for the pending security updates, it read the
+  updates of Epiak's own agent and answered that Epiak does not watch the system's, with three alerts open about
+  them. Every question now carries what is open at that moment; the catalogue no longer offers the agent's
+  updates for the system's, and says where the system's are; and Epibot's module (0.3.2) searches the guide and
+  the measures before saying Epiak does not have something. (#475)
+
 ## [0.5.3] - 2026-12-17
 
 ### Fixed
