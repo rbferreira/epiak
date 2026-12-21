@@ -7,6 +7,21 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-21
+
+### Added
+
+- **A restart is said once.** When a machine with Epiak's agent is told to shut down or restart, the agent
+  says so to Epiak in the instant the shutdown begins. From then until the machine is back, nothing opens for
+  it, for what belongs to it or for what depends on it: a node that restarts no longer makes an alert of every
+  guest and of every service on them. When it is back, each thing has three minutes to come back too, and one
+  message says the restart: "pve1 restarted: away from 10:21 to 10:25. With it: web1, db1 and cache1." What does
+  not come back is an incident, as on any day. Meanwhile the screens say "Restarting" where they said "down".
+  A machine that does not return in ten minutes (three when it was turned off rather than restarted) is one
+  incident that lists what depends on it, with "shut down by a command on the machine itself" as its probable
+  cause. Nothing to configure; agents update themselves. A stop of the agent's service alone says nothing, and
+  a host gets at most thirty minutes of this in a day, each time on its timeline. (#472)
+
 ## [0.5.4] - 2026-12-21
 
 ### Changed

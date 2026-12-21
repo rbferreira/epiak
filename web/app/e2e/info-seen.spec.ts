@@ -30,6 +30,17 @@ test.afterAll(async () => srv?.stop());
 
 test("an info incident seen with Got it stays a minute, then leaves the active alerts, and stays in the list", async ({ page }) => {
   await page.clock.install();
+  // The screens count with the server's clock, read from the Date of its answers (spec 117; its
+  // arithmetic has its own test, api/clock.test.ts). Time passes here by moving the page's clock,
+  // which the server's does not follow: the answers go without their Date, so the page's clock is
+  // the only one, as when the two agree. The live stream never ends and is left alone.
+  await page.route("**/api/v1/**", async (route) => {
+    if (route.request().resourceType() === "eventsource") return route.continue();
+    const res = await route.fetch();
+    const headers = { ...res.headers() };
+    delete headers.date;
+    await route.fulfill({ response: res, headers });
+  });
   await page.goto(`${srv.url}/login`);
   await page.getByLabel(/username|usuário/i).fill(ADMIN);
   await page.getByLabel(/^password|^senha/i).fill(PASSWORD);

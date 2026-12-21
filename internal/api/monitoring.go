@@ -52,6 +52,9 @@ type Incidents interface {
 	Graph() []inventory.Node
 	// Settling says whether Epiak waits for things to come up after an outage (spec 101).
 	Settling() (incident.SettlingState, bool)
+	// Restarting lists the open restart windows: hosts whose agent said the machine is shutting down
+	// (spec 116, FR-020).
+	Restarting() []incident.RestartState
 }
 
 func (a *API) registerMonitoring() {
@@ -362,7 +365,7 @@ func (a *API) checkView(r *http.Request, c inventory.Check, isHostCheck bool) ch
 	if isHostCheck {
 		key = "host:" + c.Host
 	}
-	if state := a.Engine.State(key, a.Clock.Now()); state == "maintenance" || state == "disabled" {
+	if state := a.Engine.State(key, a.Clock.Now()); state == "maintenance" || state == "disabled" || state == "restarting" {
 		st.State = state // a disabled host's checks do not run (spec 020)
 	}
 	if !c.Enabled {

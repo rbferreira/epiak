@@ -36,6 +36,11 @@ after its node returned is not reported as a problem of its own. Each level coun
 of what it depends on: the machine from its node, a service from its machine. The same holds when
 the parent failed too briefly to open an incident, as a node that restarts in under a minute does.
 
+A machine whose agent says it is shutting down is shown as **Restarting** (or **Shut down by
+command**, when it was turned off) and the Overview says it in one line. Nothing alerts for it, or
+for what depends on it, until it is back, or for 10 minutes, 3 when it was turned off. Then one
+message says the restart. What does not come back in that time is an incident, as any other.
+
 ## When the network is the problem: Epiak's own path
 
 Epiak runs its checks from one place. When the gateway or the Internet blips, every check that

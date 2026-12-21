@@ -82,7 +82,7 @@
 }
 .tiles li[data-state="down"] { border-top-color: var(--state-down); }
 .tiles li[data-state="impacted"], .tiles li[data-problems] { border-top-color: var(--state-impacted); }
-.tiles li[data-state="maintenance"] { border-top-color: var(--state-maintenance); }
+.tiles li[data-state="maintenance"], .tiles li[data-state="restarting"] { border-top-color: var(--state-maintenance); }
 .tiles li[data-state="unknown"] { border-top-color: var(--state-unknown); }
 .name { font-family: var(--mono); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .problems { color: var(--state-impacted); font-weight: 600; font-size: 0.85em; }

@@ -15,6 +15,8 @@ Só hosts cujo endereço é um IP são reconhecidos, e só o que o agente vê na
 
 Quando um host tem um incidente aberto, as falhas do que depende dele entram nesse incidente como **afetados**. Quando o host volta, o que depende dele tem **três minutos** para voltar também (ou o seu próprio tempo de confirmação, se for maior) antes de a falha contar. Assim, uma máquina virtual que ainda está ligando depois que o nó voltou não vira um problema à parte. Cada nível conta a partir da volta daquilo de que depende: a máquina a partir do nó, o serviço a partir da máquina. O mesmo vale quando o pai falhou por tão pouco tempo que nem abriu incidente, como um nó que reinicia em menos de um minuto.
 
+Uma máquina cujo agente avisa que ela está sendo desligada aparece como **Reiniciando** (ou **Desligado por comando**, quando foi desligada) e a Visão geral diz isso em uma linha. Nada alerta por ela, nem pelo que depende dela, até que volte, ou por 10 minutos, 3 quando foi desligada. Depois, uma mensagem diz o reinício. O que não volta nesse tempo é um incidente, como qualquer outro.
+
 ## Quando o problema é a rede: o caminho do próprio Epiak
 
 O Epiak executa suas checagens de um único lugar. Quando o gateway ou a Internet oscila, todas as checagens que saem do servidor falham ao mesmo tempo, e cada uma abriria um incidente e enviaria uma mensagem própria. Informe os hosts que são a saída do próprio Epiak em *Configurações → Servidor → Alertas → Caminho do Epiak até a rede* (`vantage_hosts` na API e no arquivo de configuração), por exemplo o seu gateway e um host que pinga um endereço público como `8.8.8.8`:

@@ -172,7 +172,36 @@ type Heartbeat struct {
 	Diagnostics []string `json:"diagnostics,omitempty"`
 	// Identity is the machine's identifiers (spec 069), sent with Services.
 	Identity *Identity `json:"identity,omitempty"`
+	// Leaving is set on the last heartbeat of an agent stopped because its system is shutting down
+	// (spec 116, FR-010). An older agent never sends it; an older server ignores it.
+	Leaving *Leaving `json:"leaving,omitempty"`
 }
+
+// Leaving says the machine is shutting down, and how.
+type Leaving struct {
+	Kind string `json:"kind"` // LeaveReboot, LeavePoweroff, LeaveHalt, LeaveKexec or LeaveUnknown
+}
+
+// Kinds of Leaving. A kind the server does not know reads as LeaveUnknown.
+const (
+	LeaveReboot   = "reboot"
+	LeavePoweroff = "poweroff"
+	LeaveHalt     = "halt"
+	LeaveKexec    = "kexec"
+	LeaveUnknown  = "unknown"
+)
+
+// LeaveKind is kind when it is one of the known kinds, LeaveUnknown otherwise.
+func LeaveKind(kind string) string {
+	switch kind {
+	case LeaveReboot, LeavePoweroff, LeaveHalt, LeaveKexec:
+		return kind
+	}
+	return LeaveUnknown
+}
+
+// LeaveReturns says whether a machine leaving this way is expected back by itself.
+func LeaveReturns(kind string) bool { return kind == LeaveReboot || kind == LeaveKexec }
 
 // Results carries everything the agent reports besides metrics. Every part is optional.
 type Results struct {

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rbferreira/epiak/internal/agentproto"
 	"github.com/rbferreira/epiak/internal/clock"
 	"github.com/rbferreira/epiak/internal/db"
 	"github.com/rbferreira/epiak/internal/i18n"
@@ -483,6 +484,130 @@ func TestHostEventsAreCandidates(t *testing.T) {
 			if text := w.Text(lang, c); text != want[i] {
 				t.Errorf("%s: %q, want %q", lang, text, want[i])
 			}
+		}
+	}
+}
+
+// Spec 116, FR-016: a shutdown event recorded in the 15 minutes before an incident opened on a
+// host or something belonging to it is ranked first and worded with its time and kind.
+func TestShutdownEventIsProbableCause(t *testing.T) {
+	cat, err := i18n.Load(locales.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := Words{Catalog: cat}
+	for _, tc := range []struct {
+		name      string
+		root      string
+		eventHost string
+		detail    string
+		ago       time.Duration
+		wantEN    string
+		wantPT    string
+		back      time.Duration // the machine started again this long after the shutdown; 0: it did not
+	}{
+		{"host reboot", "host:web-01", "web-01", `{"kind":"reboot"}`, 5 * time.Minute,
+			"web-01 was shut down by a command on the machine itself at 02:09 (restart)",
+			"web-01 foi desligado por um comando na própria máquina às 02:09 (reinício)", 0},
+		{"host poweroff", "host:web-01", "web-01", `{"kind":"poweroff"}`, 5 * time.Minute,
+			"web-01 was shut down by a command on the machine itself at 02:09 (power off)",
+			"web-01 foi desligado por um comando na própria máquina às 02:09 (desligamento)", 0},
+		{"host halt", "host:web-01", "web-01", `{"kind":"halt"}`, 5 * time.Minute,
+			"web-01 was shut down by a command on the machine itself at 02:09 (halt)",
+			"web-01 foi desligado por um comando na própria máquina às 02:09 (parada)", 0},
+		{"host kexec", "host:web-01", "web-01", `{"kind":"kexec"}`, 5 * time.Minute,
+			"web-01 was shut down by a command on the machine itself at 02:09 (kexec)",
+			"web-01 foi desligado por um comando na própria máquina às 02:09 (kexec)", 0},
+		{"host unknown kind has no parenthesis", "host:web-01", "web-01", `{"kind":"unknown"}`, 5 * time.Minute,
+			"web-01 was shut down by a command on the machine itself at 02:09",
+			"web-01 foi desligado por um comando na própria máquina às 02:09", 0},
+		{"empty detail is unknown", "host:web-01", "web-01", `{}`, 5 * time.Minute,
+			"web-01 was shut down by a command on the machine itself at 02:09",
+			"web-01 foi desligado por um comando na própria máquina às 02:09", 0},
+		{"check belonging to the host", "check:7", "web-01", `{"kind":"reboot"}`, 15 * time.Minute,
+			"web-01 was shut down by a command on the machine itself at 01:59 (restart)",
+			"web-01 foi desligado por um comando na própria máquina às 01:59 (reinício)", 0},
+		{"outside 15 minute window", "host:web-01", "web-01", `{"kind":"reboot"}`, 16 * time.Minute, "", "", 0},
+		{"the machine started again since: its shutdown is not why", "check:7", "web-01", `{"kind":"reboot"}`, 12 * time.Minute, "", "", 4 * time.Minute},
+		{"shutdown on another host", "host:web-01", "db-01", `{"kind":"reboot"}`, 5 * time.Minute, "", "", 0},
+		{"shutdown after incident opened", "host:web-01", "web-01", `{"kind":"reboot"}`, -time.Minute, "", "", 0},
+		{"object with no host", "proxmox:lab", "web-01", `{"kind":"reboot"}`, 5 * time.Minute, "", "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := openDB(t)
+			if err := d.Write(ctx, func(tx *sql.Tx) error {
+				for _, h := range []string{"web-01", "db-01"} {
+					if _, err := tx.ExecContext(ctx, `INSERT INTO hosts (name, address, created_at, updated_at) VALUES (?, '192.0.2.1', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`, h); err != nil {
+						return err
+					}
+				}
+				_, err := tx.ExecContext(ctx, `INSERT INTO host_events (host_id, at, kind, dedupe, detail, recorded_at)
+					SELECT id, ?, ?, 's1', ?, ? FROM hosts WHERE name = ?`,
+					db.FormatTime(opening.Add(-tc.ago)), agentproto.EventShutdown, tc.detail, db.FormatTime(opening), tc.eventHost)
+				if err != nil || tc.back == 0 {
+					return err
+				}
+				_, err = tx.ExecContext(ctx, `INSERT INTO host_events (host_id, at, kind, dedupe, detail, recorded_at)
+					SELECT id, ?, ?, 'r1', '{"shutdown":"clean"}', ? FROM hosts WHERE name = ?`,
+					db.FormatTime(opening.Add(-tc.ago+tc.back)), agentproto.EventReboot, db.FormatTime(opening), tc.eventHost)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			self := addIncident(t, d, tc.root, tc.root, "", opening, time.Time{})
+			got := finder(d).Find(ctx, Opening{ID: self, Root: tc.root, OpenedAt: opening})
+			if tc.wantEN == "" {
+				for _, c := range got { // the restart that followed may be offered; the shutdown is not
+					if c.Params["event"] == agentproto.EventShutdown {
+						t.Fatalf("got %+v, want no shutdown among the candidates", got)
+					}
+				}
+				return
+			}
+			if len(got) != 1 || got[0].Kind != Event || got[0].Params["event"] != agentproto.EventShutdown {
+				t.Fatalf("got %+v", got)
+			}
+			if text := w.Text("en", got[0]); text != tc.wantEN {
+				t.Errorf("en: %q, want %q", text, tc.wantEN)
+			}
+			if text := w.Text("pt-BR", got[0]); text != tc.wantPT {
+				t.Errorf("pt-BR: %q, want %q", text, tc.wantPT)
+			}
+		})
+	}
+
+	// Ranking: shutdown comes before dependency, nearby, change and other host events.
+	d := openDB(t)
+	if err := d.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO hosts (name, address, created_at, updated_at) VALUES ('web-01', '192.0.2.1', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO host_events (host_id, at, kind, dedupe, detail, recorded_at)
+			SELECT id, ?, ?, 's1', '{"kind":"poweroff"}', ? FROM hosts WHERE name = 'web-01'`,
+			db.FormatTime(opening.Add(-4*time.Minute)), agentproto.EventShutdown, db.FormatTime(opening)); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO host_events (host_id, at, kind, dedupe, detail, recorded_at)
+			SELECT id, ?, 'oom_kill', 'o1', '{"process":"java"}', ? FROM hosts WHERE name = 'web-01'`,
+			db.FormatTime(opening.Add(-10*time.Minute)), db.FormatTime(opening))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	addIncident(t, d, "host:pve1", "pve1", "@ping_no_reply", opening.Add(-2*time.Minute), time.Time{})
+	addIncident(t, d, "host:db-01", "db-01", "@ping_no_reply", opening.Add(-3*time.Minute), time.Time{})
+	addAudit(t, d, opening.Add(-5*time.Minute), "alex", "host.update", "host:web-01")
+	self := addIncident(t, d, "host:web-01", "web-01", "@ping_no_reply", opening, time.Time{})
+	got := finder(d).Find(ctx, Opening{ID: self, Root: "host:web-01", OpenedAt: opening})
+	if len(got) < 4 || got[0].Kind != Event || got[0].Params["event"] != agentproto.EventShutdown || got[1].Kind != Dependency {
+		t.Fatalf("rank order: %q %+v", kinds(got), got)
+	}
+
+	// Time is formatted in Words.Location when set.
+	if sp, err := time.LoadLocation("America/Sao_Paulo"); err == nil {
+		wLoc := Words{Catalog: cat, Location: func() *time.Location { return sp }}
+		if text := wLoc.Text("pt-BR", got[0]); text != "web-01 foi desligado por um comando na própria máquina às 23:10 (desligamento)" {
+			t.Errorf("zone pt-BR: %q", text)
 		}
 	}
 }

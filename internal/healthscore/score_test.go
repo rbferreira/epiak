@@ -31,6 +31,7 @@ func TestOf(t *testing.T) {
 		{"down now is zero", Input{State: "down", AvailabilityPct: f(99)}, 0, []string{"down"}, []int{100}},
 		{"impacted is down", Input{State: "impacted"}, 0, []string{"down"}, []int{100}},
 		{"maintenance has none", Input{State: "maintenance"}, -1, nil, nil},
+		{"restarting has none", Input{State: "restarting"}, -1, nil, nil}, // spec 116: left out as in maintenance
 		{"disabled has none", Input{State: "disabled"}, -1, nil, nil},
 		{"no state yet has none", Input{State: "unknown"}, -1, nil, nil},
 		{"full availability", Input{State: "up", AvailabilityPct: f(100)}, 100, nil, nil},

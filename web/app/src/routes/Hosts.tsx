@@ -39,6 +39,7 @@ import {
   isServer,
   labelValue,
   needsAttention,
+  silenced,
   nextSort,
   originOf,
   readHostsState,
@@ -566,7 +567,7 @@ function HostRow({
   const types = [...(r.hs?.types ?? [])].filter((x) => x !== "local").sort();
   const attention = needsAttention(r, r.m);
   const rule = hostRule(r, r.m, data.incidents);
-  const silent = r.state === "maintenance" || r.state === "disabled";
+  const silent = silenced(r.state);
   const hasNumbers = host && metricsOrder.some((k) => r.m?.[k] !== undefined);
   const coolify = !!r.info?.coolify;
   const shape = host && r.m?.cpu !== undefined && spark ? sparkShape(spark) : null;
@@ -652,6 +653,8 @@ function HostRow({
   const stateSub: ReactNode =
     r.state === "maintenance" ? (
       t(r.info?.stopped_normal ? "hosts.on_demand_off" : "hosts.silenced")
+    ) : r.state === "restarting" ? (
+      t("hosts.silenced")
     ) : r.state === "disabled" ? (
       t("hosts.not_collected")
     ) : last !== undefined ? (
@@ -705,7 +708,7 @@ function HostRow({
       </td>
       <td className={c.cellState}>
         <span className={c.line1}>
-          <StateBadge state={host ? shownState(r.state, hasNumbers) : r.state} belowPlan={r.below_plan} />
+          <StateBadge state={host ? shownState(r.state, hasNumbers) : r.state} belowPlan={r.below_plan} host={host ? r.name : undefined} />
         </span>
         <span className={c.sub}>{stateSub}</span>
       </td>

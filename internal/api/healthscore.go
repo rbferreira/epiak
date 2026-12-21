@@ -175,7 +175,7 @@ func (a *API) hostIncidents(r *http.Request, host string, states map[string]inci
 			title = inc.RootName
 		}
 		out = append(out, healthscore.Incident{ID: inc.ID, Severity: inc.Severity, Title: title,
-			Own: inc.Root == "host:"+host, Noted: occurrence, Planned: states[inc.Root].State == "maintenance"})
+			Own: inc.Root == "host:"+host, Noted: occurrence, Planned: states[inc.Root].State == "maintenance" || states[inc.Root].State == "restarting"})
 	}
 	return out, skipped
 }

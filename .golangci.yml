@@ -9,6 +9,10 @@ linters:
     - misspell
     - nolintlint
   settings:
+    misspell:
+      # Tests hold sentences in Portuguese: "comando" is not a misspelt "commando".
+      ignore-rules:
+        - comando
     depguard:
       rules:
         # ADR-0004 and ADR-0010: only storage and query use the Prometheus library.

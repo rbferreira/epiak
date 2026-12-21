@@ -12,7 +12,10 @@ const MaxEvents = 50
 // Kinds of HostEvent.
 const (
 	EventReboot = "reboot" // the machine started again; detail "shutdown": clean, unclean or unknown
-	EventOOM    = "oom_kill"
+	// EventShutdown is raised by the server when an agent says its machine is shutting down (spec
+	// 116); detail "kind": a Leaving kind.
+	EventShutdown = "shutdown"
+	EventOOM      = "oom_kill"
 	// Part 2. The server raises these itself from the lists an agent reports: a port opened or
 	// closed, and what happened to the firewall.
 	EventPortOpened       = "port_opened"

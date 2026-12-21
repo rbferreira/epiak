@@ -93,6 +93,13 @@ type Config struct {
 	// them. An error is answered as a failure, so the agent keeps the list and sends it again.
 	Listeners func(ctx context.Context, host string, r *agentproto.ListenerReport) error
 	Firewall  func(ctx context.Context, host string, r *agentproto.FirewallReport) error
+	// Leaving is told, once per notice, that host's agent said its machine is shutting down (spec
+	// 116): kind is an agentproto Leave kind, at the server's time of the notice. It is called after
+	// the notice is recorded as an event of the host. Nil: nothing is told.
+	Leaving func(host, kind string, at time.Time)
+	// Returned is told each time host's agent connects (spec 116): the engine decides whether that
+	// ends a restart window. Nil: nothing is told.
+	Returned func(host string, at time.Time)
 }
 
 // Service serves the agent routes and knows which agents are connected.
@@ -105,6 +112,7 @@ type Service struct {
 	mu      sync.Mutex
 	streams map[string]*stream   // host -> its open stream
 	contact map[string]*liveness // host -> what the last contacts said, flushed to the database
+	leftAt  map[string]time.Time // host -> its last notice of a shutdown taken (spec 116)
 
 	dropped  *prometheus.CounterVec
 	started  time.Time       // silence is counted from here for agents not heard from since

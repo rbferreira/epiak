@@ -34,6 +34,12 @@ describe("eventText for the host events of spec 087", () => {
     expect(eventText(at("reboot", { shutdown: "unclean" }), t, () => "")).toBe("chart.event.reboot_unclean");
     expect(eventText(at("reboot", { shutdown: "clean" }), t, () => "")).toBe("chart.event.reboot_clean");
     expect(eventText(at("reboot", { shutdown: "<script>" }), t, () => "")).toBe("chart.event.reboot_unknown");
+    for (const kind of ["reboot", "poweroff", "halt", "kexec", "unknown"]) {
+      expect(eventText(at("shutdown", { kind }), t, () => "")).toBe(`chart.event.shutdown_${kind}`);
+    }
+    expect(eventText(at("shutdown", { kind: "<script>" }), t, () => "")).toBe("chart.event.shutdown_unknown");
+    expect(eventText(at("shutdown", {}), t, () => "")).toBe("chart.event.shutdown_unknown");
+    expect(markToken("shutdown")).toBe("--muted");
     expect(eventText(at("oom_kill", { process: "java" }), t, () => "")).toBe('chart.event.oom_kill_process{"process":"java"}');
     expect(eventText(at("oom_kill", {}), t, () => "")).toBe("chart.event.oom_kill");
   });

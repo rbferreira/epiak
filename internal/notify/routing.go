@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/rbferreira/epiak/internal/db"
+	"github.com/rbferreira/epiak/internal/inventory"
 )
 
 // Spec 060: routing rules and on-call schedules. A rule says which channels an incident reaches
@@ -513,10 +514,18 @@ func (r storedRule) matches(severity string, labels map[string]string) bool {
 
 // routeFilter says which channels a message of an incident goes to, as a SQL clause on the channels
 // table ("" means every enabled channel) and its arguments. The first message of an incident
-// evaluates the rules and keeps the answer; the next ones read it back.
+// evaluates the rules and keeps the answer; the next ones read it back. A host restart message has
+// no incident, and routes as the opening of its first host's own incident would (spec 116, FR-019).
 func (s *Service) routeFilter(ctx context.Context, tx *sql.Tx, p payload, incidentID int64) (string, []any, error) {
 	if incidentID == 0 {
-		return "", nil, nil // Epiak's own started and stopping messages reach everyone
+		if p.Restart == nil || len(p.Restart.Hosts) == 0 {
+			return "", nil, nil // Epiak's own started, stopping and settling messages reach everyone
+		}
+		everyone, ids, why, err := s.evaluateFor(ctx, tx, "host:"+p.Restart.Hosts[0].Name, inventory.Critical)
+		if err != nil {
+			return "", nil, err
+		}
+		return s.channelFilter(ctx, tx, 0, everyone, ids, why)
 	}
 	everyone, ids, known, err := storedRoute(ctx, tx, incidentID)
 	if err != nil {
@@ -524,9 +533,13 @@ func (s *Service) routeFilter(ctx context.Context, tx *sql.Tx, p payload, incide
 	}
 	why := ""
 	if !known {
-		everyone, ids, why, err = s.evaluate(ctx, tx, p)
-		if err != nil {
-			return "", nil, err
+		if p.Incident == nil {
+			everyone = true
+		} else {
+			everyone, ids, why, err = s.evaluateFor(ctx, tx, p.Incident.Root, p.Incident.Severity)
+			if err != nil {
+				return "", nil, err
+			}
 		}
 		body, _ := json.Marshal(nonNil(ids))
 		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO incident_routes (incident_id, everyone, channels) VALUES (?, ?, ?)`,
@@ -534,6 +547,10 @@ func (s *Service) routeFilter(ctx context.Context, tx *sql.Tx, p payload, incide
 			return "", nil, fmt.Errorf("notify: route: %w", err)
 		}
 	}
+	return s.channelFilter(ctx, tx, incidentID, everyone, ids, why)
+}
+
+func (s *Service) channelFilter(ctx context.Context, tx *sql.Tx, incidentID int64, everyone bool, ids []int64, why string) (string, []any, error) {
 	if everyone {
 		if why != "" {
 			s.logFallback(incidentID, why)
@@ -575,23 +592,23 @@ func storedRoute(ctx context.Context, tx *sql.Tx, incidentID int64) (everyone bo
 	return everyone, ids, true, nil
 }
 
-// evaluate applies the rules to an incident. everyone is true when there are no rules (today's
-// behaviour) or when the answer would be nobody; why says the latter.
-func (s *Service) evaluate(ctx context.Context, tx *sql.Tx, p payload) (everyone bool, ids []int64, why string, err error) {
+// evaluateFor applies the rules to an object root and severity. everyone is true when there are no
+// rules (today's behaviour) or when the answer would be nobody; why says the latter.
+func (s *Service) evaluateFor(ctx context.Context, tx *sql.Tx, root, severity string) (everyone bool, ids []int64, why string, err error) {
 	rules, err := loadRules(ctx, tx)
 	if err != nil {
 		return false, nil, "", err
 	}
-	if len(rules) == 0 || p.Incident == nil {
+	if len(rules) == 0 {
 		return true, nil, "", nil
 	}
-	labels := rootLabels(ctx, tx, p.Incident.Root)
+	labels := rootLabels(ctx, tx, root)
 	scheds, err := loadSchedules(ctx, tx)
 	if err != nil {
 		return false, nil, "", err
 	}
 	for _, r := range rules {
-		if !r.matches(p.Incident.Severity, labels) {
+		if !r.matches(severity, labels) {
 			continue
 		}
 		ids = slices.Clone(r.channels)

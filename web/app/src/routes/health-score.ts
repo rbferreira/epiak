@@ -22,7 +22,7 @@ export type HostScore = {
   severity?: string;
   weight: number;
   score: number | null;
-  excluded?: "maintenance" | "disabled" | "unknown";
+  excluded?: "maintenance" | "restarting" | "disabled" | "unknown";
   losses: Loss[];
   open?: number[]; // the open incidents that lower the score, one "incident" loss each (spec 100)
 };

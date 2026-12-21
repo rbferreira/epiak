@@ -66,6 +66,13 @@ the extra fields.
 {"version": "0.3.0", "time": "2026-10-15T03:00:00.123Z", "buffer": "ok", "buffered_bytes": 0}
 ```
 
+Spec 116 adds one optional field, `leaving`, on the **last** heartbeat of an agent stopped because its
+system is shutting down: `{"leaving": {"kind": "reboot"}}`. The kind is `reboot`, `poweroff`, `halt`,
+`kexec` or `unknown` (a kind the server does not know reads as `unknown`). The agent waits at most 2
+seconds for the answer. The server records a `shutdown` host event and tells the incident engine. An
+older server ignores the field; an older agent never sends it; a stop of the service alone sends
+nothing.
+
 ### write
 
 Body: a Prometheus remote-write 1.0 `WriteRequest`, protobuf, snappy (`Content-Encoding: snappy`,

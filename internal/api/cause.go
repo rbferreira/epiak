@@ -92,8 +92,12 @@ func (a *API) incidentCause(ctx context.Context, r *http.Request, id int64) (*ca
 	lang := a.language(r)
 	v := &causeView{FoundAt: c.FoundAt.UTC(), Candidates: []candidateView{}, ModelText: c.ModelText, Model: c.Model, ModelAt: c.ModelAt,
 		ModelSkipped: c.ModelSkipped, ModelAnswer: answer}
+	words := a.CauseWords
+	if words.Location == nil && a.Renderer != nil {
+		words.Location = a.Renderer.Location
+	}
 	for _, cand := range c.Candidates {
-		v.Candidates = append(v.Candidates, candidateView{Candidate: cand, Text: a.CauseWords.Text(lang, cand)})
+		v.Candidates = append(v.Candidates, candidateView{Candidate: cand, Text: words.Text(lang, cand)})
 	}
 	rating, err := a.Causes.Rating(ctx, id)
 	if errors.Is(err, cause.ErrNotFound) {

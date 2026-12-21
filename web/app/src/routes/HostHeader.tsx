@@ -14,6 +14,7 @@ export function HostHeader({
   name,
   state,
   belowPlan,
+  host,
   address,
   dependsOn = [],
   labels,
@@ -24,6 +25,7 @@ export function HostHeader({
   name: string;
   state: string;
   belowPlan?: boolean; // a check's page uses the same card (#277): a speed below plan is no outage (#276)
+  host?: string; // a host's page: its restart is named by how the machine left (spec 116)
   address?: string;
   dependsOn?: string[];
   labels?: ReactNode; // the label tags, when the host has any
@@ -38,7 +40,7 @@ export function HostHeader({
         <div className={s.identity}>
           <div className={s.titleRow}>
             <h1 className={s.title}>{name}</h1>
-            <StateBadge state={state} belowPlan={belowPlan} />
+            <StateBadge state={state} belowPlan={belowPlan} host={host} />
           </div>
           {address && <p className={s.address}>{address}</p>}
           {dependsOn.length > 0 && (

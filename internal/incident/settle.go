@@ -133,7 +133,7 @@ func (e *Engine) holdSettling(key string) bool {
 // forgetSettled ends a held failure that passed before the settling ended: no incident, no
 // message, no timeline line (FR-003).
 func (s *objState) forgetSettled() {
-	s.settleHeld = false
+	s.settleHeld, s.leaveHeld = false, false
 	s.failing, s.confirmed, s.waiting, s.released, s.recovering, s.waited = false, false, false, false, false, false
 	s.recoveredS = 0
 }

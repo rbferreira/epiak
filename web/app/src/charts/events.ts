@@ -15,6 +15,7 @@ export type EventKind =
   | "agent_update"
   | "config_change"
   | "reboot" // spec 087: the machine started again; detail.shutdown says how the last one ended
+  | "shutdown" // spec 116: the agent said its machine began to shut down; detail.kind says how
   | "oom_kill" // the kernel stopped a program for lack of memory; detail.process names it when known
   // Spec 081: what a host's containers did; detail.container names the container.
   | "container_image_changed"
@@ -114,6 +115,8 @@ export function eventText(e: ChartEvent, t: TFunction, when: (sec: number) => st
       return t("chart.event.agent_update", { from: s("from"), to: s("to"), state: t("chart.event.update." + s("state"), { defaultValue: s("state") }) });
     case "reboot":
       return t("chart.event.reboot_" + (["clean", "unclean"].includes(s("shutdown")) ? s("shutdown") : "unknown"));
+    case "shutdown":
+      return t("chart.event.shutdown_" + (["reboot", "poweroff", "halt", "kexec"].includes(s("kind")) ? s("kind") : "unknown"));
     case "oom_kill":
       return s("process") ? t("chart.event.oom_kill_process", { process: s("process") }) : t("chart.event.oom_kill");
     case "container_image_changed":

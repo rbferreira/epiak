@@ -3,6 +3,7 @@
 
 // The UI's only way to the server: the public API, like any other client (Principle III).
 import i18next from "i18next";
+import { noteServerDate } from "./clock";
 
 export const PREFIX = "/api/v1";
 
@@ -72,6 +73,7 @@ export async function call<T>(method: string, path: string, body?: unknown, opts
   if (method !== "GET" && csrf) headers["X-Epiak-CSRF"] = csrf;
   if (opts.ifMatch !== undefined) headers["If-Match"] = String(opts.ifMatch);
   const res = await fetch(PREFIX + path, { method, headers, body: payload, credentials: "same-origin", signal: opts.signal });
+  noteServerDate(res.headers.get("Date"));
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   let data: unknown;

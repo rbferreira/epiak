@@ -128,7 +128,7 @@ func ptr(f float64) *float64 { return &f }
 func Of(in Input) Score {
 	out := Score{Losses: []Loss{}}
 	switch in.State {
-	case "maintenance", "disabled":
+	case "maintenance", "restarting", "disabled":
 		out.Excluded = in.State
 		return out
 	case "down", "impacted":

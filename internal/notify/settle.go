@@ -70,7 +70,7 @@ func uncleanHost(o incident.Snapshot) string {
 }
 
 // lifecycle fills the variables of Epiak's own messages: how long it was away and whether it waits
-// (started, restarted), and the words of the settling's partial and summary.
+// (started, restarted), the words of the settling's partial and summary, and a host restart.
 func (r *Renderer) lifecycle(vars map[string]string, lang string, p payload) {
 	r.Away(vars, lang, p.Event, p.DownS)
 	if p.SettleUntil != nil && (p.Event == "started" || p.Event == "restarted") {
@@ -78,6 +78,9 @@ func (r *Renderer) lifecycle(vars map[string]string, lang string, p payload) {
 	}
 	if p.Settle != nil && (p.Event == incident.EventSettling || p.Event == incident.EventSettled) {
 		r.settleVars(vars, lang, p.Event, *p.Settle)
+	}
+	if p.Restart != nil && p.Event == incident.EventHostRestarted {
+		r.restartVars(vars, lang, *p.Restart)
 	}
 }
 

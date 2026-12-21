@@ -7,7 +7,9 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/rbferreira/epiak/internal/agentproto"
 	"github.com/rbferreira/epiak/internal/i18n"
 )
 
@@ -19,6 +21,17 @@ type Words struct {
 	// Name renders the name of an incident that is a situation and not an object ("@code|host|…") as
 	// its title says it (notify.Renderer.Name).
 	Name func(lang, name string) string
+	// Location is Epiak's time zone for candidate timestamps; nil uses UTC.
+	Location func() *time.Location
+}
+
+func (w Words) loc() *time.Location {
+	if w.Location != nil {
+		if l := w.Location(); l != nil {
+			return l
+		}
+	}
+	return time.UTC
 }
 
 // Text is the candidate's sentence in lang.
@@ -39,6 +52,24 @@ func (w Words) Text(lang string, c Candidate) string {
 		return w.msg(lang, "cause_change", map[string]any{"object": w.object(lang, p["object"]), "verb": w.verb(lang, p["action"]),
 			"who": p["who"], "ago": ago})
 	case Event:
+		if p["event"] == agentproto.EventShutdown {
+			at := p["time"]
+			if !c.At.IsZero() {
+				at = c.At.In(w.loc()).Format("15:04")
+			}
+			kindKey := "cause_shutdown_" + p["kind"]
+			if p["kind"] != "" && w.Catalog.Has(kindKey) {
+				return w.msg(lang, "cause_event_shutdown_kind", map[string]any{
+					"host": p["host"],
+					"time": at,
+					"kind": w.msg(lang, kindKey, nil),
+				})
+			}
+			return w.msg(lang, "cause_event_shutdown", map[string]any{
+				"host": p["host"],
+				"time": at,
+			})
+		}
 		code := "cause_event_" + p["event"]
 		switch {
 		case p["event"] == "reboot" && p["shutdown"] != "":

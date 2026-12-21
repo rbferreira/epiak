@@ -11,6 +11,7 @@ export interface HostCounts {
   up: number;
   down: number;
   maintenance: number;
+  restarting: number; // their agent said the machine is shutting down (spec 116): like maintenance, nobody has to act
   disabled: number; // switched off on purpose (spec 020): neither up nor down
   impacted: number; // up themselves but behind something that is down; neither up nor down
 }
@@ -19,7 +20,7 @@ export interface HostCounts {
 // that is down is down; the overview's counts say the same on the same data.
 export function hostCounts(hosts: OverviewRow[]): HostCounts {
   const n = (state: string) => hosts.filter((h) => h.state === state).length;
-  return { total: hosts.length, up: n("up"), down: n("down"), maintenance: n("maintenance"), disabled: n("disabled"), impacted: n("impacted") };
+  return { total: hosts.length, up: n("up"), down: n("down"), maintenance: n("maintenance"), restarting: n("restarting"), disabled: n("disabled"), impacted: n("impacted") };
 }
 
 // ---- Sorting, the problems filter and what the URL keeps ----
@@ -98,11 +99,15 @@ export function writeHostsState(s: HostsState): URLSearchParams {
   return q;
 }
 
+// silenced is a state nobody has to look at now: maintenance, a machine that restarts (spec 116)
+// and a disabled object.
+export const silenced = (state: string): boolean => state === "maintenance" || state === "restarting" || state === "disabled";
+
 // needsAttention is a row to look at first (spec 078): neither in maintenance nor disabled, and
 // down, impacted, of unknown state, with a failing part, an open incident on one of its threshold
 // series, or a number past its limit.
 export function needsAttention(r: OverviewRow, m: HostMetrics | undefined): boolean {
-  if (r.state === "maintenance" || r.state === "disabled") return false; // nobody has to look at it now
+  if (silenced(r.state)) return false; // nobody has to look at it now
   return (
     r.state === "down" ||
     r.state === "impacted" ||
@@ -140,7 +145,7 @@ export function alertName(i: { root: string; root_name: string; reason: string; 
 // when down, else the worst open severity on it; a warning limit or impacted state is medium;
 // nothing when nothing is open (or while in maintenance or disabled).
 export function hostRule(r: OverviewRow, m: HostMetrics | undefined, incidents: readonly IncidentSummary[]): RuleSeverity | undefined {
-  if (r.state === "maintenance" || r.state === "disabled") return undefined;
+  if (silenced(r.state)) return undefined;
   if (r.state === "down") return "critical";
   const severities: (string | undefined)[] = [];
   const byId = new Map(incidents.map((i) => [i.id, i]));
@@ -220,6 +225,8 @@ export function inHostView(r: OverviewRow, m: HostMetrics | undefined, v: HostVi
       return needsAttention(r, m);
     case "up":
       return r.state === "up" && !needsAttention(r, m);
+    case "maintenance":
+      return r.state === "maintenance" || r.state === "restarting"; // listed with it: nobody has to look
     default:
       return r.state === v;
   }

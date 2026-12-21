@@ -34,14 +34,18 @@ const row = (name: string, state: string): OverviewRow => ({ key: "host:" + name
 describe("hostCounts", () => {
   it("counts maintenance as neither up nor down", () => {
     const hosts = [row("a", "up"), row("b", "up"), row("c", "down"), row("d", "maintenance"), row("e", "maintenance"), row("f", "impacted"), row("g", "unknown")];
-    expect(hostCounts(hosts)).toEqual({ total: 7, up: 2, down: 1, maintenance: 2, disabled: 0, impacted: 1 });
+    expect(hostCounts(hosts)).toEqual({ total: 7, up: 2, down: 1, maintenance: 2, restarting: 0, disabled: 0, impacted: 1 });
+  });
+  it("counts a restarting host apart: not down, not impacted (spec 116)", () => {
+    const hosts = [row("a", "up"), row("b", "restarting"), row("c", "down")];
+    expect(hostCounts(hosts)).toEqual({ total: 3, up: 1, down: 1, maintenance: 0, restarting: 1, disabled: 0, impacted: 0 });
   });
   it("counts a disabled host apart: neither up nor down", () => {
     const hosts = [row("a", "up"), row("b", "disabled"), row("c", "disabled"), row("d", "down")];
-    expect(hostCounts(hosts)).toEqual({ total: 4, up: 1, down: 1, maintenance: 0, disabled: 2, impacted: 0 });
+    expect(hostCounts(hosts)).toEqual({ total: 4, up: 1, down: 1, maintenance: 0, restarting: 0, disabled: 2, impacted: 0 });
   });
   it("is all zeros with no hosts", () => {
-    expect(hostCounts([])).toEqual({ total: 0, up: 0, down: 0, maintenance: 0, disabled: 0, impacted: 0 });
+    expect(hostCounts([])).toEqual({ total: 0, up: 0, down: 0, maintenance: 0, restarting: 0, disabled: 0, impacted: 0 });
   });
 });
 
@@ -97,6 +101,15 @@ describe("needsAttention", () => {
   it("is never a host in maintenance or disabled: nobody has to look at it now", () => {
     expect(needsAttention(row("a", "maintenance"), { disk: 99 })).toBe(false);
     expect(needsAttention(row("a", "disabled"), { disk: 99 })).toBe(false);
+  });
+  it("is never a host that restarts (spec 116): it sorts, filters and has no rule as in maintenance", () => {
+    const r = row("a", "restarting");
+    expect(needsAttention(r, { disk: 99 })).toBe(false);
+    expect(inHostView(r, undefined, "attention")).toBe(false);
+    expect(inHostView(r, undefined, "up")).toBe(false);
+    expect(inHostView(r, undefined, "maintenance")).toBe(true);
+    expect(inHostView(r, undefined, "all")).toBe(true);
+    expect(hostRule(r, undefined, [])).toBeUndefined();
   });
 });
 

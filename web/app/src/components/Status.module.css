@@ -19,6 +19,7 @@
 .state[data-state="down"] .mark { background: var(--state-down); }
 .state[data-state="impacted"] .mark { background: var(--state-impacted); }
 .state[data-state="maintenance"] .mark { background: var(--state-maintenance); border-radius: var(--r-tick); }
+.state[data-state="restarting"] .mark { background: var(--state-maintenance); border-radius: var(--r-tick); }
 .state[data-state="disabled"] .mark { background: transparent; border: 1.5px solid var(--muted); border-radius: var(--r-tick); }
 .state[data-state="disabled"] { color: var(--muted); }
 .state[data-state="reporting"] .mark { background: var(--muted); border-radius: 50%; }

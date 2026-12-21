@@ -433,7 +433,7 @@ components:
       description: Error (spec 001 Error schema)
   schemas:
     Severity: { type: string, enum: [critical, high, medium, info] }
-    ObjectState: { type: string, enum: [up, down, unknown, maintenance] }
+    ObjectState: { type: string, enum: [up, down, unknown, maintenance, restarting] } # restarting: spec 116
     TemplateEvent:
       type: string
       enum: [opened, reminder, unstable, still_down, resolved, resolved_header, acknowledged_line, merged_header, started, restarted, stopping, test]
