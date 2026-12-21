@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { allWell, filtered, labelChoices, ordered, type OverviewRow } from "./overview-data";
+import { activeAlerts, allWell, filtered, labelChoices, nextLeave, SEEN_STAYS_MS, ordered, type OverviewRow } from "./overview-data";
 
 const row = (name: string, state: string, extra: Partial<OverviewRow> = {}): OverviewRow => ({
   key: "host:" + name,
@@ -46,6 +46,51 @@ describe("filtered", () => {
   });
   it("offers each label value once", () => {
     expect(labelChoices(rows)).toEqual(["role=db", "site=rio", "site=sp"]);
+  });
+});
+
+// Spec 117: an info incident someone has seen stays among the active alerts for a minute from its
+// acknowledgment, then is no active alert; it stays open.
+describe("activeAlerts", () => {
+  const seen = "2026-12-21T10:50:00Z";
+  const at = Date.parse(seen);
+  const i = (id: number, severity: string, by: string | null, when: string | null = seen) => ({ id, severity, acknowledged_by: by, acknowledged_at: by ? when : null });
+  const list = [i(1, "info", "alex"), i(2, "info", null), i(3, "high", null), i(4, "high", "ana"), i(5, "critical", null)];
+  const ids = (now: number) => activeAlerts(list, now).map((x) => x.id);
+
+  it("names the minute once", () => {
+    expect(SEEN_STAYS_MS).toBe(60_000);
+  });
+  it("keeps a seen info incident at 0 s and 59 s, and drops it at 61 s", () => {
+    expect(ids(at)).toEqual([1, 2, 3, 4, 5]);
+    expect(ids(at + 59_000)).toEqual([1, 2, 3, 4, 5]);
+    expect(ids(at + 61_000)).toEqual([2, 3, 4, 5]);
+  });
+  it("lists a high incident someone is on at every time, as before", () => {
+    for (const s of [0, 59, 61, 3600]) expect(ids(at + s * 1000)).toContain(4);
+  });
+  it("counts an info incident seen with no time as seen long ago", () => {
+    const old = [{ id: 1, severity: "info", acknowledged_by: "alex" }];
+    expect(activeAlerts(old, at)).toEqual([]);
+  });
+  it("leaves the list it was given as it was", () => {
+    activeAlerts(list, at + 61_000);
+    expect(list).toHaveLength(5);
+  });
+  it("tells when the next seen info incident leaves", () => {
+    expect(nextLeave(list, at)).toBe(at + 60_000);
+    expect(nextLeave(list, at + 60_000)).toBeNull();
+    const two = [i(1, "info", "alex", "2026-12-21T10:50:30Z"), i(2, "info", "ana")];
+    expect(nextLeave(two, at)).toBe(at + 60_000);
+    expect(nextLeave(two, at + 61_000)).toBe(at + 90_000);
+    expect(nextLeave([i(3, "high", "ana")], at)).toBeNull();
+  });
+  it("makes the network well when only a seen info incident is open, once its minute is over", () => {
+    const incident = { id: 1, root: "x", root_name: "x", severity: "info", state: "open", reason: "", maintenance: false, impacted_count: 0, opened_at: "2026-12-21T10:00:00Z" };
+    const seenBy = { ...incident, acknowledged_by: "alex", acknowledged_at: seen };
+    expect(allWell({ counts: { up: 3 }, incidents: [seenBy], objects: [] }, at + 30_000)).toBe(false);
+    expect(allWell({ counts: { up: 3 }, incidents: [seenBy], objects: [] }, at + 61_000)).toBe(true);
+    expect(allWell({ counts: { up: 3 }, incidents: [{ ...incident, acknowledged_by: null }], objects: [] }, at + 61_000)).toBe(false);
   });
 });
 

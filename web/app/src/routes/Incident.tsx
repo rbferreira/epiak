@@ -204,8 +204,8 @@ export default function Incident() {
           {!resolved && operator && (
             <div className={s.actions} role="group" aria-label={t("incident.actions")}>
               {!inc.acknowledged_by && (
-                <button type="button" className={s.primary} onClick={() => ack.mutate()} disabled={ack.isPending} title={t("incident.ack_hint")}>
-                  {t("incident.ack")}
+                <button type="button" className={s.primary} onClick={() => ack.mutate()} disabled={ack.isPending} title={t(inc.severity === "info" ? "incident.seen_hint" : "incident.ack_hint")}>
+                  {t(inc.severity === "info" ? "incident.seen" : "incident.ack")}
                 </button>
               )}
               <div className={s.maintain}>
@@ -263,20 +263,29 @@ export default function Incident() {
               </div>
             </>
           )}
-          <div>
-            <dt>{t(resolved ? "incident.taken_resolved" : "incident.taken")}</dt>
-            <dd data-nobody={inc.acknowledged_by ? undefined : ""}>
-              {inc.acknowledged_by ? (
-                inc.acknowledged_by
-              ) : resolved ? (
-                t("incident.nobody_resolved")
-              ) : (
-                <Mark tone={severityTone(inc.severity)} pulse>
-                  {t("incident.nobody")}
-                </Mark>
-              )}
-            </dd>
-          </div>
+          {/* An info incident nobody has seen yet has nobody to name, and nothing to wait for (spec 117, FR-002). */}
+          {(inc.severity !== "info" || inc.acknowledged_by || resolved) && (
+            <div>
+              <dt>{t(inc.severity === "info" ? (resolved ? "incident.seen_resolved" : "incident.seen_by") : resolved ? "incident.taken_resolved" : "incident.taken")}</dt>
+              <dd data-nobody={inc.acknowledged_by ? undefined : ""}>
+                {inc.acknowledged_by ? (
+                  inc.severity === "info" && inc.acknowledged_at ? (
+                    <>
+                      {inc.acknowledged_by} · <When at={inc.acknowledged_at} now={now} exact align="left" />
+                    </>
+                  ) : (
+                    inc.acknowledged_by
+                  )
+                ) : resolved ? (
+                  t("incident.nobody_resolved")
+                ) : (
+                  <Mark tone={severityTone(inc.severity)} pulse>
+                    {t("incident.nobody")}
+                  </Mark>
+                )}
+              </dd>
+            </div>
+          )}
           <div>
             <dt>{t("incident.affected")}</dt>
             <dd data-zero={failing.length === 0 ? "" : undefined} title={reached.length === 0 ? t("incident.no_impacted") : undefined}>
@@ -469,7 +478,7 @@ function describe(t: T, line: StoryLine, inc: IncidentDetail, when: (iso: string
     case "acknowledged":
       return (
         <>
-          <b>{ev.actor}</b> {t("timeline.took_it")}
+          <b>{ev.actor}</b> {t(inc.severity === "info" ? "timeline.saw_it" : "timeline.took_it")}
         </>
       );
     case "impacted":

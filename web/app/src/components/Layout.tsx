@@ -10,7 +10,8 @@ import { useAgent } from "../api/agent";
 import { get } from "../api/client";
 import { refetchEvery, useLive } from "../api/live";
 import { can, useLogout, useMe } from "../api/session";
-import type { Overview } from "../routes/overview-data";
+import { activeAlerts, type Overview } from "../routes/overview-data";
+import { useAlertsNow } from "./useAlertsNow";
 import g from "./Glide.module.css";
 import { GoTo, useGoKeys, useGoToShortcut } from "./GoTo";
 import { Icon } from "./Icon";
@@ -42,7 +43,8 @@ export function Layout({ children, status }: { children: ReactNode; status?: Rea
   }).data;
   // `epiak demo` (spec 041): the data is generated, and every screen says so.
   const demo = useQuery({ queryKey: ["status"], queryFn: () => get<{ demo?: boolean }>("/status"), staleTime: Infinity }).data?.demo;
-  const open = overview?.incidents ?? [];
+  const all = overview?.incidents ?? [];
+  const open = activeAlerts(all, useAlertsNow(all));
   const agent = useAgent().data;
   const shown = shownPlaces(admin, agent?.on ? agent.name || "Epibot" : undefined);
   const link = ({ isActive }: { isActive: boolean }) => (isActive ? `${s.place} ${s.here}` : s.place);

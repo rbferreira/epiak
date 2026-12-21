@@ -22,7 +22,8 @@ spec is how Epiak behaves after it. No schema change is expected; say so in the 
 Epiak **settles** after a start when it was away in a way that takes other things down with it:
 
 - its previous stop was not clean (a crash, a power cut), or
-- it was away for 2 minutes or more (the machine under it was rebooted).
+- it was away for 2 minutes or more (the machine under it was rebooted), or
+- the machine it runs on restarted while it was away, however quickly (spec 116, FR-005).
 
 A restart for a release (clean, a few seconds) does not settle: nothing changes for it.
 

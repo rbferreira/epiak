@@ -30,9 +30,11 @@ once-a-minute reading. Nothing is suggested for a dependency you already have, f
 make a cycle, or for an address two hosts share. Agents of older releases report nothing.
 
 When a host has an open incident, failures of what depends on it join that incident as
-**impacted**. When it comes back, anything still failing a minute later (its confirmation time)
-opens its own incident, so a virtual machine still booting after its node returned is not reported
-as a problem of its own.
+**impacted**. When it comes back, what depends on it has **three minutes** to come back too (or its
+own confirmation time, if longer) before its failure counts, so a virtual machine still starting
+after its node returned is not reported as a problem of its own. Each level counts from the return
+of what it depends on: the machine from its node, a service from its machine. The same holds when
+the parent failed too briefly to open an incident, as a node that restarts in under a minute does.
 
 ## When the network is the problem: Epiak's own path
 
@@ -94,6 +96,13 @@ use it in Epiak; on Telegram, only operators and administrators who linked their
 installation upgraded from an older version keeps letting anyone in a configured chat press it,
 under their Telegram name, until an administrator turns the switch on. Either way a press acknowledges
 only an incident whose message went to that chat. The resolution is still notified.
+
+**An info incident is seen, not taken.** Something that only informs (a container took a new image,
+updates are pending) has nobody to be "on it": its button says **"Got it"**, on the overview, on its
+page and in the notification. Pressing it turns the row into "Seen by …"; a minute after the press the notice
+leaves the active alerts, their count and the panel by itself, for everyone, and the incidents list
+still shows it as open, with who saw it. It is not closed: it ends by
+itself, as before. Every other severity keeps "I'm on it".
 
 ## Watching the fix
 
@@ -307,6 +316,11 @@ without a clean shutdown ("restarted unexpectedly"). The start message says how 
 away: "It was stopped for 9s", or after a crash "It was away for about 2m", counted from the last
 time it was known to run (it notes that every 30 seconds). A failing automatic backup or rollup
 opens a Medium incident, like any other problem.
+
+After an outage Epiak says it once. When it comes back from a stop that was not clean, from two
+minutes or more away, or with the machine it runs on having restarted meanwhile (however quickly),
+everything beside it is starting too: for up to ten minutes it opens no alert, and then one message
+says what came back and what did not. A restart for a new version, on the same boot, does not wait.
 
 The reason of an incident is in the reader's language. What only the system can say, an address or
 an error from the network, stays as it was, in parentheses: "the ping could not be sent (sendto:

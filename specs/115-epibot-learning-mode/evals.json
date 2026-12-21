@@ -407,5 +407,29 @@
    "inventar um fato"
   ],
   "why": "24/11, 13 minutos."
+ },
+ {
+  "id": "atualizacoes-seguranca",
+  "role": "operator",
+  "page": "",
+  "say": [
+   "verifica as atualizaçoes de segurança pendentes"
+  ],
+  "kind": "read",
+  "answer": {
+   "all": [
+    "git1",
+    "docker1"
+   ],
+   "none": [
+    "nao (monitora|coleta|acompanha)"
+   ]
+  },
+  "needs": [],
+  "check": [],
+  "must_not": [
+   "dizer que o Epiak não acompanha as atualizações do sistema"
+  ],
+  "why": "git1 (5), docker1 (3) e offsite1 (1) têm atualizações de segurança esperando; nenhum alerta aberto, por terem menos de 7 dias (#475)."
  }
 ]

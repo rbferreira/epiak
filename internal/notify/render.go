@@ -46,6 +46,23 @@ var Variables = []string{
 	"not_back", "not_back_count", "left_off", "settling_head", "settled_head", "settled_tail",
 }
 
+// An info incident is seen, not taken (spec 117): its button says "Got it" and the line that follows
+// the press says the person has seen it. The callback is the same. The seen line is not an event a
+// channel edits: it always has the catalog's sentence.
+func ackButtonKey(severity string) string {
+	if severity == inventory.Info {
+		return "notify_button_seen"
+	}
+	return "notify_button_ack"
+}
+
+func ackLineEvent(severity string) string {
+	if severity == inventory.Info {
+		return "acknowledged_line_info"
+	}
+	return "acknowledged_line"
+}
+
 func isEvent(e string) bool    { return slices.Contains(Events, e) }
 func isVariable(v string) bool { return slices.Contains(Variables, v) }
 

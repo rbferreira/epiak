@@ -12,7 +12,8 @@ import { bySeverity, SeverityBadge, StateBadge } from "../components/Status";
 import { formatTime, Since } from "../components/Time";
 import { holdLook } from "../theme/theme";
 import { useNow } from "../components/useNow";
-import { allWell, ordered, type Overview } from "./overview-data";
+import { useAlertsNow } from "../components/useAlertsNow";
+import { activeAlerts, allWell, ordered, type Overview } from "./overview-data";
 import { ChartGrid, ChartsWall, type BoardAnswer, type BoardChart } from "./PanelBoard";
 import s from "./Panel.module.css";
 
@@ -123,9 +124,10 @@ function Wall({ onRevoked, board }: { onRevoked: () => void; board: BoardChart[]
   }, [q.error, onRevoked]);
   const data = q.data;
   const rows = useMemo(() => (data ? ordered(data.objects) : []), [data]);
-  const incidents = useMemo(() => (data ? [...data.incidents].sort(bySeverity) : []), [data]);
+  const alertsNow = useAlertsNow(data?.incidents ?? []);
+  const incidents = useMemo(() => (data ? activeAlerts(data.incidents, alertsNow).sort(bySeverity) : []), [data, alertsNow]);
   if (!data) return <Message text={t("common.loading")} />;
-  const ok = allWell(data);
+  const ok = allWell(data, alertsNow);
   const stale = live !== "live";
 
   return (

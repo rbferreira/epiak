@@ -366,7 +366,7 @@ func (s *Service) sendTelegram(ctx context.Context, ch Resolved, d *Delivery) er
 			b = append(b, tgButton{Text: r.Catalog.Message(ch.Language, "notify_button_open", nil), URL: link})
 		}
 		if withAck {
-			b = append(b, tgButton{Text: r.Catalog.Message(ch.Language, "notify_button_ack", nil), CallbackData: "ack:" + strconv.FormatInt(snap.ID, 10)})
+			b = append(b, tgButton{Text: r.Catalog.Message(ch.Language, ackButtonKey(snap.Severity), nil), CallbackData: "ack:" + strconv.FormatInt(snap.ID, 10)})
 		}
 		return b
 	}
@@ -418,7 +418,7 @@ func (s *Service) sendTelegram(ctx context.Context, ch Resolved, d *Delivery) er
 		if orig == 0 {
 			return nil
 		}
-		return wrap(t.edit(ctx, ch.ChatID, orig, open()+"\n"+text("acknowledged_line"), buttons(false)))
+		return wrap(t.edit(ctx, ch.ChatID, orig, open()+"\n"+text(ackLineEvent(snap.Severity)), buttons(false)))
 	case incident.EventMerged:
 		if orig == 0 {
 			return nil
@@ -431,7 +431,7 @@ func (s *Service) sendTelegram(ctx context.Context, ch Resolved, d *Delivery) er
 		case snap.ResolvedAt != nil:
 			return wrap(t.edit(ctx, ch.ChatID, orig, text("resolved_header")+"\n\n"+open(), buttons(false)))
 		case acked:
-			return wrap(t.edit(ctx, ch.ChatID, orig, open()+"\n"+text("acknowledged_line"), buttons(false)))
+			return wrap(t.edit(ctx, ch.ChatID, orig, open()+"\n"+text(ackLineEvent(snap.Severity)), buttons(false)))
 		}
 		return wrap(t.edit(ctx, ch.ChatID, orig, open(), buttons(true)))
 	}

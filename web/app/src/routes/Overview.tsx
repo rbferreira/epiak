@@ -12,11 +12,12 @@ import { Mark } from "../components/Mark";
 import { bySeverity, severityTone } from "../components/Status";
 import { Since, useTimeZone } from "../components/Time";
 import { useNow } from "../components/useNow";
+import { useAlertsNow } from "../components/useAlertsNow";
 import { fetchHostMetrics } from "./host-metrics";
 import { ForecastPanel, ForecastText, useForecasts } from "./Forecasts";
 import { alertAction, CALM_UNDER, checkCounter, lastEnded, nearestForecast, severitySplit, watched, type ResolvedIncident } from "./overviewModel";
 import { forecastWhen, type Forecast } from "./forecast-data";
-import type { IncidentSummary, Overview as Data, OverviewRow } from "./overview-data";
+import { activeAlerts, type IncidentSummary, type Overview as Data, type OverviewRow } from "./overview-data";
 import { Timeline } from "./Timeline";
 import { NetworkScore } from "./HealthScore";
 import { SettlingLine } from "./Settling";
@@ -160,7 +161,8 @@ function Counters({ data }: { data: Data }) {
 // Alerts lists what is open, most severe first (FR-006), with "I'm on it" for whoever may take it.
 function Alerts({ incidents, rows, checks, forecasts }: { incidents: IncidentSummary[]; rows: OverviewRow[]; checks: number | undefined; forecasts: Forecast[] }) {
   const { t } = useTranslation();
-  const sorted = useMemo(() => [...incidents].sort(bySeverity), [incidents]);
+  const now = useAlertsNow(incidents);
+  const sorted = useMemo(() => activeAlerts(incidents, now).sort(bySeverity), [incidents, now]);
   const split = useMemo(() => severitySplit(sorted), [sorted]);
   const [all, setAll] = useState(false);
   const listed = sorted.slice(0, ALERTS);
@@ -214,10 +216,12 @@ export function AlertCard({ incident: i, rows = [] }: { incident: IncidentSummar
   const action = alertAction(i, rows);
   const hm = (iso: string) =>
     new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: tz }).format(new Date(iso));
+  // An info incident is seen, not taken (spec 117): its words differ, nothing else of the row.
+  const info = i.severity === "info";
   const ownerTitle = i.acknowledged_by
     ? i.acknowledged_at
-      ? t("overview.taken_since", { name: i.acknowledged_by, time: hm(i.acknowledged_at) })
-      : t("overview.taken", { name: i.acknowledged_by })
+      ? t(info ? "overview.seen_since" : "overview.taken_since", { name: i.acknowledged_by, time: hm(i.acknowledged_at) })
+      : t(info ? "overview.seen" : "overview.taken", { name: i.acknowledged_by })
     : undefined;
   return (
     <li className={s.alert} data-severity={i.severity}>
@@ -257,9 +261,9 @@ export function AlertCard({ incident: i, rows = [] }: { incident: IncidentSummar
       <div className={s.alertOwner}>
         {i.acknowledged_by ? (
           <Mark mono verbatim title={ownerTitle} aria-label={ownerTitle}>
-            {i.acknowledged_at ? t("overview.owner_since", { name: i.acknowledged_by, time: hm(i.acknowledged_at) }) : t("overview.taken", { name: i.acknowledged_by })}
+            {info ? ownerTitle : i.acknowledged_at ? t("overview.owner_since", { name: i.acknowledged_by, time: hm(i.acknowledged_at) }) : t("overview.taken", { name: i.acknowledged_by })}
           </Mark>
-        ) : (
+        ) : info ? null : (
           <Mark tone={severityTone(i.severity)} pulse>
             {t("overview.nobody")}
           </Mark>
@@ -267,8 +271,8 @@ export function AlertCard({ incident: i, rows = [] }: { incident: IncidentSummar
       </div>
       <div className={s.alertAct}>
         {!i.acknowledged_by && can(me, "operator") ? (
-          <button type="button" className={s.take} onClick={() => ack.mutate()} aria-busy={ack.isPending} disabled={ack.isPending} title={t("incident.ack_hint")}>
-            {t("incident.ack")}
+          <button type="button" className={s.take} onClick={() => ack.mutate()} aria-busy={ack.isPending} disabled={ack.isPending} title={t(info ? "incident.seen_hint" : "incident.ack_hint")}>
+            {t(info ? "incident.seen" : "incident.ack")}
           </button>
         ) : (
           <Link to={`/incidents/${i.id}`} className={s.openBtn}>

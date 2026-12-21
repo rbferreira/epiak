@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rbferreira/epiak/internal/incident"
+	"github.com/rbferreira/epiak/internal/inventory"
 )
 
 // Telegram "I'm on it" presses arrive by long polling, so nothing on the Internet has to reach
@@ -225,6 +226,8 @@ func (s *Service) handlePress(ctx context.Context, t *telegram, chans []Resolved
 		answer("")
 	case snap.AcknowledgedBy != nil && *snap.AcknowledgedBy != by:
 		answer(msg("notify_ack_already", map[string]any{"name": *snap.AcknowledgedBy}))
+	case snap.Severity == inventory.Info:
+		answer(msg("notify_ack_done_seen", nil))
 	default:
 		answer(msg("notify_ack_done", nil))
 	}

@@ -258,6 +258,8 @@ type Service struct {
 	// conversation's incident and host, the page's host and the words the person last wrote. nil or
 	// "": nothing.
 	Notes func(ctx context.Context, incident int64, host, page, words string) (string, error)
+	// Open is what is open right now, as the person's screens show it; nil or "": nothing.
+	Open func(ctx context.Context, p Person) (string, error)
 
 	wg      sync.WaitGroup
 	mu      sync.Mutex

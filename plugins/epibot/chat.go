@@ -99,6 +99,9 @@ func chatSystem(in pluginkit.AgentIn) string {
 	w.WriteString("- \"conclusion\" is at most three short sentences; \"check_first\" is one sentence or empty.\n")
 	w.WriteString("- A greeting or a question about what you can do is answered with \"text\" alone.\n")
 	w.WriteString("- When nothing Epiak gave you answers the question, say so plainly in \"text\" and say what would be needed to answer it.\n")
+	if len(in.Allowed.Tools) > 0 {
+		w.WriteString("- Never say that Epiak does not watch, collect or know something because one reading did not show it. Before such an answer, look at \"What Epiak already knows\" (the incidents open right now are there), consult the guide with the person's words, and for a number over many hosts query the measures.\n")
+	}
 	w.WriteString("- Never invent a number, a time, a name or a reference.\n")
 	if offers(in, toolIncidentContext) {
 		w.WriteString("- Asked what happened or why, read " + toolIncidentContext + " of the incidents that matter before you answer: the cause and what the team wrote down are there, not in the list.\n")

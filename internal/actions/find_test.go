@@ -58,6 +58,39 @@ func TestFind(t *testing.T) {
 	}
 }
 
+// TestFindUpdates: OS security update questions rank host health above epiak-agent updates, while
+// questions about the agent itself still find GET /agent-updates first.
+func TestFindUpdates(t *testing.T) {
+	all := len(All()) + len(Pairs())
+	for _, q := range []string{
+		"verifica as atualizações de segurança pendentes",
+		"pending security updates",
+	} {
+		t.Run("system/"+q, func(t *testing.T) {
+			got := names(Find(q, every, all))
+			health := slices.Index(got, "GET /hosts/{name}/health")
+			agent := slices.Index(got, "GET /agent-updates")
+			if health < 0 {
+				t.Fatalf("%q: GET /hosts/{name}/health not found in %v", q, got)
+			}
+			if agent >= 0 && health >= agent {
+				t.Errorf("%q: GET /hosts/{name}/health at %d is not above GET /agent-updates at %d (top: %v)", q, health, agent, got[:min(10, len(got))])
+			}
+		})
+	}
+	for _, q := range []string{
+		"o agente está atualizado?",
+		"agent updates",
+	} {
+		t.Run("agent/"+q, func(t *testing.T) {
+			got := names(Find(q, every, 5))
+			if len(got) == 0 || got[0] != "GET /agent-updates" {
+				t.Errorf("%q: got %v, want GET /agent-updates first", q, got)
+			}
+		})
+	}
+}
+
 // TestFindTogether: conversations search at the same time (run with -race).
 func TestFindTogether(t *testing.T) {
 	want := names(Find("colocar host em manutenção", every, 8))

@@ -5,6 +5,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -416,7 +417,10 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	if previous.Since.IsZero() {
 		stopped.knownSince = clk.Now()
 	}
-	if incident.Settles(previous.Clean, away) {
+	// #471: the machine restarted between the two runs when its kernel's boot id changed.
+	rebooted := machineRestarted(cfg.dataDir)
+	if incident.Settles(previous.Clean, away, rebooted) {
+		log.Info("settling", "previous_stop_clean", previous.Clean, "away", away.Round(time.Second).String(), "machine_restarted", rebooted)
 		incidents.Settle(stopped.knownSince, !previous.Clean) // when the stop is not known, now: the messages name a time
 		settleUntil = clk.Now().Add(incident.SettleMax)
 	}
@@ -980,6 +984,9 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		}
 		return study.Notes(ctx, database, notes, incident, host, page, words)
 	}
+	agentLoop.Open = func(_ context.Context, p agentloop.Person) (string, error) {
+		return openBlock(incidents.Open(), renderer, p.Language, location()), nil
+	}
 	if n, err := agentLoop.Recover(ctx); err != nil {
 		log.Error("clearing the conversations a restart left working failed", "err", err)
 	} else if n > 0 {
@@ -1362,6 +1369,59 @@ func incidentHost(ctx context.Context, database *db.DB, hostOf func(string) (str
 		return "", false
 	}
 	return hostOf(root)
+}
+
+// openBlock builds the context block of incidents open right now, sorted most severe first and then
+// oldest first, titled in the person's language with the same sentence builder the API uses.
+func openBlock(open []incident.Snapshot, r *notify.Renderer, lang string, loc *time.Location) string {
+	if loc == nil {
+		loc = time.UTC
+	}
+	lang = r.Catalog.Negotiate(lang, "")
+	sorted := slices.Clone(open)
+	slices.SortFunc(sorted, func(a, b incident.Snapshot) int {
+		return cmp.Or(
+			cmp.Compare(severityOrder(a.Severity), severityOrder(b.Severity)),
+			a.OpenedAt.Compare(b.OpenedAt),
+			cmp.Compare(a.ID, b.ID),
+		)
+	})
+	shown := sorted
+	more := 0
+	if len(shown) > agentloop.MaxOpenRows {
+		more = len(shown) - agentloop.MaxOpenRows
+		shown = shown[:agentloop.MaxOpenRows]
+	}
+	rows := make([]agentloop.OpenRow, len(shown))
+	for i, s := range shown {
+		by := ""
+		if s.AcknowledgedBy != nil {
+			by = *s.AcknowledgedBy
+		}
+		rows[i] = agentloop.OpenRow{
+			ID:       s.ID,
+			Severity: s.Severity,
+			Title:    r.Situation(lang, s),
+			Since:    s.OpenedAt.In(loc).Format("2006-01-02 15:04"),
+			By:       by,
+		}
+	}
+	return agentloop.OpenBlock(rows, more)
+}
+
+func severityOrder(s string) int {
+	switch s {
+	case inventory.Critical:
+		return 0
+	case inventory.High:
+		return 1
+	case inventory.Medium:
+		return 2
+	case inventory.Info:
+		return 3
+	default:
+		return 4
+	}
 }
 
 // agentPorts are the ports agents reach Epiak on: the one it listens on and the one of the agent

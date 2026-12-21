@@ -214,6 +214,7 @@ describe("the words of a line", () => {
       [{ ...closed, title, closing: "O host a voltou a responder", closing_tail: "O incidente foi encerrado." }, "resolved", "O host a voltou a responder", ""],
       [{ ...closed, resolution: "on_demand" }, "resolved", "a", " · resolution.on_demand"], // an older server: no sentence
       [{ ...base, title, acknowledged_by: "alex" }, "acknowledged", "alex", ` timeline24.took(${title})`],
+      [{ ...base, title, severity: "info", acknowledged_by: "alex" }, "acknowledged", "alex", ` timeline24.saw(${title})`], // spec 117: seen, not taken
       [{ ...base }, "opened", "a", " · no reply to ping"],
     ];
     for (const [incident, kind, name, after] of cases) {
