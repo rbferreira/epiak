@@ -1088,6 +1088,7 @@
   "check.error": "Error",
   "check.header_actions": "Check actions",
   "check.host": "Host",
+  "check.lands_on": "This check tests an address of <host>{{host}}</host>: it is part of that host's outages too.",
   "check.last_result": "Last result",
   "check.not_found": "This check does not exist.",
   "check.response_time": "Response time",

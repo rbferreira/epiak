@@ -614,7 +614,11 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	mon = &monitoring{inv: inv, windows: windows, targets: targetStore, channels: channels, settings: store,
 		engine: incidents, notify: notifier, agents: agents, clusters: clusters, coolify: coolStore, plugins: plugStore, containers: ctrs, log: log, kick: make(chan struct{}, 1),
 		reload: []func(context.Context) error{refresh, refreshAliases, scheduler.Reload, agents.Reconcile, assign, pve.refresh, readers.Reload,
-			cool.refresh, coolReaders.Reload, plugReaders.Reload}}
+			cool.refresh, coolReaders.Reload, plugReaders.Reload},
+		landings: scheduler.Landings}
+	// Spec 116: the scheduler is built before the monitoring, so it is wired here; a change of where a
+	// check lands reloads the engine through applySoon, at most once every landingDelay.
+	scheduler.SetLandingChanged(mon.landingSoon)
 	notifier.Ack = func(ctx context.Context, id int64, by string) (incident.Snapshot, error) {
 		snap, err := incidents.Acknowledge(ctx, id, by)
 		if err == nil && snap.AcknowledgedBy != nil && *snap.AcknowledgedBy == by {

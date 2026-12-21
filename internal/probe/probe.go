@@ -24,6 +24,7 @@ type Result struct {
 	Up      bool
 	Latency time.Duration
 	Reason  string // why it failed; empty when up
+	Remote  string // the IP, without its port, of the run's first connection (tcp, http, tls); empty otherwise
 	// Args are the parameters of a coded Reason as they were, where one may hold a "|" that the
 	// coded text turned into "/" (spec 088: a test's answer carries them exactly). Nil when the
 	// reason's own text says it all.
@@ -122,6 +123,22 @@ func fail(start time.Time, reason string) Result {
 	return Result{Latency: time.Since(start), Reason: reason}
 }
 
+// remoteIP is the address, without its port, that a connection reached: where the check lands. It
+// is "" for anything that is not an address, so a name never becomes one.
+func remoteIP(a net.Addr) string {
+	if ta, ok := a.(*net.TCPAddr); ok && ta != nil {
+		return ta.IP.String()
+	}
+	if a == nil {
+		return ""
+	}
+	host, _, err := net.SplitHostPort(a.String())
+	if err != nil || net.ParseIP(host) == nil {
+		return ""
+	}
+	return host
+}
+
 // coded writes a reason as notify translates it, "@code|param|…": the words are in the reader's
 // language, and what only a system can say (an address, an error) stays a parameter.
 func coded(code string, params ...string) string {
@@ -182,6 +199,7 @@ func (t *tcpProber) Run(ctx context.Context) Result {
 		return fail(start, reason(err))
 	}
 	lat := time.Since(start)
+	remote := remoteIP(conn.RemoteAddr())
 	_ = conn.Close()
-	return Result{Up: true, Latency: lat}
+	return Result{Up: true, Latency: lat, Remote: remote}
 }

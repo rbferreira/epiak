@@ -94,6 +94,12 @@ components:
             properties:
               vantage: { type: string }
               code: { type: string, enum: [vantage_outside_scope, vantage_port_not_allowed, vantage_name_unlisted] }
+        lands_on:
+          type: string
+          description: >-
+            Spec 116, FR-030. The name of the host whose address the server's runs of the check connect to,
+            when that is not the check's own host: Epiak counts the check as depending on it too. Absent
+            otherwise. Read only; the list and the check's page carry it.
         vantage_status:
           type: array
           description: Only when the check has more than the server; the last round of each vantage.

@@ -89,6 +89,8 @@ func (noReaders) Status(string) proxmox.Status { return proxmox.Status{Health: "
 
 func (noStatuses) Status(int64) checks.Status { return checks.Status{State: "unknown"} }
 
+func (noStatuses) Landings() map[int64]string { return nil }
+
 type env struct {
 	t     testing.TB
 	api   *API

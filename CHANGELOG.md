@@ -7,6 +7,26 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-21
+
+### Added
+
+- **A check that tests another host's address is part of that host's outages.** A check filed under one host
+  that tests a name landing on another (a service that moved, a name behind another machine's proxy) alerted
+  on its own when that other host went away. Epiak now notes the address each server-side tcp, http and tls
+  check connects to; when three runs in a row reach the address of exactly one other host, the check depends on
+  that host too, with nothing to configure, and its page says so with a link. The dependency follows the address
+  if it moves, and is never made of a loopback address, of an address two hosts share, or where it would close
+  a circle. (#473)
+
+### Fixed
+
+- **The restart message names the machines that restarted with a slow node.** A guest stopped by its restarting
+  node has a window of its own, three minutes long; when the node took longer, that window ended first and the
+  message said the node alone. A window under another's now waits for it, and has three minutes from the node's
+  return: the guest is named when its agent is back, and is an incident when it is not. The restart is said
+  before what did not come back from it. (#479)
+
 ## [0.6.0] - 2026-12-21
 
 ### Added

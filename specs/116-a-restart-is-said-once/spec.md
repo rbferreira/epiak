@@ -94,6 +94,11 @@ were declared: every guest depends on its node. Four things failed, measured in 
   that is back with a dead agent is not "restarting"). From that moment, and for the return time,
   FR-001 applies to everything the window covered, whether it was already failing or begins to
   fail: each thing has its return time, level by level.
+- **FR-015a** A window under another's (a guest stopped by its restarting node says so too, and its
+  own window is the shorter) does not end by time while the other is open: it has the return time
+  from the other's return, so the guest is named in the message when its agent is back, and is an
+  incident when it is not. When the other ends by time, it ends with it. It costs the guest's
+  budget no more than its own time (#479).
 - **FR-016** A window that reaches its time ends: what is held is confirmed, parents first, and
   opens as on any day with the start it really had, the dependents listed in the host's incident.
   The probable cause says the host was shut down by a command on itself, and when.

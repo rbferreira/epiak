@@ -1088,6 +1088,7 @@
   "check.error": "Erro",
   "check.header_actions": "Ações da checagem",
   "check.host": "Host",
+  "check.lands_on": "Esta verificação testa um endereço do host <host>{{host}}</host>: ela também entra nas quedas dele.",
   "check.last_result": "Último resultado",
   "check.not_found": "Esta checagem não existe.",
   "check.response_time": "Tempo de resposta",

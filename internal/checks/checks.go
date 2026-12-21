@@ -104,6 +104,8 @@ type Scheduler struct {
 
 	lag func(time.Duration) // told how late each scheduled run started; nil: not told
 
+	landingChanged func() // told when a check's landing is set, changes or is dropped; nil: not told
+
 	probes ProbeSender  // sends runs to agents (spec 092); nil: every agent vantage is unknown
 	jobs   atomic.Int64 // the last run number sent to an agent
 
@@ -152,6 +154,12 @@ func (s *Scheduler) Start(ctx context.Context) error {
 
 // Reload reads the enabled checks and starts, restarts or stops loops to match.
 func (s *Scheduler) Reload(ctx context.Context) error {
+	dropped := false // a stopped check had a landing: it is forgotten with the check (spec 116)
+	defer func() {
+		if dropped && s.landingChanged != nil {
+			s.landingChanged() // registered first: it runs once the locks below are released
+		}
+	}()
 	s.reloadMu.Lock()
 	defer s.reloadMu.Unlock()
 	cs, err := s.source.Enabled(ctx)
@@ -197,6 +205,9 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 	// A loop that fails a check takes mu in triggerHost, so the loops stop without it held.
 	for _, l := range stopping {
 		l.stop()
+		l.mu.Lock()
+		dropped = dropped || l.land.addr != ""
+		l.mu.Unlock()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -385,6 +396,7 @@ type loop struct {
 
 	mu     sync.Mutex
 	status Status
+	land   landing // where the check's runs connect (landing.go)
 
 	failingSince time.Time // first failure of the current failure, or zero
 	speedFails   int       // speed checks: failed runs in a row
@@ -487,6 +499,7 @@ func (l *loop) runOnce(ctx context.Context, scheduled bool) bool {
 	if ctx.Err() != nil {
 		return false
 	}
+	l.noteLanding(r.Remote)
 	return l.apply(ctx, r, scheduled)
 }
 

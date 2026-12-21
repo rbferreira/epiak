@@ -162,6 +162,16 @@ desconhecido e uma faixa com os últimos resultados. Cada ponto tem a própria s
 `epiak_check_vantage_up` e `epiak_check_vantage_latency_seconds`, com o rótulo `vantage` (`server` ou
 o nome do host do agente).
 
+## Uma checagem que testa outro host
+
+Quando o endereço a que uma checagem tcp, http ou tls se conecta é o endereço de outro host, o Epiak
+percebe e passa a contar a checagem como dependente desse host também: quando ele cai ou reinicia, a
+checagem entra na queda dele em vez de alertar sozinha. A página da checagem diz qual é o host. Não há
+nada a configurar. O Epiak precisa de três execuções seguidas que chegaram ao mesmo endereço para ter
+certeza, mantém a dependência enquanto a checagem falha e acompanha o endereço se ele mudar para outro
+host. Um endereço que dois hosts reivindicam, um endereço de loopback e uma dependência que formaria
+um ciclo ficam de fora.
+
 ## Ping sem root
 
 O Epiak nunca precisa ser executado como root. O ping usa sockets ICMP não privilegiados, ou sockets raw como alternativa. Basta um destes:

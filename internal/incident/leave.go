@@ -64,7 +64,8 @@ type leave struct {
 	kind   string
 	start  time.Time
 	until  time.Time
-	failed bool // the host's own check failed inside the window: its passing again is the return
+	most   time.Duration // the longest it holds by itself: what it costs of the host's budget at most
+	failed bool          // the host's own check failed inside the window: its passing again is the return
 }
 
 // leaveUse is window time a host has used, for its budget.
@@ -113,7 +114,7 @@ func (e *Engine) Leaving(host, kind string, at time.Time) bool {
 		most = LeaveMax
 	}
 	before := e.objectState(key, at).State
-	v.open[host] = &leave{host: host, kind: kind, start: at, until: at.Add(min(most, left))}
+	v.open[host] = &leave{host: host, kind: kind, start: at, until: at.Add(min(most, left)), most: min(most, left)}
 	// The host's own check already failing when the notice came counts as failing inside the window
 	// only if the shutdown explains it: the passing of an older failure is not the host's return.
 	if s := e.state[key]; s != nil && s.failing && explainedByLeave(s, v.open[host]) {
@@ -174,6 +175,37 @@ func (e *Engine) Restarting() []RestartState {
 		return out[i].Host < out[j].Host
 	})
 	return out
+}
+
+// hostUnder says whether host depends, directly or through others, on something of other.
+func (e *Engine) hostUnder(host, other string) bool {
+	if host == other {
+		return false
+	}
+	for _, a := range e.ancestors("host:" + host) {
+		if e.nodes[a].Host == other {
+			return true
+		}
+	}
+	return false
+}
+
+// leaveAbove is an open window of something l's host depends on: a guest stopped by its node has
+// a window of its own under the node's (#479).
+func (e *Engine) leaveAbove(l *leave) *leave {
+	for _, w := range e.leave.open {
+		if w != l && e.hostUnder(l.host, w.host) {
+			return w
+		}
+	}
+	return nil
+}
+
+// leaveEnded takes l out and counts what it used of its host's budget: never more than it would
+// have held by itself, whatever the time it stayed open under another's.
+func (v *leaves) leaveEnded(l *leave, at time.Time) {
+	delete(v.open, l.host)
+	v.used[l.host] = append(v.used[l.host], leaveUse{at: l.start, d: min(at.Sub(l.start), l.most)})
 }
 
 // leaveOf is the open window that covers key: its host's, or that of something it depends on.
@@ -264,9 +296,15 @@ func (e *Engine) leaveBack(l *leave, at time.Time) {
 	v := e.lv()
 	key := "host:" + l.host
 	before := e.objectState(key, at).State
-	delete(v.open, l.host)
-	v.used[l.host] = append(v.used[l.host], leaveUse{at: l.start, d: at.Sub(l.start)})
+	v.leaveEnded(l, at)
 	v.returned[l.host] = at
+	// What restarted with it has the return time to say it is back, and be named with it (#479): a
+	// guest's own window, shorter than its node's, did not end while the node was away.
+	for _, w := range v.open {
+		if e.hostUnder(w.host, l.host) && e.leaveAbove(w) == nil && w.until.Before(at.Add(ReturnTime)) {
+			w.until = at.Add(ReturnTime)
+		}
+	}
 	for k, s := range e.state {
 		if !s.failing || e.leaveOf(k) != nil {
 			continue // not failing, or under another window that is open
@@ -287,8 +325,17 @@ func (e *Engine) leaveBack(l *leave, at time.Time) {
 // as on any day with the start it had (FR-016).
 func (e *Engine) leaveExpired(w *writer, l *leave, at time.Time) error {
 	v := e.lv()
-	delete(v.open, l.host)
-	v.used[l.host] = append(v.used[l.host], leaveUse{at: l.start, d: at.Sub(l.start)})
+	// What restarted under it ends with it: a node that never came back is one incident that lists
+	// its guests, not theirs a few minutes later.
+	ended := []*leave{l}
+	for _, w := range v.open {
+		if e.hostUnder(w.host, l.host) {
+			ended = append(ended, w)
+		}
+	}
+	for _, w := range ended {
+		v.leaveEnded(w, at)
+	}
 	var due, freed []string
 	for k, s := range e.state {
 		if !s.leaveHeld || e.leaveOf(k) != nil {
@@ -302,8 +349,10 @@ func (e *Engine) leaveExpired(w *writer, l *leave, at time.Time) error {
 	}
 	// A write that fails leaves the window as it was: the next tick ends it again.
 	w.undo = append(w.undo, func() {
-		v.open[l.host] = l
-		v.used[l.host] = v.used[l.host][:len(v.used[l.host])-1]
+		for _, x := range ended {
+			v.open[x.host] = x
+			v.used[x.host] = v.used[x.host][:len(v.used[x.host])-1]
+		}
 		v.backdate = false
 		for _, k := range freed {
 			if s := e.state[k]; s != nil {
@@ -338,14 +387,24 @@ func (e *Engine) tickLeaving(w *writer, now time.Time) error {
 	if v == nil {
 		return nil
 	}
+	// The restarts that are due are said before a window ends by time: "pve1 restarted" comes before
+	// "its guest did not come back", which is the order they happened in.
+	if err := e.sayRestarts(w, now); err != nil {
+		return err
+	}
 	var over []*leave
 	for _, l := range v.open {
-		if !now.Before(l.until) {
+		// A window under another that is open waits for that one: its time is counted from the
+		// return of what it depends on (#479).
+		if !now.Before(l.until) && e.leaveAbove(l) == nil {
 			over = append(over, l)
 		}
 	}
 	sort.Slice(over, func(i, j int) bool { return over[i].host < over[j].host })
 	for _, l := range over {
+		if v.open[l.host] != l {
+			continue // ended with the window above it, earlier in this pass
+		}
 		if err := e.leaveExpired(w, l, now); err != nil {
 			return err
 		}

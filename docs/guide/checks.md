@@ -192,6 +192,15 @@ vantage: its state, response time, the reason when it is down or unknown, and a 
 results. Each vantage has its own series, `epiak_check_vantage_up` and
 `epiak_check_vantage_latency_seconds`, with the label `vantage` (`server` or the agent's host name).
 
+## A check that tests another host
+
+When the address a tcp, http or tls check connects to is the address of another host, Epiak notices
+and counts the check as depending on that host too: when that host goes down or restarts, the check
+is part of its outage instead of alerting on its own. The check's page says which host it is. There is
+nothing to configure. Epiak needs three runs in a row that reached the same address to be sure, keeps
+it while the check fails, and follows the address if it moves to another host. An address that two
+hosts claim, a loopback address, and a dependency that would make a cycle are left alone.
+
 ## Ping without root
 
 Epiak never needs to run as root. Ping uses unprivileged ICMP sockets, or raw sockets as a
