@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/rbferreira/epiak/internal/agentproto"
@@ -88,6 +89,9 @@ func (s *Service) stream(w http.ResponseWriter, r *http.Request, host string) {
 		}
 	}
 	s.cfg.Log.InfoContext(r.Context(), "agent connected", "host", host, "version", version, "arch", arch)
+	if s.cfg.Returned != nil {
+		s.cfg.Returned(host, s.cfg.Clock.Now())
+	}
 	for {
 		select {
 		case <-r.Context().Done():
@@ -230,7 +234,41 @@ func (s *Service) heartbeat(w http.ResponseWriter, r *http.Request, host string)
 			l.diagnostics = hb.Diagnostics // absent from an older agent: it cannot diagnose
 		}
 	})
+	if hb.Leaving != nil {
+		s.leaving(r.Context(), host, agentproto.LeaveKind(hb.Leaving.Kind), now)
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// leavingEvery is how often one host's notice of a shutdown is taken.
+const leavingEvery = time.Minute
+
+// leaving takes an agent's notice that its machine is shutting down (spec 116): it becomes a fact
+// of the host's timeline first, then the incident engine is told. A notice that cannot be stored
+// is still passed on.
+func (s *Service) leaving(ctx context.Context, host, kind string, now time.Time) {
+	// One notice a minute for a host: an agent that repeats it fills neither the host's timeline
+	// nor the log, and the engine is asked once.
+	s.mu.Lock()
+	last, seen := s.leftAt[host]
+	if seen && now.Sub(last) < leavingEvery {
+		s.mu.Unlock()
+		return
+	}
+	if s.leftAt == nil {
+		s.leftAt = map[string]time.Time{}
+	}
+	s.leftAt[host] = now
+	s.mu.Unlock()
+	ev := agentproto.HostEvent{Key: "shutdown:" + strconv.FormatInt(now.Unix(), 10), At: now, Kind: agentproto.EventShutdown,
+		Detail: map[string]string{"kind": kind}}
+	if err := s.saveEvents(ctx, host, []agentproto.HostEvent{ev}); err != nil {
+		s.cfg.Log.WarnContext(ctx, "storing an agent's shutdown notice failed", "host", host, "err", err)
+	}
+	s.cfg.Log.InfoContext(ctx, "agent says its system is shutting down", "host", host, "kind", kind)
+	if s.cfg.Leaving != nil {
+		s.cfg.Leaving(host, kind, now)
+	}
 }
 
 // write stores a remote-write batch under the host of the certificate (research R9).

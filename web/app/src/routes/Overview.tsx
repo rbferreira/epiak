@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { get, post } from "../api/client";
@@ -107,6 +107,7 @@ function Counters({ data }: { data: Data }) {
   const checks = checkCounter(data);
   const upHosts = hosts.filter((h) => h.state === "up").length;
   const maintenance = data.counts.maintenance ?? 0;
+  const restarting = data.counts.restarting ?? 0;
   const disabled = data.counts.disabled ?? 0;
   return (
     <section className={s.counters} aria-label={t("counters.title")}>
@@ -146,6 +147,14 @@ function Counters({ data }: { data: Data }) {
           <span className={maintenance ? s.big : `${s.big} ${s.zero}`}>{maintenance}</span>
         </span>
       </div>
+      {restarting > 0 && (
+        <div className={s.counter}>
+          <span className={s.label}>{t("counters.restarting")}</span>
+          <span className={s.value}>
+            <span className={s.big}>{restarting}</span>
+          </span>
+        </div>
+      )}
       {disabled > 0 && (
         <div className={s.counter}>
           <span className={s.label}>{t("counters.disabled")}</span>
@@ -167,10 +176,27 @@ function Alerts({ incidents, rows, checks, forecasts }: { incidents: IncidentSum
   const [all, setAll] = useState(false);
   const listed = sorted.slice(0, ALERTS);
   const shown = all ? listed : listed.slice(0, FIRST_ALERTS);
+  // A seen row leaves by itself (spec 117). If the keyboard was on it, it goes to the list's title
+  // instead of falling to the top of the page.
+  const title = useRef<HTMLHeadingElement>(null);
+  const inside = useRef(false);
+  useEffect(() => {
+    if (inside.current && document.activeElement === document.body) title.current?.focus({ preventScroll: true });
+    inside.current = false;
+  }, [sorted.length]);
   return (
-    <section className={s.panel} aria-labelledby="alerts-title">
+    <section
+      className={s.panel}
+      aria-labelledby="alerts-title"
+      onFocus={() => (inside.current = true)}
+      onBlur={(e) => {
+        if (e.relatedTarget) inside.current = false; // it went somewhere: nothing to bring back
+      }}
+    >
       <div className={s.head}>
-        <h2 id="alerts-title">{t("overview.alerts_title")}</h2>
+        <h2 id="alerts-title" ref={title} tabIndex={-1}>
+          {t("overview.alerts_title")}
+        </h2>
         {split ? (
           <Mark mono title={t("overview.alerts_order")}>
             {split.counts.map((c) => t("alerts.split." + c.severity, { count: c.count })).join(" · ")}

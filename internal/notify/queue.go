@@ -54,6 +54,8 @@ type payload struct {
 	// carry what they say.
 	SettleUntil *time.Time     `json:"settle_until,omitempty"`
 	Settle      *payloadSettle `json:"settle,omitempty"`
+	// Spec 116: a machine that restarted cleanly, with the hosts that restarted under it.
+	Restart *payloadRestart `json:"restart,omitempty"`
 }
 
 type payloadEnd struct {

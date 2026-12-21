@@ -25,6 +25,7 @@ var Events = []string{
 	incident.EventResolved, "resolved_header", "acknowledged_line", "merged_header", incident.EventWatch,
 	"started", "restarted", "stopping", "test",
 	incident.EventSettling, incident.EventSettled, // spec 101: the partial and the summary after an outage
+	incident.EventHostRestarted, // spec 116: one message says a restart
 }
 
 // Variables a template may use (contracts/templates.md).
@@ -44,6 +45,8 @@ var Variables = []string{
 	// Spec 101: a start that settles, and the settling's partial and summary.
 	"settle_wait", "stopped_at", "unclean_hosts", "unclean_count", "still_out", "still_out_count",
 	"not_back", "not_back_count", "left_off", "settling_head", "settled_head", "settled_tail",
+	// Spec 116: a host restart message.
+	"restart_text",
 }
 
 // An info incident is seen, not taken (spec 117): its button says "Got it" and the line that follows

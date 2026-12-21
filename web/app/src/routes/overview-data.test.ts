@@ -29,6 +29,10 @@ describe("ordered", () => {
       "a-down", "c-down", "e-impacted", "d-partly", "f-unknown", "a-up", "b-maint", "0-off",
     ]);
   });
+  it("puts a machine that restarts with maintenance, never among the problems (spec 116)", () => {
+    const rows = [row("a-up", "up"), row("b-restart", "restarting"), row("c-maint", "maintenance"), row("d-down", "down"), row("0-off", "disabled")];
+    expect(ordered(rows).map((r) => r.name)).toEqual(["d-down", "a-up", "b-restart", "c-maint", "0-off"]);
+  });
 });
 
 describe("filtered", () => {
@@ -98,5 +102,6 @@ describe("allWell", () => {
   it("is false with any incident or failure", () => {
     expect(allWell({ counts: { up: 3 }, incidents: [], objects: [] })).toBe(true);
     expect(allWell({ counts: { up: 3, down: 1 }, incidents: [], objects: [] })).toBe(false);
+    expect(allWell({ counts: { up: 3, restarting: 2 }, incidents: [], objects: [] })).toBe(true); // as in maintenance
   });
 });

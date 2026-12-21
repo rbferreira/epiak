@@ -273,7 +273,7 @@ func stateOf(m member, objs map[string]incident.ObjectState) string {
 		return Operational
 	case "down", "impacted":
 		return Down
-	case "maintenance":
+	case "maintenance", "restarting": // spec 116: a machine that restarts is shown as one in maintenance
 		return Maintenance
 	}
 	return Unknown

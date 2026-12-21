@@ -98,6 +98,18 @@ type settlingView struct {
 	Since    *time.Time `json:"since,omitempty"`
 	Until    *time.Time `json:"until,omitempty"`
 	Out      int        `json:"out"`
+	// Restarting lists the machines whose agent said they are shutting down, while Epiak waits for
+	// them (spec 116, FR-020); absent when there is none.
+	Restarting []restartView `json:"restarting,omitempty"`
+}
+
+// restartView is one open restart window: the host, how it left (reboot, kexec, poweroff, halt or
+// unknown), since when and until when Epiak waits.
+type restartView struct {
+	Host  string    `json:"host"`
+	Kind  string    `json:"kind"`
+	Since time.Time `json:"since"`
+	Until time.Time `json:"until"`
 }
 
 func (a *API) settling(w http.ResponseWriter, _ *http.Request, _ auth.Principal) error {
@@ -105,6 +117,9 @@ func (a *API) settling(w http.ResponseWriter, _ *http.Request, _ auth.Principal)
 	if st, ok := a.Engine.Settling(); ok {
 		since, until := st.Since.UTC(), st.Until.UTC()
 		v = settlingView{Settling: true, Since: &since, Until: &until, Out: st.Out}
+	}
+	for _, r := range a.Engine.Restarting() {
+		v.Restarting = append(v.Restarting, restartView{Host: r.Host, Kind: r.Kind, Since: r.Since.UTC(), Until: r.Until.UTC()})
 	}
 	server.WriteJSON(w, http.StatusOK, v)
 	return nil
@@ -389,7 +404,7 @@ func (a *API) buildOverview(r *http.Request) (overviewView, error) {
 	}
 	states := a.Engine.Objects(a.Clock.Now())
 	alerts := hostAlerts(states)
-	v := overviewView{Counts: map[string]int{"up": 0, "down": 0, "impacted": 0, "maintenance": 0, "disabled": 0, "unknown": 0},
+	v := overviewView{Counts: map[string]int{"up": 0, "down": 0, "impacted": 0, "maintenance": 0, "restarting": 0, "disabled": 0, "unknown": 0},
 		Checks: sh.checks, Objects: make([]overviewRow, len(sh.rows))}
 	for _, key := range sh.keys {
 		if st, ok := states[key]; ok && st.State == "up" {

@@ -71,6 +71,10 @@ Ao ultrapassar qualquer um desses limites, os dados mais antigos são descartado
 
 Cada host com um agente recebe um objeto "agent is not reporting", filho do host. Quando nada chega do agente por 60 s e o host ainda responde à sua própria checagem, um incidente é aberto e você recebe uma mensagem. Quando o próprio host está indisponível, o incidente do host cobre a situação: o agente é listado entre os impactados e nenhuma segunda mensagem é enviada.
 
+### Quando a máquina está desligando
+
+Quando o sistema em que o agente roda está desligando (um reinício, um desligamento), o agente avisa o Epiak um instante antes de sair, para que um reinício não vire uma enxurrada de alertas. O desligamento aparece na linha do tempo do host. Parar ou reiniciar apenas o serviço do agente não avisa nada. Não há nada a configurar.
+
 ## Atualizações
 
 `POST /api/v1/hosts/web1/agent/update` atualiza um agente para a versão do Epiak.

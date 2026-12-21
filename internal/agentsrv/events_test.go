@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -87,6 +88,131 @@ func TestHostEventsAreCappedPerHour(t *testing.T) {
 	}
 	if oom != maxEventsPerHour || dropped != `{"count":"30"}` {
 		t.Errorf("%d stored, dropped %s", oom, dropped)
+	}
+}
+
+type leaveCall struct {
+	host, kind string
+	at         time.Time
+}
+
+// leaveSpy records what the service tells the engine (spec 116).
+type leaveSpy struct {
+	mu      sync.Mutex
+	leaves  []leaveCall
+	returns []string
+}
+
+func (l *leaveSpy) Leaves() []leaveCall {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]leaveCall(nil), l.leaves...)
+}
+
+func (l *leaveSpy) Returns() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]string(nil), l.returns...)
+}
+
+// leaveSpy sets the callbacks of spec 116 on the env's service, before any request.
+func (e *env) leaveSpy() *leaveSpy {
+	l := &leaveSpy{}
+	e.svc.cfg.Leaving = func(host, kind string, at time.Time) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.leaves = append(l.leaves, leaveCall{host, kind, at})
+	}
+	e.svc.cfg.Returned = func(host string, _ time.Time) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.returns = append(l.returns, host)
+	}
+	return l
+}
+
+func (e *env) heartbeat(t *testing.T, a *agent, hb agentproto.Heartbeat) {
+	t.Helper()
+	b, _ := json.Marshal(hb)
+	if code, body := a.post(t, e.srv.URL, agentproto.PathHeartbeat, b); code != 204 {
+		t.Fatalf("heartbeat: %d %s", code, body)
+	}
+}
+
+// A heartbeat that says the machine is leaving is stored once as a shutdown event with its kind,
+// and the engine is told once (spec 116, FR-013). A kind the server does not know arrives as unknown.
+func TestHeartbeatLeavingIsRecordedAndPassedOn(t *testing.T) {
+	e := newEnv(t)
+	spy := e.leaveSpy()
+	a, _, _ := e.enroll(e.token("web1"))
+	e.heartbeat(t, a, agentproto.Heartbeat{Version: "0.3.0", Time: e.clock.Now(), Leaving: &agentproto.Leaving{Kind: agentproto.LeaveReboot}})
+	got := e.events(t)
+	if len(got) != 1 || got[0].kind != agentproto.EventShutdown || got[0].detail != `{"kind":"reboot"}` ||
+		got[0].dedupe != fmt.Sprintf("shutdown:%d", e.clock.Now().Unix()) {
+		t.Fatalf("events %+v", got)
+	}
+	if l := spy.Leaves(); len(l) != 1 || l[0].host != "web1" || l[0].kind != "reboot" || !l[0].at.Equal(e.clock.Now()) {
+		t.Errorf("Leaving calls %+v", l)
+	}
+
+	e.clock.Advance(time.Minute)
+	e.heartbeat(t, a, agentproto.Heartbeat{Leaving: &agentproto.Leaving{Kind: "teleport"}})
+	got = e.events(t)
+	if len(got) != 2 || got[1].detail != `{"kind":"unknown"}` {
+		t.Fatalf("events %+v", got)
+	}
+	if l := spy.Leaves(); len(l) != 2 || l[1].kind != agentproto.LeaveUnknown {
+		t.Errorf("Leaving calls %+v", l)
+	}
+}
+
+// A heartbeat without the field records and calls nothing; a server without the callbacks takes
+// the notice all the same.
+// A notice repeated within the minute is taken once: one event, one call.
+func TestHeartbeatLeavingRepeatedIsTakenOnce(t *testing.T) {
+	e := newEnv(t)
+	spy := e.leaveSpy()
+	a, _, _ := e.enroll(e.token("web1"))
+	for i := 0; i < 5; i++ {
+		e.heartbeat(t, a, agentproto.Heartbeat{Version: "0.3.0", Time: e.clock.Now(), Leaving: &agentproto.Leaving{Kind: agentproto.LeaveReboot}})
+		e.clock.Advance(2 * time.Second)
+	}
+	if l := spy.Leaves(); len(l) != 1 || len(e.events(t)) != 1 {
+		t.Errorf("calls %+v, events %+v", l, e.events(t))
+	}
+	e.clock.Advance(leavingEvery)
+	e.heartbeat(t, a, agentproto.Heartbeat{Version: "0.3.0", Time: e.clock.Now(), Leaving: &agentproto.Leaving{Kind: agentproto.LeaveReboot}})
+	if l := spy.Leaves(); len(l) != 2 {
+		t.Errorf("a minute later it is taken again: %+v", l)
+	}
+}
+
+func TestHeartbeatWithoutLeavingCallsNothing(t *testing.T) {
+	e := newEnv(t)
+	spy := e.leaveSpy()
+	a, _, _ := e.enroll(e.token("web1"))
+	e.heartbeat(t, a, agentproto.Heartbeat{Version: "0.3.0", Time: e.clock.Now()})
+	if l := spy.Leaves(); len(l) != 0 || len(e.events(t)) != 0 {
+		t.Errorf("calls %+v, events %+v", l, e.events(t))
+	}
+
+	e.svc.cfg.Leaving, e.svc.cfg.Returned = nil, nil
+	e.heartbeat(t, a, agentproto.Heartbeat{Leaving: &agentproto.Leaving{Kind: agentproto.LeaveHalt}})
+	if got := e.events(t); len(got) != 1 || got[0].detail != `{"kind":"halt"}` {
+		t.Errorf("events %+v", got)
+	}
+}
+
+// A stream that connects tells the engine its agent is back.
+func TestStreamConnectingCallsReturned(t *testing.T) {
+	e := newEnv(t)
+	spy := e.leaveSpy()
+	a, _, _ := e.enroll(e.token("web1"))
+	_, _, closeStream := openStream(t, e, a, "0.3.0")
+	defer closeStream()
+	waitFor(t, "returned", func() bool { return len(spy.Returns()) == 1 })
+	if r := spy.Returns(); r[0] != "web1" {
+		t.Errorf("Returned calls %v", r)
 	}
 }
 

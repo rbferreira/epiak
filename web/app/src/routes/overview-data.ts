@@ -88,6 +88,7 @@ export function rank(r: OverviewRow): number {
     case "unknown":
       return 3;
     case "maintenance":
+    case "restarting": // spec 116: nobody has to act, as in maintenance
       return 5;
     case "disabled":
       return 6; // listed, but nobody has to look at it

@@ -109,6 +109,12 @@ arrives from the agent for 60 s and the host still answers its own check, it ope
 you get one message. When the host itself is down, the host's incident covers it: the agent is
 listed among the impacted, and no second message is sent.
 
+### When the machine is shutting down
+
+When the system the agent runs on is shutting down (a restart, a power off), the agent tells Epiak
+just before it exits, so a restart is not a storm of alerts. The shutdown is on the host's timeline.
+Stopping or restarting the agent's service alone says nothing. There is nothing to configure.
+
 ## Updates
 
 `POST /api/v1/hosts/web1/agent/update` updates one agent to Epiak's version.

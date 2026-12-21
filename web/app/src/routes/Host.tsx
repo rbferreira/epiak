@@ -224,6 +224,7 @@ export default function Host() {
       <HostHeader
         name={h.name}
         state={h.state}
+        host={h.name}
         address={h.address}
         dependsOn={h.depends_on}
         labels={

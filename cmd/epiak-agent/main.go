@@ -39,6 +39,7 @@ import (
 	"github.com/rbferreira/epiak/internal/agent/diagnose"
 	"github.com/rbferreira/epiak/internal/agent/docker"
 	"github.com/rbferreira/epiak/internal/agent/identity"
+	"github.com/rbferreira/epiak/internal/agent/leaving"
 	"github.com/rbferreira/epiak/internal/agent/localchecks"
 	"github.com/rbferreira/epiak/internal/agent/localfiles"
 	"github.com/rbferreira/epiak/internal/agent/netconn"
@@ -266,6 +267,7 @@ func run(ctx context.Context, log *slog.Logger, configPath, stateDir string) err
 		select {
 		case <-ctx.Done():
 			sys.Stop() // the system stopping the agent is what a clean shutdown looks like (spec 087)
+			sayLeaving(log, client)
 			<-done
 			<-shipDone
 			h.checks.Stop()
@@ -273,6 +275,26 @@ func run(ctx context.Context, log *slog.Logger, configPath, stateDir string) err
 			return nil
 		case <-t.C:
 		}
+	}
+}
+
+// leaveWait is the longest the agent waits for the server to take the notice of a shutdown: it
+// never holds the shutdown longer (spec 116, FR-011).
+const leaveWait = 2 * time.Second
+
+// sayLeaving tells the server, when the agent is stopped because its system is shutting down, that
+// it is. A stop of the service alone says nothing. The run's context is already cancelled, so the
+// question and the notice have contexts of their own; a failure is only logged.
+func sayLeaving(log *slog.Logger, client *conn.Client) {
+	kind, ok := leaving.Kind(context.Background())
+	if !ok {
+		return
+	}
+	log.Info("the system is shutting down", "kind", kind)
+	ctx, cancel := context.WithTimeout(context.Background(), leaveWait)
+	defer cancel()
+	if err := client.Leave(ctx, kind); err != nil {
+		log.Debug("telling the server the system is shutting down failed", "err", err)
 	}
 }
 

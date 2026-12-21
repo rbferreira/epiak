@@ -134,10 +134,10 @@ function Wall({ onRevoked, board }: { onRevoked: () => void; board: BoardChart[]
     <main className={s.wall} data-ok={ok ? "" : undefined}>
       <header className={s.top}>
         <p className={s.verdict}>
-          {ok && !data.counts.up && !data.counts.maintenance && data.counts.unknown
+          {ok && !data.counts.up && !data.counts.maintenance && !data.counts.restarting && data.counts.unknown
             ? t("overview.waiting", { count: data.counts.unknown })
             : ok
-            ? t("overview.all_well", { count: (data.counts.up ?? 0) + (data.counts.maintenance ?? 0) })
+            ? t("overview.all_well", { count: (data.counts.up ?? 0) + (data.counts.maintenance ?? 0) + (data.counts.restarting ?? 0) })
             : t("overview.problems", { count: incidents.length })}
         </p>
         <p className={stale ? s.stale : s.fresh} role="status">

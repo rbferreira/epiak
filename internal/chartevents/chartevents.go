@@ -32,6 +32,8 @@ const (
 	// (shutdown) or what the kernel stopped (process, scope, count).
 	Reboot  = "reboot"
 	OOMKill = "oom_kill"
+	// Shutdown is what the agent said at the start of a shutdown (spec 116); Detail has the kind.
+	Shutdown = "shutdown"
 	// Part 2: what the server raised from the lists the agent reported (a port opened or closed,
 	// the firewall stopped, started, lost rules or changed).
 	PortOpened       = "port_opened"
@@ -43,7 +45,7 @@ const (
 )
 
 // hostEventKinds are the host events drawn on a host's charts.
-var hostEventKinds = []string{Reboot, OOMKill, PortOpened, PortClosed, FirewallDisabled, FirewallEnabled, FirewallWeakened, FirewallChanged}
+var hostEventKinds = []string{Reboot, Shutdown, OOMKill, PortOpened, PortClosed, FirewallDisabled, FirewallEnabled, FirewallWeakened, FirewallChanged}
 
 // Most is how many events one answer holds.
 const Most = 500

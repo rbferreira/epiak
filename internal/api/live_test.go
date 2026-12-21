@@ -683,3 +683,47 @@ func TestSettling(t *testing.T) {
 		t.Errorf("an incident opened while settling: %v", eng.Open())
 	}
 }
+
+// Spec 116, FR-020: while a restart window is open the answer of /settling lists it, and the host
+// that fails inside it is "restarting" on the overview: counted on its own, not down, no incident.
+func TestRestartingIsSaid(t *testing.T) {
+	e, admin, eng := liveEnv(t)
+	e.expect(admin.do("POST", "/hosts", map[string]any{"name": "pve1", "address": "192.0.2.13"}), 201, "")
+	r := admin.do("GET", "/settling", nil)
+	e.expect(r, 200, "")
+	if _, ok := r.body["restarting"]; ok {
+		t.Fatalf("a window listed with none open: %v", r.body)
+	}
+	now := e.clock.Now()
+	eng.Report("host:pve1", false, "", now)
+	if !eng.Leaving("pve1", "reboot", now) {
+		t.Fatal("the window did not open")
+	}
+	eng.Report("host:pve1", true, "timeout", now.Add(5*time.Second))
+
+	r = admin.do("GET", "/settling", nil)
+	e.expect(r, 200, "")
+	list, _ := r.body["restarting"].([]any)
+	if len(list) != 1 {
+		t.Fatalf("restarting: %v", r.body)
+	}
+	w := list[0].(map[string]any)
+	if w["host"] != "pve1" || w["kind"] != "reboot" || w["since"] != now.UTC().Format(time.RFC3339) || w["until"] != now.Add(incident.LeaveMax).UTC().Format(time.RFC3339) {
+		t.Errorf("window: %v", w)
+	}
+
+	r = admin.do("GET", "/overview", nil)
+	e.expect(r, 200, "")
+	counts := r.body["counts"].(map[string]any)
+	if counts["restarting"] != float64(1) || counts["down"] != float64(0) || counts["impacted"] != float64(0) {
+		t.Errorf("counts: %v", counts)
+	}
+	for _, o := range r.body["objects"].([]any) {
+		if row := o.(map[string]any); row["name"] == "pve1" && row["state"] != "restarting" {
+			t.Errorf("pve1 is %v", row["state"])
+		}
+	}
+	if len(eng.Open()) != 0 {
+		t.Errorf("an incident opened inside the window: %v", eng.Open())
+	}
+}

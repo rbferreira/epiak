@@ -296,6 +296,26 @@ func (c *Client) heartbeats(ctx context.Context) {
 	}
 }
 
+// Leave sends one last heartbeat saying the machine is shutting down, with the kind (an agentproto
+// Leave kind; spec 116). It goes through the heartbeat's path and has only ctx to wait on: the
+// caller gives it the little time a shutdown allows.
+func (c *Client) Leave(ctx context.Context, kind string) error {
+	hb := agentproto.Heartbeat{Version: c.cfg.Version, Time: time.Now(), Leaving: &agentproto.Leaving{Kind: kind}}
+	body, err := json.Marshal(hb)
+	if err != nil {
+		return err
+	}
+	resp, err := c.post(ctx, agentproto.PathHeartbeat, "application/json", body)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("%w: %w", ErrUnavailable, refusal(resp))
+	}
+	return nil
+}
+
 // Write sends one remote-write batch (contracts/agent-protocol.md, write).
 func (c *Client) Write(ctx context.Context, batch []byte) error {
 	resp, err := c.post(ctx, agentproto.PathWrite, "application/x-protobuf", batch,

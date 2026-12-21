@@ -37,6 +37,8 @@ type webhookBody struct {
 	// partial and summary say what they say as lists.
 	SettleUntil *time.Time     `json:"settle_until,omitempty"`
 	Settling    *webhookSettle `json:"settling,omitempty"`
+	// Spec 116: a machine that restarted cleanly, with the hosts that restarted under it.
+	Restart *webhookRestart `json:"restart,omitempty"`
 }
 
 type webhookObject struct {
@@ -92,6 +94,9 @@ func (s *Service) sendWebhook(ctx context.Context, ch Resolved, d *Delivery) err
 	body.SettleUntil = d.payload.SettleUntil
 	if ps := d.payload.Settle; ps != nil {
 		body.Settling = s.webhookSettle(ch.Language, d.payload.Event, *ps)
+	}
+	if pr := d.payload.Restart; pr != nil {
+		body.Restart = webhookRestartOf(*pr)
 	}
 	snap := d.payload.snapshot()
 	tplEvent := d.payload.Event

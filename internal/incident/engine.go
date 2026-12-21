@@ -197,9 +197,12 @@ type objState struct {
 	// settleHeld: confirmed while Epiak settles after an outage (spec 101); opens when the settling
 	// ends if it still fails, forgotten if it passes before.
 	settleHeld bool
-	seen       bool      // reported since the engine started
-	lastAt     time.Time // the last result of any kind
-	badAt      time.Time // the last failing result, for the network's quiet time (spec 019)
+	// leaveHeld: confirmed while a restart window covers it (spec 116); counts again from the host's
+	// return, opens when the window's time is over, forgotten if it passes before.
+	leaveHeld bool
+	seen      bool      // reported since the engine started
+	lastAt    time.Time // the last result of any kind
+	badAt     time.Time // the last failing result, for the network's quiet time (spec 019)
 
 	// recovering: a confirmed failure that has started passing and is waiting out the node's
 	// RecoverS (spec 014). failing and confirmed stay set meanwhile, because the incident is open.
@@ -249,6 +252,10 @@ type Engine struct {
 	// opened or recorded, which the summary said (no probable-cause message for them).
 	settle  *settling
 	settled map[int64]bool
+
+	// Spec 116: the restart windows of hosts whose agent said the machine is shutting down; nil
+	// until the first.
+	leave *leaves
 
 	// Spec 046: when Run last finished a tick (Unix nanoseconds, 0 before the first). A tick that
 	// hangs on the lock never stores, so Alive turns false.
@@ -338,6 +345,8 @@ func (e *Engine) objectState(key string, at time.Time) ObjectState {
 		o.State = "down"
 		if e.impactOf[key] != nil {
 			o.State = "impacted"
+		} else if e.byRoot[key] == nil && e.leaveFor(key, s) != nil {
+			o.State = "restarting" // its host, or what it depends on, said it is shutting down (spec 116)
 		}
 		since := s.since
 		o.Since = &since
@@ -581,6 +590,21 @@ func (e *Engine) HostRenamed(ctx context.Context, from, to string) {
 	if m, ok := e.onDemandBy[from]; ok {
 		e.onDemandBy[to] = m
 		delete(e.onDemandBy, from)
+	}
+	if v := e.leave; v != nil { // its restart window, and what it used of its budget, follow it
+		if l := v.open[from]; l != nil {
+			l.host = to
+			v.open[to] = l
+			delete(v.open, from)
+		}
+		if t, ok := v.returned[from]; ok {
+			v.returned[to] = t
+			delete(v.returned, from)
+		}
+		if u, ok := v.used[from]; ok {
+			v.used[to] = u
+			delete(v.used, from)
+		}
 	}
 	for _, kind := range []string{"host:", "agent:"} {
 		old, next := kind+from, kind+to
@@ -919,6 +943,11 @@ func (e *Engine) Report(key string, failing bool, reason string, at time.Time) {
 			if !s.failing {
 				s.failing, s.since, s.began = true, at, at
 			}
+			if e.leave != nil && key == "host:"+n.Host {
+				if l := e.leave.open[n.Host]; l != nil && explainedByLeave(s, l) {
+					l.failed = true // its passing again will be the return (FR-015)
+				}
+			}
 			s.recovering = false // a failure inside the recovery window starts it over
 			s.reason = reason
 			// After a restart, a failure of an object whose incident is open is that same outage,
@@ -935,6 +964,18 @@ func (e *Engine) Report(key string, failing bool, reason string, at time.Time) {
 		}
 		if s.settleHeld {
 			s.forgetSettled() // passed before the settling ended: as if it never failed (spec 101)
+			return e.settleWaiting(w, at)
+		}
+		if l := e.leaveFor(key, s); l != nil && s.failing && (s.leaveHeld || !s.confirmed) && e.byRoot[key] == nil && e.impactOf[key] == nil {
+			// Back inside a restart window that explains the failure: as if it never failed, and no
+			// micro-outage (spec 116). The host's own check answering again after it failed inside its
+			// window is the host's return. A failure older than the notice goes the way of any day.
+			own := e.leave.open[n.Host]
+			back := own != nil && key == "host:"+n.Host && own.failed
+			s.forgetSettled()
+			if back {
+				e.leaveBack(own, at)
+			}
 			return e.settleWaiting(w, at)
 		}
 		wasFailing, wasConfirmed := s.failing, s.confirmed
@@ -1041,6 +1082,17 @@ func (e *Engine) confirm(w *writer, key string, at time.Time) error {
 	// Nothing opens while Epiak settles after an outage (spec 101): the failure is held with its
 	// true start, and opens when the settling ends if it is still there.
 	if e.holdSettling(key) {
+		return nil
+	}
+	// Nor while a restart window covers it (spec 116): its host, or something it depends on, said it
+	// is shutting down.
+	if e.holdLeaving(key) {
+		return nil
+	}
+	// A host just back from its window: what is of it or under it may still be starting, whether it
+	// was failing at the return or began after it (FR-015). It counts from the return.
+	if back, ok := e.justBack(key, at); ok && at.Sub(s.began) < ReturnMax {
+		s.confirmed, s.waiting, s.since, s.released, s.returning = false, false, back, true, true
 		return nil
 	}
 	if a := e.pendingAncestor(key); a != "" {
@@ -1190,6 +1242,9 @@ func (e *Engine) openOwn(w *writer, key string, at time.Time) error {
 	opened := at
 	if e.settle != nil && e.settle.ending && s.since.Before(at) {
 		opened = s.since // held while settling: it opens with the start it really had (spec 101)
+	}
+	if e.leave != nil && e.leave.backdate && s.since.Before(at) {
+		opened = s.since // held by a restart window that ended with its host still away (spec 116)
 	}
 	inc := &incident{root: key, rootName: n.Name, severity: severity, state: "open", reason: s.reason,
 		openedAt: opened, impacts: map[string]*Impact{}}
@@ -1706,6 +1761,9 @@ func (e *Engine) Tick(ctx context.Context) {
 			}
 		}
 		if err := e.tickSettling(w, now); err != nil {
+			return err
+		}
+		if err := e.tickLeaving(w, now); err != nil {
 			return err
 		}
 		return e.settleWaiting(w, now)

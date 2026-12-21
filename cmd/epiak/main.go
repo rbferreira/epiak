@@ -543,6 +543,8 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		Version: version.Version, Writer: series, Registerer: metrics.Registry,
 		SeriesLimit: func(context.Context) int { return int(current().DefaultSeriesLimit) },
 		Report:      incidents.Report,
+		Leaving:     func(h, k string, at time.Time) { incidents.Leaving(h, k, at) }, // spec 116: the engine exists above
+		Returned:    incidents.Returned,
 		Changed:     func(context.Context) { mon.applySoon() },
 		Inventory:   inv, Checks: scheduler, Binaries: dist,
 		AutoUpdate: func(context.Context) bool { return current().AgentAutoUpdate },

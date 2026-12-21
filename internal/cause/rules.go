@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rbferreira/epiak/internal/agentproto"
 	"github.com/rbferreira/epiak/internal/db"
 	"github.com/rbferreira/epiak/internal/inventory"
 	"github.com/rbferreira/epiak/internal/packages"
@@ -21,6 +22,7 @@ import (
 
 // The rules' windows, before the opening (research R5). Fixed in this version.
 const (
+	shutdownWindow   = 15 * time.Minute
 	dependencyWindow = 30 * time.Minute
 	nearbyWindow     = 10 * time.Minute
 	changeWindow     = 60 * time.Minute
@@ -55,6 +57,9 @@ func (f *Finder) Find(ctx context.Context, o Opening) []Candidate {
 	g := newGraph(f.Graph())
 	var out []Candidate
 	seen := map[int64]bool{o.ID: true}
+	shut, err := f.shutdown(ctx, g, o)
+	f.warn(err, "shutdown")
+	out = append(out, shut...)
 	deps, err := f.dependencies(ctx, g, o, seen)
 	f.warn(err, "dependencies")
 	out = append(out, deps...)
@@ -386,6 +391,53 @@ func (f *Finder) changes(ctx context.Context, g graph, o Opening) ([]Candidate, 
 		out = append(out, Candidate{Kind: Change, At: t, Ref: "audit:" + strconv.FormatInt(id, 10), Params: map[string]string{
 			"who": who, "action": act, "object": name, "minutes": strconv.Itoa(minutesBefore(t, o.OpenedAt)),
 		}})
+	}
+	return out, rows.Err()
+}
+
+// shutdown finds a shutdown event reported by the host's own agent shortly before the incident
+// opened (spec 116, FR-016). Unlike the rules that correlate nearby failures or changes, this is
+// the host's own word, so it ranks first.
+func (f *Finder) shutdown(ctx context.Context, g graph, o Opening) ([]Candidate, error) {
+	host := g.hostOf(o.Root)
+	if host == "" {
+		if n, ok := g.nodes[o.Root]; ok {
+			host = n.Host
+		}
+	}
+	if host == "" {
+		return nil, nil
+	}
+	rows, err := f.DB.Read().QueryContext(ctx, `SELECT e.id, e.at, e.detail FROM host_events e JOIN hosts h ON h.id = e.host_id
+		WHERE h.name = ? AND e.kind = ? AND e.at >= ? AND e.at <= ?
+		  AND NOT EXISTS (SELECT 1 FROM host_events r WHERE r.host_id = e.host_id AND r.kind = ? AND r.at > e.at AND r.at <= ?)
+		ORDER BY e.at DESC, e.id DESC LIMIT 1`,
+		host, agentproto.EventShutdown, db.FormatTime(o.OpenedAt.Add(-shutdownWindow)), db.FormatTime(o.OpenedAt),
+		agentproto.EventReboot, db.FormatTime(o.OpenedAt)) // a machine that started again since is back: its shutdown is not why
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Candidate
+	for rows.Next() {
+		var id int64
+		var at, detail string
+		if err := rows.Scan(&id, &at, &detail); err != nil {
+			return nil, err
+		}
+		t, err := db.ParseTime(at)
+		if err != nil {
+			return nil, err
+		}
+		var d map[string]string
+		_ = json.Unmarshal([]byte(detail), &d)
+		p := map[string]string{
+			"host":    host,
+			"event":   agentproto.EventShutdown,
+			"kind":    agentproto.LeaveKind(d["kind"]),
+			"minutes": strconv.Itoa(minutesBefore(t, o.OpenedAt)),
+		}
+		out = append(out, Candidate{Kind: Event, At: t, Ref: "host_event:" + host + "/" + strconv.FormatInt(id, 10), Params: p})
 	}
 	return out, rows.Err()
 }

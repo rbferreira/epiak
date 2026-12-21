@@ -30,3 +30,17 @@ paths:
                   since: { type: string, format: date-time }
                   until: { type: string, format: date-time }
                   out: { type: integer, minimum: 0 }
+                  restarting:
+                    description: >
+                      Spec 116: the open restart windows, oldest first; absent when there is none. A
+                      machine whose agent said it is shutting down; nothing alerts for it, or for what
+                      depends on it, until `until` or until it is back.
+                    type: array
+                    items:
+                      type: object
+                      required: [host, kind, since, until]
+                      properties:
+                        host: { type: string }
+                        kind: { type: string, enum: [reboot, kexec, poweroff, halt, unknown] }
+                        since: { type: string, format: date-time }
+                        until: { type: string, format: date-time }

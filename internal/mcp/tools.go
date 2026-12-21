@@ -169,7 +169,7 @@ func values(args map[string]any, keys ...string) url.Values {
 // Tools are every tool, read tools first (contracts/mcp.md).
 var Tools = []Tool{
 	{Name: "get_status", Method: "GET", Path: "/overview",
-		Description: "What is down, unstable or in maintenance right now: every monitored object with its state, and the open incidents.",
+		Description: "What is down, unstable, in maintenance or restarting right now: every monitored object with its state (restarting is a machine whose agent said it is shutting down: nothing alerts for it or for what depends on it for a few minutes), and the open incidents.",
 		Run: func(ctx context.Context, c *caller, _ map[string]any) ([]byte, error) {
 			return c.get(ctx, "/overview", nil)
 		}},

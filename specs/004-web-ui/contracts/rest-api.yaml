@@ -229,6 +229,7 @@ components:
             down: { type: integer }
             impacted: { type: integer }
             maintenance: { type: integer }
+            restarting: { type: integer, description: "spec 116: failing under an open restart window; not down, not impacted" }
             unknown: { type: integer }
         incidents: { type: array, items: { type: object, description: "as GET /incidents" } }
         objects:
@@ -239,7 +240,7 @@ components:
               key: { type: string, example: "host:web1" }
               name: { type: string }
               kind: { type: string, enum: [host, check, target], description: "target: a collection target with no host" }
-              state: { type: string }
+              state: { type: string, description: "up, down, impacted, maintenance, restarting (spec 116), disabled or unknown" }
               since: { type: string, format: date-time }
               labels: { type: object, additionalProperties: { type: string } }
               incident: { type: integer, description: "open incident on this object, if any" }

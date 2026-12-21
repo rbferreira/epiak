@@ -390,7 +390,7 @@
 .node:hover .name:not([data-subnet]) { text-decoration: underline; }
 
 .leafName { font: 500 11.5px var(--font); fill: var(--text); }
-.leafName[data-state="maintenance"], .leafName[data-state="disabled"] { fill: var(--muted); }
+.leafName[data-state="maintenance"], .leafName[data-state="restarting"], .leafName[data-state="disabled"] { fill: var(--muted); }
 .innerName { font: 600 11.5px var(--font); fill: var(--strong); }
 .leafName[data-alert], .innerName[data-alert] { fill: var(--strong); font-weight: 600; }
 [data-selected] .leafName, [data-selected] .innerName { fill: var(--strong); font-weight: 600; text-decoration: underline; }

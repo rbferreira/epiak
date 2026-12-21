@@ -4,20 +4,38 @@
 // States and severities, always with their names next to the color (FR-025).
 import { useTranslation } from "react-i18next";
 import type { LiveStatus } from "../api/live";
+import { useRestartKind } from "../routes/Settling";
+import { restartStateKey } from "../routes/settlingModel";
 import { Mark, type MarkTone } from "./Mark";
 import s from "./Status.module.css";
 
-export type State = "up" | "down" | "impacted" | "maintenance" | "disabled" | "unknown";
+export type State = "up" | "down" | "impacted" | "maintenance" | "restarting" | "disabled" | "unknown";
 export type Severity = "critical" | "high" | "medium" | "low" | "info";
 
 // A speed check that failed by measuring less than its plan is up and slow, not down: it reads
-// "below plan" (#276). The color stays the one of a failure, which it is.
-export function StateBadge({ state, belowPlan = false, label }: { state: string; belowPlan?: boolean; label?: string }) {
+// "below plan" (#276). The color stays the one of a failure, which it is. A restarting machine has
+// the tone of maintenance (nobody has to act); given its host, the badge says how it left
+// ("Restarting" or "Shut down by command", spec 116) and otherwise says "Restarting".
+export function StateBadge({ state, belowPlan = false, label, host }: { state: string; belowPlan?: boolean; label?: string; host?: string }) {
   const { t } = useTranslation();
+  if (state === "restarting" && host && label === undefined) return <RestartBadge host={host} />;
   return (
     <span className={s.state} data-state={state}>
       <span className={s.mark} aria-hidden="true" />
       {label ?? (belowPlan && state === "down" ? t("state.below_plan") : t("state." + state))}
+    </span>
+  );
+}
+
+// RestartBadge names how the host's machine left, from the open window; only asked for a host
+// whose state is restarting, so the other badges need no query.
+function RestartBadge({ host }: { host: string }) {
+  const { t } = useTranslation();
+  const kind = useRestartKind(host);
+  return (
+    <span className={s.state} data-state="restarting">
+      <span className={s.mark} aria-hidden="true" />
+      {t(restartStateKey(kind))}
     </span>
   );
 }

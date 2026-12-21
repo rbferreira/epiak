@@ -113,7 +113,7 @@ were declared: every guest depends on its node. Four things failed, measured in 
   return among them, without waiting for windows still open longer than the return time. A machine
   turned off and on again is said the same way. The message makes no promise: what does not come
   back becomes an incident and is said then. While Epiak settles (spec 101) there is no such
-  message: the summary says it.
+  message: the restart is part of the outage the summary closes.
 - **FR-019** It goes to the channels an incident of that host would reach. It has no buttons and
   opens no incident.
 - **FR-020** While a window is open, the screens say **Restarting** (or **Shut down by command**,
