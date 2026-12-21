@@ -4,7 +4,7 @@
 import { BackLink } from "../components/BackLink";
 import { Heartbeat, useHeartbeats } from "../components/Heartbeat";
 import { useQuery } from "@tanstack/react-query";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Chart } from "../charts/Chart";
 import { periods, type PeriodId } from "../charts/host";
@@ -46,6 +46,8 @@ interface CheckDetail {
   vantage_rule?: Rule;
   vantage_status?: VantageStatus[];
   vantage_warnings?: VantageWarning[];
+  // The host whose address the check's runs connect to, when it is not the check's own (spec 116).
+  lands_on?: string;
 }
 
 interface IncidentRow {
@@ -152,6 +154,15 @@ export default function Check() {
         {c.state === "down" && c.last_error && <Fact label={t("check.error")}>{c.last_error}</Fact>}
       </HostHeader>
       <MaintenanceNote object={"check:" + c.id} name={c.name} state={c.state} />
+      {c.lands_on && (
+        <p className={s.muted}>
+          <Trans
+            i18nKey="check.lands_on"
+            values={{ host: c.lands_on }}
+            components={{ host: <Link to={`/hosts/${encodeURIComponent(c.lands_on)}`} className={s.mono} /> }}
+          />
+        </p>
+      )}
       {can(me, "admin") && c.type === "local" && <p className={s.muted}>{t("checkform.local_note")}</p>}
       {editing && can(me, "admin") && c.type !== "local" && <CheckForm initial={toDraft(c as unknown as CheckDraft)} warnings={c.vantage_warnings} onDone={() => setEditing(false)} />}
 

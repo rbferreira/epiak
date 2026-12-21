@@ -320,3 +320,67 @@ func TestAHostRenamedInsideItsWindowFreesWhatItHeld(t *testing.T) {
 		t.Errorf("the guest that did not come back: %+v", open)
 	}
 }
+
+// TestGuestsOfASlowNodeAreNamed (#479): a guest stopped by its node says it is powering off, so its
+// own window is three minutes; the node takes four. The guest's window waits for the node's, and
+// the guest is named in the one message when its agent is back.
+func TestGuestsOfASlowNodeAreNamed(t *testing.T) {
+	e := restartEnv(t)
+	e.eng.Leaving("pve1", agentproto.LeaveReboot, e.clk.Now())
+	e.eng.Leaving("guest1", agentproto.LeavePoweroff, e.clk.Now().Add(4*time.Second))
+	guests := []string{"host:guest1", "agent:guest1", "check:1", "host:guest2", "check:2"}
+	e.step(2*time.Minute, append([]string{"agent:pve1"}, guests...)...)
+	e.step(2*time.Minute, append([]string{"host:pve1", "agent:pve1"}, guests...)...) // past the guest's three minutes
+	if len(e.eng.Restarting()) != 2 {
+		t.Fatalf("the guest's window ended before its node came back: %+v", e.eng.Restarting())
+	}
+	e.eng.Returned("pve1", e.clk.Now())
+	e.eng.Report("agent:pve1", false, "", e.clk.Now())
+	e.step(30*time.Second, guests...)
+	e.eng.Returned("guest1", e.clk.Now())
+	e.eng.Report("agent:guest1", false, "", e.clk.Now())
+	e.step(10 * time.Minute)
+	e.expect("host_restarted:pve1+guest1")
+	e.noIncident()
+	// The guest pays, of its budget, no more than its own three minutes.
+	if used := e.eng.leave.spent("guest1", e.clk.Now()); used > LeaveMaxOff {
+		t.Errorf("the guest's budget was charged %v", used)
+	}
+}
+
+// TestAGuestThatDoesNotFollowItsNodeBack: named or not, it has the return time from the node's
+// return; then its window ends and it is an incident.
+func TestAGuestThatDoesNotFollowItsNodeBack(t *testing.T) {
+	e := restartEnv(t)
+	e.eng.Leaving("pve1", agentproto.LeaveReboot, e.clk.Now())
+	e.eng.Leaving("guest1", agentproto.LeavePoweroff, e.clk.Now().Add(4*time.Second))
+	guest := []string{"host:guest1", "agent:guest1", "check:1"}
+	e.step(4*time.Minute, append([]string{"agent:pve1"}, guest...)...)
+	e.eng.Returned("pve1", e.clk.Now())
+	e.eng.Report("agent:pve1", false, "", e.clk.Now())
+	e.step(ReturnTime-10*time.Second, guest...)
+	e.noIncident()
+	e.step(time.Minute, guest...)
+	e.expect("host_restarted:pve1", "opened:guest1")
+	if len(e.eng.Restarting()) != 0 {
+		t.Errorf("windows: %+v", e.eng.Restarting())
+	}
+}
+
+// TestGuestWindowsEndWithANodeThatNeverReturns: one incident, the node's, with everything listed.
+func TestGuestWindowsEndWithANodeThatNeverReturns(t *testing.T) {
+	e := restartEnv(t)
+	e.eng.Leaving("pve1", agentproto.LeaveReboot, e.clk.Now())
+	e.eng.Leaving("guest1", agentproto.LeavePoweroff, e.clk.Now().Add(4*time.Second))
+	e.step(LeaveMax-10*time.Second, restartKeys...)
+	e.expect()
+	e.step(20*time.Second, restartKeys...)
+	e.expect("opened:pve1")
+	open := e.eng.Open()
+	if len(open) != 1 || open[0].Root != "host:pve1" || open[0].ImpactedCount != 6 {
+		t.Fatalf("open: %+v", open)
+	}
+	if len(e.eng.Restarting()) != 0 {
+		t.Errorf("windows: %+v", e.eng.Restarting())
+	}
+}

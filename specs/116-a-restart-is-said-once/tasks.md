@@ -22,3 +22,13 @@
 - [x] D6 `settlingModel.ts`: `restartingLine`, `restartStateKey`, `restartKindOf`; `SettlingLine` says the line; vitest tests
 - [x] D7 Catalogs (`en`, `pt-BR`) and the guide (`incidents.md`, both languages)
 - [x] D8 Lab: gofmt, vet, the API tests, lint, tsc, vitest
+
+## Slice E: where a check lands (#473)
+
+- [x] E1 `internal/checks`: the last three connected server runs of tcp, http and tls checks; `Scheduler.Landings()`, `SetLandingChanged`; forgotten with the check; table tests
+- [x] E2 `internal/inventory`: `WithLandings`, `HostAddresses`; table tests (one host, IP compare, loopback, own host, cycle, host's own check)
+- [x] E3 `cmd/epiak`: `monitoring.nodes` applies `WithLandings` after `WithVantage`; `landingSoon` reloads through `applySoon`, at most once every 10 s; test
+- [x] E4 `internal/api`: `lands_on` on `GET /checks/{id}` and the list; test
+- [x] E4b Contract of the check (`lands_on` in the view of spec 092's `rest-api.yaml`)
+- [x] E5 `web/app`: the line on the check's page; catalogs; guide (en, pt-BR)
+- [x] E6 Lab: gofmt, vet, tests, golangci-lint, eslint, tsc, vitest, catalogs

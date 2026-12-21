@@ -28,6 +28,8 @@ import (
 // CheckStatuses gives a check's last result: the check scheduler.
 type CheckStatuses interface {
 	Status(id int64) checks.Status
+	// Landings gives, by check id, the address the server's runs of a check connect to (spec 116).
+	Landings() map[int64]string
 }
 
 // Incidents is the part of the incident engine the API drives.
@@ -355,6 +357,28 @@ type checkView struct {
 	BelowPlan bool `json:"below_plan,omitempty"`
 	// VantageWarnings are the agents whose scope may not cover the target (spec 092).
 	VantageWarnings []inventory.VantageWarning `json:"vantage_warnings,omitempty"`
+	// LandsOn is the host whose address the check's runs connect to, when it is not the check's own
+	// host (spec 116, FR-030); absent otherwise.
+	LandsOn string `json:"lands_on,omitempty"`
+}
+
+// landings says, by check key, the host each check lands on (spec 116, FR-030): the same rule as
+// the engine's graph, applied to what the check scheduler sees now.
+func (a *API) landings(ctx context.Context) map[string]string {
+	ips := a.Checks.Landings()
+	if len(ips) == 0 {
+		return nil
+	}
+	hosts, err := a.Inventory.ListHosts(ctx)
+	if err != nil {
+		return nil
+	}
+	byKey := make(map[string]string, len(ips))
+	for id, ip := range ips {
+		byKey[fmt.Sprintf("check:%d", id)] = ip
+	}
+	_, lands := inventory.WithLandings(a.Engine.Graph(), byKey, inventory.HostAddresses(hosts))
+	return lands
 }
 
 func (a *API) checkView(r *http.Request, c inventory.Check, isHostCheck bool) checkView {
@@ -424,9 +448,11 @@ func (a *API) listChecks(w http.ResponseWriter, r *http.Request, p auth.Principa
 			hostCheck[h.Name] = *h.HostCheck
 		}
 	}
+	lands := a.landings(r.Context())
 	out := make([]checkView, len(cs))
 	for i, c := range cs {
 		out[i] = forReader(p, a.checkView(r, c, c.Host != "" && hostCheck[c.Host] == c.Name))
+		out[i].LandsOn = lands[c.Key()]
 	}
 	server.WriteJSON(w, http.StatusOK, out)
 	return nil
@@ -442,7 +468,9 @@ func (a *API) getCheck(w http.ResponseWriter, r *http.Request, p auth.Principal)
 		return err
 	}
 	w.Header().Set("ETag", strconv.FormatInt(c.Version, 10))
-	server.WriteJSON(w, http.StatusOK, forReader(p, a.checkView(r, c, a.isHostCheck(r.Context(), c))))
+	v := forReader(p, a.checkView(r, c, a.isHostCheck(r.Context(), c)))
+	v.LandsOn = a.landings(r.Context())[c.Key()]
+	server.WriteJSON(w, http.StatusOK, v)
 	return nil
 }
 

@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"regexp"
 	"slices"
 	"strconv"
@@ -228,6 +229,17 @@ func (h *httpProber) Run(ctx context.Context) Result {
 	if err != nil {
 		return fail(start, coded("error", err.Error()))
 	}
+	// Where the run lands is its first connection, which a redirect does not move and a later
+	// failure does not undo; it is read again after every run, so a reuse reports only its own.
+	var remote string
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GotConn: func(info httptrace.GotConnInfo) {
+			if remote == "" && info.Conn != nil {
+				remote = remoteIP(info.Conn.RemoteAddr())
+			}
+		},
+	})
+	req = req.WithContext(ctx)
 	req.Header.Set("User-Agent", "Epiak/"+version.Version)
 	for k, v := range h.p.Headers {
 		req.Header.Set(k, v)
@@ -240,7 +252,7 @@ func (h *httpProber) Run(ctx context.Context) Result {
 	}
 	resp, err := h.client.Do(req)
 	if err != nil {
-		return fail(start, reason(err))
+		return Result{Latency: time.Since(start), Reason: reason(err), Remote: remote}
 	}
 	defer func() { _ = resp.Body.Close() }()
 	var content []byte
@@ -249,10 +261,10 @@ func (h *httpProber) Run(ctx context.Context) Result {
 	}
 	lat := time.Since(start)
 	if err != nil {
-		return Result{Latency: lat, Reason: reason(err)}
+		return Result{Latency: lat, Reason: reason(err), Remote: remote}
 	}
 	if !h.statusOK(resp.StatusCode) {
-		return Result{Latency: lat, Reason: coded("http_status", strconv.Itoa(resp.StatusCode), h.p.ExpectedStatus)}
+		return Result{Latency: lat, Reason: coded("http_status", strconv.Itoa(resp.StatusCode), h.p.ExpectedStatus), Remote: remote}
 	}
 	if want := h.p.ExpectedContent; want != "" {
 		found := strings.Contains(string(content), want)
@@ -260,10 +272,10 @@ func (h *httpProber) Run(ctx context.Context) Result {
 			found = h.pattern.Match(content)
 		}
 		if !found {
-			return Result{Latency: lat, Reason: coded("http_content", want), Args: []string{want}}
+			return Result{Latency: lat, Reason: coded("http_content", want), Args: []string{want}, Remote: remote}
 		}
 	}
-	out := Result{Up: true, Latency: lat}
+	out := Result{Up: true, Latency: lat, Remote: remote}
 	if h.json != nil {
 		r, bad := h.judgeJSON(content)
 		out.JSONFound, out.JSONFoundSet = r.JSONFound, r.JSONFoundSet
@@ -310,6 +322,7 @@ type tlsProber struct {
 	p       checkparams.Params
 	now     func() time.Time
 	guard   Guard
+	dial    dialFunc
 }
 
 func newTLS(p checkparams.Params, now func() time.Time, o Options) (*tlsProber, error) {
@@ -321,52 +334,51 @@ func newTLS(p checkparams.Params, now func() time.Time, o Options) (*tlsProber, 
 	if err != nil {
 		return nil, err
 	}
-	return &tlsProber{address: net.JoinHostPort(p.Address, strconv.Itoa(p.Port)), config: tc, p: p, now: now, guard: o.Guard}, nil
+	return &tlsProber{address: net.JoinHostPort(p.Address, strconv.Itoa(p.Port)), config: tc, p: p, now: now, guard: o.Guard, dial: o.dialer()}, nil
 }
 
-// dial makes the TLS connection: as the system dials, or through the guard, with the server name
-// tls.Dialer would have inferred from the address.
-func (t *tlsProber) dial(ctx context.Context) (net.Conn, error) {
-	if t.guard == nil {
-		d := tls.Dialer{Config: t.config}
-		return d.DialContext(ctx, "tcp", t.address)
-	}
-	raw, err := t.guard.Dial(ctx, "tcp", t.address)
+// connect makes the TLS connection: as the system dials, or through the guard, with the server
+// name tls.Dialer would have inferred from the address. remote is the address reached, set as soon
+// as the TCP connection is made, even when the handshake then fails.
+func (t *tlsProber) connect(ctx context.Context) (conn net.Conn, remote string, err error) {
+	raw, err := t.dial(ctx, "tcp", t.address)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
+	remote = remoteIP(raw.RemoteAddr())
 	cfg := t.config
 	if cfg.ServerName == "" {
 		cfg = cfg.Clone()
 		cfg.ServerName, _, _ = net.SplitHostPort(t.address)
 	}
-	conn := tls.Client(raw, cfg)
-	if err := conn.HandshakeContext(ctx); err != nil {
+	tlsConn := tls.Client(raw, cfg)
+	if err := tlsConn.HandshakeContext(ctx); err != nil {
 		_ = raw.Close()
-		return nil, err
+		return nil, remote, err
 	}
-	return conn, nil
+	return tlsConn, remote, nil
 }
 
 func (t *tlsProber) Run(ctx context.Context) Result {
 	start := time.Now()
-	conn, err := t.dial(ctx)
+	conn, remote, err := t.connect(ctx)
 	if err != nil {
+		code := reason(err)
 		var verr *tls.CertificateVerificationError
 		if errors.As(err, &verr) {
-			return fail(start, coded("tls_invalid", verr.Err.Error()))
+			code = coded("tls_invalid", verr.Err.Error())
 		}
-		return fail(start, reason(err))
+		return Result{Latency: time.Since(start), Reason: code, Remote: remote}
 	}
 	lat := time.Since(start)
 	state := conn.(*tls.Conn).ConnectionState()
 	_ = conn.Close()
 	if len(state.PeerCertificates) == 0 {
-		return Result{Latency: lat, Reason: coded("tls_none")}
+		return Result{Latency: lat, Reason: coded("tls_none"), Remote: remote}
 	}
 	notAfter := state.PeerCertificates[0].NotAfter
 	left := notAfter.Sub(t.now())
-	r := Result{Up: true, Latency: lat, NotAfter: notAfter, NoticeDue: left <= days(t.p.NoticeDays)}
+	r := Result{Up: true, Latency: lat, Remote: remote, NotAfter: notAfter, NoticeDue: left <= days(t.p.NoticeDays)}
 	switch {
 	case left <= 0:
 		r.Up, r.Reason = false, coded("tls_expired", notAfter.UTC().Format(time.DateOnly))

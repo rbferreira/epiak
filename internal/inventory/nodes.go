@@ -147,10 +147,9 @@ func (s *Store) Nodes(ctx context.Context) ([]Node, error) {
 // on one (a check of the gateway is the gateway's), and when one depends on it (that makes it
 // nearer to Epiak than the path, and would be a cycle).
 func WithVantage(nodes []Node, hosts []string) []Node {
-	parents := make(map[string][]string, len(nodes))
 	known := make(map[string]bool, len(nodes))
 	for _, n := range nodes {
-		parents[n.Key], known[n.Key] = n.Parents, true
+		known[n.Key] = true
 	}
 	var vantage []string
 	for _, h := range hosts {
@@ -161,20 +160,7 @@ func WithVantage(nodes []Node, hosts []string) []Node {
 	if len(vantage) == 0 {
 		return nodes
 	}
-	// reach is every key key depends on, directly or not.
-	reach := func(key string) map[string]bool {
-		seen := map[string]bool{}
-		queue := slices.Clone(parents[key])
-		for len(queue) > 0 {
-			k := queue[0]
-			queue = queue[1:]
-			if !seen[k] {
-				seen[k] = true
-				queue = append(queue, parents[k]...)
-			}
-		}
-		return seen
-	}
+	reach := reacher(nodes)
 	reachOf := map[string]map[string]bool{}
 	for _, v := range vantage {
 		reachOf[v] = reach(v)
@@ -194,6 +180,27 @@ func WithVantage(nodes []Node, hosts []string) []Node {
 		}
 	}
 	return nodes
+}
+
+// reacher returns a function that gives every key a key depends on, directly or not.
+func reacher(nodes []Node) func(key string) map[string]bool {
+	parents := make(map[string][]string, len(nodes))
+	for _, n := range nodes {
+		parents[n.Key] = n.Parents
+	}
+	return func(key string) map[string]bool {
+		seen := map[string]bool{}
+		queue := slices.Clone(parents[key])
+		for len(queue) > 0 {
+			k := queue[0]
+			queue = queue[1:]
+			if !seen[k] {
+				seen[k] = true
+				queue = append(queue, parents[k]...)
+			}
+		}
+		return seen
+	}
 }
 
 // ReportKey is the key a check's results are reported under: its host's key for a host check,

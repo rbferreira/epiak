@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -55,6 +56,32 @@ type monitoring struct {
 
 	mu   sync.Mutex    // one reconfiguration at a time
 	kick chan struct{} // applySoon's pending request
+
+	// landings gives where each check's runs connect, by check id (spec 116, FR-030); nil: nowhere known.
+	landings     func() map[int64]string
+	landingMu    sync.Mutex
+	landingAsked bool // a landing apply is already waiting for its delay
+}
+
+// landingDelay is how long a change of where checks land waits before the engine is reloaded: a
+// restart of one host changes the landing of all its neighbours' checks within a few runs.
+var landingDelay = 10 * time.Second
+
+// landingSoon is told that where some check lands changed. It asks for an apply, at most once every
+// landingDelay however often it is told.
+func (m *monitoring) landingSoon() {
+	m.landingMu.Lock()
+	defer m.landingMu.Unlock()
+	if m.landingAsked {
+		return
+	}
+	m.landingAsked = true
+	time.AfterFunc(landingDelay, func() {
+		m.landingMu.Lock()
+		m.landingAsked = false
+		m.landingMu.Unlock()
+		m.applySoon()
+	})
 }
 
 // engineSettings reads the engine's numbers from the settings.
@@ -164,7 +191,23 @@ func (m *monitoring) nodes(ctx context.Context, vantage []string) ([]inventory.N
 	}
 	// After the readers are in, so a failing cluster or instance is held under the path as well
 	// (spec 038): their APIs are reached over it.
-	return inventory.WithVantage(nodes, vantage), nil
+	nodes = inventory.WithVantage(nodes, vantage)
+	// Last: a check that lands on another host's address depends on that host too, unless that would
+	// make a cycle with what is in by now (spec 116, FR-030).
+	if m.landings != nil {
+		if ls := m.landings(); len(ls) > 0 {
+			hosts, err := m.inv.ListHosts(ctx)
+			if err != nil {
+				return nil, err
+			}
+			byKey := make(map[string]string, len(ls))
+			for id, ip := range ls {
+				byKey[fmt.Sprintf("check:%d", id)] = ip
+			}
+			nodes, _ = inventory.WithLandings(nodes, byKey, inventory.HostAddresses(hosts))
+		}
+	}
+	return nodes, nil
 }
 
 // apply brings the engine, the schedulers and the notifier in line with the configuration.
