@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { body, formatValue, formErrors, formFor, formTarget, progress, timelineWhat, what, type Condition, type Watch } from "./watchModel";
+import { body, formatValue, formErrors, formFor, formTarget, progress, timelineWhat, unitLabel, what, type Condition, type Watch } from "./watchModel";
 
 const t = (key: string, o: Record<string, unknown> = {}) => key + " " + JSON.stringify(o);
 
@@ -15,6 +15,16 @@ function watching(c: Condition, more: Partial<Watch> = {}): Watch {
     held_s: 0, passes: 0, needed_s: 900, last_data_at: null, fresh: true, ended_at: null, last_value: null, text: "", ...more,
   };
 }
+
+describe("unitLabel", () => {
+  it("is the unit alone, and a ratio is shown in percent without losing a digit", () => {
+    expect(unitLabel("ratio")).toBe("%");
+    expect(unitLabel("percent")).toBe("%");
+    expect(unitLabel("seconds")).toBe("s");
+    expect(unitLabel("count")).toBe("");
+    expect(unitLabel("MB/s")).toBe("MB/s");
+  });
+});
 
 describe("formatValue", () => {
   it("writes the unit as the server does", () => {

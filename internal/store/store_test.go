@@ -155,3 +155,45 @@ func TestClockBehindTheNewestSampleIsLogged(t *testing.T) {
 		t.Errorf("nothing said at the start:\n%s", log.String())
 	}
 }
+
+// TestClockBehindWhileRunning: the clock steps back while Epiak runs (it ran ahead, then was
+// corrected): from then on every new sample is refused, and the store says how far behind it is,
+// for Epiak to report it as its own problem; once samples are taken again it says nothing (#682).
+func TestClockBehindWhileRunning(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now().UTC().Truncate(time.Millisecond) // a sample's time is in milliseconds
+	l := labels.FromStrings("__name__", "node_load1", "job", "lab")
+	clk := clock.NewFake(now)
+	s, err := Open(Config{RawDir: dir, ArchiveDir: dir + "-rollups", Log: quiet(), Clock: clk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if got := s.ClockBehind(); got != 0 {
+		t.Errorf("an empty store: %v behind", got)
+	}
+	a := s.Appender(ctx)
+	if _, err := a.Append(0, l, now.Add(2*time.Hour).UnixMilli(), 1); err != nil { // within the window: taken
+		t.Fatal(err)
+	}
+	if err := a.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.ClockBehind(); got != 0 {
+		t.Errorf("two hours ahead, inside the window: %v behind", got)
+	}
+	a = s.Appender(ctx)
+	if _, err := a.Append(0, l, now.Add(3*time.Hour).UnixMilli(), 2); err != nil { // the clock ran ahead
+		t.Fatal(err)
+	}
+	if err := a.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.ClockBehind(); got != 3*time.Hour {
+		t.Errorf("behind by %v, want 3h", got)
+	}
+	clk.Advance(time.Hour) // the clock catches up to inside the window
+	if got := s.ClockBehind(); got != 0 {
+		t.Errorf("back inside the window: %v behind", got)
+	}
+}

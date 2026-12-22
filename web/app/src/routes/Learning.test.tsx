@@ -262,6 +262,28 @@ describe("What Epibot knows (/conversations/notes)", () => {
     });
   });
 
+  it("reads the notes again when a note changed since they were read, so the next press carries the new version", async () => {
+    const user = userEvent.setup();
+    const calls = stubApi({
+      onWrite: (method, path) => (method === "POST" && path === "/agent/notes/1/confirm" ? { status: 409, json: { code: "version_conflict", message: "It changed." } } : undefined),
+    });
+    mount("notes");
+    await user.click(await screen.findByRole("button", { name: "Confirm" }));
+    expect(await screen.findByText("It changed.")).toBeInTheDocument();
+    const reads = () => calls.filter((c) => c.method === "GET" && c.path.startsWith("/agent/notes")).length;
+    await waitFor(() => expect(reads()).toBeGreaterThan(1));
+  });
+
+  it("puts the keyboard in the form that opens, and back on its button when it closes", async () => {
+    const user = userEvent.setup();
+    stubApi();
+    mount("notes");
+    await user.click(await screen.findByRole("button", { name: "Write a note" }));
+    expect(screen.getByRole("textbox", { name: "Note" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Write a note" })).toHaveFocus();
+  });
+
   it("restores an archived note by confirming it at the version read", async () => {
     const user = userEvent.setup();
     const archived: Note = { ...(baseNotes[2] as Note), id: 9, state: "archived", why_archived: "subject_gone", version: 6 };
@@ -464,10 +486,32 @@ describe("Proposals (/conversations/proposals)", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Approve/ }));
     await waitFor(() => expect(calls.some((c) => c.path === "/plans/7/decide" && (c.body as { approve: boolean }).approve)).toBe(true));
   });
+  it("keeps the card whole when what was open settles, so its outcome stays in view", async () => {
+    const live = structuredClone({ proposals, plan });
+    const calls = stubApi({
+      proposals: live.proposals,
+      onWrite: (method, path) => {
+        if (method === "GET" && path === "/plans/7") return { json: live.plan };
+        if (path === "/plans/7/decide") {
+          Object.assign(live.plan, { state: "done" });
+          for (const it of live.plan.items) it.state = "done";
+          for (const p of live.proposals.proposals) if (p.id === 7) p.state = "done";
+          return { status: 202 };
+        }
+        return undefined;
+      },
+    });
+    mount("proposals");
+    await userEvent.click(await screen.findByRole("button", { name: /^Approve/ }));
+    await waitFor(() => expect(calls.some((c) => c.path === "/plans/7/decide")).toBe(true));
+    expect(await screen.findByText("1 done")).toBeInTheDocument(); // the ended card, not a line in the past list
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
+  });
   it("is not there for a viewer, who reads the notes", async () => {
     const calls = stubApi({ role: "viewer", proposals });
     mount("proposals");
     expect(await screen.findByText("Planned updates happen on Wednesday nights.")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /^What it knows/ })).toBeChecked(); // the address moved to the notes, which has its tab
     expect(screen.queryByRole("radio", { name: /Proposals/ })).toBeNull();
     expect(calls.some((c) => c.path === "/agent/proposals")).toBe(false);
   });

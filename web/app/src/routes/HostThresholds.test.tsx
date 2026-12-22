@@ -51,16 +51,10 @@ function mount() {
 
 describe("HostThresholds version conflicts", () => {
   it("shows Conflict when Back to package hits a version_conflict and retries with the reloaded version", async () => {
-    let overrideCalls = 0;
     getMock.mockImplementation((path: string) => {
       if (path === "/thresholds") return Promise.resolve([threshold]);
-      if (path === "/thresholds/5/hosts/web1") {
-        return Promise.resolve(
-          ++overrideCalls === 1
-            ? { threshold_id: 5, own: true, value: 85, for_s: 300, enabled: true, version: 1 }
-            : { threshold_id: 5, own: true, value: 80, for_s: 300, enabled: true, version: 2 },
-        );
-      }
+      if (path === "/hosts/web1/thresholds") return Promise.resolve([{ threshold_id: 5, own: true, value: 85, for_s: 300, enabled: true, version: 1 }]);
+      if (path === "/thresholds/5/hosts/web1") return Promise.resolve({ threshold_id: 5, own: true, value: 80, for_s: 300, enabled: true, version: 2 });
       return Promise.resolve({});
     });
     delMock.mockRejectedValueOnce(new ApiError(409, "version_conflict", "Changed meanwhile")).mockResolvedValueOnce(undefined);
@@ -79,16 +73,10 @@ describe("HostThresholds version conflicts", () => {
   });
 
   it("shows Conflict when Save hits a version_conflict and loads theirs on Reload", async () => {
-    let overrideCalls = 0;
     getMock.mockImplementation((path: string) => {
       if (path === "/thresholds") return Promise.resolve([threshold]);
-      if (path === "/thresholds/5/hosts/web1") {
-        return Promise.resolve(
-          ++overrideCalls === 1
-            ? { threshold_id: 5, own: true, value: 85, for_s: 300, enabled: true, version: 1 }
-            : { threshold_id: 5, own: true, value: 75, for_s: 300, enabled: true, version: 2 },
-        );
-      }
+      if (path === "/hosts/web1/thresholds") return Promise.resolve([{ threshold_id: 5, own: true, value: 85, for_s: 300, enabled: true, version: 1 }]);
+      if (path === "/thresholds/5/hosts/web1") return Promise.resolve({ threshold_id: 5, own: true, value: 75, for_s: 300, enabled: true, version: 2 });
       return Promise.resolve({});
     });
     putMock.mockRejectedValueOnce(new ApiError(409, "version_conflict", "Changed meanwhile"));
@@ -126,5 +114,25 @@ describe("HostThresholds while the host's own value is not known", () => {
     mount();
     expect(await screen.findByText("common.load_failed")).toBeInTheDocument();
     expect(screen.queryByText("hostthresholds.package")).toBeNull();
+  });
+});
+
+describe("HostThresholds requests", () => {
+  it("asks once for the host's values, whatever the number of thresholds", async () => {
+    const other = { ...threshold, id: 6, name: "memory" };
+    getMock.mockImplementation((path: string) => {
+      if (path === "/thresholds") return Promise.resolve([threshold, other]);
+      if (path === "/hosts/web1/thresholds") {
+        return Promise.resolve([
+          { threshold_id: 5, own: false, value: 90, for_s: 300, enabled: true, version: 0 },
+          { threshold_id: 6, own: true, value: 70, for_s: 300, enabled: true, version: 1 },
+        ]);
+      }
+      return Promise.reject(new Error("one request per threshold: " + path));
+    });
+    mount();
+    expect(await screen.findByText("> 70%")).toBeInTheDocument();
+    expect(screen.getByText("> 90%")).toBeInTheDocument();
+    expect(getMock.mock.calls.map((c) => c[0]).sort()).toEqual(["/hosts/web1/thresholds", "/thresholds"]);
   });
 });

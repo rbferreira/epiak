@@ -121,7 +121,7 @@ Um incidente por queda, uma conversa por incidente (Telegram, e-mail, ntfy, Disc
 webhook assinado), oscilação reunida num único incidente "instável", lembretes até alguém dizer
 "Atuar", janelas de manutenção, escalonamento, roteamento e escalas de plantão. O horário de silêncio
 de um canal segura à noite os avisos menos urgentes. Cada incidente mostra a linha do tempo, a causa
-provável e a correção que funcionou antes; assumir o incidente inicia um acompanhamento, sem modelo,
+provável e a correção que funcionou antes; atuar no incidente inicia um acompanhamento, sem modelo,
 que diz se a correção funcionou.
 
 ### Hosts, com o histórico que você quiser guardar
@@ -151,7 +151,7 @@ uma vez (desativar, ativar, remover).
 ### Insights
 
 Como os incidentes se comportaram em relação ao período anterior: tempo para recuperar, tempo para
-assumir, com que frequência o problema voltou depois de resolvido, ruído evitado e sugestões de ajuste
+atuar, com que frequência o problema voltou depois de resolvido, ruído evitado e sugestões de ajuste
 tiradas do seu próprio histórico. Um relatório de saúde e um check-up semanal podem ser enviados em
 horário marcado.
 

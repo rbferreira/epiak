@@ -222,9 +222,9 @@ func TestTheOutageOf20261202SaysItThreeTimes(t *testing.T) {
 		"After the stop at 15:59: 6 machines restarted without a clean shutdown (pve1, pve2, pve3, nas1, web1, git1), which points to a power cut. 1 thing did not come back:\n• The host nas2 is down.\nEverything else is back. Left off because they do not start at boot: lab1, notes.",
 	}
 	wantPT := []string{
-		"🟠 Epiak 0.1.0 reiniciou inesperadamente\nFicou fora cerca de 6 min.\nEle espera até 10 min para tudo subir antes de abrir alertas.",
+		"🟠 Epiak 0.1.0 reiniciou inesperadamente\nFicou fora do ar por cerca de 6 min.\nO Epiak espera até 10 min para tudo subir antes de abrir alertas.",
 		"5 min depois da volta do Epiak, 4 coisas ainda estão fora:\n• O host media está fora do ar.\n• O host nas2 está fora do ar.\n• O agente de web3 parou de enviar dados.\n• A checagem http de media1 está falhando.\nO Epiak espera mais 5 min antes de abrir alertas.",
-		"Depois da parada das 15:59: 6 máquinas reiniciaram sem desligar direito (pve1, pve2, pve3, nas1, web1, git1), o que indica queda de energia. 1 coisa não voltou:\n• O host nas2 está fora do ar.\nTodo o resto voltou. Ficaram desligados por não iniciarem no boot: lab1, notes.",
+		"Depois da parada das 15:59: 6 hosts reiniciaram sem desligar direito (pve1, pve2, pve3, nas1, web1, git1), o que indica queda de energia. 1 coisa não voltou:\n• O host nas2 está fora do ar.\nTodo o resto voltou. Ficaram desligados por não iniciarem no boot: lab1, notes.",
 	}
 	if strings.Join(en, "\n---\n") != strings.Join(wantEN, "\n---\n") {
 		t.Errorf("en messages:\n%s\nwant\n%s", strings.Join(en, "\n---\n"), strings.Join(wantEN, "\n---\n"))
@@ -533,7 +533,7 @@ func TestSettledSentences(t *testing.T) {
 		{"one machine, clean stop", "en", payloadSettle{StoppedAt: stopped, UncleanHosts: []string{"web1"}},
 			"After the stop at 15:59: 1 machine restarted without a clean shutdown (web1). Everything came back."},
 		{"one machine, unclean stop", "pt-BR", payloadSettle{StoppedAt: stopped, UncleanStop: true, UncleanHosts: []string{"web1"}},
-			"Depois da parada das 15:59: 1 máquina reiniciou sem desligar direito (web1), o que indica queda de energia. Tudo voltou."},
+			"Depois da parada das 15:59: 1 host reiniciou sem desligar direito (web1), o que indica queda de energia. Tudo voltou."},
 		{"no machine, two not back", "pt-BR", payloadSettle{StoppedAt: stopped, UncleanStop: true, Out: out(2), LeftOff: []string{"lab1"}},
 			"Depois da parada das 15:59, 2 coisas não voltaram:\n• O host h00 está fora do ar.\n• O host h01 está fora do ar.\nTodo o resto voltou. Ficou desligado por não iniciar no boot: lab1."},
 		{"twelve not back", "en", payloadSettle{StoppedAt: stopped, Out: out(12)},

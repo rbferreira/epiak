@@ -538,6 +538,15 @@ func (s *Store) UpdateCheckTx(ctx context.Context, tx *sql.Tx, c Check, secret s
 		return err
 	}
 	if len(c.DependsOn) > 0 {
+		// The host's state is what its host check reports, and it follows the host's dependencies:
+		// a dependency set here would be accepted and then ignored. One already stored may stay.
+		var isHostCheck bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM hosts WHERE host_check_id = ?)`, c.ID).Scan(&isHostCheck); err != nil {
+			return fmt.Errorf("inventory: host check: %w", err)
+		}
+		if isHostCheck && !slices.Equal(slices.Sorted(slices.Values(c.DependsOn)), slices.Sorted(slices.Values(cur.DependsOn))) {
+			return &FieldError{Field: "depends_on", Code: "depends_on_host_check"}
+		}
 		graph, err := loadDepGraph(ctx, tx)
 		if err != nil {
 			return err
@@ -607,7 +616,7 @@ func (s *Store) DeleteCheckTx(ctx context.Context, tx *sql.Tx, id, version int64
 		return err
 	}
 	// What depended on the check no longer does (spec 051).
-	_, err = s.dropRef(ctx, tx, CheckDepRef(id), db.FormatTime(s.clock.Now()))
+	_, err = s.dropRef(ctx, tx, db.FormatTime(s.clock.Now()), CheckDepRef(id))
 	return err
 }
 

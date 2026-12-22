@@ -49,6 +49,18 @@ func refired(same []row, r row) bool {
 	return i < len(same) && !same[i].opened.After(r.resolved.Add(refireWindow))
 }
 
+// settled says whether the 24 hours after a recovery were over by the end of p or by now, whichever
+// comes first: only then is it known whether the fix held. A recovery younger than that is not
+// counted either way, so the figure of the last day of a period is not made of recoveries that had
+// no time to fail again (#515).
+func settled(r row, p period, now time.Time) bool {
+	end := p.to
+	if !now.IsZero() && now.Before(end) {
+		end = now
+	}
+	return !r.resolved.Add(refireWindow).After(end)
+}
+
 // gaps returns the time between consecutive openings of one object inside p; same is sorted by
 // opening.
 func gaps(same []row, p period) []float64 {
@@ -78,16 +90,18 @@ func blipCount(reason string) int {
 }
 
 // count tallies rows and deliveries over p. byRoot holds the same rows per root, by opening.
-func count(rows []row, byRoot map[string][]row, dels []delivery, p period) tally {
+func count(rows []row, byRoot map[string][]row, dels []delivery, p period, now time.Time) tally {
 	t := tally{takeBySev: map[string][]float64{}, notifiedBySev: map[string]int{}, takenBySev: map[string]int{}}
 	for _, r := range rows {
 		if p.hasPtr(r.resolved) {
 			t.resolved++
 			if recovered(r) {
 				t.recover = append(t.recover, r.resolved.Sub(r.opened).Seconds())
-				t.fixResolved++
-				if refired(byRoot[r.root], r) {
-					t.fixFailed++
+				if settled(r, p, now) {
+					t.fixResolved++
+					if refired(byRoot[r.root], r) {
+						t.fixFailed++
+					}
 				}
 			}
 		}

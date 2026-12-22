@@ -4,12 +4,15 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/query"
 	tsstore "github.com/rbferreira/epiak/internal/store"
 )
@@ -194,4 +197,66 @@ func TestRenameRefusesAHostAReaderOwns(t *testing.T) {
 		t.Errorf("preview: %v", pv.body)
 	}
 	e.expect(a.do("GET", "/hosts/db1", nil), 200, "")
+}
+
+// renameGap is the engine with a reload asked for between a rename's commit and the engine's
+// rekeying, as an agent's enrolment or a change of where checks land can ask for one.
+type renameGap struct {
+	*incident.Engine
+	between func()
+}
+
+func (g renameGap) HostRenamed(ctx context.Context, from, to string) {
+	g.between()
+	g.Engine.HostRenamed(ctx, from, to)
+}
+
+// A reload asked for while a host is renamed waits for the engine to follow the rename: before, it
+// read the new name in the inventory against incidents still under the old one in memory, closed
+// them as removed and opened them again (#493).
+func TestAReloadDuringARenameWaitsForIt(t *testing.T) {
+	e, a, _ := bulkFixture(t)
+	eng := e.api.Engine.(*incident.Engine)
+	for range 8 {
+		e.clock.Advance(10 * time.Second)
+		eng.Report("host:web1", true, "no answer", e.clock.Now())
+	}
+	open := a.do("GET", "/incidents?state=open", nil)
+	if len(open.list) != 1 {
+		t.Fatalf("open incidents: %v", open.list)
+	}
+	id := open.list[0].(map[string]any)["id"]
+
+	var applying sync.Mutex // what cmd/epiak's apply holds
+	e.api.Applying = &applying
+	reloaded := make(chan struct{})
+	e.api.Engine = renameGap{Engine: eng, between: func() {
+		go func() {
+			defer close(reloaded)
+			applying.Lock()
+			defer applying.Unlock()
+			nodes, err := e.api.Inventory.Nodes(context.Background())
+			if err != nil {
+				t.Error(err)
+			}
+			if err := eng.Reload(context.Background(), nodes, incident.DefaultSettings); err != nil {
+				t.Error(err)
+			}
+		}()
+		select { // the reload gets its chance to come first; with the lock held it cannot
+		case <-reloaded:
+		case <-time.After(300 * time.Millisecond):
+		}
+	}}
+	web := a.do("GET", "/hosts/web1", nil)
+	e.expect(a.do("PATCH", "/hosts/web1", map[string]any{"name": "web2"}, "If-Match", versionOf(web)), 200, "")
+	<-reloaded
+
+	if r := a.do("GET", "/incidents?state=resolved", nil); len(r.list) != 0 {
+		t.Errorf("the rename closed incidents: %v", r.list)
+	}
+	r := a.do("GET", "/incidents?state=open", nil)
+	if len(r.list) != 1 || r.list[0].(map[string]any)["id"] != id || r.list[0].(map[string]any)["root"] != "host:web2" {
+		t.Errorf("open incidents after the rename: %v, want incident %v on host:web2", r.list, id)
+	}
 }

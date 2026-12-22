@@ -75,7 +75,8 @@
   .base:hover:not(:disabled, [aria-disabled="true"])::before { transform: translateX(0); transition: transform var(--dur-base) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
   .base:hover:not(:disabled, [aria-disabled="true"]) > :global([data-arrow]) { translate: 2px 0; }
 }
-.base:active:not(:disabled, [aria-disabled="true"]) {
+/* Not a button that opens something or holds a state: its new state is the answer (DESIGN.md §10). */
+.base:active:not(:disabled, [aria-disabled="true"], [aria-haspopup], [aria-expanded], [aria-pressed]) {
   scale: var(--press-scale);
   transition-duration: var(--dur-press);
 }

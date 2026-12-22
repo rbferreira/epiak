@@ -1,8 +1,23 @@
 // Copyright The Epiak Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, it } from "vitest";
-import { axisLabels, format, legendOf, merge, startFor, stepFor, windowFor } from "./query";
+import i18next from "i18next";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+
+const getMock = vi.fn();
+vi.mock("../api/client", async (orig) => ({ ...(await orig<typeof import("../api/client")>()), get: (...a: unknown[]) => getMock(...a) }));
+
+import { axisLabels, format, legendOf, merge, queryInstant, startFor, stepFor, windowFor } from "./query";
+
+describe("a 200 answer that says it failed", () => {
+  beforeAll(() => i18next.init({ lng: "en", keySeparator: false, resources: { en: { translation: { "common.server_error": "Server error ({{status}})" } } } }));
+  it("carries the server's words, or says there was an error when it sent none", async () => {
+    getMock.mockResolvedValueOnce({ status: "error", error: "bad query" });
+    await expect(queryInstant("up")).rejects.toThrow("bad query");
+    getMock.mockResolvedValueOnce({ status: "error" });
+    await expect(queryInstant("up")).rejects.toThrow("Server error (200)");
+  });
+});
 
 describe("startFor", () => {
   it("puts the last point of the grid on the live edge, and starts at or before the period", () => {

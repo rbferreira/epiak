@@ -72,7 +72,17 @@ type Drafter struct {
 
 	once  sync.Once
 	nudge chan struct{}
+
+	// seen are the incidents of the look-back window already looked at, by when they resolved: what
+	// a pass does not look at twice. A restart forgets them, and looks at the window once more.
+	mu   sync.Mutex
+	seen map[int64]time.Time
 }
+
+// lookBack is how far behind the cursor a pass looks again: a result delivered late can resolve an
+// incident at a time before one already drafted, and the cursor, which is an event time, would
+// have passed it (#562).
+const lookBack = time.Hour
 
 func (d *Drafter) ch() chan struct{} {
 	d.once.Do(func() { d.nudge = make(chan struct{}, 1) })
@@ -111,9 +121,12 @@ func (d *Drafter) Run(ctx context.Context) {
 	}
 }
 
-// Step drafts every incident resolved since the cursor, one transaction each, and reports how
-// many drafts it wrote or grew.
+// Step drafts every incident resolved since the cursor, and every one resolved within the look-back
+// window before it that it has not looked at, one transaction each, and reports how many drafts it
+// wrote or grew.
 func (d *Drafter) Step(ctx context.Context) (int, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	threshold, err := d.Threshold(ctx)
 	if err != nil {
 		return 0, err
@@ -121,16 +134,35 @@ func (d *Drafter) Step(ctx context.Context) (int, error) {
 	lang := d.language(ctx)
 	g := (&Retriever{Graph: d.Graph}).graph()
 	written := 0
+	cursor, err := d.Store.cursorAt(ctx)
+	if err != nil {
+		return 0, err
+	}
+	from := cursor.Add(-lookBack)
+	if d.seen == nil {
+		d.seen = map[int64]time.Time{}
+	}
+	for id, at := range d.seen {
+		if at.Before(from) {
+			delete(d.seen, id)
+		}
+	}
+	after, afterID := db.FormatTime(from), int64(0) // where this pass is: it walks forward from the window
 	for {
-		incs, err := d.Store.resolvedAfterCursor(ctx, 100)
+		incs, err := d.Store.resolvedAfter(ctx, after, afterID, 100)
 		if err != nil || len(incs) == 0 {
 			return written, err
 		}
 		for _, inc := range incs {
+			after, afterID = db.FormatTime(inc.ResolvedAt), inc.ID
+			if _, ok := d.seen[inc.ID]; ok {
+				continue
+			}
 			id, err := d.draft(ctx, g, inc, threshold, lang)
 			if err != nil {
 				return written, err
 			}
+			d.seen[inc.ID] = inc.ResolvedAt
 			if id != 0 {
 				written++
 				if d.Audit != nil {
@@ -177,13 +209,17 @@ func scanIncident(row scanner) (Incident, error) {
 	return inc, nil
 }
 
-// resolvedAfterCursor returns incidents resolved after the drafter's cursor, in order.
-func (s *Store) resolvedAfterCursor(ctx context.Context, limit int) ([]Incident, error) {
+// cursorAt is the resolution time of the last incident the drafter has drafted.
+func (s *Store) cursorAt(ctx context.Context) (time.Time, error) {
 	var at string
-	var id int64
-	if err := s.DB.Read().QueryRowContext(ctx, `SELECT resolved_at, incident_id FROM knowledge_cursor WHERE id = 1`).Scan(&at, &id); err != nil {
-		return nil, fmt.Errorf("knowledge: cursor: %w", err)
+	if err := s.DB.Read().QueryRowContext(ctx, `SELECT resolved_at FROM knowledge_cursor WHERE id = 1`).Scan(&at); err != nil {
+		return time.Time{}, fmt.Errorf("knowledge: cursor: %w", err)
 	}
+	return db.ParseTime(at)
+}
+
+// resolvedAfter returns incidents resolved after (at, id), in order.
+func (s *Store) resolvedAfter(ctx context.Context, at string, id int64, limit int) ([]Incident, error) {
 	rows, err := s.DB.Read().QueryContext(ctx, `SELECT `+incidentColumns+` FROM incidents
 		WHERE resolved_at IS NOT NULL AND (resolved_at > ? OR (resolved_at = ? AND id > ?))
 		ORDER BY resolved_at, id LIMIT ?`, at, at, id, limit)
@@ -248,8 +284,10 @@ func (d *Drafter) draft(ctx context.Context, g graph, inc Incident, threshold ti
 	host := strings.TrimPrefix(g.hostOf(inc.Root), "host:")
 	var id int64
 	err := s.DB.Write(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE knowledge_cursor SET resolved_at = ?, incident_id = ? WHERE id = 1`,
-			db.FormatTime(inc.ResolvedAt), inc.ID); err != nil {
+		// The cursor only moves forward: an incident of the look-back window is behind it.
+		if _, err := tx.ExecContext(ctx, `UPDATE knowledge_cursor SET resolved_at = ?, incident_id = ? WHERE id = 1
+			AND (resolved_at < ? OR (resolved_at = ? AND incident_id < ?))`,
+			db.FormatTime(inc.ResolvedAt), inc.ID, db.FormatTime(inc.ResolvedAt), db.FormatTime(inc.ResolvedAt), inc.ID); err != nil {
 			return err
 		}
 		acts, err := s.actions(ctx, tx, host, inc)

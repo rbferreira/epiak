@@ -30,7 +30,7 @@ function mount() {
   );
 }
 
-const view = { rules: [], schedules: [], on_call: [] };
+const view = { version: 1, rules: [], schedules: [], on_call: [] };
 
 describe("Routing when its requests fail", () => {
   it("says the users could not be read, for an admin, and keeps the form", async () => {
@@ -94,5 +94,48 @@ describe("Routing form when data arrives", () => {
       await qc.invalidateQueries({ queryKey: ["routing"] });
     });
     expect(screen.getAllByRole("group", { name: "routing.rule_n" })).toHaveLength(1);
+  });
+
+  it("does not throw away an unsaved rule after a save whose answer equals what was cached", async () => {
+    const rule = { severities: [], labels: {}, channels: [], on_call: [] };
+    let served: { rules: unknown[]; schedules: unknown[]; on_call: unknown[] } = { ...view, rules: [] };
+    getMock.mockImplementation((path: string) => Promise.resolve(path === "/routing" ? served : []));
+    putMock.mockResolvedValue({ ...view, rules: [] });
+    const user = userEvent.setup();
+    const qc = mountWithClient();
+    await user.click(await screen.findByRole("button", { name: "routing.add_rule" }));
+    await user.click(screen.getByRole("button", { name: "form.save" }));
+    expect(await screen.findByText("form.saved")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "routing.add_rule" }));
+    served = { ...view, rules: [rule, rule] };
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ["routing"] });
+    });
+    expect(screen.getAllByRole("group", { name: "routing.rule_n" })).toHaveLength(1);
+  });
+});
+
+describe("Routing form when someone else saved first", () => {
+  it("saves on the version it read, shows the conflict, and saves over theirs on the newer version", async () => {
+    const theirs = { ...view, version: 2, rules: [{ severities: ["critical"], labels: {}, channels: ["ops"], on_call: [] }] };
+    getMock.mockImplementation((path: string) => Promise.resolve(path === "/routing" ? view : []));
+    putMock.mockRejectedValueOnce(new ApiError(409, "version_conflict", "Changed meanwhile")).mockResolvedValueOnce({ ...view, version: 3 });
+    const user = userEvent.setup();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter([{ path: "/settings/routing", element: <Routing /> }], { initialEntries: ["/settings/routing"] });
+    render(
+      <QueryClientProvider client={qc}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await user.click(await screen.findByRole("button", { name: "routing.add_rule" }));
+    getMock.mockImplementation((path: string) => Promise.resolve(path === "/routing" ? theirs : []));
+    await user.click(screen.getByRole("button", { name: "form.save" }));
+    expect(await screen.findByText("form.conflict_title")).toBeInTheDocument();
+    expect(putMock).toHaveBeenLastCalledWith("/routing", expect.anything(), { ifMatch: 1 });
+    await user.click(screen.getByRole("button", { name: "form.conflict_overwrite" }));
+    expect(screen.queryByText("form.conflict_title")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "form.save" }));
+    await waitFor(() => expect(putMock).toHaveBeenLastCalledWith("/routing", expect.anything(), { ifMatch: 2 }));
   });
 });

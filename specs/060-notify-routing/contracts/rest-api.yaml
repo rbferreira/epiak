@@ -9,7 +9,11 @@ paths:
       responses:
         "200": { description: OK }
     put:
-      summary: Replace the rules and the schedules together (admin)
+      summary: Replace the rules and the schedules together (admin), if they are still as the caller read them
+      parameters:
+        - { name: If-Match, in: header, required: true, schema: { type: integer }, description: the "version" of GET /routing }
       responses:
         "200": { description: OK }
         "400": { description: A field is invalid }
+        "409": { description: Someone saved first (version_conflict) }
+        "428": { description: If-Match is missing }

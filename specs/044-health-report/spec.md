@@ -72,7 +72,9 @@ period, to see what it looks like; it is kept like the others and is not sent un
   database. A channel is chosen by name; none chosen means kept as a page only.
 - **FR-002** The schedule is by slots. The latest slot at or before now, later than the last one
   handled, is built once, even after Epiak was down (no backfill of older slots). Switching on
-  never builds the past. Tested with the fake clock.
+  never builds the past, and neither does a change of the time zone setting: it moves the last
+  slot handled to the latest one in the new zone, as moving the schedule does. Tested with the
+  fake clock.
 - **FR-003** A report covers `(previous slot, slot]`. Numbers come from `internal/insights`
   (per-object rows, then the exclusions), `internal/incident` and `internal/sla`; the model is
   never a source of a figure.

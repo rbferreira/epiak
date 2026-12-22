@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { Entry, Retrieval, Retrieved } from "../api/knowledge";
-import { organizeRetrieval, readableVia, targetOf } from "./knowledgeSectionModel";
+import { organizeRetrieval, readableVia, targetOf, webUrl } from "./knowledgeSectionModel";
 
 const entry = (id: number, over: Partial<Entry> = {}): Entry => ({
   id,
@@ -39,6 +39,16 @@ describe("targetOf", () => {
     expect(targetOf("agent:web1")).toEqual({ kind: "host", name: "web1" });
     expect(targetOf("check:42")).toEqual({ kind: "check", name: null });
     expect(targetOf("threshold:1/abc")).toEqual({ kind: "other", name: null });
+  });
+});
+
+describe("webUrl", () => {
+  it("keeps an http or https address with a host and drops everything else", () => {
+    expect(webUrl("https://wiki.example.com/runbook")).toBe("https://wiki.example.com/runbook");
+    expect(webUrl("http://wiki.example.com/")).toBe("http://wiki.example.com/");
+    for (const bad of ["javascript:alert(1)", "data:text/html,x", "https://", "/knowledge/1", "", undefined]) {
+      expect(webUrl(bad)).toBeNull();
+    }
   });
 });
 

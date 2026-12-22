@@ -429,6 +429,11 @@ func (r *Renderer) Reason(lang, reason string) string {
 			params["2"] = Duration(time.Duration(secs) * time.Second)
 		}
 	}
+	if code == "clock_behind" { // how far behind, in seconds
+		if secs, err := strconv.Atoi(fmt.Sprint(params["1"])); err == nil {
+			params["1"] = Duration(time.Duration(secs) * time.Second)
+		}
+	}
 	return r.Catalog.Message(lang, "notify_reason_"+code, params)
 }
 

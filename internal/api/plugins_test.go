@@ -253,7 +253,11 @@ func TestATestAnswerAlwaysHasItsObjects(t *testing.T) {
 		t.Fatalf("an empty test answered %s", raw)
 	}
 	many := make([]plugin.Object, maxTestObjects+5)
+	many[0].Metrics = "up 1\n"
 	got := testAnswer(plugin.TestResult{OK: true, Objects: many})
+	if got.Objects[0].Metrics != "" || many[0].Metrics == "" {
+		t.Errorf("a test answer carries metrics, or took them from the result: %q %q", got.Objects[0].Metrics, many[0].Metrics)
+	}
 	if len(got.Objects) != maxTestObjects || got.ObjectsTotal != maxTestObjects+5 {
 		t.Fatalf("a long test answered %d objects of %d", len(got.Objects), got.ObjectsTotal)
 	}

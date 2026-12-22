@@ -36,10 +36,10 @@ interface SettingView {
 }
 
 interface Limits {
-  memory_mib: number;
-  timeout_s: number;
-  interval_s: number;
-  http_cap_mib: number;
+  memory_mib: number | null; // null while the field is empty
+  timeout_s: number | null;
+  interval_s: number | null;
+  http_cap_mib: number | null;
 }
 
 interface Plugin {
@@ -426,7 +426,7 @@ function PluginForm({ plugin, onDone }: { plugin: Plugin; onDone: () => void }) 
       setRemoveError(e instanceof ApiError ? e.message : t("common.network_error"));
     }
   };
-  const setLimit = (k: keyof Limits, v: number | null) => form.set("limits", { ...d.limits, [k]: v ?? 0 });
+  const setLimit = (k: keyof Limits, v: number | null) => form.set("limits", { ...d.limits, [k]: v });
   const toggleHost = (host: string, on: boolean) => form.set("approved", on ? [...new Set([...d.approved, host])] : d.approved.filter((x) => x !== host));
 
   return (
@@ -485,10 +485,10 @@ function PluginForm({ plugin, onDone }: { plugin: Plugin; onDone: () => void }) 
       })}
       <details>
         <summary>{t("plugins.limits_title")}</summary>
-        <NumberField label={t("plugins.field_memory_mib")} unit="MiB" min={16} max={256} value={d.limits.memory_mib} onChange={(v) => setLimit("memory_mib", v)} error={form.errors.memory_mib} />
-        <NumberField label={t("plugins.field_timeout_s")} unit="s" min={1} max={300} value={d.limits.timeout_s} onChange={(v) => setLimit("timeout_s", v)} error={form.errors.timeout_s} />
-        <NumberField label={t("plugins.field_interval_s")} unit="s" min={30} max={3600} value={d.limits.interval_s} onChange={(v) => setLimit("interval_s", v)} error={form.errors.interval_s} />
-        <NumberField label={t("plugins.field_http_cap_mib")} unit="MiB" min={1} max={16} value={d.limits.http_cap_mib} onChange={(v) => setLimit("http_cap_mib", v)} error={form.errors.http_cap_mib} />
+        <NumberField label={t("plugins.field_memory_mib")} unit="MiB" min={16} max={256} value={d.limits.memory_mib} onChange={(v) => setLimit("memory_mib", v)} error={form.errors.memory_mib ?? (d.limits.memory_mib === null ? t("form.required") : undefined)} />
+        <NumberField label={t("plugins.field_timeout_s")} unit="s" min={1} max={300} value={d.limits.timeout_s} onChange={(v) => setLimit("timeout_s", v)} error={form.errors.timeout_s ?? (d.limits.timeout_s === null ? t("form.required") : undefined)} />
+        <NumberField label={t("plugins.field_interval_s")} unit="s" min={30} max={3600} value={d.limits.interval_s} onChange={(v) => setLimit("interval_s", v)} error={form.errors.interval_s ?? (d.limits.interval_s === null ? t("form.required") : undefined)} />
+        <NumberField label={t("plugins.field_http_cap_mib")} unit="MiB" min={1} max={16} value={d.limits.http_cap_mib} onChange={(v) => setLimit("http_cap_mib", v)} error={form.errors.http_cap_mib ?? (d.limits.http_cap_mib === null ? t("form.required") : undefined)} />
       </details>
       <ChoiceRow label={t("plugins.field_active")} hint={t("plugins.active_hint")} checked={d.active} onChange={(v) => form.set("active", v)} />
       {plugin.status?.health === "down" && plugin.status.last_error && (
@@ -509,7 +509,7 @@ function PluginForm({ plugin, onDone }: { plugin: Plugin; onDone: () => void }) 
       )}
       {found && <Found found={found} agent={plugin.provides === "agent"} />}
       <div className={f.buttons}>
-        <button className={f.primary} aria-busy={form.saving} disabled={form.saving || !form.dirty}>
+        <button className={f.primary} aria-busy={form.saving} disabled={form.saving || !form.dirty || Object.values(d.limits).includes(null)}>
           {t("form.save")}
         </button>
         <button type="button" className={f.secondary} onClick={onDone}>

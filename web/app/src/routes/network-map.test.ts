@@ -21,6 +21,8 @@ import {
   computeFitScale,
   focusSubtree,
   HUD_RESERVE,
+  MAX_ZOOM,
+  MIN_ZOOM,
   minimapViewport,
   nextZoomStep,
   nodeChain,
@@ -117,13 +119,16 @@ describe("shapes", () => {
 });
 
 describe("alertOf", () => {
-  it("colors only an open incident, impacted, or down", () => {
+  it("colors only an open incident, or impacted", () => {
     expect(alertOf(row("a"), [])).toBeUndefined();
     expect(alertOf(row("a", "maintenance"), [])).toBeUndefined();
     expect(alertOf(row("a", "impacted"), [])).toBe("medium");
     expect(alertOf(row("a", "down"), [inc("a", "high"), inc("a", "critical")])).toBe("critical");
     expect(alertOf(row("a", "up"), [inc("b", "critical")])).toBeUndefined();
     expect(alertOf(row("a", "maintenance"), [inc("a", "critical", true)])).toBeUndefined();
+    // Down with no open incident, or only one in maintenance: nobody has to act, so no color.
+    expect(alertOf(row("a", "down"), [])).toBeUndefined();
+    expect(alertOf(row("a", "down"), [inc("a", "critical", true)])).toBeUndefined();
     expect(alertOf(undefined, [])).toBeUndefined();
   });
 });
@@ -355,6 +360,7 @@ describe("the whole network as one tree (#245)", () => {
   it("knows a public address", () => {
     expect(["8.8.8.8", "1.1.1.1"].map(isPublic)).toEqual([true, true]);
     expect(["10.1.2.3", "172.20.0.1", "192.168.0.9", "127.0.0.1", "app1", "2001:db8::1"].map(isPublic)).toEqual([false, false, false, false, false, false]);
+    expect(["192.0.2.10", "198.51.100.7", "203.0.113.200"].map(isPublic)).toEqual([false, false, false]);
   });
   it("puts each node in a kind", () => {
     const by = new Map(nodes.map((n) => [n.name, categoryOf(n)]));
@@ -407,6 +413,11 @@ describe("the whole network as one tree (#245)", () => {
     expect(chain.map((s) => `${s.role}:${s.node.name}`)).toEqual(["ancestor:ucg", "self:pve1", "child:ct1"]);
     expect(nextZoomStep(0.58, -1)).toBe(0.5);
     expect(nextZoomStep(0.58, 1)).toBe(0.65);
+    // Past the first or last step the buttons go on to the bounds, never back.
+    expect(nextZoomStep(2.3, 1)).toBe(MAX_ZOOM);
+    expect(nextZoomStep(2, 1)).toBe(MAX_ZOOM);
+    expect(nextZoomStep(0.3, -1)).toBe(MIN_ZOOM);
+    expect(nextZoomStep(0.35, -1)).toBe(MIN_ZOOM);
     expect(computeFitScale(1000, 500, 524, 600, 24)).toBeCloseTo(0.5);
     // A reserved strip at the bottom shrinks the fit, so the drawing ends above it.
     expect(computeFitScale(500, 1000, 1000, 800, 32, 48)).toBeCloseTo(0.72);

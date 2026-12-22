@@ -52,6 +52,10 @@ event hub reports a resolved incident, it reads the incidents resolved after its
 transaction**. A crash repeats at most the incident in progress, and the write is idempotent (the
 incident is already linked to the draft).
 
+- The cursor is an event time, and an incident can be written with a resolution time before one
+  already drafted (a result an agent delivered late). So each pass also looks at the hour before the
+  cursor, once per incident: what it has seen is kept in memory, and the cursor never goes back.
+
 - The migration sets the cursor to the time of the upgrade, so years of past incidents do not
   flood the queue on the first start.
 - The engine is untouched: drafting reads the timeline, impacts and agent actions, and the engine

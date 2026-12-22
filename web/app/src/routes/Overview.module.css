@@ -4,7 +4,7 @@
 /* The overview (spec 007, DESIGN.md §4 and §5). Severity colors only on what is open; everything
    else in grays. */
 .page { display: grid; gap: var(--gap); min-width: 0; }
-.error { color: var(--crit); margin: 0; }
+.error { color: color-mix(in srgb, var(--crit) 85%, var(--strong)); margin: 0; }
 .muted { color: var(--muted); margin: 0; }
 
 /* ---- Panels ---- */
@@ -322,10 +322,10 @@
 
 /* A finger needs 44 px (DESIGN.md §8), on a phone or any touch screen. */
 @media (pointer: coarse) {
-  .take, .openBtn, .more, .alertAct .take, .alertAct .openBtn, .seeMore { min-height: 44px; min-width: 44px; }
-  .tools input, .tools select, .filters input { min-height: 44px; }
-  .pick { min-width: 44px; min-height: 44px; }
-  .resolvedRow { min-height: 44px; }
+  .take, .openBtn, .more, .alertAct .take, .alertAct .openBtn, .seeMore { min-height: var(--control-h); min-width: var(--control-h); }
+  .tools input, .tools select, .filters input { min-height: var(--control-h); }
+  .pick { min-width: var(--control-h); min-height: var(--control-h); }
+  .resolvedRow { min-height: var(--control-h); }
 }
 
 /* Two counters a row on a phone: an odd last one takes the whole row instead of leaving a blank cell. */

@@ -445,8 +445,9 @@ incident.
 
 - **FR-029**: Epiak MUST notify when it starts, saying whether it follows a clean stop or not, and
   when it is stopped on purpose.
-- **FR-030**: Problems Epiak reports about itself in its status (spec 001 FR-019 and FR-026), and a
-  notification channel failing repeatedly, MUST open incidents on an Epiak object.
+- **FR-030**: Problems Epiak reports about itself in its status (spec 001 FR-019 and FR-026), a
+  notification channel failing repeatedly, and a clock so far behind the newest stored sample that
+  new samples are refused, MUST open incidents on an Epiak object.
 
 **Availability reports**
 

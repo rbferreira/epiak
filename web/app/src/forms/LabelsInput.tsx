@@ -1,7 +1,7 @@
 // Copyright The Epiak Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLabels } from "../api/labels";
 import { Combobox } from "../components/Combobox";
@@ -38,7 +38,7 @@ interface PairProps {
   onValue: (v: string) => void;
   pairs: readonly LabelPair[];
   reserved?: readonly string[];
-  describedBy?: string; // the rule and the problem, for the key
+  describedBy?: string; // the rule and the problem, for the key (a value may be any text: nothing to say of it)
   valueDisabled?: boolean; // a removal needs only the key
 }
 
@@ -65,7 +65,6 @@ export function LabelPairInput({ k, v, onKey, onValue, pairs, reserved = reserve
         onChange={onValue}
         options={valuesOf(pairs, k.trim())}
         placeholder={t("labels.value_placeholder")}
-        describedBy={describedBy}
         announce={announce}
         disabled={valueDisabled}
       />
@@ -100,6 +99,8 @@ const same = (a: Record<string, string>, b: Record<string, string>) =>
 export function LabelsInput({ label, hint, error, value, onChange, reserved = reservedForHosts }: Props) {
   const { t } = useTranslation();
   const ruleId = useId();
+  const errorId = useId();
+  const add = useRef<HTMLButtonElement>(null);
   const pairs = useLabels().data?.labels ?? [];
   const fresh = (labels: Record<string, string>): Row[] => rowsOf(labels).map(([k, v]) => ({ id: rowIds++, k, v }));
   const [rows, setRows] = useState<Row[]>(() => fresh(value));
@@ -115,12 +116,12 @@ export function LabelsInput({ label, hint, error, value, onChange, reserved = re
   };
   const edit = (id: number, part: Partial<Row>) => write(rows.map((r) => (r.id === id ? { ...r, ...part } : r)));
   return (
-    <fieldset className={f.choices}>
+    <fieldset className={f.choices} aria-describedby={error ? errorId : undefined}>
       <legend className={f.legend}>{label}</legend>
       {hint && <p className={f.hint}>{hint}</p>}
       <LabelRule id={ruleId} />
       <div className={s.labels}>
-        {rows.map((r) => {
+        {rows.map((r, i) => {
           const problemId = `${ruleId}-p${r.id}`;
           const bad = keyProblem(r.k.trim(), reserved) !== null;
           return (
@@ -135,7 +136,15 @@ export function LabelsInput({ label, hint, error, value, onChange, reserved = re
                   reserved={reserved}
                   describedBy={bad ? `${ruleId} ${problemId}` : ruleId}
                 />
-                <button type="button" className={f.secondary} onClick={() => write(rows.filter((x) => x.id !== r.id))}>
+                <button
+                  type="button"
+                  className={f.secondary}
+                  aria-label={r.k.trim() ? t("form.remove_row_named", { name: r.k.trim() }) : t("form.remove_row_numbered", { n: i + 1 })}
+                  onClick={() => {
+                    write(rows.filter((x) => x.id !== r.id));
+                    add.current?.focus(); // the button that had the focus goes with its row
+                  }}
+                >
                   {t("form.remove_row")}
                 </button>
               </div>
@@ -145,12 +154,12 @@ export function LabelsInput({ label, hint, error, value, onChange, reserved = re
         })}
       </div>
       <span>
-        <button type="button" className={f.secondary} onClick={() => setRows([...rows, { id: rowIds++, k: "", v: "" }])}>
+        <button ref={add} type="button" className={f.secondary} onClick={() => setRows([...rows, { id: rowIds++, k: "", v: "" }])}>
           {t("form.add_label")}
         </button>
       </span>
       {error && (
-        <p className={s.fieldError} role="alert">
+        <p id={errorId} className={s.fieldError} role="alert">
           {error}
         </p>
       )}

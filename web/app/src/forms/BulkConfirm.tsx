@@ -65,7 +65,11 @@ export function BulkConfirm({ plan, busy, error, onConfirm, onCancel }: Props) {
               )}
             </div>
           </Dialog.Description>
-          {error && <p className={f.error}>{error}</p>}
+          {error && (
+            <p className={f.error} role="alert">
+              {error}
+            </p>
+          )}
           <div className={s.buttons}>
             <Dialog.Close className={f.secondary}>{t("common.cancel")}</Dialog.Close>
             {apply.length > 0 && (

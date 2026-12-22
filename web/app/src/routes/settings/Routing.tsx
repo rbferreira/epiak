@@ -10,6 +10,7 @@ import { SettingsFrame } from "../../components/SettingsFrame";
 import { formatTime, usableZone, useTimeZone } from "../../components/Time";
 import { Select, TextField } from "../../forms/fields";
 import { placeError } from "../../forms/useForm";
+import { Conflict } from "../../forms/Conflict";
 import { SaveBar } from "../../forms/SaveBar";
 import { useUnsaved } from "../../forms/useUnsaved";
 import f from "../Form.module.css";
@@ -74,17 +75,24 @@ function RoutingForm({ saved, channels, users }: { saved: RoutingView; channels:
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
+  // The version the draft is based on: it moves only when the draft takes the server's, so a save
+  // after someone else's meets the conflict instead of overwriting it (If-Match).
+  const [based, setBased] = useState(saved.version);
+  const [conflict, setConflict] = useState<RoutingView | null>(null);
+  const dRef = useRef(d);
+  dRef.current = d;
   // New data from the server (another tab, a refetch) replaces the draft only while the person has
-  // not edited it, as Ai.tsx does; the draft survives a refetch, and our own save lands at once.
+  // not edited it, as Ai.tsx does; the draft survives a refetch. Our own save sets the draft to the
+  // answer itself and marks it taken (below), so no flag waits for a refresh that may never come.
   const lastSaved = useRef(saved);
-  const ownSave = useRef(false);
   useEffect(() => {
     if (lastSaved.current === saved) return;
     const before = JSON.stringify(toBody(toDraft(lastSaved.current)));
-    const own = ownSave.current;
     lastSaved.current = saved;
-    ownSave.current = false;
-    setD((cur) => (own || JSON.stringify(toBody(cur)) === before ? toDraft(saved) : cur));
+    if (JSON.stringify(toBody(dRef.current)) === before) {
+      setD(toDraft(saved));
+      setBased(saved.version);
+    }
   }, [saved]);
   const savedBody = useMemo(() => toBody(toDraft(saved)), [saved]);
   const draftBody = useMemo(() => toBody(d), [d]);
@@ -104,18 +112,41 @@ function RoutingForm({ saved, channels, users }: { saved: RoutingView; channels:
   };
   const scheduleOptions = d.schedules.filter((x) => x.name).map((x) => ({ value: x.ref, label: x.name }));
 
+  // takeTheirs adopts the newer version after a conflict: with its content (reload) or keeping this
+  // draft to save over it (overwrite).
+  const takeTheirs = (theirs: RoutingView, content: boolean) => {
+    lastSaved.current = theirs;
+    qc.setQueryData(["routing"], theirs);
+    setBased(theirs.version);
+    if (content) setD(toDraft(theirs));
+    setConflict(null);
+  };
+
   const save = async (ev: FormEvent) => {
     ev.preventDefault();
     setBusy(true);
     setError("");
     try {
-      const out = await put<RoutingView>("/routing", toBody(d));
-      ownSave.current = true;
+      const out = await put<RoutingView>("/routing", toBody(d), { ifMatch: based });
+      lastSaved.current = out; // taken: the effect above has nothing to add for our own answer
+      setD(toDraft(out));
+      setBased(out.version);
+      setConflict(null);
       qc.setQueryData(["routing"], out);
       setDone(true);
       void qc.invalidateQueries({ queryKey: ["routing"] });
     } catch (e) {
       const p = placeError(e, t("common.network_error"));
+      if (p.conflict) {
+        try {
+          setConflict(await get<RoutingView>("/routing"));
+          return;
+        } catch (again) {
+          const q = placeError(again, t("common.network_error"));
+          setError(q.form ?? Object.values(q.fields)[0] ?? t("common.network_error")); // never mute
+          return;
+        }
+      }
       setError(Object.values(p.fields)[0] ?? p.form ?? t("common.network_error"));
     } finally {
       setBusy(false);
@@ -222,6 +253,15 @@ function RoutingForm({ saved, channels, users }: { saved: RoutingView; channels:
           </div>
         </section>
       </div>
+      {conflict && (
+        <Conflict
+          mine={draftBody}
+          theirs={toBody(toDraft(conflict))}
+          label={(k) => (k === "rules" ? t("routing.rules_title") : k === "schedules" ? t("routing.schedules_title") : k)}
+          onReload={() => takeTheirs(conflict, true)}
+          onOverwrite={() => takeTheirs(conflict, false)}
+        />
+      )}
       {error && (
         <p className={f.error} role="alert">
           {error}

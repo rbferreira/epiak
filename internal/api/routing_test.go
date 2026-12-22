@@ -5,6 +5,7 @@ package api
 
 import (
 	"context"
+	"strconv"
 	"testing"
 )
 
@@ -20,6 +21,9 @@ func TestRoutingAPI(t *testing.T) {
 
 	r := a.do("GET", "/routing", nil)
 	e.expect(r, 200, "")
+	// Saves are based on the version read (#661).
+	num := func(v any) string { return strconv.FormatFloat(v.(float64), 'f', -1, 64) }
+	version := func() string { return num(a.do("GET", "/routing", nil).body["version"]) }
 	if len(r.body["rules"].([]any)) != 0 || len(r.body["schedules"].([]any)) != 0 || len(r.body["on_call"].([]any)) != 0 {
 		t.Errorf("a fresh server has routing: %v", r.body)
 	}
@@ -32,8 +36,14 @@ func TestRoutingAPI(t *testing.T) {
 			map[string]any{"channels": []string{"mail"}},
 		},
 	}
-	r = a.do("PUT", "/routing", body)
+	e.expect(a.do("PUT", "/routing", body), 428, "if_match_required")
+	first := version()
+	r = a.do("PUT", "/routing", body, "If-Match", first)
 	e.expect(r, 200, "")
+	if version() == first || num(r.body["version"]) != version() {
+		t.Errorf("the version did not follow the save: %v %v", first, r.body["version"])
+	}
+	e.expect(a.do("PUT", "/routing", body, "If-Match", first), 409, "version_conflict") // someone saved since
 	rules := r.body["rules"].([]any)
 	sched := r.body["schedules"].([]any)[0].(map[string]any)
 	if len(rules) != 2 || sched["starts_on"] == "" || len(r.body["on_call"].([]any)) != 1 {
@@ -49,10 +59,10 @@ func TestRoutingAPI(t *testing.T) {
 
 	// Refusals name the field and speak the caller's language.
 	bad := map[string]any{"rules": []any{map[string]any{"severities": []string{"urgent"}, "channels": []string{"tg"}}}}
-	r = a.do("PUT", "/routing", bad)
+	r = a.do("PUT", "/routing", bad, "If-Match", version())
 	e.expect(r, 400, "invalid_severity")
-	e.expect(a.do("PUT", "/routing", map[string]any{"rules": []any{map[string]any{"channels": []string{"nope"}}}}), 400, "unknown_channel")
-	e.expect(a.do("PUT", "/routing", map[string]any{"typo": 1}), 400, "")
+	e.expect(a.do("PUT", "/routing", map[string]any{"rules": []any{map[string]any{"channels": []string{"nope"}}}}, "If-Match", version()), 400, "unknown_channel")
+	e.expect(a.do("PUT", "/routing", map[string]any{"typo": 1}, "If-Match", version()), 400, "")
 	if still := a.do("GET", "/routing", nil); len(still.body["rules"].([]any)) != 2 {
 		t.Errorf("a refusal changed the rules: %v", still.body)
 	}
@@ -68,5 +78,5 @@ func TestRoutingAPI(t *testing.T) {
 	e.expect(viewer.do("PUT", "/routing", body), 403, "forbidden")
 
 	// Emptied again.
-	e.expect(a.do("PUT", "/routing", map[string]any{"rules": []any{}, "schedules": []any{}}), 200, "")
+	e.expect(a.do("PUT", "/routing", map[string]any{"rules": []any{}, "schedules": []any{}}, "If-Match", version()), 200, "")
 }

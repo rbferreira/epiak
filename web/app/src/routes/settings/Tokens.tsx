@@ -4,13 +4,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
 import { ApiError, del, get, post } from "../../api/client";
 import { CopyText } from "../../components/CopyText";
 import { Empty } from "../../components/Empty";
 import { SettingsFrame } from "../../components/SettingsFrame";
 import { LoadFailed } from "../../components/LoadFailed";
 import { formatTime, useTimeZone } from "../../components/Time";
+import { useGoBack } from "../../components/useGoBack";
 import { Confirm } from "../../forms/Confirm";
 import { Select, TextField } from "../../forms/fields";
 import { placeError } from "../../forms/useForm";
@@ -33,7 +33,6 @@ export default function Tokens() {
   const { t, i18n } = useTranslation();
   const tz = useTimeZone();
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const ids = { list: useId(), create: useId() };
   const list = useQuery({ queryKey: ["tokens"], queryFn: () => get<Token[]>("/tokens") });
   const [name, setName] = useState("");
@@ -47,11 +46,7 @@ export default function Tokens() {
   const revokingRef = useRef(false);
   const when = (iso: string | null) => (iso ? formatTime(iso, i18n.language, tz) : "—");
 
-  const cancel = () => {
-    const st = window.history.state as { idx?: number } | null;
-    if (typeof st?.idx === "number" && st.idx > 0) navigate(-1);
-    else navigate("/settings");
-  };
+  const cancel = useGoBack("/settings");
 
   const create = async (ev: FormEvent) => {
     ev.preventDefault();

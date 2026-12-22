@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, post } from "../api/client";
 import { fieldsOf, type Entry } from "../api/knowledge";
@@ -34,6 +34,16 @@ export function Rewrite({ entry }: { entry: Entry }) {
       void qc.invalidateQueries({ queryKey: ["knowledge"] });
     },
   });
+  // The proposal arriving takes the Ask button away, and leaving gives it back: the focus follows.
+  const askBtn = useRef<HTMLButtonElement>(null);
+  const acceptBtn = useRef<HTMLButtonElement>(null);
+  const hadProposal = useRef(false);
+  const has = proposal !== null;
+  useEffect(() => {
+    if (has && !hadProposal.current) acceptBtn.current?.focus();
+    if (!has && hadProposal.current) askBtn.current?.focus();
+    hadProposal.current = has;
+  }, [has]);
   const err = (ask.error ?? accept.error) as Error | null;
   const keys = fieldsOf[entry.type];
 
@@ -61,7 +71,7 @@ export function Rewrite({ entry }: { entry: Entry }) {
         <h2 id="rewrite">{t("rewrite.title")}</h2>
         {!proposal && (
           <div className={s.tools}>
-            <button type="button" className={s.secondary} onClick={() => ask.mutate()} disabled={ask.isPending}>
+            <button ref={askBtn} type="button" className={s.secondary} onClick={() => ask.mutate()} disabled={ask.isPending} aria-busy={ask.isPending}>
               {ask.isPending ? t("rewrite.waiting") : t("rewrite.ask")}
             </button>
           </div>
@@ -85,10 +95,10 @@ export function Rewrite({ entry }: { entry: Entry }) {
             {column(proposal.title, t("rewrite.proposal", { model: proposal.model }), proposal.body, proposal.fields)}
           </div>
           <div className={r.buttons}>
-            <button type="button" className={s.primary} onClick={() => accept.mutate(proposal)} disabled={accept.isPending}>
+            <button ref={acceptBtn} type="button" className={s.primary} onClick={() => accept.mutate(proposal)} disabled={accept.isPending} aria-busy={accept.isPending}>
               {t("rewrite.accept")}
             </button>
-            <button type="button" className={s.secondary} onClick={() => setProposal(null)}>
+            <button type="button" className={s.secondary} onClick={() => setProposal(null)} disabled={accept.isPending}>
               {t("rewrite.discard")}
             </button>
           </div>

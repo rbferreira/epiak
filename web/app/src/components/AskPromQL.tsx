@@ -25,8 +25,9 @@ export function AskPromQL({ onUse }: { onUse: (query: string) => void }) {
   const reviewed = review !== null && review.question === q ? review.request : null;
 
   const preview = useMutation({
-    mutationFn: () => post<{ request: ChatRequest }>("/ai/promql/preview", { question: q }),
-    onSuccess: (p) => setReview({ question: q, request: p.request }),
+    // The question is the variable: the answer belongs to what was asked, not to what the box says by then.
+    mutationFn: (asked: string) => post<{ request: ChatRequest }>("/ai/promql/preview", { question: asked }),
+    onSuccess: (p, asked) => setReview({ question: asked, request: p.request }),
   });
   const ask = useMutation({
     mutationFn: () => post<Suggestion>("/ai/promql", { question: review?.question ?? q }),
@@ -62,7 +63,7 @@ export function AskPromQL({ onUse }: { onUse: (query: string) => void }) {
         />
       </div>
       <div className={s.row}>
-        <button type="button" className={s.secondary} onClick={() => preview.mutate()} disabled={!q || preview.isPending}>
+        <button type="button" className={s.secondary} onClick={() => preview.mutate(q)} disabled={!q || preview.isPending}>
           {t("promql_ask.review")}
         </button>
       </div>

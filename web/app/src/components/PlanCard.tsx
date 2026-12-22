@@ -35,6 +35,18 @@ const SEARCH_THRESHOLD = 20;
 const NOTE_CLAMP_CHARS = 180;
 const NOTE_CLAMP_LINES = 3;
 
+type Made = { key: string | null; value: string }[];
+
+// The server gives what an item made (a token, say) once, to the first read after it. It is kept here,
+// outside the card, until the person says they copied it: a card that unmounts between two polls (they
+// opened another conversation) does not take the only copy along.
+const keptMadeByPlan = new Map<number, Record<number, Made>>();
+
+// forgetKeptMade is for tests: no secret is kept from the one before.
+export function forgetKeptMade(): void {
+  keptMadeByPlan.clear();
+}
+
 const ENDED: ReadonlySet<PlanState> = new Set(["done", "stopped", "interrupted", "declined", "expired"]);
 
 function stateMarkTone(plan: Plan): { tone: MarkTone; dot: boolean; key: string } {
@@ -82,20 +94,27 @@ export function PlanCard({ id, why, onSettled }: PlanCardProps) {
   const qc = useQueryClient();
   const baseId = useId();
 
-  // Keep one-time created secrets (`made`) while mounted so a subsequent refetch does not drop them.
-  const [keptMade, setKeptMade] = useState<Record<number, { key: string | null; value: string }[]>>({});
+  const [keptMade, setKeptMade] = useState<Record<number, Made>>(() => keptMadeByPlan.get(id) ?? {});
+  const copiedMade = (n: number) => {
+    const rest = Object.fromEntries(Object.entries(keptMadeByPlan.get(id) ?? {}).filter(([k]) => Number(k) !== n));
+    if (Object.keys(rest).length > 0) keptMadeByPlan.set(id, rest);
+    else keptMadeByPlan.delete(id);
+    setKeptMade(rest);
+  };
 
   const q = useQuery({
     queryKey: planQueryKey(id),
     queryFn: async () => {
       const pl = await getPlan(id);
-      const found: Record<number, { key: string | null; value: string }[]> = {};
+      const found: Record<number, Made> = {};
       for (const it of pl.items ?? []) {
         const entries = madeEntries(it.made);
         if (entries.length > 0) found[it.n] = entries;
       }
       if (Object.keys(found).length > 0) {
-        setKeptMade((prev) => ({ ...prev, ...found }));
+        const all = { ...(keptMadeByPlan.get(id) ?? {}), ...found };
+        keptMadeByPlan.set(id, all);
+        setKeptMade(all);
       }
       return pl;
     },
@@ -108,6 +127,7 @@ export function PlanCard({ id, why, onSettled }: PlanCardProps) {
   const [openItems, setOpenItems] = useState<Set<number>>(() => new Set());
   const [singleClosed, setSingleClosed] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const focusAfterRest = useRef<number | null>(null); // the first item the button shows: it takes the focus the button leaves
   const [filter, setFilter] = useState("");
 
   // Secret values never enter React state, query keys or logs: inputs stay uncontrolled and only
@@ -122,16 +142,30 @@ export function PlanCard({ id, why, onSettled }: PlanCardProps) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [conflictNote, setConflictNote] = useState<string | null>(null);
 
-  // Notify the conversation once when the plan settles from waiting or running.
+  // One live region for the whole card, always there: what the plan came to is said in it when it ends
+  // (the running block that held the progress is gone by then).
+  const [announcement, setAnnouncement] = useState("");
+  const cardRef = useRef<HTMLElement>(null);
+  const headRef = useRef<HTMLHeadingElement>(null);
+
+  // When the plan changes state: tell the conversation once if it settled, say how it ended, and keep
+  // the keyboard where it was: the button that was pressed is gone, and focus would fall to the page.
   const prevState = useRef<PlanState | undefined>(undefined);
   useEffect(() => {
     const cur = plan?.state;
-    if (cur && prevState.current && !ENDED.has(prevState.current) && ENDED.has(cur)) {
-      onSettled?.();
-      void qc.invalidateQueries({ queryKey: ["conversation"] });
+    const was = prevState.current;
+    if (plan && cur && was && cur !== was) {
+      if (!ENDED.has(was) && ENDED.has(cur)) {
+        onSettled?.();
+        void qc.invalidateQueries({ queryKey: ["conversation"] });
+        const failed = plan.items.filter((it) => it.state === "failed").length;
+        setAnnouncement([t(stateMarkTone(plan).key), failed > 0 ? t("plan.count.failed", { count: failed }) : ""].filter(Boolean).join(" · "));
+      }
+      const on = document.activeElement;
+      if (!on || on === document.body || cardRef.current?.contains(on)) headRef.current?.focus({ preventScroll: true });
     }
     prevState.current = cur;
-  }, [plan?.state, onSettled, qc]);
+  }, [plan, onSettled, qc, t]);
 
   // Running progress counts and throttled polite live region (at most every 10 items).
   const isRunning = plan?.state === "running";
@@ -145,7 +179,6 @@ export function PlanCard({ id, why, onSettled }: PlanCardProps) {
     return { completed, total: list.length, current };
   }, [plan]);
 
-  const [announcement, setAnnouncement] = useState("");
   const lastAnnounced = useRef(-1);
   useEffect(() => {
     if (!isRunning) {
@@ -161,6 +194,13 @@ export function PlanCard({ id, why, onSettled }: PlanCardProps) {
       setAnnouncement(t("plan.progress_announce", { done: completed, total }));
     }
   }, [isRunning, progress, t]);
+
+  useEffect(() => {
+    if (showAll && focusAfterRest.current !== null) {
+      document.getElementById(`${baseId}-chk-${focusAfterRest.current}`)?.focus();
+      focusAfterRest.current = null;
+    }
+  }, [showAll, baseId]);
 
   const split = useMemo(() => {
     const choosableItems = (plan?.items ?? []).filter((it) => it.chosen);
@@ -320,12 +360,18 @@ export function PlanCard({ id, why, onSettled }: PlanCardProps) {
         : t("plan.approve_count", { count: tickedCount });
 
   return (
-    <section className={s.card} aria-labelledby={`${baseId}-title`} data-state={plan.state} data-risk={plan.risk}>
+    <section ref={cardRef} className={s.card} aria-labelledby={`${baseId}-title`} data-state={plan.state} data-risk={plan.risk}>
+      <span className="visually-hidden" role="status" aria-live="polite">
+        {announcement}
+      </span>
       <header className={s.head}>
         <div className={s.titleBlock}>
-          <h3 id={`${baseId}-title`} className={s.title}>
-            {title.text}
-          </h3>
+          <div className={s.titleRow}>
+            <h3 id={`${baseId}-title`} ref={headRef} tabIndex={-1} className={s.title}>
+              {title.text}
+            </h3>
+            <Mark>{t("plan.risk." + plan.risk)}</Mark>
+          </div>
           {(!title.known || plan.risk === "alone") && (says ? <p className={s.says}>{says}</p> : !title.known && title.address && <code className={s.address}>{title.address}</code>)}
           {why && <p className={s.says}>{why(items.length)}</p>}
         </div>
@@ -408,7 +454,7 @@ export function PlanCard({ id, why, onSettled }: PlanCardProps) {
                               className={s.expandBtn}
                               aria-expanded={open}
                               aria-controls={detId}
-                              aria-label={[t(open ? "plan.hide_details" : "plan.show_details"), itemName(item, plan.items.length)].filter(Boolean).join(": ")}
+                              aria-label={itemName(item, plan.items.length) ? t(open ? "plan.hide_details_named" : "plan.show_details_named", { name: itemName(item, plan.items.length) }) : undefined}
                               onClick={() => toggleOpen(item.n)}
                             >
                               {t(open ? "plan.hide_details" : "plan.show_details")}
@@ -427,7 +473,14 @@ export function PlanCard({ id, why, onSettled }: PlanCardProps) {
               )}
               {hiddenCount > 0 && (
                 <div>
-                  <button type="button" className={s.quiet} onClick={() => setShowAll(true)}>
+                  <button
+                    type="button"
+                    className={s.quiet}
+                    onClick={() => {
+                      focusAfterRest.current = filteredChoosable[visibleChoosable.length]?.n ?? null;
+                      setShowAll(true);
+                    }}
+                  >
                     {t("plan.show_rest", { count: hiddenCount })}
                   </button>
                 </div>
@@ -503,12 +556,18 @@ export function PlanCard({ id, why, onSettled }: PlanCardProps) {
             </p>
           )}
 
+          {tickedCount === 0 && (
+            <p id={`${baseId}-tick`} className={s.quietLine}>
+              {t("plan.tick_one")}
+            </p>
+          )}
           <footer className={s.foot}>
             <div className={s.buttons}>
               <button
                 type="button"
                 className={plan.action.startsWith("DELETE ") ? s.danger : s.primary}
                 disabled={!canApprove}
+                aria-describedby={tickedCount === 0 ? `${baseId}-tick` : undefined}
                 aria-busy={deciding === "approve"}
                 onClick={() => void submitDecision(true)}
               >
@@ -548,12 +607,9 @@ export function PlanCard({ id, why, onSettled }: PlanCardProps) {
             aria-valuemax={progress.total}
             aria-label={t("plan.progress_label", { done: progress.completed, total: progress.total })}
           >
-            <div className={s.fill} style={{ width: `${progress.total > 0 ? Math.round((progress.completed / progress.total) * 100) : 0}%` }} />
+            <div className={s.fill} style={{ transform: `scaleX(${progress.total > 0 ? Math.round((progress.completed / progress.total) * 100) / 100 : 0})` }} />
           </div>
           {progress.current && <p className={s.currentName}>{t("plan.running_now", { name: progress.current.name || `#${progress.current.n}` })}</p>}
-          <span className="visually-hidden" role="status" aria-live="polite">
-            {announcement}
-          </span>
           {actionError && (
             <p className={s.error} role="alert">
               {actionError}
@@ -562,7 +618,14 @@ export function PlanCard({ id, why, onSettled }: PlanCardProps) {
         </div>
       )}
 
-      {ENDED.has(plan.state) && <EndedBody plan={plan} keptMade={keptMade} t={t} />}
+      <MadeBlocks plan={plan} kept={keptMade} onCopied={copiedMade} t={t} />
+      {ENDED.has(plan.state) && <EndedBody plan={plan} t={t} />}
+      {/* Stop works between items: asked during the last one, the plan ends done, and it says why. */}
+      {plan.state === "done" && stopSent && (
+        <p className={s.quietLine} role="status">
+          {t("plan.stop_too_late")}
+        </p>
+      )}
       {plan.undo && (
         <div className={s.buttons}>
           <button type="button" className={s.secondary} disabled={undoing} aria-busy={undoing} onClick={() => void requestUndo()}>
@@ -811,15 +874,32 @@ function ItemDetails({
   );
 }
 
-function EndedBody({
-  plan,
-  keptMade,
-  t,
-}: {
-  plan: Plan;
-  keptMade: Record<number, { key: string | null; value: string }[]>;
-  t: Translate;
-}) {
+// MadeBlocks shows what the items made, once, as soon as it is there (the plan may be running still).
+function MadeBlocks({ plan, kept, onCopied, t }: { plan: Plan; kept: Record<number, Made>; onCopied: (n: number) => void; t: Translate }) {
+  return (
+    <>
+      {plan.items
+        .filter((it) => (kept[it.n]?.length ?? 0) > 0)
+        .map((item) => (
+          <div key={`made-${item.n}`} className={s.madeBlock} role="status">
+            <p className={s.madeTitle}>{plan.items.length > 1 ? itemName(item, plan.items.length) : t("plan.made_title")}</p>
+            {(kept[item.n] ?? []).map((entry, idx) => (
+              <div key={entry.key ?? idx}>
+                {entry.key && <span className={s.fieldLabel}>{fieldName(entry.key, t).label}</span>}
+                <CopyText text={entry.value} />
+              </div>
+            ))}
+            <p className={s.quietLine}>{t("plan.made_once")}</p>
+            <button type="button" className={s.textBtn} onClick={() => onCopied(item.n)}>
+              {t("plan.made_copied")}
+            </button>
+          </div>
+        ))}
+    </>
+  );
+}
+
+function EndedBody({ plan, t }: { plan: Plan; t: Translate }) {
   if (plan.state === "declined") {
     const where = plan.decided_in === "telegram" || plan.decided_in === "interface" ? t("plan.where." + plan.decided_in) : "";
     const line = where
@@ -868,30 +948,10 @@ function EndedBody({
     counts.left > 0 ? t("plan.count.left", { count: counts.left }) : "",
   ].filter(Boolean);
 
-  // Collect one-time created secrets (`made`) from the items or keptMade.
-  const madeList: { item: PlanItem; entries: { key: string | null; value: string }[] }[] = [];
-  for (const it of plan.items) {
-    const entries = keptMade[it.n] ?? madeEntries(it.made);
-    if (entries.length > 0) madeList.push({ item: it, entries });
-  }
-
   return (
     <>
       {planReason && <p className={s.reasonLine}>{planReason}</p>}
       {attention.length > 0 && countParts.length > 0 && <p className={s.counts}>{countParts.join(" · ")}</p>}
-
-      {madeList.map(({ item, entries }) => (
-        <div key={`made-${item.n}`} className={s.madeBlock} role="status">
-          <p className={s.madeTitle}>{plan.items.length > 1 ? itemName(item, plan.items.length) : t("plan.made_title")}</p>
-          {entries.map((entry, idx) => (
-            <div key={entry.key ?? idx}>
-              {entry.key && <span className={s.fieldLabel}>{fieldName(entry.key, t).label}</span>}
-              <CopyText text={entry.value} />
-            </div>
-          ))}
-          <p className={s.quietLine}>{t("plan.made_once")}</p>
-        </div>
-      ))}
 
       {attention.length > 0 && (
         <ul className={s.attention}>

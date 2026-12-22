@@ -10,9 +10,11 @@ linters:
     - nolintlint
   settings:
     misspell:
-      # Tests hold sentences in Portuguese: "comando" is not a misspelt "commando".
+      # Tests hold sentences in Portuguese: "comando" is not a misspelt "commando", nor the "rela" of
+      # "relação" a misspelt "real".
       ignore-rules:
         - comando
+        - rela
     depguard:
       rules:
         # ADR-0004 and ADR-0010: only storage and query use the Prometheus library.

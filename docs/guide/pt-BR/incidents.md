@@ -51,18 +51,18 @@ A primeira linha de cada mensagem informa a gravidade, o problema e a quantidade
 
 **"Atuar"** interrompe os lembretes e mostra quem está atuando no incidente. Operadores e administradores usam isso no Epiak; no Telegram, só operadores e administradores que vincularam a conta do Telegram (veja Telegram abaixo) podem pressioná-lo, e o incidente e o log de auditoria registram o usuário do Epiak. Uma instalação atualizada de uma versão anterior continua deixando qualquer pessoa em um chat configurado pressionar, com o nome do Telegram, até um administrador ligar a chave. Em qualquer caso, um clique só reconhece um incidente cuja mensagem foi para aquele chat. A resolução ainda é notificada.
 
-**Um incidente de informação é visto, não assumido.** O que só informa (um contêiner recebeu uma imagem nova, há atualizações pendentes) não tem ninguém para atuar: o botão diz **"Ciente"**, na visão geral, na página do incidente e na notificação. Ao clicar, a linha passa a dizer "Ciente: …"; um minuto depois o aviso sai sozinho dos alertas ativos, da contagem e do painel, para todos, e a lista de incidentes continua mostrando o incidente como aberto, com quem ficou ciente. Ele não é encerrado: termina sozinho, como antes. As outras severidades mantêm "Atuar".
+**Um incidente de informação é visto, não atuado.** O que só informa (um contêiner recebeu uma imagem nova, há atualizações pendentes) não tem ninguém para atuar: o botão diz **"Ciente"**, na visão geral, na página do incidente e na notificação. Ao clicar, a linha passa a dizer "Ciente: …"; um minuto depois o aviso sai sozinho dos alertas ativos, da contagem e do painel, para todos, e a lista de incidentes continua mostrando o incidente como aberto, com quem ficou ciente. Ele não é encerrado: termina sozinho, como antes. As outras severidades mantêm "Atuar".
 
 ## Acompanhando a correção
 
-Quando alguém assume um incidente ("Estou atuando", na página, pelo Telegram ou pelo MCP), o Epiak
+Quando alguém atua em um incidente ("Estou atuando", na página, pelo Telegram ou pelo MCP), o Epiak
 acompanha se a correção se sustenta, sem IA e sem mandar nada para lugar nenhum. A condição vem da
 própria regra do incidente:
 
 - **a série de um limite** fica do lado da recuperação (o limite menos a margem, então 83% para um
   limite de disco de 85%) por 15 minutos;
-- **um check** (ou o ping de um host) passa N vezes seguidas, N cobrindo pelo menos 15 minutos e pelo
-  menos o "De volta por" do check, nunca menos de 3.
+- **uma checagem** (ou o ping de um host) fica N vezes seguidas sem falhar, N cobrindo pelo menos 15 minutos e pelo
+  menos o "Estável por" do check, nunca menos de 3.
 
 A página do incidente diz isso em palavras, com até onde chegou: "Ela se sustenta quando disco usado
 em nas1 fica abaixo de 83% por 15 min. Sustentou 9 de 15 min." Um operador pode mudar (outro valor,
@@ -82,7 +82,7 @@ sequência. O acompanhamento termina:
 - **expirou** depois de 24 horas sem se sustentar, ou foi **interrompido** por uma pessoa.
 
 **Um acompanhamento nunca fecha um incidente.** O incidente fecha pela própria regra, como antes (um
-check na primeira passagem ou depois do "De volta por", um limite depois da margem), em geral antes
+check na primeira passagem ou depois do "Estável por", um limite depois da margem), em geral antes
 de a correção se sustentar por 15 minutos; o acompanhamento continua depois. O que ele acrescenta é
 evidência: o "da última vez, isto resolveu" da base de conhecimento passa a dizer quanto a correção
 durou.
@@ -231,7 +231,7 @@ Uma mensagem que não pode ser entregue é tentada novamente, com atrasos cresce
 
 ## O próprio Epiak
 
-O Epiak informa quando inicia, quando é parado intencionalmente e quando inicia após uma parada sem encerramento limpo ("reiniciado inesperadamente"). O aviso de início diz quanto tempo o Epiak ficou fora: "Ficou 9s parado" ou, depois de uma queda, "Ficou fora cerca de 2m", contado a partir da última vez em que se sabia que ele estava rodando (ele anota isso a cada 30 segundos). Uma falha no backup automático ou no resumo abre um incidente Medium, assim como qualquer outro problema.
+O Epiak informa quando inicia, quando é parado intencionalmente e quando inicia após uma parada sem encerramento limpo ("reiniciado inesperadamente"). O aviso de início diz quanto tempo o Epiak ficou fora: "Ficou 9s parado" ou, depois de uma queda, "Ficou fora do ar por cerca de 2m", contado a partir da última vez em que se sabia que ele estava rodando (ele anota isso a cada 30 segundos). Uma falha no backup automático ou no resumo abre um incidente Medium, assim como qualquer outro problema.
 
 Depois de uma queda, o Epiak avisa uma vez só. Quando ele volta de uma parada que não foi limpa, de dois minutos ou mais fora, ou com a máquina onde ele roda tendo reiniciado nesse meio-tempo (por mais rápido que seja), tudo em volta também está ligando: por até dez minutos ele não abre alerta, e então uma mensagem diz o que voltou e o que não voltou. Reiniciar para trocar de versão, sem reiniciar a máquina, não espera.
 

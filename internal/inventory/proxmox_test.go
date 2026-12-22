@@ -6,6 +6,7 @@ package inventory
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -88,6 +89,28 @@ func TestSyncProxmoxCreatesHosts(t *testing.T) {
 	}
 	if host(t, s, "web").Version != w.Version {
 		t.Fatal("version moved without a change")
+	}
+}
+
+// The first read of a cluster creates its hosts without reading the whole dependency graph for
+// each: once, for the guests' dependency on their node (#498).
+func TestSyncProxmoxLoadsTheGraphOnce(t *testing.T) {
+	s := newStore(t)
+	addCluster(t, s, "lab")
+	members := []ProxmoxMember{pve1}
+	for i := range 20 {
+		members = append(members, ProxmoxMember{ID: fmt.Sprintf("lxc/%d", 200+i), Name: fmt.Sprintf("ct%d", i),
+			Address: fmt.Sprintf("192.0.2.%d", 100+i), Node: "node/pve1", Running: true})
+	}
+	before := depGraphLoads.Load()
+	if ch := syncLab(t, s, members...); len(ch.Added) != 21 {
+		t.Fatalf("added %v", ch.Added)
+	}
+	if n := depGraphLoads.Load() - before; n != 1 {
+		t.Errorf("the graph was loaded %d times for 21 hosts, want once", n)
+	}
+	if h := host(t, s, "ct7"); !slices.Equal(h.DependsOn, []string{"pve1"}) {
+		t.Errorf("ct7 depends on %v", h.DependsOn)
 	}
 }
 

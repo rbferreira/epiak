@@ -451,6 +451,19 @@ func TestContract(t *testing.T) {
 module's output) when you want to look at it yourself. The template's `TestContract` builds the module
 and runs the harness in one `go test`.
 
+**Where the harness and Epiak differ.** The harness is its own copy of Epiak's checks: it ships in
+the kit, a module of its own that a plugin's author imports, and Epiak's checks are internal to
+Epiak, so the harness cannot call them. The lists of limits (addresses,
+labels, identifiers, the size of `metrics`, the length of a setting's label) are the same and are
+tested against the same files. These differ, and a plugin can meet them:
+- A `parent` that is not in the answer fails the harness; Epiak only logs a warning and reads the
+  answer.
+- The harness pins the certificate of the one setting named `fingerprint`; Epiak pins every setting of
+  type `fingerprint`.
+- Redirects, the methods of `epiak.http` and what happens to the `Authorization` header are the
+  harness' own copies of Epiak's rules, and the check of an agent's turn repeats Epiak's parser. If
+  the two ever disagree, Epiak is right: the `Test` button of Settings › Plugins is the last check.
+
 **Install**: upload in **Settings › Plugins**, or copy to `<data-dir>/plugins/` and press *Rescan*.
 It is installed **switched off**. The administrator sees the name, the version, the hosts it will
 reach and the credentials it needs, fills in its settings, approves the hosts, presses **Test** and

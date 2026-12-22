@@ -26,5 +26,5 @@
 /* The highlighted option is a step of gray and a rule on its left, never a color. */
 .list li[data-active] { background: var(--panel); border-radius: var(--r-small); color: var(--strong); box-shadow: inset 3px 0 0 var(--strong); }
 @media (pointer: coarse) {
-  .list li { min-height: 44px; display: flex; align-items: center; }
+  .list li { min-height: var(--control-h); display: flex; align-items: center; }
 }

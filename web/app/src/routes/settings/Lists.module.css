@@ -165,6 +165,8 @@ a.name:focus-visible, a.objectLink:focus-visible { outline: 2px solid var(--stro
   cursor: pointer;
 }
 .menu a:hover, .menu a:focus-visible, .menu button:hover, .menu button:focus-visible { background: var(--panel); border-radius: var(--r-small); color: var(--strong); outline: none; }
+/* The step of gray alone is 1.1:1 on the menu: the item the keyboard is on also has the rule of the go-to list. */
+.menu a:focus-visible, .menu button:focus-visible { box-shadow: inset 2px 0 0 var(--strong); transition: none; }
 /* The highlight slides between the items (DESIGN.md §10); without it each item lights itself. */
 .menuMark { background: var(--panel); border-radius: var(--r-small); }
 .menu[data-glide] :is(a, button):is(:hover, :focus-visible) { background: none; }
@@ -208,6 +210,6 @@ a.name:focus-visible, a.objectLink:focus-visible { outline: 2px solid var(--stro
 
 /* Touch: targets of 44 px (DESIGN.md §8). */
 @media (pointer: coarse) {
-  .menuButton { width: 44px; height: 44px; }
+  .menuButton { width: var(--control-h); height: var(--control-h); }
   .counter { min-height: var(--row-h); }
 }

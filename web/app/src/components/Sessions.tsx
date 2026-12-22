@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, del, get, post } from "../api/client";
+import { LoadFailed } from "./LoadFailed";
 import { Mark } from "./Mark";
 import { dayTime, Since, useTimeZone } from "./Time";
 import { useNow } from "./useNow";
@@ -26,6 +27,7 @@ export function Sessions({ userId, name }: { userId?: number; name?: string }) {
   const list = useQuery({ queryKey: key, queryFn: () => get<SessionInfo[]>(base) });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(""); // what is being ended: a session's id, or "others"
+  const table = useRef<HTMLTableElement>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: key });
   const act = async (what: string, fn: () => Promise<unknown>) => {
     setError("");
@@ -33,6 +35,7 @@ export function Sessions({ userId, name }: { userId?: number; name?: string }) {
     try {
       await fn();
       await refresh();
+      table.current?.focus(); // the row that had the button is gone: the focus stays on the list
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t("common.network_error"));
     } finally {
@@ -48,10 +51,16 @@ export function Sessions({ userId, name }: { userId?: number; name?: string }) {
   };
   return (
     <div className={f.form}>
+      {list.isPending && (
+        <p role="status" data-motion="wait">
+          {t("common.loading")}
+        </p>
+      )}
+      <LoadFailed query={list} />
       {list.data && rows.length === 0 && <p className={c.empty}>{t("sessions.none")}</p>}
       {rows.length > 0 && (
         <div className={c.wrap}>
-          <table className={c.table} aria-label={name ? t("sessions.of", { name }) : t("sessions.title")}>
+          <table ref={table} tabIndex={-1} className={c.table} aria-label={name ? t("sessions.of", { name }) : t("sessions.title")}>
             <colgroup>
               <col />
               <col style={{ width: "9rem" }} />

@@ -14,6 +14,10 @@ describe("stamp", () => {
 });
 
 describe("dayTime", () => {
+  it("leaves no seconds behind in a language that does not separate the time with a colon", () => {
+    expect(dayTime("2026-12-03T07:37:59Z", "fi", "UTC", Date.parse("2026-12-10T00:00:00Z"))).not.toContain("59");
+  });
+
   const now = Date.parse("2026-12-03T08:16:00Z");
 
   it("omits seconds and the year within the same calendar year", () => {

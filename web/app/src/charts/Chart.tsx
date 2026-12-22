@@ -602,38 +602,40 @@ export function Chart({ title, queries, unit, periodS, actions, height = 140, on
           )}
         </div>
         {table && data && legend.length > 0 && (
-          <table className={s.table}>
-            <thead>
-              <tr>
-                <th scope="col">{t("chart.col_name")}</th>
-                <th scope="col">{atTime ?? t("chart.latest")}</th>
-                <th scope="col">{t("chart.min")}</th>
-                <th scope="col">{t("chart.max")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {legend.map((x, i) => {
-                const v = hover !== null ? (data.series[i]?.values[hover] ?? null) : x.now;
-                return (
-                  <tr key={x.label + i}>
-                    <th scope="row">
-                      <i className={x.reference ? s.ref : undefined} style={x.reference ? undefined : { borderColor: `var(${x.color})` }} aria-hidden="true" />
-                      {nameHref && !x.reference ? (
-                        <Link to={nameHref(x.label)} title={x.label}>
-                          {midTruncate(x.label, 24)}
-                        </Link>
-                      ) : (
-                        <span title={x.label}>{midTruncate(x.label, 24)}</span>
-                      )}
-                    </th>
-                    <td className={s.strong}>{fmt(v)}</td>
-                    <td>{x.reference ? "" : fmt(x.min)}</td>
-                    <td>{x.reference ? "" : fmt(x.max)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div className={s.legend} tabIndex={0} role="region" aria-label={t("chart.table_aria", { title })}>
+            <table className={s.table}>
+              <thead>
+                <tr>
+                  <th scope="col">{t("chart.col_name")}</th>
+                  <th scope="col">{atTime ?? t("chart.latest")}</th>
+                  <th scope="col">{t("chart.min")}</th>
+                  <th scope="col">{t("chart.max")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {legend.map((x, i) => {
+                  const v = hover !== null ? (data.series[i]?.values[hover] ?? null) : x.now;
+                  return (
+                    <tr key={x.label + i}>
+                      <th scope="row">
+                        <i className={x.reference ? s.ref : undefined} style={x.reference ? undefined : { borderColor: `var(${x.color})` }} aria-hidden="true" />
+                        {nameHref && !x.reference ? (
+                          <Link to={nameHref(x.label)} title={x.label}>
+                            {midTruncate(x.label, 24)}
+                          </Link>
+                        ) : (
+                          <span title={x.label}>{midTruncate(x.label, 24)}</span>
+                        )}
+                      </th>
+                      <td className={s.strong}>{fmt(v)}</td>
+                      <td>{x.reference ? "" : fmt(x.min)}</td>
+                      <td>{x.reference ? "" : fmt(x.max)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
       {spoken && (

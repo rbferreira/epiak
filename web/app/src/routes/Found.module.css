@@ -220,7 +220,7 @@ tbody + tbody .group th { border-top: 1px solid var(--line); }
 /* Touch: targets of 44 px (DESIGN.md §8). The controls take --control-h; the checkbox's label and the
    name grow their hit area without moving the layout. */
 @media (pointer: coarse) {
-  .pick { min-width: 44px; min-height: 44px; margin: -12px; }
+  .pick { min-width: var(--control-h); min-height: var(--control-h); margin: -12px; }
   .table input[type="checkbox"] { width: 20px; height: 20px; }
   .name { padding: 12px 0; margin: -12px 0; }
   .textButton { min-height: var(--control-h); }

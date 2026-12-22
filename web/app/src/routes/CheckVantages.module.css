@@ -50,5 +50,5 @@
 .rule label span { grid-column: 2; color: var(--muted); font-size: 13.5px; }
 
 @media (pointer: coarse) {
-  .option, .rule label { min-height: 44px; }
+  .option, .rule label { min-height: var(--control-h); }
 }

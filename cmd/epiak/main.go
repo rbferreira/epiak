@@ -456,6 +456,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		scheduler.SetStartOffset(cfg.demo.StartOffset) // every check has a state from the first seconds (spec 094)
 	}
 	scheduler.SetVantage(func(context.Context) []string { return current().VantageHosts })
+	scheduler.SetLandingStore(inv) // where checks land is kept across a restart (#649)
 	collector.OnResult = func(target string, ok bool, reason string, at time.Time) {
 		incidents.Report("target:"+target, !ok, reason, at)
 	}
@@ -1048,6 +1049,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	// Spec 044: the health report and the weekly check-up; both are off until an administrator
 	// switches them on in Settings.
 	healthStore := &healthreport.Store{DB: database, Clock: clk}
+	store.OnZoneChange = healthStore.RebaseTx // a new zone moves every slot: nothing shifts or doubles
 	healthReports := &healthreport.Service{Store: healthStore, Clock: clk, Log: log, AI: aiStore, Runner: aiRunner, Notify: notifier,
 		Builder: &healthreport.Builder{DB: database, Query: engine, Log: log,
 			OwnHost: func(ctx context.Context) (string, error) { return inv.OwnHost(ctx, agentproto.MachineID()) },
@@ -1073,6 +1075,9 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 				}
 				if _, err := agentsrv.PruneHistory(ctx, database, clk.Now().Add(-keep)); err != nil && ctx.Err() == nil {
 					log.Error("pruning agent history failed", "err", err)
+				}
+				if _, err := windows.PruneEnded(ctx, clk.Now().Add(-keep)); err != nil && ctx.Err() == nil {
+					log.Error("pruning ended maintenance windows failed", "err", err)
 				}
 			}
 			select {
@@ -1130,7 +1135,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	restAPI := &api.API{Server: srv, Auth: authn, Audit: auditLog, Settings: store, Certs: certs, TrustedProxies: cfg.trustedProxies,
 		Targets: targetStore, Collect: collector, Backups: backups, Clock: clk, Log: log,
 		DB: database, Inventory: inv, Windows: windows, Checks: scheduler, Engine: incidents, Channels: channels,
-		Notify: notifier, Renderer: renderer, Changed: mon.apply, Aliases: aliases, Thresholds: thresholdStore, Backtest: evaluator, Packages: pkgs, Query: engine, Forecasts: forecaster,
+		Notify: notifier, Renderer: renderer, Changed: mon.apply, Applying: &mon.mu, Aliases: aliases, Thresholds: thresholdStore, Backtest: evaluator, Packages: pkgs, Query: engine, Forecasts: forecaster,
 		Proxmox: clusters, ProxmoxReaders: readers, Coolify: coolStore, CoolifyReaders: coolReaders, Plugins: plugStore, PluginReaders: plugReaders,
 		Containers: ctrs, MachineID: agentproto.MachineID(), // spec 111: the host whose agent runs here is Epiak's own
 		PackageChanged: func(ctx context.Context, host string) {

@@ -98,6 +98,27 @@ export function runGate() {
   };
 }
 
+// reportCache keeps the rows already answered for one window: a tick of a checkbox asks only for
+// the objects not asked yet, and the window's end stays the time of its first request until `key`
+// (period, maintenance, time zone) changes, which also forgets the rows.
+export function reportCache() {
+  let key: string | null = null;
+  let span: [Date, Date] = [new Date(0), new Date(0)];
+  const rows = new Map<string, AvailabilityRow>();
+  return {
+    window(k: string, make: () => [Date, Date]): [Date, Date] {
+      if (k !== key) {
+        key = k;
+        span = make();
+        rows.clear();
+      }
+      return span;
+    },
+    get: (objectKey: string) => rows.get(objectKey),
+    set: (objectKey: string, row: AvailabilityRow) => void rows.set(objectKey, row),
+  };
+}
+
 // duration writes seconds as days, hours and minutes: "2 d 3 h", "45 min", "0 min".
 export function duration(s: number): string {
   const m = Math.round(s / 60);

@@ -19,6 +19,17 @@ export function targetOf(object: string): TargetInfo {
   return { kind: "other", name: null };
 }
 
+// webUrl is the address when it is an http or https one with a host, else null: a runbook's link
+// is only ever a link to the web (the server refuses the rest; this is the second line).
+export function webUrl(value: string | undefined): string | null {
+  try {
+    const u = new URL(value ?? "");
+    return (u.protocol === "http:" || u.protocol === "https:") && u.hostname !== "" ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export type SectionGroupKind = "direct" | "related" | "similar";
 
 export interface SectionGroup {

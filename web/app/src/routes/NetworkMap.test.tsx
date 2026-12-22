@@ -211,4 +211,61 @@ describe("NetworkMap hybrid screen", () => {
     fireEvent.keyDown(button, { key: "Enter" });
     expect(container.querySelector('a[href="/hosts/vm1"]')).toBeNull();
   });
+
+  it("keeps the way back: a collapsed branch of the radial map still has its pill to expand it", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+    await waitFor(() => expect(container.querySelector('a[href="/hosts/vm1"]')).not.toBeNull());
+    await user.click(screen.getByRole("radio", { name: "netmap.view_radial" }));
+    fireEvent.keyDown(container.querySelector('g[role="button"][aria-label="netmap.branch_collapse"]') as SVGGElement, { key: "Enter" });
+    expect(container.querySelector('g[role="button"][aria-label="netmap.branch_expand"]')).not.toBeNull();
+  });
+
+  it("does not pan on a mere hover after a press was released outside the canvas", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
+    const { container } = mount();
+    await waitFor(() => expect(container.querySelector('a[href="/hosts/vm1"]')).not.toBeNull());
+    const canvas = screen.getByRole("region", { name: "netmap.canvas" });
+    const before = canvas.querySelector("svg > g")?.getAttribute("transform");
+    fireEvent.pointerDown(canvas, { pointerId: 1, button: 0, buttons: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(canvas, { pointerId: 1, buttons: 1, clientX: 103, clientY: 100 });
+    // The button went up outside: no pointerup came. Hovering back must not drag the map.
+    fireEvent.pointerMove(canvas, { pointerId: 1, buttons: 0, clientX: 300, clientY: 250 });
+    expect(canvas.querySelector("svg > g")?.getAttribute("transform")).toBe(before);
+  });
+
+  it("keeps the selection when the minimap is clicked", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+    await waitFor(() => expect(container.querySelector('a[href="/hosts/vm1"]')).not.toBeNull());
+    await user.click(screen.getByRole("complementary", { name: "netmap.side_summary" }).querySelector("button[data-alert='critical']") as HTMLElement);
+    expect(screen.getByRole("complementary", { name: "netmap.details" })).toBeInTheDocument();
+    const mini = container.querySelector("svg[class*='miniBody']") as SVGElement;
+    expect(mini).not.toBeNull();
+    fireEvent.click(mini);
+    expect(screen.getByRole("complementary", { name: "netmap.details" })).toBeInTheDocument();
+  });
+
+  it("lists no alert the search hides, so a click on the list is never a dead button", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+    await waitFor(() => expect(container.querySelector('a[href="/hosts/vm1"]')).not.toBeNull());
+    const alerts = () => screen.getByRole("complementary", { name: "netmap.side_summary" }).querySelector("button[data-alert='critical']");
+    await user.type(screen.getByRole("searchbox"), "vm");
+    expect(alerts()).not.toBeNull();
+    await user.clear(screen.getByRole("searchbox"));
+    await user.type(screen.getByRole("searchbox"), "ucg");
+    expect(alerts()).toBeNull();
+  });
+
+  it("draws no branch pill while a search is on, since a filter shows every branch open", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+    await waitFor(() => expect(container.querySelector('a[href="/hosts/vm1"]')).not.toBeNull());
+    expect(container.querySelector('g[role="button"][aria-label="netmap.branch_collapse"]')).not.toBeNull();
+    await user.type(screen.getByRole("searchbox"), "vm");
+    expect(container.querySelector('a[href="/hosts/vm1"]')).not.toBeNull();
+    expect(container.querySelector('g[role="button"][aria-label="netmap.branch_collapse"]')).toBeNull();
+  });
 });

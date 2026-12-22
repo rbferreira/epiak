@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQuery } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { get } from "../api/client";
+import { LoadFailed } from "../components/LoadFailed";
 import f from "../routes/Form.module.css";
 import s from "./Forms.module.css";
 import { checkIdOf, optionText, pick, refPath, type Candidate } from "./depends";
@@ -71,6 +72,9 @@ export function DependsPicker({
 }) {
   const { t } = useTranslation();
   const listId = useId();
+  const noteId = useId();
+  const errorId = useId();
+  const box = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
   const term = typed.trim();
   const found = useQuery({
@@ -89,15 +93,27 @@ export function DependsPicker({
   return (
     <fieldset className={f.choices}>
       <legend className={f.legend}>{t("host.depends_on")}</legend>
-      <p className={f.hint}>{hint ?? t("depends.hint")}</p>
+      <p id={noteId} className={f.hint}>
+        {hint ?? t("depends.hint")}
+      </p>
       <div className={s.inline}>
         {value.map((ref) => (
-          <DependencyChip key={ref} reference={ref} onRemove={() => onChange(value.filter((x) => x !== ref))} />
+          <DependencyChip
+            key={ref}
+            reference={ref}
+            onRemove={() => {
+              onChange(value.filter((x) => x !== ref));
+              box.current?.focus(); // the chip that had the focus is gone: keep the place in the form
+            }}
+          />
         ))}
       </div>
       <div className={s.inline}>
         <input
+          ref={box}
           list={listId}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${noteId} ${errorId}` : noteId}
           value={typed}
           aria-label={t("depends.add")}
           placeholder={t("depends.add")}
@@ -118,8 +134,9 @@ export function DependsPicker({
           {t("hostform.depends_add_button")}
         </button>
       </div>
+      <LoadFailed query={found} />
       {error && (
-        <p className={s.fieldError} role="alert">
+        <p id={errorId} className={s.fieldError} role="alert">
           {error}
         </p>
       )}

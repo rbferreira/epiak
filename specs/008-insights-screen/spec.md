@@ -223,7 +223,8 @@ computed by hand over only the matching objects.
   the trend of both per bucket over the period.
 - **FR-007**: The Reliability tab MUST show the mean time between failures (opening to next opening
   on the same object, over objects with two or more incidents), the share of resolved incidents whose
-  object opened a new incident within 24 hours ("fix did not hold"), the share of notified incidents
+  object opened a new incident within 24 hours ("fix did not hold"; only recoveries that ended at
+  least 24 hours before the end of the period, or before now if that is earlier, are counted), the share of notified incidents
   someone took, and incidents per day.
 - **FR-008**: Time to take and share taken MUST count only incidents that were notified, and MUST be
   readable per severity.

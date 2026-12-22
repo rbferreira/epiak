@@ -180,6 +180,9 @@ func (r *reader) read(ctx context.Context) {
 		if h := r.m.hooks.Sync; h != nil {
 			var serr error
 			if hosts, serr = h(ctx, r.cfg.Name, &Snapshot{At: start, Objects: objs}); serr != nil {
+				if ctx.Err() != nil {
+					return // a stop cancelled it: not a failure to report
+				}
 				r.m.log.Error("plugin: keeping the inventory in step failed", "plugin", r.cfg.Name, "err", serr)
 				syncFailed = true
 			}

@@ -10,7 +10,9 @@ package sla
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/rbferreira/epiak/internal/absence"
@@ -78,6 +80,57 @@ func Compute(ctx context.Context, q Querier, d *db.DB, s Subject, from, to time.
 	if err != nil {
 		return r, err
 	}
+	r.tally(samples, includeMaintenance)
+	if err := away(ctx, d, s, from, to, nil, &r); err != nil {
+		return r, err
+	}
+	r.percent()
+	r.Incidents, err = incident.List(ctx, d, incident.Filter{State: "all", Object: s.Key, Since: from, Until: to, Limit: 1000})
+	return r, err
+}
+
+// ComputeMany is Compute for many hosts' own checks at once, as the health report needs them: one
+// query for all of them, and the absences of the period (what absence.List gives for it) read once
+// by the caller and shared. The figures are Compute's; the incidents and the list of absences are
+// left out. Every subject has a Host. The reports come in the order of the subjects.
+func ComputeMany(ctx context.Context, q Querier, d *db.DB, subjects []Subject, absences []absence.Absence, from, to time.Time) ([]Report, error) {
+	if !to.After(from) {
+		return nil, fmt.Errorf("sla: the period ends before it starts")
+	}
+	out := make([]Report, len(subjects))
+	if len(subjects) == 0 {
+		return out, nil
+	}
+	hosts, names := make([]string, len(subjects)), make([]string, len(subjects))
+	for i, s := range subjects {
+		hosts[i], names[i] = regexp.QuoteMeta(s.Host), regexp.QuoteMeta(s.Check)
+	}
+	expr := fmt.Sprintf(`sum by (host, check, state, maintenance) (sum_over_time(%s{host=~%s,check=~%s}[%ds]))`,
+		checks.MetricSeconds, query.Quote(strings.Join(hosts, "|")), query.Quote(strings.Join(names, "|")), int64(to.Sub(from).Seconds()))
+	samples, err := q.Vector(ctx, expr, to)
+	if err != nil {
+		return nil, err
+	}
+	type pair struct{ host, check string }
+	by := map[pair][]query.Sample{}
+	for _, smp := range samples {
+		p := pair{smp.Labels["host"], smp.Labels["check"]}
+		by[p] = append(by[p], smp)
+	}
+	for i, s := range subjects {
+		r := Report{From: from, To: to, EpiakHost: s.Own}
+		r.tally(by[pair{s.Host, s.Check}], false)
+		if err := away(ctx, d, s, from, to, &absences, &r); err != nil {
+			return nil, err
+		}
+		r.percent()
+		out[i] = r
+	}
+	return out, nil
+}
+
+// tally fills the times of a report from the samples of its check, by state and maintenance.
+func (r *Report) tally(samples []query.Sample, includeMaintenance bool) {
 	var upIn, downIn, upOut, downOut float64
 	for _, smp := range samples {
 		inMaint := smp.Labels["maintenance"] == "true"
@@ -93,27 +146,27 @@ func Compute(ctx context.Context, q Querier, d *db.DB, s Subject, from, to time.
 		}
 	}
 	observed := upIn + downIn + upOut + downOut
-	r.NoDataS = max(to.Sub(from).Seconds()-observed, 0)
+	r.NoDataS = max(r.To.Sub(r.From).Seconds()-observed, 0)
 	r.MaintenanceS = upIn + downIn
 	r.UpS, r.DownS = upOut, downOut
 	if includeMaintenance {
 		r.UpS, r.DownS = upOut+upIn, downOut+downIn
 	}
-	if err := away(ctx, d, s, from, to, &r); err != nil {
-		return r, err
-	}
+}
+
+// percent is the availability: time up over time observed; nil when nothing was observed.
+func (r *Report) percent() {
 	if total := r.UpS + r.DownS; total > 0 {
 		p := r.UpS / total * 100
 		r.Percent = &p
 	}
-	r.Incidents, err = incident.List(ctx, d, incident.Filter{State: "all", Object: s.Key, Since: from, Until: to, Limit: 1000})
-	return r, err
 }
 
 // away fills what the report says of the times Epiak was away: from when the check existed, each
 // absence's part of the period is not measured, or, on Epiak's own host when the stop was not
-// clean, down. Nothing else is inferred.
-func away(ctx context.Context, d *db.DB, s Subject, from, to time.Time, r *Report) error {
+// clean, down. Nothing else is inferred. shared is the absences of (from, to) already read, or nil
+// to read them here; with r.Absences nil, the list of them is not made.
+func away(ctx context.Context, d *db.DB, s Subject, from, to time.Time, shared *[]absence.Absence, r *Report) error {
 	since := from
 	if created, ok := checkCreated(ctx, d, s); ok && created.After(since) {
 		since = created
@@ -121,9 +174,14 @@ func away(ctx context.Context, d *db.DB, s Subject, from, to time.Time, r *Repor
 	if !to.After(since) {
 		return nil
 	}
-	all, err := absence.List(ctx, d, since, to, 100_000)
-	if err != nil {
-		return err
+	var all []absence.Absence
+	if shared != nil {
+		all = *shared // a few that end before since are in it: they count for nothing below
+	} else {
+		var err error
+		if all, err = absence.List(ctx, d, since, to, 100_000); err != nil {
+			return err
+		}
 	}
 	slices.SortFunc(all, func(a, b absence.Absence) int { return a.Start.Compare(b.Start) })
 	covered := since // what is counted already, should two absences overlap
@@ -147,7 +205,7 @@ func away(ctx context.Context, d *db.DB, s Subject, from, to time.Time, r *Repor
 			covered = end
 		}
 	}
-	for i := len(all) - 1; i >= 0 && len(r.Absences) < MaxAbsences; i-- {
+	for i := len(all) - 1; r.Absences != nil && i >= 0 && len(r.Absences) < MaxAbsences; i-- {
 		a := all[i]
 		r.Absences = append(r.Absences, Absence{Absence: a, Down: ownDown(s, a)})
 	}

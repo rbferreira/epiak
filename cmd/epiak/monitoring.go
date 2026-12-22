@@ -7,6 +7,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/url"
+	"strconv"
 	"sync"
 	"time"
 
@@ -32,6 +34,7 @@ import (
 const (
 	keyBackup  = "epiak:backup"
 	keyRollups = "epiak:rollups"
+	keyClock   = "epiak:clock" // the clock is behind the newest stored sample: every new one is refused (#682)
 )
 
 func channelKey(name string) string { return "epiak:channel/" + name }
@@ -118,7 +121,8 @@ func (m *monitoring) nodes(ctx context.Context, vantage []string) ([]inventory.N
 	}
 	nodes = append(nodes,
 		inventory.Node{Key: keyBackup, Name: "Epiak", Severity: inventory.Medium},
-		inventory.Node{Key: keyRollups, Name: "Epiak", Severity: inventory.Medium})
+		inventory.Node{Key: keyRollups, Name: "Epiak", Severity: inventory.Medium},
+		inventory.Node{Key: keyClock, Name: "Epiak", Severity: inventory.High}) // no metric is stored: no limit can fire
 	chans, err := m.channels.List(ctx)
 	if err != nil {
 		return nil, err
@@ -126,6 +130,9 @@ func (m *monitoring) nodes(ctx context.Context, vantage []string) ([]inventory.N
 	for _, c := range chans {
 		nodes = append(nodes, inventory.Node{Key: channelKey(c.Name), Name: "Epiak", Severity: inventory.Medium})
 	}
+	// A reader reads through the address its URL names: its object depends on the host of that
+	// address by the landing rule below, so that host's restart window covers it too (#650).
+	landed := map[string]string{}
 	if m.clusters != nil {
 		// A cluster's reader: down when the API stops answering, the parent of the members whose
 		// state comes from it (spec 005, data-model.md).
@@ -139,6 +146,9 @@ func (m *monitoring) nodes(ctx context.Context, vantage []string) ([]inventory.N
 				nodes = append(nodes, inventory.Node{Key: proxmox.Key(c.Name), Name: c.Name, Severity: inventory.High,
 					ConfirmS: inventory.DefaultConfirmS, Flapping: true, Reminders: true, Probe: true})
 				release[proxmox.Key(c.Name)] = 2 * c.IntervalS
+				if u, err := url.Parse(c.URL); err == nil {
+					landed[proxmox.Key(c.Name)] = u.Hostname()
+				}
 			}
 		}
 		releaseAfterReads(nodes, release)
@@ -155,6 +165,9 @@ func (m *monitoring) nodes(ctx context.Context, vantage []string) ([]inventory.N
 				nodes = append(nodes, inventory.Node{Key: coolify.Key(c.Name), Name: c.Name, Severity: inventory.High,
 					ConfirmS: inventory.DefaultConfirmS, Flapping: true, Reminders: true, Probe: true})
 				release[coolify.Key(c.Name)] = 2 * c.IntervalS
+				if u, err := url.Parse(c.URL); err == nil {
+					landed[coolify.Key(c.Name)] = u.Hostname()
+				}
 			}
 		}
 		releaseAfterReads(nodes, release)
@@ -192,20 +205,20 @@ func (m *monitoring) nodes(ctx context.Context, vantage []string) ([]inventory.N
 	// After the readers are in, so a failing cluster or instance is held under the path as well
 	// (spec 038): their APIs are reached over it.
 	nodes = inventory.WithVantage(nodes, vantage)
-	// Last: a check that lands on another host's address depends on that host too, unless that would
-	// make a cycle with what is in by now (spec 116, FR-030).
+	// Last: a check that lands on another host's address depends on that host too, and so does a
+	// reader on the host its URL names, unless that would make a cycle with what is in by now
+	// (spec 116, FR-030).
 	if m.landings != nil {
-		if ls := m.landings(); len(ls) > 0 {
-			hosts, err := m.inv.ListHosts(ctx)
-			if err != nil {
-				return nil, err
-			}
-			byKey := make(map[string]string, len(ls))
-			for id, ip := range ls {
-				byKey[fmt.Sprintf("check:%d", id)] = ip
-			}
-			nodes, _ = inventory.WithLandings(nodes, byKey, inventory.HostAddresses(hosts))
+		for id, ip := range m.landings() {
+			landed[fmt.Sprintf("check:%d", id)] = ip
 		}
+	}
+	if len(landed) > 0 {
+		hosts, err := m.inv.ListHosts(ctx)
+		if err != nil {
+			return nil, err
+		}
+		nodes, _ = inventory.WithLandings(nodes, landed, inventory.HostAddresses(hosts))
 	}
 	return nodes, nil
 }
@@ -260,7 +273,8 @@ func (m *monitoring) runApplies(ctx context.Context) {
 }
 
 // watch reports Epiak's own problems every minute: a failing automatic backup, failing rollups
-// (FR-030). Failing channels report themselves through the notifier.
+// (FR-030), a clock so far behind the stored samples that new ones are refused (#682). Failing
+// channels report themselves through the notifier.
 func watch(ctx context.Context, clk clock.Clock, engine *incident.Engine, backups *backup.Service, off *offsite.Store, series *tsstore.Store) {
 	t := clk.NewTicker(time.Minute)
 	defer t.Stop()
@@ -277,6 +291,8 @@ func watch(ctx context.Context, clk clock.Clock, engine *incident.Engine, backup
 			failing, reason := rollupsFailure(rs)
 			engine.Report(keyRollups, failing, reason, now)
 		}
+		behind := series.ClockBehind()
+		engine.Report(keyClock, behind > 0, i18n.Coded("clock_behind", strconv.Itoa(int(behind.Seconds()))), now)
 		select {
 		case <-ctx.Done():
 			return

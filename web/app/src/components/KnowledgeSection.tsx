@@ -3,7 +3,7 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { del, getText, post } from "../api/client";
@@ -11,8 +11,9 @@ import { gist, toInput, useRetrieval, type Entry, type EntryInput, type Retrieve
 import { can, useMe } from "../api/session";
 import { Empty } from "./Empty";
 import { EntryForm } from "./EntryForm";
+import { LoadFailed } from "./LoadFailed";
 import { Mark } from "./Mark";
-import { organizeRetrieval, targetOf, type SectionGroup } from "./knowledgeSectionModel";
+import { organizeRetrieval, targetOf, webUrl, type SectionGroup } from "./knowledgeSectionModel";
 import { kindTone } from "../routes/knowledgeModel";
 import s from "./Knowledge.module.css";
 
@@ -44,6 +45,15 @@ export function KnowledgeSection({ object, incident, offered }: Props) {
   const [notice, setNotice] = useState("");
   const [manual, setManual] = useState<string | null>(null);
   const done = () => void qc.invalidateQueries({ queryKey: ["knowledge"] });
+  // The form opening takes the focus from Add; closing gives it back.
+  const addBtn = useRef<HTMLButtonElement>(null);
+  const formBox = useRef<HTMLDivElement>(null);
+  const wasAdding = useRef(false);
+  useEffect(() => {
+    if (adding && !wasAdding.current) formBox.current?.querySelector<HTMLElement>("select, input, textarea")?.focus();
+    if (!adding && wasAdding.current) addBtn.current?.focus();
+    wasAdding.current = adding;
+  }, [adding]);
 
   const create = useMutation({
     mutationFn: (input: EntryInput) => post<Entry>("/knowledge", input),
@@ -99,7 +109,7 @@ export function KnowledgeSection({ object, incident, offered }: Props) {
             {t("knowledge.copy_context")}
           </button>
           {operator && !adding && (
-            <button type="button" className={s.secondary} onClick={() => setAdding(true)}>
+            <button ref={addBtn} type="button" className={s.secondary} onClick={() => setAdding(true)}>
               {t("knowledge.add")}
             </button>
           )}
@@ -137,8 +147,8 @@ export function KnowledgeSection({ object, incident, offered }: Props) {
           <Mark tone={kindTone("runbook")} data-kind="runbook">
             {t("knowledge.kind_short.runbook")}
           </Mark>
-          {runbook.fields.url ? (
-            <a href={runbook.fields.url} target="_blank" rel="noreferrer noopener">
+          {webUrl(runbook.fields.url) ? (
+            <a href={webUrl(runbook.fields.url) ?? undefined} target="_blank" rel="noreferrer noopener">
               {runbook.title}
             </a>
           ) : (
@@ -147,6 +157,7 @@ export function KnowledgeSection({ object, incident, offered }: Props) {
         </p>
       )}
       {adding && (
+        <div ref={formBox}>
         <EntryForm
           initial={{ type: "note", title: "", body: "", fields: {}, subjects: offered.slice(0, 1), incidents: incident ? [incident] : [] }}
           offered={offered}
@@ -157,13 +168,16 @@ export function KnowledgeSection({ object, incident, offered }: Props) {
           onSubmit={(input) => create.mutate(input)}
           onCancel={() => setAdding(false)}
         />
+        </div>
       )}
       {q.isPending ? (
         <p className={s.calm} role="status" data-motion="wait">
           {t("common.loading")}
         </p>
-      ) : !r || r.entries.length === 0 ? (
-        !r?.draft && <Empty inPanel>{t("knowledge.none")}</Empty>
+      ) : !r ? (
+        <LoadFailed query={q} />
+      ) : r.entries.length === 0 ? (
+        !r.draft && <Empty inPanel>{t("knowledge.none")}</Empty>
       ) : (
         groups.map((group) => (
           <div key={group.key} className={s.secGroup}>

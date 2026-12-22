@@ -357,3 +357,24 @@ func TestOldClosingTemplatesRead(t *testing.T) {
 		}
 	}
 }
+
+// #682: a clock so far behind the stored data that new samples are refused is Epiak's own incident,
+// said in both languages: what is behind, by how much, and what comes back.
+func TestClockBehindIsSaid(t *testing.T) {
+	r := renderer(t, "")
+	at := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	s := incident.Snapshot{Root: "epiak:clock", RootName: "Epiak", Severity: inventory.High, Reason: "@clock_behind|10800", OpenedAt: at, ResolvedAt: &at}
+	for lang, want := range map[string][3]string{
+		"en": {"The clock of the machine Epiak runs on is behind the newest stored data",
+			"3 h behind · Epiak stores new measurements again only once the clock reaches the time of the last one stored",
+			"The clock of the machine Epiak runs on reached the time of the last stored measurement, and Epiak stores new measurements again"},
+		"pt-BR": {"O relógio da máquina onde o Epiak roda está atrasado em relação aos dados já gravados",
+			"3 h de atraso · o Epiak só volta a gravar medições novas quando o relógio chegar à hora da última medição gravada",
+			"O relógio da máquina onde o Epiak roda chegou à hora da última medição gravada, e o Epiak voltou a gravar medições novas"},
+	} {
+		what, _ := r.Closing(lang, s)
+		if got := [3]string{r.Situation(lang, s), r.Reason(lang, s.Reason), what}; got != want {
+			t.Errorf("%s:\n got %q\nwant %q", lang, got, want)
+		}
+	}
+}

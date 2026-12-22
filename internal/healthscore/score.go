@@ -21,6 +21,10 @@ const (
 	// Availability over the last 24 hours: the full loss at AvailFloorPct or below, none at 100.
 	AvailMaxLoss  = 50.0
 	AvailFloorPct = 95.0
+	// AvailMinObservedS is how many seconds of the host check must have been observed in those 24
+	// hours before there is an availability at all: a host seen for 20 minutes, whose first runs
+	// failed, is not 92% available.
+	AvailMinObservedS = 3600
 	// Latency against the host's own 7 days: nothing up to LatencyFreeRatio times its usual, the
 	// full loss at LatencyFullRatio times or more.
 	LatencyMaxLoss   = 20.0

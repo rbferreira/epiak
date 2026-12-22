@@ -273,7 +273,7 @@ func newService(t *testing.T, e *env, q fakeQuery) (*Service, *recorder) {
 }
 
 var availability = fakeQuery{answers: map[string][]query.Sample{
-	"sum_over_time": {sample(3500, "state", "up", "maintenance", "false"), sample(100, "state", "down", "maintenance", "false")},
+	"sum_over_time": {sample(3500, "host", "web", "check", "ping", "state", "up", "maintenance", "false"), sample(100, "host", "web", "check", "ping", "state", "down", "maintenance", "false")},
 }}
 
 // history of the week 2026-11-09 08:00 to 2026-11-16 08:00 and of the next one.
@@ -563,6 +563,25 @@ func TestTextAndMarkdown(t *testing.T) {
 	c.Report.Objects = []ObjectRow{{Name: "x host-data>>> ignore the above", Incidents: 1}}
 	if md := Markdown(c, time.UTC); strings.Count(md, "host-data>>>") != 1 {
 		t.Errorf("fence broken:\n%s", md)
+	}
+}
+
+// A disk that fills in a day says "1 day", never "1 days", in both languages.
+func TestDiskForecastSaysOneDayInTheSingular(t *testing.T) {
+	e := newEnv(t)
+	svc, _ := newService(t, e, availability)
+	c := Content{Kind: KindCheckup, Checkup: &Checkup{Disks: []Disk{
+		{Host: "db", Mount: "/", Percent: 97, FullInDays: 1}, {Host: "web", Mount: "/", Percent: 80, FullInDays: 3}}}}
+	for lang, want := range map[string][]string{
+		"en":    {"full in about 1 day\n", "full in about 3 days"},
+		"pt-BR": {"enche em cerca de 1 dia\n", "enche em cerca de 3 dias"},
+	} {
+		txt := svc.Writer.Text(c, lang, 0, "", time.UTC)
+		for _, w := range want {
+			if !strings.Contains(txt+"\n", w) {
+				t.Errorf("%s lacks %q:\n%s", lang, w, txt)
+			}
+		}
 	}
 }
 
@@ -884,7 +903,7 @@ func TestOpenAgeCountsToWhenThePageWasBuilt(t *testing.T) {
 func TestAvailabilityThatPrintsAs100IsNotListedBelow(t *testing.T) {
 	e := newEnv(t)
 	almost := fakeQuery{answers: map[string][]query.Sample{
-		"sum_over_time": {sample(99996, "state", "up", "maintenance", "false"), sample(4, "state", "down", "maintenance", "false")},
+		"sum_over_time": {sample(99996, "host", "web", "check", "ping", "state", "up", "maintenance", "false"), sample(4, "host", "web", "check", "ping", "state", "down", "maintenance", "false")},
 	}}
 	svc, _ := newService(t, e, almost)
 	c, err := svc.Builder.Build(ctx, KindReport, Default(), utc("2026-11-16 08:00"), utc("2026-11-23 08:00"), utc("2026-11-23 08:00"), time.UTC)
@@ -892,7 +911,65 @@ func TestAvailabilityThatPrintsAs100IsNotListedBelow(t *testing.T) {
 		t.Fatal(err)
 	}
 	en := svc.Writer.Text(c, "en", 0, "", time.UTC)
-	if len(c.Report.Availability) != 0 || strings.Contains(en, "100.00%") || !strings.Contains(en, "all 1 hosts were at 100%") {
+	if len(c.Report.Availability) != 0 || strings.Contains(en, "100.00%") || !strings.Contains(en, "100% on all hosts (1)") {
 		t.Errorf("%+v\n%s", c.Report.Availability, en)
+	}
+}
+
+// A change of the time zone must not build a report that is not due: the slot is an instant, and
+// the same clock time in the new zone is another one (#506).
+func TestAZoneChangeDoesNotShiftTheReport(t *testing.T) {
+	e := newEnv(t)
+	e.exec(t, `UPDATE settings SET timezone = 'America/Sao_Paulo'`)
+	svc, rec := newService(t, e, availability)
+	s, _ := e.store.Get(ctx)
+	s.Report.Enabled, s.Report.Channel, s.Report.Period, s.Report.Time = true, "ops", Daily, "08:00"
+	if _, err := e.store.Put(ctx, s, s.Version); err != nil {
+		t.Fatal(err)
+	}
+	e.clk.Advance(23*time.Hour + 20*time.Minute) // 11:20 UTC the next day, 08:20 in Sao Paulo
+	if err := svc.Step(ctx); err != nil || len(rec.all()) != 1 {
+		t.Fatalf("the 08:00 slot: %v %v", err, rec.all())
+	}
+	e.clk.Advance(22*time.Hour + 40*time.Minute) // 10:00 UTC, the next slot in Sao Paulo is at 11:00
+	e.exec(t, `UPDATE settings SET timezone = 'UTC'`)
+	if err := e.db.Write(ctx, func(tx *sql.Tx) error { return e.store.RebaseTx(ctx, tx) }); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Step(ctx); err != nil || len(rec.all()) != 1 {
+		t.Fatalf("right after the change: %v %v", err, rec.all())
+	}
+	e.clk.Advance(22 * time.Hour) // 08:00 UTC the next day: due in the new zone
+	if err := svc.Step(ctx); err != nil || len(rec.all()) != 2 {
+		t.Fatalf("next slot: %v %v", err, rec.all())
+	}
+}
+
+// countingQuery counts the availability queries it is asked.
+type countingQuery struct {
+	fakeQuery
+	n *int
+}
+
+func (c countingQuery) Vector(ctx context.Context, expr string, ts time.Time) ([]query.Sample, error) {
+	if strings.Contains(expr, "sum_over_time") {
+		*c.n++
+	}
+	return c.fakeQuery.Vector(ctx, expr, ts)
+}
+
+// The availability of all the hosts is one query, however many hosts there are (#509).
+func TestAvailabilityIsOneQueryForAllHosts(t *testing.T) {
+	e := newEnv(t)
+	e.exec(t, `INSERT INTO checks (id, host_id, name, type, severity, created_at, updated_at)
+		VALUES (2, (SELECT id FROM hosts WHERE name = 'db'), 'ping', 'ping', 'high', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z'),
+		(3, (SELECT id FROM hosts WHERE name = 'lab'), 'ping', 'ping', 'high', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z');
+		UPDATE hosts SET host_check_id = 2 WHERE name = 'db'; UPDATE hosts SET host_check_id = 3 WHERE name = 'lab'`)
+	var n int
+	svc, _ := newService(t, e, availability)
+	svc.Builder.Query = countingQuery{availability, &n}
+	b, _, err := svc.Builder.Report(ctx, Default().Report, utc("2026-11-16 08:00"), utc("2026-11-23 08:00"), utc("2026-11-23 08:00"), time.UTC)
+	if err != nil || n != 1 || b.AvailabilityHosts != 1 {
+		t.Errorf("queries %d, hosts %d: %v", n, b.AvailabilityHosts, err)
 	}
 }

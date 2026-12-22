@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, get, post, setCsrf } from "../api/client";
 import { Link } from "react-router";
 import { meKey, useMe } from "../api/session";
 import { Confirm } from "../forms/Confirm";
 import { CopyButton, CopyText } from "./CopyText";
+import { LoadFailed } from "./LoadFailed";
 import { Mark } from "./Mark";
 import { QRCode } from "./QRCode";
 import { formatTime, useTimeZone } from "./Time";
@@ -42,6 +43,7 @@ export function SetUp({ onDone, secondary = false }: { onDone: () => void; secon
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const codeId = useId();
   const start = async () => {
     setError("");
     setBusy(true);
@@ -105,12 +107,23 @@ export function SetUp({ onDone, secondary = false }: { onDone: () => void; secon
           <p className={s.small}>{t("twofactor.server_time", { time: formatTime(setup.server_time, i18n.language, tz) })}</p>
         </li>
         <li>
-          <label htmlFor="twofactor-code">{t("twofactor.confirm_code")}</label>
-          <input id="twofactor-code" name="code" className={s.code} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} required />
+          <label htmlFor={codeId}>{t("twofactor.confirm_code")}</label>
+          <input
+            id={codeId}
+            name="code"
+            className={s.code}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9 ]{6,7}"
+            maxLength={7}
+            required
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? codeId + "-error" : undefined}
+          />
         </li>
       </ol>
       {error && (
-        <p className={f.error} role="alert">
+        <p id={codeId + "-error"} className={f.error} role="alert">
           {error}
         </p>
       )}
@@ -184,7 +197,15 @@ export function TwoFactorSection() {
     }
   };
   const d = st.data;
-  if (!d) return null;
+  if (!d) {
+    return st.isPending ? (
+      <p role="status" data-motion="wait">
+        {t("common.loading")}
+      </p>
+    ) : (
+      <LoadFailed query={st} />
+    );
+  }
   if (fresh) {
     return (
       <RecoveryCodes
@@ -271,12 +292,13 @@ export function TwoFactorSection() {
         action={t("twofactor.turn_off")}
         danger
         busy={busy}
+        error={turningOff && error ? error : null}
         onCancel={() => setTurningOff(false)}
         onConfirm={() =>
           void act(async () => {
-            setTurningOff(false);
             const a = await post<{ csrf_token: string }>("/me/two-factor/disable");
             setCsrf(a.csrf_token);
+            setTurningOff(false); // closed once it worked: while it runs the dialog shows busy, and a failure shows in it
             await refresh();
           })
         }

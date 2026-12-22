@@ -15,7 +15,10 @@ const inside = (to: string | undefined): to is string => !!to && to.startsWith("
 
 const lines = (text: string) => text.split("\n").length;
 
+// Deciding is the one decision in flight or last answered: its error is said on the card it is
+// about (`seq`), and while one is in flight no card takes another.
 export interface Deciding {
+  seq: number | null;
   pending: boolean;
   error: string | null;
 }
@@ -252,7 +255,7 @@ function Proposal({
       {p.state !== "refused" && <p className={s.quietLine}>{t("agent.proposal_note." + p.state)}</p>}
       {canDecide(p, canRun) && (
         <div className={s.buttons}>
-          <button type="button" className={s.secondary} disabled={deciding.pending} aria-busy={deciding.pending} onClick={() => onDecide(seq, "approve")}>
+          <button type="button" className={s.secondary} disabled={deciding.pending} aria-busy={deciding.pending && deciding.seq === seq} onClick={() => onDecide(seq, "approve")}>
             {t("agent.approve")}
           </button>
           <button type="button" className={s.secondary} disabled={deciding.pending} onClick={() => onDecide(seq, "reject")}>
@@ -261,7 +264,7 @@ function Proposal({
         </div>
       )}
       {p.state === "waiting" && !canRun && <p className={s.quietLine}>{t("agent.only_operator")}</p>}
-      {deciding.error && (
+      {deciding.error && deciding.seq === seq && (
         <p className={s.error} role="alert">
           {deciding.error}
         </p>
@@ -318,7 +321,7 @@ function Change({
       <p className={s.quietLine}>{"text" in note ? note.text : t(note.key)}</p>
       {canDecideChange(b, canRun) && (
         <div className={s.buttons}>
-          <button type="button" className={s.secondary} disabled={deciding.pending} aria-busy={deciding.pending} onClick={() => onDecide(seq, "approve")}>
+          <button type="button" className={s.secondary} disabled={deciding.pending} aria-busy={deciding.pending && deciding.seq === seq} onClick={() => onDecide(seq, "approve")}>
             {t("agent.approve")}
           </button>
           <button type="button" className={s.secondary} disabled={deciding.pending} onClick={() => onDecide(seq, "reject")}>
@@ -327,7 +330,7 @@ function Change({
         </div>
       )}
       {state === "waiting" && !canRun && <p className={s.quietLine}>{t("agent.only_operator")}</p>}
-      {deciding.error && (
+      {deciding.error && deciding.seq === seq && (
         <p className={s.error} role="alert">
           {deciding.error}
         </p>

@@ -157,7 +157,7 @@ export function LearningNights({ data, isPending, isError, error, onRetry }: Lea
                     </div>
                     {night.why && (
                       <span className={s.nightWhy}>
-                        {t("learning.night_why." + night.why, { defaultValue: t("learning.night_why.model_failed") })}
+                        {t("learning.night_why." + night.why, { defaultValue: t("learning.night_why.unknown") })}
                       </span>
                     )}
                   </td>

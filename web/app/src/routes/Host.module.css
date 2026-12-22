@@ -7,7 +7,7 @@
 .mono { font-family: var(--mono); }
 .labels { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .muted { color: var(--muted); margin: 0; }
-.error { color: var(--danger); margin: 0; }
+.error { color: color-mix(in srgb, var(--crit) 85%, var(--strong)); margin: 0; }
 
 .section { display: grid; gap: 8px; }
 .sectionHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
@@ -69,7 +69,7 @@
 }
 .install { display: grid; gap: 6px; }
 
-.overlay { position: fixed; inset: 0; background: rgb(0 0 0 / 0.45); }
+.overlay { position: fixed; inset: 0; background: var(--scrim); }
 .dialog {
   position: fixed;
   left: 50%;

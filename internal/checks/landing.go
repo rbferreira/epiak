@@ -3,7 +3,11 @@
 
 package checks
 
-import "github.com/rbferreira/epiak/internal/inventory"
+import (
+	"context"
+
+	"github.com/rbferreira/epiak/internal/inventory"
+)
 
 // landingRuns is how many connected runs in a row must reach the same address before it is the
 // check's landing, and before another address replaces it (spec 116, FR-030).
@@ -49,6 +53,16 @@ func landsAnywhere(c inventory.Resolved) bool {
 	return false
 }
 
+// LandingStore keeps where each check lands across a restart of the server (#649): the inventory.
+type LandingStore interface {
+	Landings(ctx context.Context) (map[int64]string, error)
+	SetLanding(ctx context.Context, id int64, addr string) error // "": forgotten
+}
+
+// SetLandingStore sets where landings are kept across a restart; without one they live in memory
+// only. Call it before Start.
+func (s *Scheduler) SetLandingStore(st LandingStore) { s.landingStore = st }
+
 // SetLandingChanged sets what is called when some check's landing is set, changes or is dropped.
 // It is called with no lock held but may run inside a reload, so it must not block or reload.
 // Call it before Start.
@@ -74,15 +88,25 @@ func (s *Scheduler) Landings() map[int64]string {
 	return out
 }
 
-// noteLanding takes the address a run of this check connected to.
-func (l *loop) noteLanding(remote string) {
+// noteLanding takes the address a run of this check connected to; a new landing is kept in the
+// landing store, so a restart of the server does not forget it (#649).
+func (l *loop) noteLanding(ctx context.Context, remote string) {
 	if remote == "" || !landsAnywhere(l.c) {
 		return
 	}
 	l.mu.Lock()
 	changed := l.land.observe(remote)
+	addr := l.land.addr
 	l.mu.Unlock()
-	if changed && l.s.landingChanged != nil {
+	if !changed {
+		return
+	}
+	if st := l.s.landingStore; st != nil {
+		if err := st.SetLanding(context.WithoutCancel(ctx), l.c.ID, addr); err != nil {
+			l.s.log.Error("keeping where a check lands failed", "check", l.c.DisplayName(), "err", err)
+		}
+	}
+	if l.s.landingChanged != nil {
 		l.s.landingChanged()
 	}
 }

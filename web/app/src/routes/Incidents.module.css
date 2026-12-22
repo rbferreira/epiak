@@ -39,5 +39,5 @@
 
 /* A finger needs 44 px (DESIGN.md §8). */
 @media (pointer: coarse) {
-  .tools input[type="search"] { min-height: 44px; }
+  .tools input[type="search"] { min-height: var(--control-h); }
 }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"sync"
 	"testing"
 	"time"
 
@@ -174,5 +175,80 @@ func TestLandingForgottenWithItsCheck(t *testing.T) {
 	}
 	if e.changed != before+1 {
 		t.Errorf("told %d times by the reload, want 1", e.changed-before)
+	}
+}
+
+// memLandings is the inventory's column of landings, in memory.
+type memLandings struct {
+	mu sync.Mutex
+	m  map[int64]string
+}
+
+func (s *memLandings) Landings(context.Context) (map[int64]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return maps.Clone(s.m), nil
+}
+
+func (s *memLandings) SetLanding(_ context.Context, id int64, addr string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if addr == "" {
+		delete(s.m, id)
+	} else {
+		s.m[id] = addr
+	}
+	return nil
+}
+
+func (s *memLandings) get() map[int64]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return maps.Clone(s.m)
+}
+
+// Where a check lands is kept across a restart of the server: written when it settles or moves,
+// read at the start, so a check that cannot connect after the restart still depends on the host it
+// landed on; forgotten with its check (#649).
+func TestLandingKeptAcrossARestart(t *testing.T) {
+	c := check(1, "web1", false)
+	c.Type = inventory.TypeHTTP
+	e := newLandEnv(c)
+	st := &memLandings{m: map[int64]string{}}
+	e.s.SetLandingStore(st)
+	for range 3 {
+		e.run(1, true, "192.0.2.20")
+	}
+	if got := st.get(); !maps.Equal(got, map[int64]string{1: "192.0.2.20"}) {
+		t.Fatalf("stored when it settled: %v", got)
+	}
+
+	// The server restarts. The check has not run yet (the clock does not move), and its host is down.
+	s := New(&fakeSource{list: []inventory.Resolved{c}}, &recSink{}, &fakeReporter{}, clock.NewFake(time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)),
+		slog.New(slog.NewTextHandler(io.Discard, nil)), func(context.Context) time.Duration { return 10 * time.Second })
+	s.SetLandingStore(st)
+	told := 0
+	s.SetLandingChanged(func() { told++ })
+	s.SetProber(func(inventory.Check, string, func() time.Time) (probe.Prober, error) {
+		return proberFunc(func() probe.Result { return probe.Result{} }), nil
+	})
+	if err := s.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Stop)
+	if got := s.Landings(); !maps.Equal(got, map[int64]string{1: "192.0.2.20"}) {
+		t.Errorf("after the restart: %v", got)
+	}
+	if told != 1 {
+		t.Errorf("the engine was told %d times at the start, want once: it learns the landing at its next apply", told)
+	}
+
+	// The check is removed: forgotten in the store too.
+	s.source = &fakeSource{}
+	if err := s.Reload(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := st.get(); len(got) != 0 {
+		t.Errorf("kept after its check went: %v", got)
 	}
 }

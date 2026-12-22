@@ -717,6 +717,9 @@ func (s *Service) keep(ctx context.Context, p Person, pl Plan) (Plan, error) {
 	life, user, conv := ConversationLife, any(p.ID), any(pl.ConversationID)
 	if pl.ConversationID == 0 {
 		life, user, conv = LearningLife, nil, nil
+		if pl.Action == AcceptRewrites {
+			life = RewriteLife
+		}
 	}
 	secrets, err := stored(pl.Secrets)
 	if err != nil {

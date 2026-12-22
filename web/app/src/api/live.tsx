@@ -46,25 +46,38 @@ export function planEventId(data: string): number | null {
   }
 }
 
+// What a (re)connect refetches: whatever may have changed while the stream was away.
+export const reconnectKeys: (string | number)[][] = [
+  ["overview"], ["incidents"], ["incident"], ["timeline"], ["knowledge"], ["plan"], ["agent-notes"], ["agent-nights"], ["agent-proposals"],
+  ["host"], ["check"], ["settling"], ["labels"],
+];
+
 // batchKeys collects the query keys of changes that come close together and hands all of them to
-// flush once, after delay ms of quiet. A later change must not drop an earlier one's keys.
-export function batchKeys(flush: (keys: (string | number)[][]) => void, delay: number) {
+// flush once, after delay ms of quiet, or after maxWait ms from the first change if there is never
+// a quiet moment (a flapping fleet). A later change must not drop an earlier one's keys.
+export function batchKeys(flush: (keys: (string | number)[][]) => void, delay: number, maxWait = 1_000) {
   const pending = new Map<string, (string | number)[]>();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let cap: ReturnType<typeof setTimeout> | undefined;
+  const cancel = () => {
+    clearTimeout(timer);
+    clearTimeout(cap);
+    cap = undefined;
+    pending.clear();
+  };
+  const fire = () => {
+    const out = [...pending.values()];
+    cancel();
+    flush(out);
+  };
   return {
     add(keys: (string | number)[][]) {
       for (const k of keys) pending.set(JSON.stringify(k), k);
       clearTimeout(timer);
-      timer = setTimeout(() => {
-        const out = [...pending.values()];
-        pending.clear();
-        flush(out);
-      }, delay);
+      timer = setTimeout(fire, delay);
+      cap ??= setTimeout(fire, maxWait);
     },
-    cancel() {
-      clearTimeout(timer);
-      pending.clear();
-    },
+    cancel,
   };
 }
 
@@ -88,7 +101,7 @@ export function LiveProvider({ children, onBye }: Props) {
       source = new EventSource(PREFIX + "/events", { withCredentials: true });
       source.onopen = () => {
         setStatus("live");
-        changed([["overview"], ["incidents"], ["incident"], ["timeline"], ["knowledge"], ["plan"], ["agent-notes"], ["agent-nights"], ["agent-proposals"]]); // what changed while away
+        changed(reconnectKeys); // what changed while away
       };
       source.onerror = () => {
         setStatus("offline");

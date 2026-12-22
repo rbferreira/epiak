@@ -763,3 +763,61 @@ func TestRemovedLocalCheckIsDroppedFromDependents(t *testing.T) {
 		t.Fatalf("the dependent still lists the removed check: %+v %v", got.DependsOn, err)
 	}
 }
+
+// A dependency set on a host's own check would be ignored: it is refused, and one already stored
+// stays (#491).
+func TestHostCheckRefusesDependencies(t *testing.T) {
+	s := newStore(t)
+	mustHost(t, s, "gw")
+	mustHost(t, s, "app1")
+	cs, err := s.ListChecks(ctx, "app1")
+	if err != nil || len(cs) != 1 {
+		t.Fatalf("checks: %+v %v", cs, err)
+	}
+	c := cs[0]
+	c.DependsOn = []string{"gw"}
+	_, err = s.UpdateCheck(ctx, c, "")
+	var fe *FieldError
+	if !errors.As(err, &fe) || fe.Field != "depends_on" || fe.Code != "depends_on_host_check" {
+		t.Fatalf("host check with a dependency: %v", err)
+	}
+	// Data written before the rule: stored by hand, it loads and a save that leaves it alone passes.
+	if err := s.db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE checks SET depends_on = '["gw"]' WHERE id = ?`, c.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if c, err = s.GetCheck(ctx, c.ID); err != nil || len(c.DependsOn) != 1 {
+		t.Fatalf("stored: %+v %v", c, err)
+	}
+	c.IntervalS = 90
+	if _, err := s.UpdateCheck(ctx, c, ""); err != nil {
+		t.Errorf("unchanged dependency: %v", err)
+	}
+}
+
+// One-time windows that ended are removed with the history retention; the others stay (#661).
+func TestPruneEndedWindows(t *testing.T) {
+	s := newStore(t)
+	mustHost(t, s, "pve1")
+	m := NewWindows(s, func() *time.Location { return time.UTC })
+	now := s.clock.Now()
+	at := func(d time.Duration) *time.Time { t := now.Add(d); return &t }
+	for _, w := range []Window{
+		{Object: "host:pve1", Kind: MaintOnce, StartsAt: at(-90 * 24 * time.Hour), EndsAt: at(-89 * 24 * time.Hour)}, // long over
+		{Object: "host:pve1", Kind: MaintOnce, StartsAt: at(-2 * time.Hour), EndsAt: at(-time.Hour)},                 // over, recent
+		{Object: "host:pve1", Kind: MaintOnce, StartsAt: at(time.Hour), EndsAt: at(2 * time.Hour)},                   // to come
+		{Object: "host:pve1", Kind: MaintWeekly, Weekdays: []string{"sun"}, LocalStart: "02:00", DurationS: 3600},
+	} {
+		if _, err := m.Create(ctx, w); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := m.PruneEnded(ctx, now.Add(-30*24*time.Hour)); err != nil || n != 1 {
+		t.Fatalf("removed %d, %v", n, err)
+	}
+	if ws, _ := m.List(ctx); len(ws) != 3 {
+		t.Errorf("%d windows left, want 3", len(ws))
+	}
+}

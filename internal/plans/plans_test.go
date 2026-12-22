@@ -783,3 +783,22 @@ func TestAcceptRewritesAfterARestart(t *testing.T) {
 		t.Errorf("confirmed at %s: %v", confirmed.Version, confirmed.Body)
 	}
 }
+
+// The card of rewritten drafts waits as long as the rewrites do, and a decision after that is
+// refused as expired, on the screen and in Telegram alike (#695).
+func TestRewritesCardExpiresWithTheRewrites(t *testing.T) {
+	f := newFixture(t)
+	pl, err := f.s.ProposeRewrites(ctx, "ops", []Draft{{ID: 1, Version: 3, Type: "resolution", Title: "Draft", Body: "old",
+		Fields: map[string]string{"symptom": "no ping", "fix": "reboot"}, Rewrite: "r1", NewTitle: "Better", NewBody: "new",
+		NewFields: map[string]string{"symptom": "no ping", "fix": "rebooted it"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !pl.ExpiresAt.Equal(f.clk.Now().Add(RewriteLife)) {
+		t.Errorf("the card expires %v", pl.ExpiresAt)
+	}
+	f.clk.Advance(RewriteLife + time.Minute)
+	if err := f.s.Decide(ctx, ana, Interface, pl.ID, Decision{Approve: true}); !errors.Is(err, ErrExpired) {
+		t.Errorf("decided after a day: %v", err)
+	}
+}

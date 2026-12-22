@@ -93,11 +93,21 @@ func (in clusterInput) apply(c *proxmox.ClusterConfig) (secret string, fields []
 			fields = append(fields, name)
 		}
 	}
+	// The client trusts the authority before the pin, so of the two the one changed now is the newer
+	// choice and replaces the other: "confirm this fingerprint" would otherwise change nothing (#540).
+	newPin := in.TLSFingerprint != nil && *in.TLSFingerprint != "" && *in.TLSFingerprint != c.TLSFingerprint
+	newCA := in.TLSCAPEM != nil && *in.TLSCAPEM != "" && *in.TLSCAPEM != c.TLSCAPEM
 	set("url", in.URL != nil, func() { c.URL = *in.URL })
 	set("token_id", in.TokenID != nil, func() { c.TokenID = *in.TokenID })
 	set("secret", in.Secret != nil && *in.Secret != "", func() { secret = *in.Secret })
 	set("tls_fingerprint", in.TLSFingerprint != nil, func() { c.TLSFingerprint = *in.TLSFingerprint })
 	set("tls_ca_pem", in.TLSCAPEM != nil, func() { c.TLSCAPEM = *in.TLSCAPEM })
+	if newPin && !newCA && c.TLSCAPEM != "" {
+		set("tls_ca_pem", true, func() { c.TLSCAPEM = "" })
+	}
+	if newCA && !newPin && c.TLSFingerprint != "" {
+		set("tls_fingerprint", true, func() { c.TLSFingerprint = "" })
+	}
 	set("interval_s", in.IntervalS != nil, func() { c.IntervalS = *in.IntervalS })
 	set("enabled", in.Enabled != nil, func() { c.Enabled = *in.Enabled })
 	return secret, fields

@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 
@@ -52,9 +52,7 @@ function mount() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={["/hosts"]}>
-        <Hosts />
-      </MemoryRouter>
+      <RouterProvider router={createMemoryRouter([{ path: "/hosts", element: <Hosts /> }], { initialEntries: ["/hosts"] })} />
     </QueryClientProvider>,
   );
   return qc;

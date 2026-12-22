@@ -11,7 +11,7 @@ mensal, o dia da semana ou o dia do mês (1 a 28). Nesse horário o Epiak monta 
 que acabou de terminar e o envia. Ele traz:
 
 - incidentes abertos, o tempo fora do ar e os objetos que mais falharam;
-- quem assumiu os incidentes, e quantos ninguém assumiu;
+- quem atuou nos incidentes, e em quantos ninguém atuou;
 - o que ainda está aberto agora;
 - intermitência: objetos cuja correção não se sustentou por um dia;
 - a disponibilidade de cada host (manutenção fora da conta, como em todo lugar), da menor para a maior;

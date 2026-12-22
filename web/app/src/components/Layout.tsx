@@ -156,13 +156,14 @@ function AlertButton({ incidents }: { incidents: Overview["incidents"] }) {
 }
 
 // UserMenu is the signed-in user, at the bottom of the side bar: the advanced screen and sign-out.
-function UserMenu() {
+export function UserMenu() {
+  const { t } = useTranslation();
   const me = useMe().data;
   const name = me?.username ?? "";
   const glide = useMenuGlide();
   return (
     <Menu.Root>
-      <Menu.Trigger className={s.me}>
+      <Menu.Trigger className={s.me} aria-label={name ? undefined : t("nav.account_menu")}>
         <span className={s.avatar} aria-hidden="true">
           {name.slice(0, 2).toUpperCase()}
         </span>

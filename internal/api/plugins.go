@@ -368,14 +368,19 @@ type pluginTest struct {
 	ObjectsTotal int             `json:"objects_total"`
 }
 
-// testAnswer is the answer to a Test: at most maxTestObjects of the objects, and how many there were.
+// testAnswer is the answer to a Test: at most maxTestObjects of the objects, without their metrics
+// (up to 1 MiB each, and the screen shows none), and how many there were.
 func testAnswer(res plugin.TestResult) pluginTest {
 	out := pluginTest{TestResult: res, Objects: res.Objects, ObjectsTotal: len(res.Objects)}
 	if len(out.Objects) > maxTestObjects {
 		out.Objects = out.Objects[:maxTestObjects]
 	}
+	out.Objects = slices.Clone(out.Objects)
 	if out.Objects == nil {
 		out.Objects = []plugin.Object{}
+	}
+	for i := range out.Objects {
+		out.Objects[i].Metrics = ""
 	}
 	return out
 }

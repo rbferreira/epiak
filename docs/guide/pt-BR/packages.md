@@ -123,9 +123,9 @@ volta, ou quando uma porta que só esta máquina alcançava abre para outras má
 | Proteção do firewall reduzida | o serviço do firewall parou ou foi removido (ou o ufw foi desligado), ou por um dia depois de regras ou de um arquivo de configuração se perderem, até voltarem | nenhum | média |
 | Configuração do firewall mudou | um arquivo do firewall mudou de outra forma; por uma hora | nenhum | informação |
 
-### Verificações de saúde na página do host
+### Checagens de saúde na página do host
 
-Sob o cabeçalho do host, **Verificações de saúde** lista, em palavras: há quanto tempo ligou e se o desligamento anterior foi limpo, encerramentos por falta de memória nas últimas 24 horas, falhas do kernel, o relógio, as atualizações pendentes (e quantas são de segurança), se um reinício é necessário, a versão e a conexão do agente e o swap. Uma linha no alto diz "Tudo certo" ou "2 para olhar"; o que não se sabe é contado ao lado, nunca como certo. O que precisa de alguém aparece em cor, com a severidade e um link para o incidente; o resto é cinza. A lista é feita pelo servidor a partir dos mesmos incidentes e séries de todo o resto (`GET /api/v1/hosts/{name}/health`), então não pode discordar deles. Um host sem agente mostra só o que as outras fontes dele dão.
+Sob o cabeçalho do host, **Checagens de saúde** lista, em palavras: há quanto tempo ligou e se o desligamento anterior foi limpo, encerramentos por falta de memória nas últimas 24 horas, falhas do kernel, o relógio, as atualizações pendentes (e quantas são de segurança), se um reinício é necessário, a versão e a conexão do agente e o swap. Uma linha no alto diz "Tudo certo" ou "2 pedem atenção"; o que não se sabe é contado ao lado, nunca como certo. O que precisa de alguém aparece em cor, com a severidade e um link para o incidente; o resto é cinza. A lista é feita pelo servidor a partir dos mesmos incidentes e séries de todo o resto (`GET /api/v1/hosts/{name}/health`), então não pode discordar deles. Um host sem agente mostra só o que as outras fontes dele dão.
 
 ## Limites
 
@@ -145,7 +145,7 @@ Cada limite tem um valor, um tempo durante o qual a condição deve persistir an
 | Falta de memória | o kernel encerrou um programa por falta de memória nos últimos 30 minutos | nenhum | média |
 | Falta de memória, repetidamente | o kernel fez isso três vezes ou mais nos últimos 30 minutos | nenhum | crítica |
 | Reiniciou sem desligar direito | a máquina reiniciou e o agente não foi parado pelo sistema antes (queda de energia, travamento); por uma hora | nenhum | crítica |
-| Falha do kernel sinalizada | o kernel sinalizou erro de máquina, página inválida, oops, aviso ou soft lockup; até o próximo boot | nenhum | média |
+| Falha do kernel sinalizada | o kernel sinalizou erro de máquina, página de memória com defeito, oops, aviso ou soft lockup; até o próximo boot | nenhum | média |
 | Relógio fora de sincronia | o relógio do kernel não está sincronizado há 15 minutos | 15 min | média |
 | Reinício necessário há uma semana | um reinício é necessário há mais de 7 dias | nenhum | info |
 | Atualizações de segurança esperando há uma semana | há atualizações de segurança pendentes há mais de 7 dias | nenhum | info |

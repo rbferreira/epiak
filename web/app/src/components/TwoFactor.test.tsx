@@ -2,14 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getMock = vi.fn();
+const postMock = vi.fn();
 vi.mock("../api/client", async (orig) => ({
   ...(await orig<typeof import("../api/client")>()),
   get: (...a: unknown[]) => getMock(...a),
+  post: (...a: unknown[]) => postMock(...a),
 }));
 
 import { TwoFactorSection } from "./TwoFactor";
@@ -34,7 +36,10 @@ function mount() {
 }
 
 afterEach(() => cleanup());
-beforeEach(() => getMock.mockReset());
+beforeEach(() => {
+  getMock.mockReset();
+  postMock.mockReset();
+});
 
 describe("TwoFactorSection, turning it off", () => {
   it("an administrator required by the policy sees the row, a disabled button, the reason and the way to change it", async () => {
@@ -84,5 +89,49 @@ describe("TwoFactorSection, off", () => {
     mount();
     expect(await screen.findByText("twofactor.off_explain")).toBeInTheDocument();
     expect(screen.queryByTestId("password-only-warning")).toBeNull();
+  });
+});
+
+describe("TwoFactorSection, before it knows", () => {
+  it("says it is loading while the state is on its way", async () => {
+    getMock.mockReturnValue(new Promise(() => undefined));
+    mount();
+    expect(await screen.findByRole("status")).toHaveTextContent("common.loading");
+  });
+
+  it("says it could not load when the state cannot be read", async () => {
+    getMock.mockRejectedValue(new Error("down"));
+    mount();
+    expect(await screen.findByRole("alert")).toHaveTextContent("common.load_failed");
+  });
+});
+
+describe("TwoFactorSection, the question before turning it off", () => {
+  it("stays open while the request runs and says in itself when it fails", async () => {
+    answer("operator", { enabled: true, required: false, policy: "off" });
+    postMock.mockRejectedValue(new Error("down"));
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "twofactor.turn_off" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "twofactor.turn_off" }));
+    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+});
+
+describe("TwoFactor set-up", () => {
+  it("ties a refused code to the code field", async () => {
+    answer("operator", { enabled: false, required: false, policy: "off" });
+    postMock.mockImplementation((path: string) =>
+      path === "/me/two-factor/setup" ? Promise.resolve({ secret: "ABCD", uri: "otpauth://totp/x", server_time: "2026-12-22T10:00:00Z" }) : Promise.reject(new Error("no")),
+    );
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "twofactor.set_up" }));
+    const code = await screen.findByLabelText("twofactor.confirm_code");
+    fireEvent.change(code, { target: { value: "123456" } });
+    fireEvent.submit(code.closest("form") as HTMLFormElement);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(code).toBeInvalid();
+    expect(code).toHaveAccessibleDescription("common.network_error");
   });
 });

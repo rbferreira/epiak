@@ -465,8 +465,8 @@ function WindowForm({ initial, objects, onDone }: { initial: Window; objects: { 
           min={1}
           max={31}
           value={String(w.month_day ?? "")}
-          onChange={(v) => set({ month_day: Number(v), month_week: undefined })}
-          error={errors.month_day}
+          onChange={(v) => set({ month_day: v === "" ? undefined : Number(v), month_week: undefined })}
+          error={errors.month_day ?? (w.month_day === undefined && !w.month_week ? t("form.required") : undefined)}
         />
       )}
       {w.kind === "cron" && (

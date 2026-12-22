@@ -506,7 +506,7 @@ the rules.
   devices found (spec 077) are the reference: a list that reads worse than that one is a bug to fix.
   - **Open on the question.** The default view is the one that needs someone: what to review, what
     is down, what is open. The rest is one click away, not in the way. (Incidents, chosen by the
-    maintainer on 2026-12-03: Open, Nobody on it, Resolved in the period, All; the cards of the
+    maintainer on 2026-12-03: Open, Nobody on it, Closed in the period, All; the cards of the
     open incidents and the Timeline view keep their design.)
   - **The views are counters.** A row of counters on top (as on the overview) names each view and its
     count; a zero is `--muted`. Clicking one shows that view and marks it pressed (`aria-pressed`).

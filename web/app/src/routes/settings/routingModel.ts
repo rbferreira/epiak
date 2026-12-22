@@ -47,6 +47,7 @@ export interface OnCall {
 }
 
 export interface RoutingView extends Routing {
+  version: number; // what a save is based on (If-Match)
   on_call: OnCall[];
 }
 

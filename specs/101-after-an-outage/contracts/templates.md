@@ -17,7 +17,7 @@ channel.
 
 | Variable | Example (pt-BR) | Events |
 |---|---|---|
-| `{settle_wait}` | Ele espera até 10 min para tudo subir antes de abrir alertas. | started, restarted (empty when the start does not settle) |
+| `{settle_wait}` | O Epiak espera até 10 min para tudo subir antes de abrir alertas. | started, restarted (empty when the start does not settle) |
 | `{stopped_at}` | 15:59 (configured time zone) | settling, settled |
 | `{unclean_hosts}` | pve1, pve2, web1 | settling, settled |
 | `{unclean_count}` | 3 | settling, settled |
@@ -28,7 +28,7 @@ channel.
 | `{not_back}` | one line per incident that opened, with its link when Epiak's public address is set | settled |
 | `{not_back_count}` | 1 | settled |
 | `{left_off}` | lab1, notes | settled |
-| `{settled_head}` | Depois da parada das 15:59: 6 máquinas reiniciaram sem desligar direito (…), o que indica queda de energia. 1 coisa não voltou: | settled |
+| `{settled_head}` | Depois da parada das 15:59: 6 hosts reiniciaram sem desligar direito (…), o que indica queda de energia. 1 coisa não voltou: | settled |
 | `{settled_tail}` | Todo o resto voltou. Ficaram desligados por não iniciarem no boot: lab1, notes. | settled |
 
 A variable whose value ends with ":" keeps it, although a line's trailing separators are otherwise

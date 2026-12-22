@@ -31,7 +31,7 @@ import { useUnsaved } from "../../forms/useUnsaved";
 import f from "../Form.module.css";
 import { HostAccessSection } from "./HostAccessSection";
 import { LearningSection } from "./LearningSection";
-import { learningBody, toLearningDraft, validateLearningDraft } from "../learningModel";
+import { learningBody, toLearningDraft, validateLearningDraft, type LearningDraft } from "../learningModel";
 import c from "./Settings.module.css";
 import { capBody, capFill, capWarnAt, ollamaDefault, pretty, providerBody, switchState, totals, type CapStatus, type Feature, type FeatureUsage, type Kind, type Provider } from "./aiModel";
 
@@ -271,7 +271,7 @@ function AiForm({
     ...(mcpDirty ? mcpForm.changes({ mcp_enabled: t("ai.mcp_on") }) : []),
   ];
 
-  const editLearning = <K extends keyof LearningSettings>(k: K, v: LearningSettings[K]) => {
+  const editLearning = <K extends keyof LearningDraft>(k: K, v: LearningDraft[K]) => {
     setSaved(false);
     learningForm.set(k, v);
   };
@@ -288,7 +288,7 @@ function AiForm({
     setProvActionError(null);
     setTested(null);
     try {
-      setTested(await post<TestResult>("/ai/provider/test", providerBody(provForm.draft)));
+      setTested(await post<TestResult>("/ai/provider/test", providerBody(provForm.draft, provider?.kind)));
     } catch (e) {
       const placed = placeError(e, t("common.network_error"));
       setProvActionError(Object.values(placed.fields)[0] ?? placed.form);
@@ -321,7 +321,7 @@ function AiForm({
 
     if (provForm.dirty) {
       const ok = await provForm.submit(async (draft) => {
-        const out = await put<Provider>("/ai/provider", providerBody(draft), draft.version > 0 ? { ifMatch: draft.version } : {});
+        const out = await put<Provider>("/ai/provider", providerBody(draft, provider?.kind), draft.version > 0 ? { ifMatch: draft.version } : {});
         qc.setQueryData<Provider | null>(["ai", "provider"], out);
         void qc.invalidateQueries({ queryKey: ["ai"] });
         return toProviderDraft(out);

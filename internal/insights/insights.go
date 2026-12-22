@@ -109,10 +109,10 @@ func Compute(ctx context.Context, d *db.DB, p Params) (Report, error) {
 		}
 	}
 
-	now := cur.tally(rows, byRoot, dels)
+	now := cur.tally(rows, byRoot, dels, p.Now)
 	var prev *tally
 	if hasPrev {
-		t := period{prevFrom, from}.tally(rows, byRoot, dels)
+		t := period{prevFrom, from}.tally(rows, byRoot, dels, p.Now)
 		prev = &t
 	}
 	b := newBuckets(from, to, loc)
@@ -142,8 +142,8 @@ func Compute(ctx context.Context, d *db.DB, p Params) (Report, error) {
 	return rep, nil
 }
 
-func (p period) tally(rows []row, byRoot map[string][]row, dels []delivery) tally {
-	return count(rows, byRoot, dels, p)
+func (p period) tally(rows []row, byRoot map[string][]row, dels []delivery, now time.Time) tally {
+	return count(rows, byRoot, dels, p, now)
 }
 
 // matcher keeps the roots whose name contains search, any case, and whose host carries label, as

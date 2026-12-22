@@ -19,6 +19,7 @@ import {
   labelled,
   readLabels,
   reportObjects,
+  reportCache,
   runGate,
   withLabels,
   type AvailabilityRow,
@@ -110,6 +111,26 @@ describe("runGate", () => {
     g.cancel();
     expect(a.current()).toBe(false);
     expect(a.signal.aborted).toBe(true);
+  });
+});
+
+describe("reportCache", () => {
+  const row = { key: "host:web1", name: "web1", kind: "host" };
+  it("keeps the window and its rows while the key is the same", () => {
+    const c = reportCache();
+    const first = c.window("30d", () => [new Date(1000), new Date(2000)]);
+    c.set(row.key, row);
+    const again = c.window("30d", () => [new Date(5000), new Date(6000)]);
+    expect(again).toBe(first);
+    expect(c.get(row.key)).toBe(row);
+  });
+  it("forgets both when the key changes", () => {
+    const c = reportCache();
+    c.window("30d", () => [new Date(1000), new Date(2000)]);
+    c.set(row.key, row);
+    const next = c.window("7d", () => [new Date(5000), new Date(6000)]);
+    expect(next[1].getTime()).toBe(6000);
+    expect(c.get(row.key)).toBeUndefined();
   });
 });
 

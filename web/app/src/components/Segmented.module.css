@@ -29,7 +29,7 @@
 .dense .option { min-height: 26px; padding: 0 9px; font: 500 11px/1 var(--mono); letter-spacing: 0; text-transform: none; }
 
 @media (pointer: coarse) {
-  .option, .dense .option { min-height: 44px; min-width: 44px; }
+  .option, .dense .option { min-height: var(--control-h); min-width: var(--control-h); }
 }
 
 /* On a phone the dense form takes the row and shares it: seven periods fit 360 px. */

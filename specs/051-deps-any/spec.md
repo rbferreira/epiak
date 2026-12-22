@@ -83,5 +83,6 @@ and 005 pass unchanged.
 - A host depending on one of its own non-host checks is a cycle (the check depends on the host)
   and is refused.
 - Maintenance in a dependency's window silences its dependents, as it already does for hosts.
-- Existing error code `depends_on_host_check` is no longer produced; its text stays in the
-  catalog for a deployment still sending old clients' messages.
+- A dependency set on a host's own (host) check is refused with `depends_on_host_check`: the
+  host's state follows the host's dependencies, so the one on the check would be ignored. One
+  already stored keeps loading, and a save that leaves it as it is is accepted.

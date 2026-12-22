@@ -22,7 +22,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 32px;
+  height: var(--control-h);
   padding: 0 12px;
   border: 1px solid var(--line-2);
   background: var(--raised);
@@ -48,13 +48,13 @@
   box-shadow: var(--float-shadow);
   border-radius: var(--r-panel);
 }
-.pickPanel input[type="search"] { height: 32px; padding: 4px 10px; border: 1px solid var(--line-2); background: var(--panel); color: var(--strong); }
+.pickPanel input[type="search"] { height: var(--control-h); padding: 4px 10px; border: 1px solid var(--line-2); background: var(--panel); color: var(--strong); }
 .quick { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .quick button { border: 0; padding: 0; background: none; color: var(--text); font: 500 12.5px/1.6 var(--mono); text-decoration: underline; cursor: pointer; }
 .quick button:hover { color: var(--strong); }
 
 /* One control per label key, its values in a list with counts (spec 023, revision 2026-11-14). */
-.keyButton { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--line-2); background: var(--raised); color: var(--strong); font: 500 12.5px/1 var(--mono); cursor: pointer; white-space: nowrap; border-radius: var(--r-small); }
+.keyButton { display: inline-flex; align-items: center; gap: 6px; height: var(--control-h); padding: 0 12px; border: 1px solid var(--line-2); background: var(--raised); color: var(--strong); font: 500 12.5px/1 var(--mono); cursor: pointer; white-space: nowrap; border-radius: var(--r-small); }
 .keyButton:hover, .keyButton[data-state="open"], .keyButton[data-on] { border-color: var(--strong); }
 .valueItem { display: flex; align-items: center; gap: 10px; padding: 7px 14px; cursor: pointer; outline: none; }
 .valueItem[data-highlighted] { background: var(--panel); border-radius: var(--r-small); }

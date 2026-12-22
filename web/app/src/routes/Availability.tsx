@@ -34,6 +34,7 @@ import {
   labelKeys,
   labelled,
   readLabels,
+  reportCache,
   reportObjects,
   runGate,
   withLabels,
@@ -136,10 +137,12 @@ export default function Availability() {
   // Hosts the API refused for lacking a host check: not asked again while the page is open, unless
   // the overview now says they have one.
   const noHostCheck = useRef(new Set<string>());
+  // The rows already answered for this window: a tick of a checkbox asks only for the new objects.
+  const answered = useRef(reportCache());
 
   const run = async () => {
     const job = gate.current.begin();
-    const [from, to] = bounds(range, serverNow(), tz);
+    const [from, to] = answered.current.window([JSON.stringify(range), withMaintenance, tz ?? ""].join("|"), () => bounds(range, serverNow(), tz));
     const list = all.filter((o) => picked.has(o.key));
     if (list.length === 0) {
       setRows(null);
@@ -150,13 +153,17 @@ export default function Availability() {
     try {
       const result = await pool(list, 4, async (o): Promise<AvailabilityRow> => {
         const row = { key: o.key, name: o.name, kind: o.kind };
+        const known = answered.current.get(o.key);
+        if (known) return known;
         // The overview already says which hosts have no host check (spec 038): no call to be refused.
         if (o.has_host_check === false || (o.has_host_check !== true && noHostCheck.current.has(o.key))) return { ...row, noHostCheck: true };
         const q = new URLSearchParams({ from: from.toISOString(), to: to.toISOString(), include_maintenance: String(withMaintenance) });
         if (o.kind === "host") q.set("host", o.name);
         else q.set("check", o.key.slice("check:".length));
         try {
-          return { ...row, report: await get<Report>("/availability?" + q, { signal: job.signal }) };
+          const answer = { ...row, report: await get<Report>("/availability?" + q, { signal: job.signal }) };
+          if (job.current()) answered.current.set(o.key, answer);
+          return answer;
         } catch (e) {
           if (e instanceof ApiError && e.code === "host_without_check") {
             noHostCheck.current.add(o.key);
@@ -191,7 +198,7 @@ export default function Availability() {
     const url = URL.createObjectURL(new Blob([csv(ok)], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `epiak-availability-${span ? span[0].toISOString().slice(0, 10) : "report"}.csv`;
+    a.download = `epiak-availability-${span ? new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(span[0]) : "report"}.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };

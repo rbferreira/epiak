@@ -124,6 +124,7 @@ export function GoTo({
               autoFocus
               type="search"
               role="combobox"
+              aria-autocomplete="list"
               aria-expanded={!keyboard && found.length > 0}
               aria-controls={!keyboard && found.length > 0 ? "goto-list" : undefined}
               aria-activedescendant={!keyboard && found[at] ? `goto-${at}` : undefined}
@@ -151,6 +152,10 @@ export function GoTo({
             />
             <kbd className={s.esc}>{t("goto.esc")}</kbd>
           </div>
+          {/* What the typing found, said without moving the focus off the field. */}
+          <span className="visually-hidden" role="status">
+            {keyboard || text.trim() === "" ? "" : found.length === 0 ? t("goto.none") : t("goto.found", { count: found.length })}
+          </span>
           {keyboard ? (
             <Keyboard />
           ) : found.length === 0 ? (

@@ -604,8 +604,8 @@ function Actions({ host }: { host: string }) {
     queryKey: ["run", runId],
     queryFn: () => get<Run>(`/action-runs/${runId}`),
     enabled: runId !== null,
-    // Stops on an answer that is final and on an error: a failed lookup is not asked again every second.
-    refetchInterval: (q) => (q.state.status === "error" || (q.state.data && q.state.data.state !== "sent" && q.state.data.state !== "running") ? false : 1000),
+    // Stops on an answer that is final; a failed lookup is asked again, but slowly, so a blip does not lose the result.
+    refetchInterval: (q) => (q.state.data && q.state.data.state !== "sent" && q.state.data.state !== "running" ? false : q.state.status === "error" ? 5000 : 1000),
   });
   if (!list.data?.length) return null;
   return (

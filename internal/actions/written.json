@@ -5360,6 +5360,21 @@
    ]
   },
   {
+   "action": "GET /hosts/{name}/thresholds",
+   "risk": "read",
+   "en": "Show what one host uses for every threshold, its own value or the package's.",
+   "pt": "Veja o limite que um host usa em cada checagem, o dele ou o do perfil.",
+   "words": [
+    "all host thresholds",
+    "host thresholds",
+    "limites em uso no host",
+    "thresholds of a host",
+    "todos os limites do host",
+    "ver limites do host",
+    "what limits a host uses"
+   ]
+  },
+  {
    "action": "PUT /thresholds/{id}/hosts/{name}",
    "whole": true,
    "risk": "change",

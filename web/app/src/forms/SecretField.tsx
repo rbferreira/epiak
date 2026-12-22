@@ -1,7 +1,7 @@
 // Copyright The Epiak Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import f from "../routes/Form.module.css";
 import s from "./Forms.module.css";
@@ -23,6 +23,10 @@ export function SecretField({ label, hint, error, hasSecret, value, onChange, re
   const { t } = useTranslation();
   const id = useId();
   const [editing, setEditing] = useState(false);
+  const back = useRef(false); // leaving the input hands the focus back to the button that opened it
+  // While editing, the second button is always Cancel; only a secret at rest can be removed.
+  const canRemove = !editing && value === undefined && hasSecret && removable;
+  const described = [hint && id + "-hint", error && id + "-error"].filter(Boolean).join(" ") || undefined;
   const state = value === "" ? t("form.secret_removed") : value !== undefined ? t("form.secret_replaced") : hasSecret ? t("form.secret_set") : t("form.secret_not_set");
   return (
     <div className={f.field}>
@@ -30,29 +34,54 @@ export function SecretField({ label, hint, error, hasSecret, value, onChange, re
       <div className={s.secret}>
         <span className={s.secretState}>{state}</span>
         {editing ? (
-          <input id={id} type="password" autoComplete="new-password" value={value ?? ""} onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value)} />
+          <input
+            id={id}
+            type="password"
+            autoComplete="new-password"
+            autoFocus
+            aria-invalid={error ? true : undefined}
+            aria-describedby={described}
+            value={value ?? ""}
+            onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value)}
+          />
         ) : (
-          <button type="button" className={f.secondary} aria-label={`${hasSecret ? t("form.secret_replace") : t("form.secret_set_one")} · ${label}`} onClick={() => setEditing(true)}>
-            {hasSecret ? t("form.secret_replace") : t("form.secret_set_one")}
-          </button>
-        )}
-        {((hasSecret && removable) || value !== undefined) && (
           <button
             type="button"
             className={f.secondary}
-            aria-label={`${value === undefined && hasSecret ? t("form.secret_remove") : t("common.cancel")} · ${label}`}
+            ref={(el) => {
+              if (el && back.current) {
+                back.current = false;
+                el.focus();
+              }
+            }}
+            aria-label={`${hasSecret ? t("form.secret_replace") : t("form.secret_set_one")} · ${label}`}
+            onClick={() => setEditing(true)}
+          >
+            {hasSecret ? t("form.secret_replace") : t("form.secret_set_one")}
+          </button>
+        )}
+        {(canRemove || value !== undefined || editing) && (
+          <button
+            type="button"
+            className={f.secondary}
+            aria-label={`${canRemove ? t("form.secret_remove") : t("common.cancel")} · ${label}`}
             onClick={() => {
+              back.current = true;
               setEditing(false);
-              onChange(value === undefined && hasSecret ? "" : undefined);
+              onChange(canRemove ? "" : undefined);
             }}
           >
-            {value === undefined && hasSecret ? t("form.secret_remove") : t("common.cancel")}
+            {canRemove ? t("form.secret_remove") : t("common.cancel")}
           </button>
         )}
       </div>
-      {hint && <p className={f.hint}>{hint}</p>}
+      {hint && (
+        <p id={id + "-hint"} className={f.hint}>
+          {hint}
+        </p>
+      )}
       {error && (
-        <p className={s.fieldError} role="alert">
+        <p id={id + "-error"} className={s.fieldError} role="alert">
           {error}
         </p>
       )}

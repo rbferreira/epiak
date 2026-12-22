@@ -3,10 +3,10 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { useId, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { ApiError } from "../../api/client";
-import { getStudyPreview, type LearningSettings, type NightsResponse, type StudyPreview } from "../../api/learning";
+import { getStudyPreview, type NightsResponse, type StudyPreview } from "../../api/learning";
 import { CopyButton } from "../../components/CopyText";
 import { ChoiceRow } from "../../forms/ChoiceRow";
 import { Conflict } from "../../forms/Conflict";
@@ -23,15 +23,16 @@ import {
   hourLabel,
   prettyMaterial,
   validateLearningDraft,
+  type LearningDraft,
 } from "../learningModel";
 import s from "./LearningSection.module.css";
 
 interface LearningSectionProps {
   id: string;
   featuresId: string;
-  form: Form<LearningSettings>;
+  form: Form<LearningDraft>;
   nights: NightsResponse | undefined;
-  onEdit: <K extends keyof LearningSettings>(key: K, value: LearningSettings[K]) => void;
+  onEdit: <K extends keyof LearningDraft>(key: K, value: LearningDraft[K]) => void;
 }
 
 // LearningSection is the Learning mode block in Settings › AI (spec 115, ADR-0024). Its editable
@@ -109,23 +110,11 @@ export function LearningSection({ id, featuresId, form, nights, onEdit }: Learni
         {cannotStudy && (
           <p className={s.whyNot}>
             {whyNot === "no_agent" ? (
-              <>
-                {t("learning.why_not_no_agent_before")}{" "}
-                <Link to="/settings/plugins">{t("settings.area.plugins.title")}</Link>
-                {t("learning.why_not_no_agent_after")}
-              </>
+              <Trans i18nKey="learning.why_not_no_agent" values={{ where: t("settings.area.plugins.title") }} components={{ where: <Link to="/settings/plugins" /> }} />
             ) : whyNot === "agent_cannot_study" ? (
-              <>
-                {t("learning.why_not_cannot_study_before")}{" "}
-                <Link to="/settings/plugins">{t("settings.area.plugins.title")}</Link>
-                {t("learning.why_not_cannot_study_after")}
-              </>
+              <Trans i18nKey="learning.why_not_cannot_study" values={{ where: t("settings.area.plugins.title") }} components={{ where: <Link to="/settings/plugins" /> }} />
             ) : (
-              <>
-                {t("learning.why_not_feature_off_before")}{" "}
-                <a href={`#${featuresId}`}>{t("ai.features")}</a>
-                {t("learning.why_not_feature_off_after")}
-              </>
+              <Trans i18nKey="learning.why_not_feature_off" values={{ where: t("ai.features") }} components={{ where: <a href={`#${featuresId}`} /> }} />
             )}
           </p>
         )}
@@ -152,7 +141,7 @@ export function LearningSection({ id, featuresId, form, nights, onEdit }: Learni
           label={t("learning.max_tokens")}
           hint={t("learning.max_tokens_hint")}
           value={d.max_tokens}
-          onChange={(v) => onEdit("max_tokens", v ?? 0)}
+          onChange={(v) => onEdit("max_tokens", v)}
           min={MIN_NIGHT_TOKENS}
           max={MAX_NIGHT_TOKENS}
           step={10_000}

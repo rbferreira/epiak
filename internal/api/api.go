@@ -139,6 +139,10 @@ type API struct {
 	CoolifyReaders CoolifyReaders
 	Query          sla.Querier
 	Changed        func(ctx context.Context) // applies a configuration change to the running parts
+	// Applying is held by every apply of the configuration (cmd/epiak's monitoring.mu): a rename
+	// commits and rekeys the engine under it, so no reload reads one without the other (#493).
+	// nil: nothing to wait for.
+	Applying sync.Locker
 	// MachineID is the machine-id of the machine the server runs on, "" when it has none: the
 	// host whose agent reports it is Epiak's own (spec 111).
 	MachineID string
