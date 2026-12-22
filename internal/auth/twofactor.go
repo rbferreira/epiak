@@ -271,6 +271,9 @@ func (s *Service) clearTwoFactor(ctx context.Context, userID int64, devices bool
 				return err
 			}
 		}
+		if devices { // a reset: whoever held the account no longer holds its Telegram
+			return endTelegramLink(ctx, tx, userID)
+		}
 		return nil
 	}))
 }
@@ -316,7 +319,9 @@ func (s *Service) verifySecondFactor(ctx context.Context, userID int64, code, re
 }
 
 // checkTOTP opens a user's secret and accepts code once: only a step later than the last one
-// accepted passes, recorded in one conditional update, so a code seen once is useless (FR-003).
+// accepted passes, recorded in one conditional update, so a code seen once is useless (FR-003). A
+// last step later than any accepted now was taken before the clock stepped back: it refuses nothing,
+// or every code would be refused until the clock caught up (#668).
 func (s *Service) checkTOTP(ctx context.Context, userID int64, sealed []byte, code string) error {
 	secret, err := s.sealer.Open(sealed, totpAD(userID))
 	if err != nil {
@@ -328,7 +333,8 @@ func (s *Service) checkTOTP(ctx context.Context, userID int64, sealed []byte, co
 	}
 	var n int64
 	err = s.db.Write(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE users SET totp_last_step = ? WHERE id = ? AND totp_last_step < ?`, step, userID, step)
+		res, err := tx.ExecContext(ctx, `UPDATE users SET totp_last_step = ? WHERE id = ? AND (totp_last_step < ? OR totp_last_step > ?)`,
+			step, userID, step, totpStepAt(s.clock.Now())+totpSkew)
 		if err != nil {
 			return err
 		}

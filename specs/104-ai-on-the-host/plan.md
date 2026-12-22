@@ -15,11 +15,15 @@ line it decided on.
 
 - **Lexer.** A POSIX-shell lexer of its own (no new dependency) for the subset Epiak understands:
   words, single and double quotes, backslash escapes, `|`, `||`, `&&`, `;`, and the redirections
-  `<`, `>`, `>>`, `>|`, `&>`, `N>`, `N>>`, `N>&M`. Anything that would make the shell compute text
-  Epiak cannot see is **never** (rule `unreadable`): `$` outside single quotes (variables,
-  `$(...)`, `${...}`, `$((...))`), backticks, `(`, `)`, `{`, `}`, a lone `&`, here-documents and
-  here-strings, `<>`, process substitution, newlines and control characters. Being sure beats
-  being complete: a model can always write the command plainly.
+  `<`, `>`, `>>`, `>|`, `N>`, `N>>`, `N>&M` (N one digit, M a number or `-`). Anything that would
+  make the shell compute text Epiak cannot see is **never** (rule `unreadable`): `$` outside single
+  quotes (variables, `$(...)`, `${...}`, `$((...))`), backticks, `(`, `)`, `{`, `}`, a lone `&`,
+  here-documents and here-strings, `<>`, process substitution, newlines and control characters.
+  So is what bash and dash (`/bin/sh` on Debian) read differently: `&>` and `&>>`, a number of
+  more than one digit before a redirection, `>&` or `<&` with anything but a descriptor or `-`,
+  bash's reserved words (`[[`, `function`, `select`, `coproc`), `time` with an option other than
+  `-p`, and bash's builtins that set variables or run commands (`printf -v`, `let`, `mapfile`,
+  `fc`). Being sure beats being complete: a model can always write the command plainly.
 - **The strictest part decides.** A line is split into simple commands (pipes and lists); each is
   classified alone, every redirection is classified as what it writes, and the line takes the
   strictest class. A few rules look at the whole line: a downloader (`curl`, `wget`) together

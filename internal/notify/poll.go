@@ -106,7 +106,9 @@ func (s *Service) stopPollers() {
 
 func (s *Service) poll(ctx context.Context, token string, chans []Resolved) {
 	t := s.bot(token)
-	var offset int64
+	s.mu.Lock()
+	offset := s.offsets[token] // a restarted poller goes on where the last one was, not from the start
+	s.mu.Unlock()
 	for ctx.Err() == nil {
 		var updates []tgUpdate
 		err := t.call(ctx, "getUpdates", map[string]any{"offset": offset, "timeout": 50,
@@ -129,6 +131,9 @@ func (s *Service) poll(ctx context.Context, token string, chans []Resolved) {
 		}
 		for _, u := range updates {
 			offset = max(offset, u.UpdateID+1)
+			s.mu.Lock()
+			s.offsets[token] = offset
+			s.mu.Unlock()
 			switch {
 			case u.Message != nil:
 				s.handleLinkMessage(ctx, t, u)

@@ -126,7 +126,7 @@ func (s *Service) Undo(ctx context.Context, p Person, id int64) error {
 		if it.State != Done || it.answer == nil {
 			continue
 		}
-		if err := s.undoItem(ctx, p, pl.Agent, o, it.answer); err != nil {
+		if err := s.undoItem(ctx, p, "", o, it.answer); err != nil { // the person pressed Undo, not the agent
 			failed = errors.Join(failed, fmt.Errorf("%s: %w", it.Name, err))
 			continue
 		}

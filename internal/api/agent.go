@@ -271,6 +271,8 @@ func agentError(err error) (error, bool) {
 		return server.Errorf(http.StatusNotFound, "not_found", nil), true
 	case errors.Is(err, chat.ErrBusy):
 		return server.Errorf(http.StatusConflict, "conversation_busy", nil), true
+	case errors.Is(err, chat.ErrPlanRuns):
+		return server.Errorf(http.StatusConflict, "conversation_plan_running", nil), true
 	case errors.Is(err, chat.ErrTooMany):
 		return server.Errorf(http.StatusConflict, "conversation_limit", nil), true
 	case errors.Is(err, chat.ErrFull):
@@ -317,7 +319,7 @@ type AgentTools struct {
 
 // NewAgentTools returns the read tools of a, run as the people who ask.
 func NewAgentTools(a *API, words agentloop.Messages) *AgentTools {
-	return &AgentTools{API: a, MCP: &mcp.Server{API: a.Server.Handler}, Words: words}
+	return &AgentTools{API: a, MCP: &mcp.Server{API: a.Server.Handler, Now: a.Clock.Now}, Words: words}
 }
 
 // List offers every tool that does not write, then find_action and do_action (spec 114), through

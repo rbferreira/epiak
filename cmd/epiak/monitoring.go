@@ -214,6 +214,11 @@ func (m *monitoring) nodes(ctx context.Context, vantage []string) ([]inventory.N
 func (m *monitoring) apply(ctx context.Context) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// A reader that removed a host took its windows with it; the cache must not hand them to a new host of
+	// the same name.
+	if err := m.windows.Load(ctx); err != nil {
+		m.log.Error("loading the maintenance windows failed", "err", err)
+	}
 	s, err := m.settings.Get(ctx)
 	if err == nil {
 		var nodes []inventory.Node
@@ -266,8 +271,12 @@ func watch(ctx context.Context, clk clock.Clock, engine *incident.Engine, backup
 			failing, reason := backupFailure(st, last)
 			engine.Report(keyBackup, failing, reason, now)
 		}
-		failing, reason := rollupsFailure(series.Status())
-		engine.Report(keyRollups, failing, reason, now)
+		// Nothing is known before the first run since the start: a pass would close an open incident
+		// that the next run opens again (#641).
+		if rs := series.Status(); rs.LastRun != nil {
+			failing, reason := rollupsFailure(rs)
+			engine.Report(keyRollups, failing, reason, now)
+		}
 		select {
 		case <-ctx.Done():
 			return

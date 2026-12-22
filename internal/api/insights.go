@@ -13,6 +13,11 @@ import (
 	"github.com/rbferreira/epiak/internal/server"
 )
 
+const (
+	maxInsightsAhead = 48 * time.Hour
+	maxInsightsSpan  = 1830 * 24 * time.Hour
+)
+
 func (a *API) registerInsights() {
 	a.handle("GET", "/insights", access{perm: auth.PermRead}, a.insights)
 }
@@ -23,7 +28,9 @@ func (a *API) insights(w http.ResponseWriter, r *http.Request, _ auth.Principal)
 	q := r.URL.Query()
 	from, err1 := time.Parse(time.RFC3339, q.Get("from"))
 	to, err2 := time.Parse(time.RFC3339, q.Get("to"))
-	if err1 != nil || err2 != nil || !to.After(from) {
+	// Nothing is recorded after now and nothing is kept past five years, so a longer range only
+	// asks for millions of empty buckets; two days of slack cover a period that ends today.
+	if err1 != nil || err2 != nil || !to.After(from) || to.After(a.Clock.Now().Add(maxInsightsAhead)) || to.Sub(from) > maxInsightsSpan {
 		return server.Errorf(http.StatusBadRequest, "invalid_period", nil)
 	}
 	label := q.Get("label")

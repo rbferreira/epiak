@@ -26,7 +26,7 @@ time of day (and the weekday or day of the month), and a notification channel. A
 time Epiak builds the report of the period that just ended, sends it to the channel and keeps it
 as a page under **Reports**. Off by default. The report holds:
 
-- what happened: incidents opened and resolved, time down, the objects that failed most, and who
+- what happened: incidents opened and resolved, time down (summed over the objects, planned maintenance left out), the objects that failed most, and who
   took the incidents;
 - what is still open now;
 - intermittence: objects that failed again after a fix, and unstable incidents;

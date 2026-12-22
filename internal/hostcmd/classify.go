@@ -367,7 +367,7 @@ func globbed(w word) []string {
 	if !w.glob {
 		return nil
 	}
-	pat := cleanPath(w)
+	pat := anyBracket(cleanPath(w))
 	var out []string
 	for _, k := range keptPaths {
 		for p := k; p != "/" && p != "." && p != "~" && p != ""; p = path.Dir(p) {
@@ -378,6 +378,42 @@ func globbed(w word) []string {
 		}
 	}
 	return out
+}
+
+// anyBracket writes each bracket expression of a shell pattern as ?, which matches more: path.Match
+// does not read [!x] or [[:alpha:]] as the shells do, and dash takes the ^ of [^x] as a character
+// where bash negates.
+func anyBracket(p string) string {
+	var b strings.Builder
+	for i := 0; i < len(p); i++ {
+		if p[i] != '[' {
+			b.WriteByte(p[i])
+			continue
+		}
+		j := i + 1
+		if j < len(p) && (p[j] == '!' || p[j] == '^') {
+			j++
+		}
+		if j < len(p) && p[j] == ']' {
+			j++ // a ] first is one of the characters
+		}
+		for j < len(p) && p[j] != ']' {
+			if p[j] == '[' && j+1 < len(p) && strings.IndexByte(":=.", p[j+1]) >= 0 {
+				if k := strings.Index(p[j+2:], p[j+1:j+2]+"]"); k >= 0 {
+					j += k + 4 // past [:alpha:]
+					continue
+				}
+			}
+			j++
+		}
+		if j >= len(p) {
+			b.WriteByte('[') // never closed: path.Match refuses it, and a refused pattern names everything
+			continue
+		}
+		b.WriteByte('?')
+		i = j
+	}
+	return b.String()
 }
 
 // holdsSecrets says whether dir is a directory with a secret somewhere below it: what a recursive

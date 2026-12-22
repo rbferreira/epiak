@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, get, put } from "../../api/client";
 import { Empty } from "../../components/Empty";
@@ -30,7 +30,7 @@ import {
   type Draft,
   type OnCall,
   type RoutingView,
-  type Schedule,
+  type ScheduleDraft,
 } from "./routingModel";
 
 interface User {
@@ -54,7 +54,7 @@ export default function Routing() {
         </p>
       )}
       {q.data && channels.data ? (
-        <RoutingForm key={q.dataUpdatedAt} saved={q.data} channels={channels.data.map((c) => c.name)} users={(users.data ?? []).map((u) => u.username)} />
+        <RoutingForm saved={q.data} channels={channels.data.map((c) => c.name)} users={(users.data ?? []).map((u) => u.username)} />
       ) : (q.isError && !q.data) || (channels.isError && !channels.data) ? (
         <p className={f.error} role="alert">
           {t("common.load_failed")}
@@ -74,6 +74,18 @@ function RoutingForm({ saved, channels, users }: { saved: RoutingView; channels:
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
+  // New data from the server (another tab, a refetch) replaces the draft only while the person has
+  // not edited it, as Ai.tsx does; the draft survives a refetch, and our own save lands at once.
+  const lastSaved = useRef(saved);
+  const ownSave = useRef(false);
+  useEffect(() => {
+    if (lastSaved.current === saved) return;
+    const before = JSON.stringify(toBody(toDraft(lastSaved.current)));
+    const own = ownSave.current;
+    lastSaved.current = saved;
+    ownSave.current = false;
+    setD((cur) => (own || JSON.stringify(toBody(cur)) === before ? toDraft(saved) : cur));
+  }, [saved]);
   const savedBody = useMemo(() => toBody(toDraft(saved)), [saved]);
   const draftBody = useMemo(() => toBody(d), [d]);
   const dirty = useMemo(() => JSON.stringify(draftBody) !== JSON.stringify(savedBody), [draftBody, savedBody]);
@@ -90,16 +102,18 @@ function RoutingForm({ saved, channels, users }: { saved: RoutingView; channels:
     setDone(false);
     setError("");
   };
-  const scheduleNames = d.schedules.map((x) => x.name).filter(Boolean);
+  const scheduleOptions = d.schedules.filter((x) => x.name).map((x) => ({ value: x.ref, label: x.name }));
 
   const save = async (ev: FormEvent) => {
     ev.preventDefault();
     setBusy(true);
     setError("");
     try {
-      await put("/routing", toBody(d));
-      await qc.invalidateQueries({ queryKey: ["routing"] });
+      const out = await put<RoutingView>("/routing", toBody(d));
+      ownSave.current = true;
+      qc.setQueryData(["routing"], out);
       setDone(true);
+      void qc.invalidateQueries({ queryKey: ["routing"] });
     } catch (e) {
       const p = placeError(e, t("common.network_error"));
       setError(Object.values(p.fields)[0] ?? p.form ?? t("common.network_error"));
@@ -151,8 +165,8 @@ function RoutingForm({ saved, channels, users }: { saved: RoutingView; channels:
                       <Checks legend={t("routing.severities")} hint={t("routing.severities_hint")} options={severities.map((v) => ({ value: v, label: t("severity." + v) }))} value={r.severities} onChange={(v) => set({ severities: v })} />
                       <TextField label={t("routing.labels")} hint={t("routing.labels_hint")} example="env=prod, tier" value={r.labels} onChange={(v) => set({ labels: v })} spellCheck={false} />
                       <Checks legend={t("routing.channels")} empty={t("routing.no_channels_yet")} options={channels.map((v) => ({ value: v, label: v }))} value={r.channels} onChange={(v) => set({ channels: v })} />
-                      {scheduleNames.length > 0 && (
-                        <Checks legend={t("routing.on_call")} options={scheduleNames.map((v) => ({ value: v, label: v }))} value={r.on_call} onChange={(v) => set({ on_call: v })} />
+                      {scheduleOptions.length > 0 && (
+                        <Checks legend={t("routing.on_call")} options={scheduleOptions} value={r.on_call} onChange={(v) => set({ on_call: v })} />
                       )}
                     </div>
                   );
@@ -220,8 +234,8 @@ function RoutingForm({ saved, channels, users }: { saved: RoutingView; channels:
 }
 
 // nextName is a name for a new schedule that no other has: oncall, oncall-2, ...
-function nextName(list: Schedule[]): string {
-  const taken = new Set(list.map((x) => x.name));
+function nextName(list: ScheduleDraft[]): string {
+  const taken = new Set(list.flatMap((x) => [x.name, x.ref]));
   for (let n = 1; ; n++) {
     const name = n === 1 ? "oncall" : `oncall-${n}`;
     if (!taken.has(name)) return name;
@@ -257,19 +271,19 @@ function ScheduleCard({
   onRename,
   onRemove,
 }: {
-  schedule: Schedule;
+  schedule: ScheduleDraft;
   index: number;
   now?: OnCall;
   channels: string[];
   users: string[];
-  onChange: (s: Schedule) => void;
+  onChange: (s: ScheduleDraft) => void;
   onRename: (name: string) => void;
   onRemove: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const id = useId();
-  const set = (next: Partial<Schedule>) => onChange({ ...sc, ...next });
-  const setMember = (i: number, next: Partial<Schedule["members"][number]>) => set({ members: sc.members.map((m, j) => (j === i ? { ...m, ...next } : m)) });
+  const set = (next: Partial<ScheduleDraft>) => onChange({ ...sc, ...next });
+  const setMember = (i: number, next: Partial<ScheduleDraft["members"][number]>) => set({ members: sc.members.map((m, j) => (j === i ? { ...m, ...next } : m)) });
   const when = (iso: string) => formatTime(iso, i18n.language, usableZone(sc.timezone));
   return (
     <div className={s.card} role="group" aria-label={sc.name || t("routing.schedule_n", { n: index + 1 })}>

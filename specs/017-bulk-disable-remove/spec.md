@@ -69,7 +69,7 @@ plan without changing anything; without it, the same plan is applied in one tran
   actions. At most 200 objects, at least 1; duplicates collapse; otherwise 400 with a translated
   message.
 - **FR-002**: Every object gets an item: `apply` with what it takes, or `skip` with a reason code
-  (`not_found`, `bad_key`, `builtin_target`, `proxmox_owned`, `local_check`, `with_host`,
+  (`not_found`, `bad_key`, `builtin_target`, `proxmox_owned`, `coolify_owned`, `plugin_owned`, `local_check`, `with_host`,
   `unchanged`).
 - **FR-003**: Apply runs in one database transaction: if any step fails nothing changes. One audit
   entry per selected object, as the single action writes, marked `bulk`; the dependency changes of

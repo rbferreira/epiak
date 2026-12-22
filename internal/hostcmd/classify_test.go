@@ -174,7 +174,7 @@ var cases = []want{
 	{"ps aux | tee /tmp/ps.txt", NeedsPerson, RuleWritesFile},
 	{"cat /etc/hosts | tee -a /etc/hosts", NeedsPerson, RuleWritesFile},
 	{"cat x >| /tmp/y", NeedsPerson, RuleWritesFile},
-	{"ls &> /tmp/out", NeedsPerson, RuleWritesFile},
+	{"ls &> /tmp/out", Never, RuleUnreadable}, // bash writes both outputs, dash runs ls in the background (#698)
 	{"ls 2>/tmp/err", NeedsPerson, RuleWritesFile},
 	{"> /tmp/x", NeedsPerson, RuleWritesFile},
 	{"sudo systemctl restart nginx > /tmp/log", NeedsPerson, RuleWritesFile},
@@ -546,6 +546,72 @@ var cases = []want{
 	// #383.
 	{"lsof +r1 -i :80", NeedsPerson, RuleNeverEnds},
 	{"sed -ni 's/a/b/p' /etc/nginx/nginx.conf", NeedsPerson, ""},
+	// One digit before a redirection is its descriptor; a longer number is an argument for dash
+	// and a descriptor for bash (#697).
+	{"sudo date 12312359>/dev/null", Never, RuleUnreadable},
+	{"sudo hostname 4242>/dev/null", Never, RuleUnreadable},
+	{"tee 2024>/dev/null", Never, RuleUnreadable},
+	{"cat 10</etc/hosts", Never, RuleUnreadable},
+	{"ls 2>/dev/null", Read, RuleRead},
+	{"systemctl status nginx 2>&1", Read, RuleRead},
+	{"ls /var/log >/dev/null 2>&1", Read, RuleRead},
+	{"ls 12 >/dev/null", Read, RuleRead},
+	{"ls '12'>/dev/null", Read, RuleRead},
+	// &> and &>> are bash's: dash runs the command in the background, then a bare redirection (#698).
+	{"systemctl is-active nginx &>/dev/null && echo up", Never, RuleUnreadable},
+	{"sha256sum /dev/zero &>/dev/null", Never, RuleUnreadable},
+	{"ls &>> /tmp/out", Never, RuleUnreadable},
+	// What else bash and dash read differently is refused, never guessed (#698).
+	{"ls >&/dev/null", Never, RuleUnreadable}, // bash: both outputs to the file; dash: refused
+	{"ls >&/tmp/out", Never, RuleUnreadable},
+	{"ls 2>&1-", Never, RuleUnreadable}, // bash moves the descriptor; dash refuses
+	{"ls >&2x", Never, RuleUnreadable},
+	{"ls /x 2>&1>/dev/null", Read, RuleRead},
+	{"ls 2>& 1", Read, RuleRead},
+	{"ls >&-", Read, RuleRead},
+	{"time -o /etc/cron.d/x ls", Never, RuleUnreadable}, // bash's reserved word, dash's /usr/bin/time
+	{"time -p ls", Read, RuleRead},
+	{"time ls -la", Read, RuleRead},
+	{"printf -v PATH %s /tmp; ls", Never, RuleEnvironment},
+	{"printf '%s\\n' web1", Read, RuleRead},
+	{"let x=1", Never, RuleEnvironment},
+	{"mapfile -t lines", Never, RuleEnvironment},
+	{"fc -s", Never, RuleNestedShell},
+	// A bracket in a glob is read as the shell reads it, or wider: [!x], [^x] and [[:alpha:]] are
+	// not Go's path.Match.
+	{"sudo cat /etc/s[!x]adow", NeedsPerson, RuleSecretFile},
+	{"sudo cat /etc/s[^h]adow", NeedsPerson, RuleSecretFile},
+	{"sudo cat /etc/s[[:alpha:]]adow", NeedsPerson, RuleSecretFile},
+	{"cat /proc/[0-9]*/envir[!x]n", NeedsPerson, RuleSecretFile},
+	{"ls -la /var/log/[a-z]*.log", Read, RuleRead},
+	// Programs that read the files named in their input or in a file (#700).
+	{"find /proc -maxdepth 2 -name environ -print0 | sudo sort --files0-from=-", NeedsPerson, RuleSecretFile},
+	{"find /etc -print0 | sort --files0=-", NeedsPerson, RuleSecretFile}, // getopt takes an abbreviation
+	{"sudo sort --outp=/etc/cron.d/x /tmp/payload", NeedsPerson, RuleWritesFile},
+	{"sort --compress=sh -S 1 /var/log/syslog", NeedsPerson, RuleWritesFile},
+	{"sort --field-separator=: -k3 -n /etc/passwd", Read, RuleRead},
+	{"find /var/log -print0 | du --files0-from=- -ch", Read, RuleRead}, // sizes, not contents
+	{"find /var/log -print0 | wc --files0-from=- -l", Read, RuleRead},
+	{"dig -f/etc/shadow", NeedsPerson, RuleSecretFile}, // a file glued to the option
+	{"dig -f /tmp/names", NeedsPerson, RuleSecretFile},
+	{"dig +short example.com", Read, RuleRead},
+	{"timedatectl --ho=web2 status", Never, RuleOtherMachine}, // an abbreviation of --host
+	{"timedatectl status", Read, RuleRead},
+	{"tree -R -L 1 /srv", NeedsPerson, RuleWritesFile}, // writes a 00Tree.html in each directory
+	{"sudo smartctl -lscterc,70,70 /dev/sda", NeedsPerson, RuleChangesMachine},
+	{"sudo smartctl --log scterc,70,70 /dev/sda", NeedsPerson, RuleChangesMachine},
+	{"find /etc/ssh -name '*_key' | xargs -n1 dig -f", NeedsPerson, RuleSecretFile},
+	{"find /etc/ssh -name '*_key' | xargs tree --fromfile", NeedsPerson, RuleSecretFile},
+	// smartctl -l scterc,N,M and scttempint,N set the drive (#703).
+	{"sudo smartctl -l scterc,0,0 /dev/sda", NeedsPerson, RuleChangesMachine},
+	{"sudo smartctl -l scttempint,1,p /dev/sda", NeedsPerson, RuleChangesMachine},
+	{"sudo smartctl --log=scterc,70,70 /dev/sda", NeedsPerson, RuleChangesMachine},
+	{"sudo smartctl -l scterc /dev/sda", Read, RuleRead},
+	{"sudo smartctl -l selftest /dev/sda", Read, RuleRead},
+	// An NVMe disk's health and identity are read from its device, as smartctl's (#707).
+	{"sudo nvme smart-log /dev/nvme0", Read, RuleRead},
+	{"nvme id-ctrl /dev/nvme0n1", Read, RuleRead},
+	{"sudo nvme smart-log /etc/shadow", NeedsPerson, RuleSecretFile},
 }
 
 func TestClassify(t *testing.T) {

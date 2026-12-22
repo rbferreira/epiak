@@ -59,12 +59,15 @@ export function draftOf(a: Access): Draft {
   return { name: a.name, user: a.user, port: String(a.port), mode: a.mode, hosts: a.hosts.map((h) => h.name), privateKey: "" };
 }
 
+// validPort says whether the port text is a whole number from 1 to 65535; blank is not a port.
+export const validPort = (text: string): boolean => /^\d+$/.test(text.trim()) && Number(text) >= 1 && Number(text) <= 65535;
+
 // accessBody is the request of the form: a private key only when one was pasted.
 export function accessBody(d: Draft): Record<string, unknown> {
   const body: Record<string, unknown> = {
     name: d.name.trim(),
     user: d.user.trim(),
-    port: Number(d.port) || 22,
+    port: Number(d.port),
     mode: d.mode,
     hosts: d.hosts,
   };

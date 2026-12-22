@@ -260,7 +260,9 @@ func (p *Propose) clean() error {
 }
 
 // clean holds a study answer to its limits. Whether a note, a subject or a source exists, and what a
-// text says, is the notebook's to judge, one operation at a time.
+// text says, is the notebook's to judge, one operation at a time. What is only too long is cut, and
+// the operation judged as it stands: the model cannot be asked again, and one over-long list is no
+// reason to lose the other operations of its group.
 func (s *StudyOut) clean() error {
 	if len(s.Ops) > MaxStudyOps {
 		return ErrTooMany
@@ -272,9 +274,8 @@ func (s *StudyOut) clean() error {
 		default:
 			return ErrBadOp
 		}
-		if len(op.Notes) > MaxNoteIDs || len(op.Sources) > MaxOpSources {
-			return ErrTooMany
-		}
+		op.Notes = op.Notes[:min(len(op.Notes), MaxNoteIDs)]
+		op.Sources = op.Sources[:min(len(op.Sources), MaxOpSources)]
 		var err error
 		if op.Text, err = clipText(op.Text, MaxNoteText); err != nil {
 			return err
@@ -284,9 +285,7 @@ func (s *StudyOut) clean() error {
 			words = append(words, &op.Sources[j].Kind, &op.Sources[j].Ref, &op.Sources[j].Day)
 		}
 		for _, w := range words {
-			if *w, err = clipText(*w, MaxNoteWord); err != nil {
-				return err
-			}
+			*w, _ = Cut(strings.TrimSpace(*w), MaxNoteWord)
 		}
 	}
 	return nil

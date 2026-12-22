@@ -5,6 +5,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"math"
@@ -18,6 +19,7 @@ import (
 	"github.com/rbferreira/epiak/internal/cause"
 	"github.com/rbferreira/epiak/internal/checks"
 	"github.com/rbferreira/epiak/internal/incident"
+	"github.com/rbferreira/epiak/internal/insights"
 	"github.com/rbferreira/epiak/internal/inventory"
 	"github.com/rbferreira/epiak/internal/notify"
 	"github.com/rbferreira/epiak/internal/packages"
@@ -232,18 +234,55 @@ func (a *API) createHost(w http.ResponseWriter, r *http.Request, p auth.Principa
 	if in.Name == nil || in.Address == nil {
 		return server.Errorf(http.StatusBadRequest, "invalid_input", nil)
 	}
+	// A host check names a check of the host, and a new host has none yet (its ping is the default).
+	if in.HostCheck.set && in.HostCheck.value != nil {
+		return server.Errorf(http.StatusBadRequest, "invalid_input", map[string]any{"field": "host_check"})
+	}
+	pkg, auto, err := a.packageChoice(in.Package)
+	if err != nil {
+		return err
+	}
 	h := inventory.Host{Name: *in.Name}
 	in.apply(&h)
 	ping := in.Ping == nil || *in.Ping
-	created, err := a.Inventory.CreateHost(r.Context(), h, ping)
+	// One change: a host whose package is refused is not created.
+	err = a.DB.Write(r.Context(), func(tx *sql.Tx) error {
+		if err := a.Inventory.CreateHostTx(r.Context(), tx, h, ping); err != nil {
+			return err
+		}
+		if in.Package.set {
+			return a.Inventory.SetPackageTx(r.Context(), tx, h.Name, pkg, auto)
+		}
+		return nil
+	})
 	if err != nil {
 		return err
+	}
+	created, err := a.Inventory.GetHost(r.Context(), h.Name)
+	if err != nil {
+		return err
+	}
+	if in.Package.set && a.PackageChanged != nil {
+		a.PackageChanged(context.WithoutCancel(r.Context()), h.Name)
 	}
 	a.record(r.Context(), r, p, "host.create", created.Key(), nil)
 	a.changed(r.Context())
 	w.Header().Set("ETag", strconv.FormatInt(created.Version, 10))
 	server.WriteJSON(w, http.StatusCreated, a.hostView(created))
 	return nil
+}
+
+// packageChoice reads the package of a host request (a package id, null for none, "auto" for
+// Epiak's choice) and refuses an id that is not a package, before anything is stored (spec 005, FR-003).
+func (a *API) packageChoice(in optional[*string]) (pkg *string, auto bool, err error) {
+	if !in.set {
+		return nil, false, nil
+	}
+	pkg, auto = in.value, in.value != nil && *in.value == "auto"
+	if !auto && pkg != nil && (a.Packages == nil || a.Packages.Get(*pkg) == nil) {
+		return nil, false, server.Errorf(http.StatusUnprocessableEntity, "invalid_choice", map[string]any{"field": "package"})
+	}
+	return pkg, auto, nil
 }
 
 func (a *API) updateHost(w http.ResponseWriter, r *http.Request, p auth.Principal) error {
@@ -268,24 +307,40 @@ func (a *API) updateHost(w http.ResponseWriter, r *http.Request, p auth.Principa
 	}
 	h.Version = version
 	wasDisabled, wasOnDemand := h.Disabled, h.StoppedNormal
+	pkg, auto, err := a.packageChoice(in.Package)
+	if err != nil {
+		return err
+	}
 	fields := in.apply(&h)
 	updated := h
 	if h.Disabled && !wasDisabled {
 		a.Engine.DisabledBy(name, p.User.Username) // before the change, so no apply closes without it
 	}
-	if len(fields) > 0 || !in.Package.set {
-		if updated, err = a.Inventory.UpdateHost(r.Context(), h); err != nil {
-			return err
+	switch {
+	case len(fields) > 0 || !in.Package.set:
+		// One change: a package that cannot be stored leaves the other fields as they were.
+		err = a.DB.Write(r.Context(), func(tx *sql.Tx) error {
+			if err := a.Inventory.UpdateHostTx(r.Context(), tx, h); err != nil {
+				return err
+			}
+			if in.Package.set {
+				return a.Inventory.SetPackageTx(r.Context(), tx, name, pkg, auto)
+			}
+			return nil
+		})
+		if err == nil {
+			updated, err = a.Inventory.GetHost(r.Context(), name)
 		}
+	default:
+		updated, err = a.Inventory.SetPackage(r.Context(), name, pkg, auto, h.Version)
+	}
+	if err != nil {
+		if h.Disabled && !wasDisabled {
+			a.Engine.DisabledBy(name, "")
+		}
+		return err
 	}
 	if in.Package.set { // spec 005, FR-003
-		pkg, auto := in.Package.value, in.Package.value != nil && *in.Package.value == "auto"
-		if !auto && pkg != nil && (a.Packages == nil || a.Packages.Get(*pkg) == nil) {
-			return server.Errorf(http.StatusUnprocessableEntity, "invalid_choice", map[string]any{"field": "package"})
-		}
-		if updated, err = a.Inventory.SetPackage(r.Context(), name, pkg, auto, updated.Version); err != nil {
-			return err
-		}
 		fields = append(fields, "package")
 		if a.PackageChanged != nil {
 			a.PackageChanged(context.WithoutCancel(r.Context()), name)
@@ -316,13 +371,19 @@ func (a *API) deleteHost(w http.ResponseWriter, r *http.Request, p auth.Principa
 		return err
 	}
 	name := r.PathValue("name")
-	// A host a Proxmox VE cluster reads comes back at its next read, so it is not removed here: the
-	// same refusal as a bulk removal of it (spec 035, #101).
+	// A host a reader (Proxmox VE, Coolify or a plugin) makes comes back at its next read, so it is
+	// not removed here: the same refusal as a bulk removal of it (spec 035, #101).
 	h, err := a.Inventory.GetHost(r.Context(), name)
 	if err != nil {
 		return err
 	}
-	if h.Proxmox != nil {
+	switch h.Owner() {
+	case "":
+	case "coolify":
+		return server.Errorf(http.StatusConflict, "host_coolify_owned", nil)
+	case "plugin":
+		return server.Errorf(http.StatusConflict, "host_plugin_owned", nil)
+	default:
 		return server.Errorf(http.StatusConflict, "host_proxmox_owned", nil)
 	}
 	// Who removes it, recorded with the removal so whichever reload closes its incidents names them
@@ -381,7 +442,7 @@ func (a *API) landings(ctx context.Context) map[string]string {
 	return lands
 }
 
-func (a *API) checkView(r *http.Request, c inventory.Check, isHostCheck bool) checkView {
+func (a *API) checkView(r *http.Request, c inventory.Check, isHostCheck bool, vi *vantageInputs) checkView {
 	st := a.Checks.Status(c.ID)
 	below := belowPlan(st.LastError)
 	st.LastError = a.reasonText(r, st.LastError)
@@ -403,7 +464,7 @@ func (a *API) checkView(r *http.Request, c inventory.Check, isHostCheck bool) ch
 		}
 		st.Vantages = vs
 	}
-	return checkView{Check: c, Status: st, BelowPlan: below && st.State == "down", VantageWarnings: a.vantageWarnings(r.Context(), c)}
+	return checkView{Check: c, Status: st, BelowPlan: below && st.State == "down", VantageWarnings: a.vantageWarnings(r.Context(), c, vi)}
 }
 
 func (a *API) isHostCheck(ctx context.Context, c inventory.Check) bool {
@@ -449,9 +510,13 @@ func (a *API) listChecks(w http.ResponseWriter, r *http.Request, p auth.Principa
 		}
 	}
 	lands := a.landings(r.Context())
+	vi := &vantageInputs{addr: map[string]string{}} // the policies are read once for the whole list, when a check needs them
+	for _, h := range hosts {
+		vi.addr[h.Name] = h.Address
+	}
 	out := make([]checkView, len(cs))
 	for i, c := range cs {
-		out[i] = forReader(p, a.checkView(r, c, c.Host != "" && hostCheck[c.Host] == c.Name))
+		out[i] = forReader(p, a.checkView(r, c, c.Host != "" && hostCheck[c.Host] == c.Name, vi))
 		out[i].LandsOn = lands[c.Key()]
 	}
 	server.WriteJSON(w, http.StatusOK, out)
@@ -468,7 +533,7 @@ func (a *API) getCheck(w http.ResponseWriter, r *http.Request, p auth.Principal)
 		return err
 	}
 	w.Header().Set("ETag", strconv.FormatInt(c.Version, 10))
-	v := forReader(p, a.checkView(r, c, a.isHostCheck(r.Context(), c)))
+	v := forReader(p, a.checkView(r, c, a.isHostCheck(r.Context(), c), nil))
 	v.LandsOn = a.landings(r.Context())[c.Key()]
 	server.WriteJSON(w, http.StatusOK, v)
 	return nil
@@ -541,7 +606,9 @@ func (a *API) createCheck(w http.ResponseWriter, r *http.Request, p auth.Princip
 	a.record(r.Context(), r, p, "check.create", created.Key(), map[string]any{"name": created.DisplayName()})
 	a.changed(r.Context())
 	w.Header().Set("ETag", strconv.FormatInt(created.Version, 10))
-	server.WriteJSON(w, http.StatusCreated, a.checkView(r, created, false))
+	v := a.checkView(r, created, false, nil)
+	v.LandsOn = a.landings(r.Context())[created.Key()]
+	server.WriteJSON(w, http.StatusCreated, v)
 	return nil
 }
 
@@ -574,7 +641,9 @@ func (a *API) updateCheck(w http.ResponseWriter, r *http.Request, p auth.Princip
 	a.record(r.Context(), r, p, "check.update", updated.Key(), map[string]any{"fields": fields})
 	a.changed(r.Context())
 	w.Header().Set("ETag", strconv.FormatInt(updated.Version, 10))
-	server.WriteJSON(w, http.StatusOK, a.checkView(r, updated, a.isHostCheck(r.Context(), updated)))
+	v := a.checkView(r, updated, a.isHostCheck(r.Context(), updated), nil)
+	v.LandsOn = a.landings(r.Context())[updated.Key()]
+	server.WriteJSON(w, http.StatusOK, v)
 	return nil
 }
 
@@ -704,6 +773,9 @@ func (a *API) reasonText(r *http.Request, reason string) string {
 }
 
 func (a *API) getIncident(w http.ResponseWriter, r *http.Request, p auth.Principal) error {
+	if err := panelShows(p); err != nil {
+		return err
+	}
 	id, err := pathID(r)
 	if err != nil {
 		return err
@@ -785,8 +857,8 @@ func (a *API) hostOfIncident(ctx context.Context, root, rootName string) string 
 			}
 		}
 	}
-	if parts := strings.Split(rootName, "|"); strings.HasPrefix(rootName, "@") && len(parts) > 1 && a.Inventory != nil {
-		if h, err := a.Inventory.GetHost(ctx, parts[1]); err == nil {
+	if named, coded := insights.HostNamed(root, rootName); coded && a.Inventory != nil {
+		if h, err := a.Inventory.GetHost(ctx, named); err == nil {
 			return h.Name
 		}
 	}

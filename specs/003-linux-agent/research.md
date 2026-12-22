@@ -181,7 +181,10 @@ Decisions for [plan.md](plan.md). Each one: what, why, what else was weighed.
   flapping, micro-outages, reminders and dependencies are set on the server like any check
   (assumption of the spec), so the incident engine, maintenance and availability need no change.
   - The agent reports the checks it loaded on connect and on file changes; the server creates,
-    updates or removes the rows (a removal closes an open incident as "object removed").
+    updates or removes the rows (a removal closes an open incident as "object removed"). A file the
+    agent reports but did not load (ignored, for an error or its permissions) keeps its checks, with
+    their settings, until the file loads again or is gone from the report: only a file that is absent
+    or loaded without a check removes it.
   - Results go to the engine as `check:<id>` and to the same `epiak_check_*` series with
     `type="local"`; a numeric output becomes `epiak_local_check_value{host,check}`.
   - The first line of output (up to 200 characters) is the reason; the first 4 KiB is kept with the
@@ -214,7 +217,10 @@ Decisions for [plan.md](plan.md). Each one: what, why, what else was weighed.
   - The server sends `update` with the version and SHA-256. The running agent downloads the binary
     for its architecture to `/usr/local/bin/epiak-agent.new` and verifies it.
   - It then starts the new binary as a child, in trial mode, with the same state directory. It
-    waits up to 60 s for the child to report "connected" on a pipe.
+    waits up to 60 s for the child to report "connected" on a pipe. Before it connects, the child
+    goes through the agent's own set-up and one collection, in a directory of its own so the
+    running agent's buffer and state files are not touched: a binary that fails later in its start
+    than the hello fails its trial too.
   - On success it renames: current to `.prev`, `.new` to current. It then exits, and systemd starts
     the new one.
   - On failure or timeout it kills the child, deletes `.new`, keeps running, and reports the failed

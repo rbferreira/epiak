@@ -29,17 +29,24 @@ export function Confirm({ open, title, body, consequences, action, danger, busy,
     <Dialog.Root open={open} onOpenChange={(o) => !o && onCancel()}>
       <Dialog.Portal>
         <Dialog.Overlay data-motion="fade" className={s.overlay} />
-        <Dialog.Content className={s.dialog} aria-describedby={undefined}>
+        <Dialog.Content className={s.dialog}>
           <Dialog.Title asChild>
             <h2>{title}</h2>
           </Dialog.Title>
-          {body && <p>{body}</p>}
-          {consequences && consequences.length > 0 && (
-            <ul className={s.consequences}>
-              {consequences.map((c) => (
-                <li key={c}>{c}</li>
-              ))}
-            </ul>
+          {/* What the action is and what it takes with it is the dialog's description, read after the title. */}
+          {(body || (consequences && consequences.length > 0)) && (
+            <Dialog.Description asChild>
+              <div>
+                {body && <p>{body}</p>}
+                {consequences && consequences.length > 0 && (
+                  <ul className={s.consequences}>
+                    {consequences.map((c) => (
+                      <li key={c}>{c}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </Dialog.Description>
           )}
           {extra}
           {error && <p className={f.error}>{error}</p>}

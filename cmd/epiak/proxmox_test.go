@@ -125,11 +125,17 @@ func TestStoppedGuestsOnPurposeAreInMaintenance(t *testing.T) {
 	if _, err := inv.GetHost(ctx, "pve1"); err != nil {
 		t.Errorf("the node after a read without nodes: %v", err)
 	}
-	// A read that has guests again but not one of them removes that one, as before.
+	// A read that has guests again but not one of them removes that one, after three such reads.
 	fewer := *snap
 	fewer.Guests = snap.Guests[1:]
-	if err := sync(ctx, "lab", &fewer); err != nil {
-		t.Fatal(err)
+	for i := range leaveAfter {
+		if err := sync(ctx, "lab", &fewer); err != nil {
+			t.Fatal(err)
+		}
+		// While it waits to be let go it is quiet: a guest destroyed on purpose must not alert.
+		if _, err := inv.GetHost(ctx, "win11"); err == nil && !stopped.Active("host:win11", at) {
+			t.Errorf("read %d without win11: the host stays and is not quiet", i+1)
+		}
 	}
 	if _, err := inv.GetHost(ctx, "win11"); err == nil {
 		t.Error("a guest gone from a full read was kept")

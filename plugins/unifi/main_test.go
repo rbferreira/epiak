@@ -31,6 +31,7 @@ type fake struct {
 	requests []string
 	refuse   bool
 	super    bool
+	extra    []any // more entries of /stat/device
 }
 
 func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -57,7 +58,7 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		data([]any{map[string]any{"site_role": role, "is_super": f.super, "site_permissions": []string{}}})
 	case "/stat/device":
-		data([]any{
+		data(append([]any{
 			map[string]any{"mac": "00:00:5E:00:53:01", "name": "gw", "type": "udm", "model": "UDRULT", "ip": "203.0.113.7",
 				"lan_ip": "192.0.2.1", "version": "6.0.17", "state": 1, "adopted": true, "uptime": 1000, "num_sta": 9,
 				"system-stats": map[string]any{"cpu": "98.4", "mem": "73.7"},
@@ -94,7 +95,7 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			map[string]any{"mac": "00:00:5e:00:53:06", "name": "new", "type": "uap", "state": 2, "adopted": false},
 			map[string]any{"mac": "00:00:5e:00:53:07", "name": "lost", "type": "usw", "ip": "192.0.2.7", "state": 0, "adopted": true},
 			"not an object",
-		})
+		}, f.extra...))
 	case "/stat/sta":
 		data([]any{
 			map[string]any{"mac": "00:00:5e:00:53:a1", "hostname": "laptop", "ip": "192.0.2.101", "is_wired": false, "ap_mac": "00:00:5e:00:53:03", "vlan": 20},
@@ -188,6 +189,34 @@ func TestDiscoverDevices(t *testing.T) {
 	}
 	if all, _ := json.Marshal(objs); strings.Contains(string(all), key) {
 		t.Fatalf("the key reached the objects")
+	}
+}
+
+// A device whose fields come in another type stays a device (without metrics): decoding must not
+// decide whether a host exists. One whose MAC cannot be read is an error of the read.
+func TestDeviceThatDoesNotDecodeStays(t *testing.T) {
+	f, c, _ := newFake(t, nil)
+	f.mu.Lock()
+	f.extra = []any{map[string]any{"mac": "00:00:5e:00:53:08", "name": "odd", "type": "usw", "ip": "192.0.2.8", "state": "1", "adopted": 1,
+		"port_table": []any{map[string]any{"port_idx": 1, "up": 1}}}}
+	f.mu.Unlock()
+	objs, err := c.discover()
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, ok := byID(objs)["switch/00:00:5e:00:53:08"]
+	if !ok || o.Name != "odd" || o.State != "up" || o.Metrics != "" || len(o.Addresses) != 1 {
+		t.Fatalf("the device that does not decode: %+v (found %v)", o, ok)
+	}
+	if len(objs) != 7 {
+		t.Fatalf("%d objects, want the six and this one", len(objs))
+	}
+
+	f.mu.Lock()
+	f.extra = []any{map[string]any{"mac": []any{"00:00:5e:00:53:09"}, "adopted": true}}
+	f.mu.Unlock()
+	if _, err := c.discover(); err == nil || err.(*pluginkit.Error).Code != "bad_json" {
+		t.Fatalf("a device whose mac is not text: %v", err)
 	}
 }
 

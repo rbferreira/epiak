@@ -341,3 +341,15 @@ func TestScansAreQueuedPerAgent(t *testing.T) {
 		t.Errorf("jobs %+v", fa.jobs)
 	}
 }
+
+// A neighbor in a range an agent scans is the agent's to look at: the server's own table does not
+// make it probe the range.
+func TestPassiveDiscoveryLeavesAnAgentsRangeToTheAgent(t *testing.T) {
+	fx, _ := newAgentFixture(t)
+	fx.addAgent(t, "edge", "192.0.2.10", true)
+	fx.addAgentRange(t, "vlan", "192.0.2.0/24", "edge")
+	fx.setSettings(t, func(s *Settings) { s.PassiveEnabled = true })
+	if fx.mgr.HandleNeighbor(bg, Neighbor{IP: netip.MustParseAddr("192.0.2.4"), MAC: iana}) {
+		t.Error("the server queued a probe in a range an agent scans")
+	}
+}

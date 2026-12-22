@@ -393,6 +393,11 @@ func (a *API) markDiscoveryDevice(w http.ResponseWriter, r *http.Request, p auth
 	if in.State == nil && in.Seen == nil && !edits {
 		return server.Errorf(http.StatusBadRequest, "invalid_input", nil)
 	}
+	if in.State != nil {
+		if err := discovery.CheckState(*in.State); err != nil { // before any write: an edit is not kept by a request that is then refused
+			return err
+		}
+	}
 	st := a.discoveryStore()
 	if _, err := st.GetDevice(r.Context(), id); err != nil {
 		return err

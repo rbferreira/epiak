@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -198,7 +199,7 @@ func readLab(t *testing.T) *Snapshot {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Slow = c.readSlow(context.Background(), s, at)
+	s.Slow = c.readSlow(context.Background(), s, at, nil)
 	return s
 }
 
@@ -233,6 +234,67 @@ func TestReadTheLabCluster(t *testing.T) {
 	}
 	if len(sl.NotBackedUp) != 24 {
 		t.Errorf("%d guests without a backup job, want 24", len(sl.NotBackedUp))
+	}
+}
+
+// A request that fails keeps what the last slow read learned: a cluster that does not answer, or a
+// deadline that runs out, must not wipe the start-at-boot settings, the addresses and the backups.
+func TestSlowReadKeepsTheOldValueOfARequestThatFailed(t *testing.T) {
+	f := newFakeCluster(t)
+	c, _ := NewClient(f.conn())
+	at := time.Date(2026, 10, 26, 3, 30, 0, 0, time.UTC)
+	s, err := c.readFast(context.Background(), at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := c.readSlow(context.Background(), s, at, nil)
+	f.down.Store(true)
+	again := c.readSlow(context.Background(), s, at.Add(SlowEvery), first)
+	if len(again.OnBoot) != len(first.OnBoot) || !again.OnBoot["lxc/129"] || again.Addresses["lxc/129"] != "10.100.0.99" {
+		t.Errorf("on boot %v, addresses %v: the failed requests wiped them", again.OnBoot, again.Addresses)
+	}
+	if got, want := again.LastBackup[129], first.LastBackup[129]; want.IsZero() || !got.Equal(want) {
+		t.Errorf("last backup of 129 = %v, want the old %v", got, want)
+	}
+	if len(again.NotBackedUp) != len(first.NotBackedUp) || len(again.Errors) == 0 {
+		t.Errorf("%d not backed up (was %d), %d errors noted", len(again.NotBackedUp), len(first.NotBackedUp), len(again.Errors))
+	}
+}
+
+// The guests of a node that is not online are not asked about: each request would wait for the
+// timeout and use up the deadline of the guests after them.
+func TestSlowReadSkipsTheGuestsOfANodeThatIsNotOnline(t *testing.T) {
+	f := newFakeCluster(t)
+	c, _ := NewClient(f.conn())
+	at := time.Date(2026, 10, 26, 3, 30, 0, 0, time.UTC)
+	s, err := c.readFast(context.Background(), at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := c.readSlow(context.Background(), s, at, nil)
+	off := s.Nodes[0].Node
+	s.Nodes[0].Status = "offline"
+	skipped := 0
+	for _, g := range s.Guests {
+		if g.Node == off {
+			skipped++
+		}
+	}
+	if skipped == 0 {
+		t.Fatal("the fixture has no guest on its first node")
+	}
+	before := f.requests.Load()
+	some := c.readSlow(context.Background(), s, at, nil)
+	if len(some.OnBoot) != len(all.OnBoot)-skipped {
+		t.Errorf("%d guests read, want %d: the offline node's %d guests are not asked about", len(some.OnBoot), len(all.OnBoot)-skipped, skipped)
+	}
+	for _, g := range s.Guests {
+		if _, ok := some.OnBoot[g.ID]; ok == (g.Node == off) {
+			t.Errorf("%s on %s: read %v", g.ID, g.Node, ok)
+		}
+	}
+	if f.requests.Load()-before >= 2*int64(len(all.OnBoot)) {
+		t.Errorf("%d requests for a read with a node away", f.requests.Load()-before)
 	}
 }
 
@@ -374,5 +436,22 @@ func TestNewClusterAddressNeedsTheSecret(t *testing.T) {
 	c.URL = "https://pve.example.com:8006"
 	if c, err = s.Update(ctx, c, ""); err != nil || !c.HasSecret {
 		t.Fatalf("same host, secret kept: %+v %v", c, err)
+	}
+}
+
+// What reaches the incident is a plain sentence, not the Go error chain with the address and the
+// socket in it (#535).
+func TestFailureReasonIsPlain(t *testing.T) {
+	for name, err := range map[string]error{
+		"refused": fmt.Errorf("%w: %w", ErrUnreachable, errors.New(`Get "https://192.0.2.10:8006/api2/json/version": dial tcp 192.0.2.10:8006: connect: connection refused`)),
+		"status":  &HTTPError{Path: "/version", Status: 502},
+	} {
+		got := failureReason(err)
+		if strings.Contains(got, "Get ") || strings.Contains(got, "dial tcp") || strings.Contains(got, "192.0.2.10") || strings.Contains(got, "proxmox:") {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	if got := failureReason(&HTTPError{Path: "/version", Status: 502}); !strings.HasSuffix(got, "|502") {
+		t.Errorf("the status is the parameter: %q", got)
 	}
 }

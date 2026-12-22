@@ -88,3 +88,12 @@ func TestPredict(t *testing.T) {
 		})
 	}
 }
+
+// A NaN sample inside the window gives no line: nothing is predicted from it.
+func TestPredictRejectsANaNSample(t *testing.T) {
+	pts := series(t0, func(h float64) float64 { return 80 + h/12 })
+	pts[len(pts)/2].V = math.NaN()
+	if v, ok := Predict(pts, 90, t0); ok {
+		t.Errorf("predicted from a NaN sample: %+v", v)
+	}
+}

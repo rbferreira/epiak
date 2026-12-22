@@ -7,7 +7,8 @@
 **Status**: In progress
 
 **Input**: Issue #292, from the review of the list screens (#289). The maintainer approved a mockup
-with production's data and answered its three questions: a disk past its limit counts as attention;
+with production's data and answered its three questions: a disk past its limit counts as attention
+(reversed on 2026-12-22: a number alone never does, see US1 and US2);
 grouping is a toggle button, "Group", by where the host comes from or not at all; the screen opens
 on Attention when something needs it, on All otherwise. And: hosts in maintenance go at the end, not
 at the start as today.
@@ -35,8 +36,9 @@ counter is a filter; the view is kept in `?view=`. Without one the screen opens 
 it counts something, on All otherwise. `?problems=1` (the old toggle) reads as Attention.
 
 - **Attention**: a host neither in maintenance nor disabled that is down, impacted, unknown, has a
-  failing part, a number past its limit, or an open incident on one of its threshold series. A
-  standalone check: down, impacted or unknown.
+  failing part, or an open incident on one of its threshold series. A number alone, however high,
+  never puts a host here: only what the server has judged (an open incident, a failing check) does.
+  A standalone check: down, impacted or unknown.
 - **Up**: up and nothing above. **Maintenance**, **Disabled**: by state. **All**: everything.
 - The views split the rows: each row is in exactly one of the first four.
 - Attention's counter carries `--med` when it counts something (DESIGN.md §2).
@@ -61,11 +63,12 @@ order.
 | Host | name (link), the reasons for attention as badges, its labels | address · where it runs · how many depend on it |
 | State | the state badge | "data 22 s ago", or "alerts silenced" / "not collected" |
 | Collection | Agent, Ping, Coolify, None | the check types |
-| Now | CPU, memory and fullest disk with a bar and the limit mark, for hosts that send numbers | — |
+| Now | CPU, memory and fullest disk with a bar, for hosts that send numbers | — |
 | | **···**: a menu (open, edit, all charts) | |
 
-- A badge per reason: a number past its limit ("Disk 92%", in `--med` or `--crit` by level), an
-  open threshold incident (its name, coloured by severity, linking to it), failing parts.
+- A badge per reason: an open threshold incident (its name, coloured by severity, linking to it),
+  failing parts. A number past a limit is no reason: the meters and numbers stay in the neutral
+  colour, with no mark at a limit and no rule on the row.
 - A host without numbers says so in one muted phrase ("ping only, no numbers"; "container state
   only"), not four dashes.
 - No row taller than 64 px on a desk.

@@ -9,6 +9,7 @@ import { ApiError, del, get, post } from "../../api/client";
 import { CopyText } from "../../components/CopyText";
 import { Empty } from "../../components/Empty";
 import { SettingsFrame } from "../../components/SettingsFrame";
+import { LoadFailed } from "../../components/LoadFailed";
 import { formatTime, useTimeZone } from "../../components/Time";
 import { Confirm } from "../../forms/Confirm";
 import { Select, TextField } from "../../forms/fields";
@@ -104,6 +105,7 @@ export default function Tokens() {
             <h2 id={ids.list}>{t("tokens.list")}</h2>
             <p>{t("tokens.list_explain")}</p>
           </div>
+          <LoadFailed query={list} />
           {list.isSuccess && tokens.length === 0 ? (
             <Empty>{t("tokens.none")}</Empty>
           ) : (

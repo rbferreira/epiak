@@ -92,10 +92,22 @@ func (o *objects) resolve(key, name string) (host string, exists bool) {
 				host = parts[1]
 			}
 		}
+		if host == "" {
+			host = o.named(key, name)
+		}
 		_, err := strconv.ParseInt(strings.TrimPrefix(base, "r"), 10, 64)
 		return host, err == nil && o.thresholds[base]
 	}
-	return "", true // Epiak's own objects, and kinds this package does not know, are never "removed"
+	return o.named(key, name), true // Epiak's own objects, and kinds this package does not know, are never "removed"
+}
+
+// named is the host an object names itself (HostNamed), a coded name's only when that host exists.
+func (o *objects) named(key, name string) string {
+	h, coded := HostNamed(key, name)
+	if _, ok := o.hosts[h]; coded && !ok {
+		return ""
+	}
+	return h
 }
 
 // labels returns the labels of a root key's host; nil when it has none.

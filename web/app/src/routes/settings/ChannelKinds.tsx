@@ -44,7 +44,9 @@ export function moreBody(kind: MoreKind, v: MoreFields): Record<string, unknown>
   const body: Record<string, unknown> = {};
   if (kind === "email") {
     body.host = v.host.trim();
-    body.port = v.port.trim() === "" ? 0 : Number(v.port);
+    // A port that is not a number goes as typed, for the server to refuse by name: Number() of it
+    // would turn into null and the default.
+    body.port = v.port.trim() === "" ? 0 : /^\d+$/.test(v.port.trim()) ? Number(v.port) : v.port.trim();
     body.security = v.security;
     body.username = v.username.trim();
     body.from = v.from.trim();

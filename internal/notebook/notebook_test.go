@@ -238,7 +238,7 @@ func TestExpire(t *testing.T) {
 		Op{Do: "add", Subject: "host:web1", Kind: Pattern, EveryS: 7 * 86400, Text: "web1 restarts weekly", Sources: settled[2:]},
 	)
 	weekly, forty, noPeriod, tentative, fact, confirmed := int64(1), int64(2), int64(3), int64(4), int64(5), int64(6)
-	if _, err := f.s.Confirm(ctx, "ana", confirmed); err != nil {
+	if _, err := f.s.Confirm(ctx, "ana", confirmed, f.note(t, confirmed).Version); err != nil {
 		t.Fatal(err)
 	}
 	expire := func(at time.Time, want int) {
@@ -269,24 +269,102 @@ func TestExpire(t *testing.T) {
 	}
 }
 
-// A subject gone archives its notes, confirmed ones too, but nothing pinned; a label lives while a
-// host carries it.
+// A subject gone archives the notes only the agent wrote at once, and the ones a person wrote or
+// confirmed after three nights without it, but nothing pinned; a label lives while a host carries it.
 func TestSubjectGone(t *testing.T) {
 	f := newFixture(t)
 	f.night(t, mat(inc(1, 1)), add("host:git1", "git1 hosts the code", inc(1, 1)), add("host:git1", "git1 has 8 GB", inc(1, 1)),
-		add("label:env=prod", "prod hosts share a switch", inc(1, 1)))
-	if _, err := f.s.Confirm(ctx, "ana", 1); err != nil {
+		add("label:env=prod", "prod hosts share a switch", inc(1, 1)), add("host:git1", "git1 is the agent's own", inc(1, 1)))
+	if _, err := f.s.Confirm(ctx, "ana", 1, f.note(t, 1).Version); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.s.Pin(ctx, 2, f.note(t, 2).Version, true); err != nil {
 		t.Fatal(err)
 	}
-	f.exec(t, `DELETE FROM hosts WHERE name = 'git1'`)
-	if n, err := f.s.Expire(ctx, f.clk.Now()); err != nil || n != 1 {
-		t.Fatalf("Expire: %d, %v", n, err)
+	person, err := f.s.Write(ctx, "ana", Note{Subject: "host:git1", Kind: Fact, Text: "git1 is where Ana keeps her scripts"})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if a, b, c := f.note(t, 1), f.note(t, 2), f.note(t, 3); a.WhyArchived != "subject_gone" || b.State != Tentative || c.State != Tentative {
-		t.Errorf("confirmed %s/%s, pinned %s, label %s", a.State, a.WhyArchived, b.State, c.State)
+	f.exec(t, `DELETE FROM hosts WHERE name = 'git1'`)
+	expire := func(day int, want int) {
+		t.Helper()
+		at := time.Date(2026, 12, day, 12, 0, 0, 0, time.UTC)
+		if n, err := f.s.Expire(ctx, at); err != nil || n != want {
+			t.Fatalf("Expire on the %dth: %d, %v; want %d", day, n, err, want)
+		}
+	}
+	expire(20, 1) // the agent's note only
+	if a, b, c, d := f.note(t, 1), f.note(t, 2), f.note(t, 3), f.note(t, 4); d.WhyArchived != "subject_gone" || a.State == Archived || b.State != Tentative || c.State != Tentative {
+		t.Errorf("first night: agent's %s, confirmed %s, pinned %s, label %s", d.State, a.State, b.State, c.State)
+	}
+	expire(20, 0) // the same day twice is one night
+	expire(21, 0)
+	if f.note(t, 1).State == Archived || f.note(t, person.ID).State == Archived {
+		t.Fatal("two nights without the subject archived what a person wrote or confirmed")
+	}
+	expire(22, 2) // the third
+	if a, p := f.note(t, 1), f.note(t, person.ID); a.WhyArchived != "subject_gone" || p.WhyArchived != "subject_gone" {
+		t.Errorf("third night: confirmed %s/%s, written %s/%s", a.State, a.WhyArchived, p.State, p.WhyArchived)
+	}
+
+	// A person brings one back when its subject is there again, and not before.
+	if _, err := f.s.Confirm(ctx, "ana", person.ID, f.note(t, person.ID).Version); !errors.Is(err, Code("unknown_subject")) {
+		t.Errorf("restoring one whose subject is gone: %v", err)
+	}
+	f.exec(t, `INSERT INTO hosts (name, address, labels, created_at, updated_at) VALUES ('git1', '192.0.2.3', '{}', 'x', 'x')`)
+	back, err := f.s.Confirm(ctx, "ana", person.ID, f.note(t, person.ID).Version)
+	if err != nil || back.State != Settled || back.WhyArchived != "" || back.ArchivedAt != nil || back.ConfirmedBy != "ana" {
+		t.Errorf("restored: %+v %v", back, err)
+	}
+}
+
+// A subject back before the third night starts the count again: a rename or a reader that drops a
+// guest and re-creates it a day later costs the team nothing.
+func TestSubjectGoneAndBack(t *testing.T) {
+	f := newFixture(t)
+	n, err := f.s.Write(ctx, "ana", Note{Subject: "host:git1", Kind: Fact, Text: "git1 is where Ana keeps her scripts"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := func(day int) time.Time { return time.Date(2026, 12, day, 12, 0, 0, 0, time.UTC) }
+	f.exec(t, `DELETE FROM hosts WHERE name = 'git1'`)
+	for _, day := range []int{20, 21} {
+		if _, err := f.s.Expire(ctx, on(day)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.exec(t, `INSERT INTO hosts (name, address, labels, created_at, updated_at) VALUES ('git1', '192.0.2.3', '{}', 'x', 'x')`)
+	expire := func(day, want int) {
+		t.Helper()
+		if got, err := f.s.Expire(ctx, on(day)); err != nil || got != want {
+			t.Fatalf("on the %dth: %d %v, want %d", day, got, err, want)
+		}
+	}
+	expire(22, 0)
+	f.exec(t, `DELETE FROM hosts WHERE name = 'git1'`)
+	expire(23, 0) // the count starts again: this is the first night, not the fourth
+	expire(24, 0)
+	if f.note(t, n.ID).State == Archived {
+		t.Fatal("archived on the second night of a new absence")
+	}
+	expire(25, 1)
+}
+
+// What a person confirms is the text they read: a night that corrected it meanwhile is a conflict.
+func TestConfirmTakesTheVersionRead(t *testing.T) {
+	f := newFixture(t)
+	three := []Source{inc(1, 1), inc(2, 2)}
+	f.night(t, mat(three...), add("host:web1", "web1 restarts at 03:10 every Sunday", three[0]))
+	read := f.note(t, 1).Version
+	f.night(t, mat(three...), Op{Do: "correct", Note: 1, Text: "web1 restarts at 04:10 on Sundays and Wednesdays", Sources: three})
+	if _, err := f.s.Confirm(ctx, "ana", 1, read); !errors.Is(err, ErrVersionConflict) {
+		t.Errorf("an old version: %v", err)
+	}
+	if n := f.note(t, 1); n.ConfirmedBy != "" {
+		t.Errorf("confirmed anyway by %s", n.ConfirmedBy)
+	}
+	if _, err := f.s.Confirm(ctx, "ana", 1, f.note(t, 1).Version); err != nil {
+		t.Errorf("the version read: %v", err)
 	}
 }
 
@@ -302,12 +380,13 @@ func TestSettled(t *testing.T) {
 		add(Installation, "the backup runs at 02:00", three...),                      // 4
 		add("host:nas1", "nas1 runs samba", three...),                                // 5: another subject
 	)
-	if _, err := f.s.Confirm(ctx, "ana", 3); err != nil { // settled, seen 1
+	if _, err := f.s.Confirm(ctx, "ana", 3, f.note(t, 3).Version); err != nil { // settled, seen 1
 		t.Fatal(err)
 	}
 	if _, err := f.s.Pin(ctx, 3, f.note(t, 3).Version, true); err != nil {
 		t.Fatal(err)
 	}
+	cost := func(id int64) int { return len(f.note(t, id).Line()) } // what a note costs the prompt: its whole line
 	question := ""
 	got := func(limit int) string {
 		ns, err := f.s.Settled(ctx, []string{"host:web1"}, question, limit)
@@ -328,10 +407,10 @@ func TestSettled(t *testing.T) {
 		t.Errorf("what shares a word comes before the rest: %s", g)
 	}
 	question = ""
-	if g := got(len("web1 runs php") + len("web1 runs redis") + len("web1 runs nginx behind a balancer on port 8080")); g != "3 2 1" {
+	if g := got(cost(3) + cost(2) + cost(1)); g != "3 2 1" {
 		t.Errorf("within the bytes: %s", g)
 	}
-	if g := got(len("web1 runs php") + len("web1 runs redis") + len("the backup runs at 02:00")); g != "3 2 4" {
+	if g := got(cost(3) + cost(2) + cost(4)); g != "3 2 4" {
 		t.Errorf("one that does not fit is passed over: %s", g)
 	}
 }

@@ -21,7 +21,7 @@ const MCPPath = Prefix + "/mcp"
 // check because each tool goes through the API again with the same token, where the route's own
 // check applies (writing tools are not even listed to a read token).
 func (a *API) registerMCP() {
-	s := &mcp.Server{API: a.Server.Handler, Version: version.Version}
+	s := &mcp.Server{API: a.Server.Handler, Version: version.Version, Now: a.Clock.Now}
 	a.Server.Handle("POST "+MCPPath, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 		p, err := a.Authenticate(r)

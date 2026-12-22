@@ -5,7 +5,7 @@
 import { useTranslation } from "react-i18next";
 import type { LiveStatus } from "../api/live";
 import { useRestartKind } from "../routes/Settling";
-import { restartStateKey } from "../routes/settlingModel";
+import { restartStateKey, stateKeyOf } from "../routes/settlingModel";
 import { Mark, type MarkTone } from "./Mark";
 import s from "./Status.module.css";
 
@@ -15,14 +15,15 @@ export type Severity = "critical" | "high" | "medium" | "low" | "info";
 // A speed check that failed by measuring less than its plan is up and slow, not down: it reads
 // "below plan" (#276). The color stays the one of a failure, which it is. A restarting machine has
 // the tone of maintenance (nobody has to act); given its host, the badge says how it left
-// ("Restarting" or "Shut down by command", spec 116) and otherwise says "Restarting".
-export function StateBadge({ state, belowPlan = false, label, host }: { state: string; belowPlan?: boolean; label?: string; host?: string }) {
+// ("Restarting" or "Shut down by command", spec 116) and otherwise says "Restarting". A row of the
+// overview brings the kind with it (restart_kind); a screen that has only the host asks for its window.
+export function StateBadge({ state, belowPlan = false, label, host, kind }: { state: string; belowPlan?: boolean; label?: string; host?: string; kind?: string }) {
   const { t } = useTranslation();
-  if (state === "restarting" && host && label === undefined) return <RestartBadge host={host} />;
+  if (state === "restarting" && host && kind === undefined && label === undefined) return <RestartBadge host={host} />;
   return (
     <span className={s.state} data-state={state}>
       <span className={s.mark} aria-hidden="true" />
-      {label ?? (belowPlan && state === "down" ? t("state.below_plan") : t("state." + state))}
+      {label ?? (belowPlan && state === "down" ? t("state.below_plan") : t(stateKeyOf(state, kind)))}
     </span>
   );
 }

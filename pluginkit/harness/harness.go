@@ -558,6 +558,9 @@ func checkDescribe(rep *Report, raw []byte) (*pluginkit.Description, bool) {
 		if !slices.Contains(settingTypes, s.Type) {
 			rep.add(at+".type", "%q must be one of %s", s.Type, strings.Join(settingTypes, ", "))
 		}
+		if len(s.Label) > 120 {
+			rep.add(at+".label", "is longer than 120 characters")
+		}
 		byKey[s.Key] = s
 	}
 	seen := map[string]bool{}
@@ -642,6 +645,19 @@ func checkDiscover(rep *Report, raw []byte) {
 		}
 		if o.VLAN < 0 || o.VLAN > 4094 {
 			rep.add(at("vlan"), "must be 0 to 4094")
+		}
+		// The limits of the server: an answer over them is refused whole once installed.
+		if len(o.Addresses) > 16 {
+			rep.add(at("addresses"), "has more than 16 entries")
+		}
+		if len(o.Labels) > 32 {
+			rep.add(at("labels"), "has more than 32 entries")
+		}
+		if len(o.Identifiers) > 16 {
+			rep.add(at("identifiers"), "has more than 16 entries")
+		}
+		if len(o.Metrics) > 1<<20 {
+			rep.add(at("metrics"), "is larger than 1 MiB")
 		}
 	}
 	for i, o := range ans.Objects {

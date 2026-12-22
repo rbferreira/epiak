@@ -328,8 +328,9 @@ func (e *Engine) loadIncidents(ctx context.Context) error {
 		e.byRoot[inc.root] = inc
 		// An object that appears on its own (a threshold's series) is known again only once its
 		// evaluator runs; until then its open incident keeps it, so a restart does not close the
-		// incident as removed and open it again a minute later.
-		if strings.HasPrefix(inc.root, SelfAppearing) {
+		// incident as removed and open it again a minute later. One the evaluator ensured already
+		// keeps what it said (restore, #648).
+		if _, known := e.nodes[inc.root]; strings.HasPrefix(inc.root, SelfAppearing) && !known {
 			n := inventory.Node{Key: inc.root, Name: inc.rootName, Severity: inc.severity, Flapping: true, Reminders: true}
 			e.extra[n.Key] = n
 			e.nodes[n.Key] = n
@@ -365,11 +366,20 @@ func (e *Engine) loadIncidents(ctx context.Context) error {
 const pruneBatch = 1000
 
 // Prune deletes the history of incidents resolved before before: their impacts, events, messages,
-// causes, ratings, deliveries and knowledge links, then the incidents. It keeps an incident while a
+// causes, ratings, deliveries and knowledge links, then the incidents, and the old deliveries that
+// belong to no incident. It keeps an incident while a
 // pending delivery refers to it or an incident merged into it still exists, so open incidents and
 // what they need are never touched. It returns how many incidents it deleted.
 func Prune(ctx context.Context, d *db.DB, before time.Time) (int64, error) {
 	cutoff := db.FormatTime(before)
+	// Deliveries that belong to no incident (reports, check-ups, digests, Epiak's own messages) are
+	// kept for the same time; a pending one is still to be sent.
+	if err := d.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `DELETE FROM deliveries WHERE incident_id IS NULL AND state IN ('sent', 'failed', 'digested') AND created_at < ?`, cutoff)
+		return err
+	}); err != nil {
+		return 0, fmt.Errorf("incident: prune: %w", err)
+	}
 	var total int64
 	for {
 		var n int

@@ -58,6 +58,7 @@ type Buffer struct {
 	segs     []*segment // oldest first
 	gaps     []agentproto.Gap
 	failed   error // last write error: the buffer is unavailable until a write succeeds
+	off      error // why the segments on disk could not be opened: the buffer then takes nothing
 	readPos  int64 // offset of the next record to send in segs[0]
 	bytes    int64
 	appendTo appendFile
@@ -84,7 +85,10 @@ type segment struct {
 const headerSize = 4 + 4 + 8 + 8
 
 // Open loads the buffer in dir, creating dir if needed. Records left by a previous run are kept;
-// a record cut short by a crash ends its segment.
+// a record cut short by a crash ends its segment. A segment that cannot be opened for writing (a
+// file system remounted read-only after an I/O error) leaves every file as it is: Open returns, with
+// the error, a buffer that holds and takes nothing and says it is unavailable, so the agent still
+// starts and sends live data.
 func Open(dir string, opts Options) (*Buffer, error) {
 	if opts.MaxAge == 0 {
 		opts.MaxAge = DefaultMaxAge
@@ -111,7 +115,7 @@ func Open(dir string, opts Options) (*Buffer, error) {
 		}
 		s := &segment{seq: seq, path: filepath.Join(dir, e.Name())}
 		if err := s.scan(); err != nil {
-			return nil, err
+			return &Buffer{dir: dir, opts: opts, failed: err, off: err}, err
 		}
 		if s.records == 0 {
 			_ = os.Remove(s.path)
@@ -220,6 +224,10 @@ func encodeRecord(rec Record) []byte {
 func (b *Buffer) Append(rec Record) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.off != nil {
+		b.failed = b.off
+		return b.off
+	}
 	err := b.append(rec)
 	b.failed = err
 	b.enforce()
@@ -488,7 +496,7 @@ func (b *Buffer) saveGaps() {
 func (b *Buffer) ClearFailed() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.failed = nil
+	b.failed = b.off
 }
 
 // State is what the heartbeat reports: ok, buffering or unavailable, and the bytes held.

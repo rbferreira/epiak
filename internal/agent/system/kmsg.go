@@ -45,13 +45,17 @@ type record struct {
 	msg  string
 }
 
-// read returns the records that arrived, at most max.
-func (k *kmsgReader) read(max int) []record {
-	var out []record
+// kmsgRound is how many records a round reads at most: a log that takes more in a minute than this
+// is busier than any ring buffer holds, so a round reads what arrived since the last one.
+const kmsgRound = 10_000
+
+// read hands each record that arrived to each, at most max, and returns how many.
+func (k *kmsgReader) read(max int, each func(record)) int {
+	got := 0
 	buf := make([]byte, 8192)
 	// Every read counts, the ones that lost records too: under a flood that overwrites the log
 	// faster than it is read, each read is one of those, and the round must still end.
-	for reads := 0; len(out) < max && reads < 4*max; reads++ {
+	for reads := 0; got < max && reads < 4*max; reads++ {
 		rd := k.rd
 		if rd == nil {
 			rd = syscall.Read
@@ -64,10 +68,11 @@ func (k *kmsgReader) read(max int) []record {
 			break
 		}
 		if r, ok := parseRecord(string(buf[:n])); ok {
-			out = append(out, r)
+			got++
+			each(r)
 		}
 	}
-	return out
+	return got
 }
 
 // parseRecord reads "priority,sequence,timestamp,flags;message\n key=value...".
@@ -235,21 +240,21 @@ func (s *Signals) readOOM() {
 		}
 	}
 	if s.kmsg != nil {
-		for _, r := range s.kmsg.read(200) {
+		s.kmsg.read(kmsgRound, func(r record) {
 			if s.oomHint != nil && r.seq-s.oomHint.seq > hintSpan {
 				s.oomHint = nil // its kill was never read
 			}
 			if h, ok := parseOOMLine(r.msg); ok {
 				h.seq = r.seq
 				s.oomHint = &h // the kill it describes is named by a line that follows
-				continue
+				return
 			}
 			if e, ok := oomEventWith(short(s.boot), r, s.oomHint); ok {
 				s.oomHint = nil
 				e.At = s.recordTime(r, now)
 				s.raise(e)
 			}
-		}
+		})
 		return
 	}
 	n, ok := s.vmstatOOM()

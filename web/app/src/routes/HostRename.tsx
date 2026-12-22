@@ -49,7 +49,7 @@ export function RenameHost({ host, version }: { host: string; version: number })
     setError(null);
   };
   const rename = async () => {
-    if (!valid || pv?.owner) return;
+    if (busy || !valid || pv?.owner) return;
     setBusy(true);
     setError(null);
     try {

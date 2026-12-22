@@ -22,6 +22,7 @@ import { LabelChip } from "../components/LabelChip";
 import { Segmented } from "../components/Segmented";
 import { SeverityBadge, StateBadge } from "../components/Status";
 import type { Overview } from "./overview-data";
+import { stateKeyOf } from "./settlingModel";
 import {
   MAX_ZOOM,
   MIN_ZOOM,
@@ -508,7 +509,7 @@ function SidePanel({
               </h3>
               <div className={s.inspMeta}>
                 <p>
-                  {n.monitored ? <StateBadge state={n.state || "unknown"} /> : <span>{t("netmap.not_monitored")}</span>}
+                  {n.monitored ? <StateBadge state={n.state || "unknown"} kind={n.restartKind} /> : <span>{t("netmap.not_monitored")}</span>}
                   <span>· {paint.typeLabel(n)}</span>
                 </p>
                 {n.address && n.address !== n.name && (
@@ -575,7 +576,7 @@ function SidePanel({
                     : step.role === "self"
                       ? t("netmap.selected_tag")
                       : step.node.state && step.node.state !== "up"
-                        ? t("state." + step.node.state)
+                        ? t(stateKeyOf(step.node.state, step.node.restartKind))
                         : paint.typeLabel(step.node);
                   return (
                     <li key={step.role + ":" + step.node.key} className={s.chainRow} style={{ paddingLeft: `${step.depth * 14}px` }}>
@@ -631,7 +632,7 @@ function SidePanel({
                 const statusWord = a.incident
                   ? `${t("severity." + a.incident.severity)}${a.incident.reason ? ` · ${a.incident.reason}` : ""}`
                   : a.state
-                    ? t("state." + a.state)
+                    ? t(stateKeyOf(a.state, a.restartKind))
                     : "";
                 return (
                   <li key={a.key}>
@@ -815,7 +816,7 @@ function useDescribe(typeLabel: (n: MapNode) => string) {
   const { t } = useTranslation();
   return (n: MapNode): { label: string; word: string } => {
     if (n.kind === "subnet") return { label: n.name, word: "" };
-    const word = !n.monitored ? t("netmap.not_monitored") : n.state && n.state !== "up" ? t("state." + n.state) : "";
+    const word = !n.monitored ? t("netmap.not_monitored") : n.state && n.state !== "up" ? t(stateKeyOf(n.state, n.restartKind)) : "";
     const parts = [n.name, typeLabel(n), word, n.address !== n.name ? n.address : "", n.runsOn ? t("netmap.runs_on", { host: n.runsOn }) : ""];
     return { label: parts.filter(Boolean).join(", "), word };
   };
@@ -1661,6 +1662,13 @@ function RadialDrawing({
                   e.stopPropagation();
                   e.preventDefault();
                   onToggleCollapse(n.key);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    onToggleCollapse(n.key);
+                  }
                 }}
               >
                 <rect className={s.branchPill} x={0} y={0} width={24} height={16} />

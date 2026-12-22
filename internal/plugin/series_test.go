@@ -61,6 +61,22 @@ func TestSeriesOf(t *testing.T) {
 	}
 }
 
+// A plugin cannot hand the store series with as many labels, or as long, as it likes.
+func TestSeriesOfLimitsLabels(t *testing.T) {
+	many := make([]string, 0, 30)
+	for i := range 30 {
+		many = append(many, "l"+strconv.Itoa(i)+`="v"`)
+	}
+	objs := []Object{{ID: "a", Metrics: "unifi_ok 1\n" +
+		"unifi_many{" + strings.Join(many, ",") + "} 1\n" +
+		`unifi_long{name="` + strings.Repeat("x", maxLabelText+1) + `"} 1` + "\n" +
+		`unifi_edge{name="` + strings.Repeat("x", maxLabelText) + `"} 1` + "\n"}}
+	res := SeriesOf("unifi", objs, map[string]string{"a": "h"}, MaxSeries)
+	if len(res.Samples) != 2 || res.Dropped != 2 {
+		t.Fatalf("%d kept, %d dropped; want unifi_ok and unifi_edge kept", len(res.Samples), res.Dropped)
+	}
+}
+
 type fakeApp struct {
 	sink *fakeSink
 	rows []string

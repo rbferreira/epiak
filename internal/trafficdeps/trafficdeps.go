@@ -72,6 +72,7 @@ func (s *Service) Observe(host string, conns []agentproto.Connection) {
 		m = map[pair]seen{}
 		s.obs[host] = m
 	}
+	purged := false
 	for i, c := range conns {
 		if i >= 2*agentproto.MaxConnections {
 			break
@@ -82,7 +83,17 @@ func (s *Service) Observe(host string, conns []agentproto.Connection) {
 		}
 		p := pair{a.Unmap(), c.Port}
 		if _, known := m[p]; !known && len(m) >= maxPerHost {
-			continue
+			if !purged { // a full host forgets what it has not seen for Memory, or it would never learn again
+				purged = true
+				for q, o := range m {
+					if o.at.Before(now.Add(-Memory)) {
+						delete(m, q)
+					}
+				}
+			}
+			if len(m) >= maxPerHost {
+				continue
+			}
 		}
 		m[p] = seen{max: c.Max, at: now}
 	}

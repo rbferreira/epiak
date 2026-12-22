@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rbferreira/epiak/internal/mcp"
 	"github.com/rbferreira/epiak/internal/untrusted"
@@ -158,6 +159,7 @@ func TestMCP(t *testing.T) {
 	if text := out["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string); text != "[]" {
 		t.Errorf("list_maintenance of another object: %s", text)
 	}
+	e.clock.Advance(time.Minute) // the window starts at the server's clock, which a test holds still
 	_, out = writer.rpc("tools/call", map[string]any{"name": "end_maintenance", "arguments": map[string]any{"id": w["id"]}})
 	if res := out["result"].(map[string]any); res["isError"] == true {
 		t.Errorf("end maintenance: %v", out)

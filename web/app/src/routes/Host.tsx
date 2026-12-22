@@ -13,6 +13,7 @@ import { format } from "../charts/query";
 import { speedQueries } from "../charts/speed";
 import { groupCharts, hostPlotHeight, periods, toQueries, type PackageChart, type PeriodId } from "../charts/host";
 import { ApiError, get, post } from "../api/client";
+import { serverNow } from "../api/clock";
 import { refetchEvery, useLive } from "../api/live";
 import { can, useMe } from "../api/session";
 import { AgentUninstall } from "../components/AgentUninstall";
@@ -203,7 +204,20 @@ export default function Host() {
   );
 
   if (host.isPending) return <p role="status" data-motion="wait">{t("common.loading")}</p>;
-  if (host.isError || !host.data) {
+  // A failed refresh keeps the page on hand, form and all; the screens below are for no data at all.
+  if (!host.data) {
+    if (!(host.error instanceof ApiError && host.error.status === 404)) {
+      return (
+        <section>
+          <p className={s.error} role="alert">
+            {t("host.load_failed")}
+          </p>
+          <button type="button" className={s.secondary} onClick={() => void host.refetch()}>
+            {t("common.retry")}
+          </button>
+        </section>
+      );
+    }
     return (
       <section>
         <h1>{t("host.not_found", { name })}</h1>
@@ -495,7 +509,7 @@ export default function Host() {
                   }
                 />
               )}
-              <StateBadge state={c.enabled ? c.state : "unknown"} belowPlan={c.below_plan} />
+              <StateBadge state={c.enabled ? c.state : "unknown"} belowPlan={c.below_plan} host={h.name} />
               <Link to={`/checks/${c.id}`} className={s.mono}>
                 {c.name}
               </Link>
@@ -535,7 +549,15 @@ export default function Host() {
         <h2 id="incidents" className={s.heading}>
           {t("host.incidents")}
         </h2>
-        {!incidents.data?.length ? (
+        {incidents.isPending ? (
+          <p className={s.muted} role="status">
+            {t("common.loading")}
+          </p>
+        ) : incidents.isError && !incidents.data ? (
+          <p className={s.error} role="alert">
+            {t("common.load_failed")}
+          </p>
+        ) : !incidents.data?.length ? (
           <p className={s.muted}>{t("host.no_incidents")}</p>
         ) : (
           <ul className={`${s.list} ${s.incidents}`}>
@@ -582,7 +604,8 @@ function Actions({ host }: { host: string }) {
     queryKey: ["run", runId],
     queryFn: () => get<Run>(`/action-runs/${runId}`),
     enabled: runId !== null,
-    refetchInterval: (q) => (q.state.data && q.state.data.state !== "sent" && q.state.data.state !== "running" ? false : 1000),
+    // Stops on an answer that is final and on an error: a failed lookup is not asked again every second.
+    refetchInterval: (q) => (q.state.status === "error" || (q.state.data && q.state.data.state !== "sent" && q.state.data.state !== "running") ? false : 1000),
   });
   if (!list.data?.length) return null;
   return (
@@ -639,7 +662,7 @@ function Install({ host, hasAgent }: { host: string; hasAgent: boolean }) {
       {cmd.data ? (
         <div className={s.install}>
           <CopyText text={cmd.data.command} />
-          <p className={s.muted}>{t("host.install_expires", { time: dayTime(cmd.data.expires_at, i18n.language, tz, Date.now()) })}</p>
+          <p className={s.muted}>{t("host.install_expires", { time: dayTime(cmd.data.expires_at, i18n.language, tz, serverNow()) })}</p>
         </div>
       ) : (
         <>

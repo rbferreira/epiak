@@ -68,6 +68,10 @@ type CA struct {
 	key     *ecdsa.PrivateKey
 	pool    *x509.CertPool
 
+	// refreshMu holds a whole Refresh, its read and its swap: the last to start is the last to
+	// install what it read (#701).
+	refreshMu sync.Mutex
+
 	mu       sync.RWMutex
 	server   *tls.Certificate
 	bySerial map[string]string // serial (hex) -> host name
@@ -328,6 +332,8 @@ func (c *CA) Sign(csrPEM []byte, host string) (Issued, error) {
 // Refresh reloads the registry of current serials from the agents table. Call it after any change
 // to that table: an enrollment, a renewal, a removed host (FR-021).
 func (c *CA) Refresh(ctx context.Context) error {
+	c.refreshMu.Lock()
+	defer c.refreshMu.Unlock()
 	rows, err := c.db.Read().QueryContext(ctx, `SELECT a.cert_serial, a.prev_cert_serial, h.name FROM agents a JOIN hosts h ON h.id = a.host_id`)
 	if err != nil {
 		return fmt.Errorf("agentca: registry: %w", err)
@@ -352,11 +358,16 @@ func (c *CA) Refresh(ctx context.Context) error {
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("agentca: registry: %w", err)
 	}
+	afterRegistryRead()
 	c.mu.Lock()
 	c.bySerial, c.prevSerial, c.hasPrev, c.oldNames = m, prev, has, old2
 	c.mu.Unlock()
 	return nil
 }
+
+// afterRegistryRead runs in Refresh between reading the table and installing what it read; the
+// test of their order replaces it.
+var afterRegistryRead = func() {}
 
 // loadOldNames reads the names enrolled hosts had before they were renamed.
 func (c *CA) loadOldNames(ctx context.Context) (map[string]map[string]bool, error) {

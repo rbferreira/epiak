@@ -40,6 +40,7 @@ import { labelChoices, type Overview } from "./overview-data";
 import { Columns, Heatmap, Ranked, Severities } from "./InsightsCharts";
 import { SavedViews } from "../components/SavedViews";
 import TuningSuggestions from "./TuningSuggestions";
+import { useDebounced } from "../components/useDebounced";
 import s from "./Insights.module.css";
 
 // Insights is spec 008: how incidents behaved over a period, against the period before. Every
@@ -53,7 +54,9 @@ export default function Insights() {
   const utc = timeZone === "UTC";
   const tz = utc ? "utc" : Intl.DateTimeFormat().resolvedOptions().timeZone || "local";
   const now = useNow();
-  const path = request(state, now, tz);
+  // The server works the whole report out for each request: the search is asked once typing stops.
+  const search = useDebounced(state.search, 300);
+  const path = request({ ...state, search }, now, tz);
   const report = useQuery({ queryKey: ["insights", path], queryFn: () => get<Report>(path), placeholderData: keepPreviousData });
   const objects = useQuery({ queryKey: ["overview"], queryFn: () => get<Overview>("/overview") });
   const labels = useMemo(() => labelChoices(objects.data?.objects ?? []), [objects.data]);

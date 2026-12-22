@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { buildTree, layoutRadial, layoutRadialCluster, layoutTree, layoutTreeDown, type TreeNode } from "./tree-layout";
+import { buildTree, layoutRadialCluster, layoutTree, layoutTreeDown, type TreeNode } from "./tree-layout";
 
 interface R {
   key: string;
@@ -71,41 +71,6 @@ describe("layoutTree", () => {
     expect(g.nodes).toHaveLength(9);
     expect(g.height).toBe(4 * 20);
     expect(ys.filter((y) => y === 10)).toHaveLength(2); // b and x share the first row
-  });
-});
-
-describe("layoutRadial", () => {
-  const ro = { ringGap: 60, minArc: 20, labelPad: 100 };
-  it("puts the root at the center and children on a ring", () => {
-    const g = layoutRadial(n("r", n("a"), n("b"), n("c"), n("d")), ro);
-    const root = g.nodes.find((p) => p.id === "r");
-    expect(root?.r).toBe(0);
-    expect(root?.x).toBeCloseTo(g.size / 2);
-    const ring = g.nodes.filter((p) => p.id !== "r");
-    expect(new Set(ring.map((p) => Math.round(p.r))).size).toBe(1);
-    expect(at(ring, 0).r).toBeGreaterThanOrEqual(60);
-  });
-  it("pushes a crowded ring out so neighbours keep minArc", () => {
-    const leaves = Array.from({ length: 100 }, (_, i) => n("l" + i));
-    const g = layoutRadial(n("r", ...leaves), ro);
-    const ring = g.nodes.filter((p) => p.id !== "r");
-    const arc = (2 * Math.PI * at(ring, 0).r) / 100;
-    expect(arc).toBeGreaterThanOrEqual(20 - 1e-6);
-    expect(g.edges).toHaveLength(100);
-  });
-  it("turns the labels on the left half so they read upright", () => {
-    const g = layoutRadial(n("r", n("a"), n("b")), ro);
-    const [a, b] = ["a", "b"].map((id) => g.nodes.find((p) => p.id === id));
-    expect(a?.flip).toBe(false); // right half
-    expect(b?.flip).toBe(true);
-    expect(b?.rot).toBeCloseTo(360); // b is due west: its text points west, turned over to read upright
-  });
-  it("gives a node with more leaves a wider slice", () => {
-    const g = layoutRadial(n("r", n("a", n("a1"), n("a2"), n("a3")), n("b")), ro);
-    const at = (id: string) => g.nodes.find((p) => p.id === id)?.angle ?? 0;
-    // a spans 3/4 of the circle, centered at 3/8 of it; b spans the last quarter
-    expect(at("a")).toBeCloseTo(Math.PI * 2 * (3 / 8));
-    expect(at("b")).toBeCloseTo(Math.PI * 2 * (7 / 8));
   });
 });
 

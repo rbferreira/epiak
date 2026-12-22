@@ -56,16 +56,18 @@ func studied(ops ...agentapi.NoteOp) agentapi.Out {
 }
 
 // threeHosts is three hosts of about 15 KB of incidents each: three groups.
-func threeHosts(t *testing.T, f *fixture) {
+func threeHosts(t *testing.T, f *fixture) { t.Helper(); manyHosts(t, f, 3) }
+
+func manyHosts(t *testing.T, f *fixture, n int) {
 	t.Helper()
-	f.exec(t, `WITH RECURSIVE c(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM c WHERE i < 2)
-		INSERT INTO hosts (id, name, address, created_at, updated_at) SELECT i + 1, 'h' || i, 'a', 'x', '2026-12-01T00:00:00Z' FROM c`)
-	f.exec(t, `WITH RECURSIVE c(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM c WHERE i < 3 * 70 - 1)
+	f.exec(t, `WITH RECURSIVE c(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM c WHERE i < ?)
+		INSERT INTO hosts (id, name, address, created_at, updated_at) SELECT i + 1, 'h' || i, 'a', 'x', '2026-12-01T00:00:00Z' FROM c`, n-1)
+	f.exec(t, `WITH RECURSIVE c(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM c WHERE i < ? * 70 - 1)
 		INSERT INTO incidents (root, root_name, severity, state, opened_at, resolved_at, resolution)
 		SELECT 'host:h' || (i / 70), 'x', 'high', 'resolved',
 			strftime('%Y-%m-%dT%H:%M:%SZ', '2026-10-23 00:00:00', '+' || ((i % 70) * 13 * 60 + (i / 70) * 7) || ' minutes'),
 			strftime('%Y-%m-%dT%H:%M:%SZ', '2026-10-23 00:05:00', '+' || ((i % 70) * 13 * 60 + (i / 70) * 7) || ' minutes'), 'recovered'
-		FROM c`)
+		FROM c`, n)
 }
 
 func learning(tokens int64, guidance string) func(context.Context) (Learning, error) {
@@ -235,6 +237,40 @@ func TestUnusableAnswers(t *testing.T) {
 	if out := f.run(t, f.night(ended, func(int) (string, int, error) { return "prose", 5, nil })); out.State != notebook.Failed ||
 		out.Why != WhyModelUnread || out.Counts.Skipped != 3 {
 		t.Errorf("an end after the model: %+v", out)
+	}
+}
+
+// A model that cannot be reached stops the night at the third group in a row, instead of at the last.
+// A scheduled night writes nothing then, not even its row, so that the clock offers the date again
+// within Late; one a person asked for says so in its row; one that did some work keeps it.
+func TestModelDown(t *testing.T) {
+	f := newFixture(t)
+	manyHosts(t, f, 5)
+	down := func(int) (string, int, error) { return "", 0, errors.New("the provider answered 502") }
+	b := &brain{turn: asking(func(groupOut) agentapi.Out { return studied() })}
+	asks := 0
+	n := f.night(b, func(call int) (string, int, error) { asks++; return down(call) })
+	if _, err := n.Run(ctx, Request{Kind: KindGeneral, Now: f.now, Loc: f.loc}, f.now); !errors.Is(err, ErrModelDown) || asks != 3 {
+		t.Errorf("a scheduled night: %d asks, %v", asks, err)
+	}
+	if c := f.count(t, "agent_nights"); c != 0 {
+		t.Errorf("%d rows written for a night that did not happen", c)
+	}
+	asks = 0
+	n = f.night(b, func(call int) (string, int, error) { asks++; return down(call) })
+	if out := f.run(t, n); out.State != notebook.Failed || out.Why != WhyModelFailed || out.Counts.Skipped != 3 || asks != 3 {
+		t.Errorf("asked for by a person: %d asks, %+v", asks, out)
+	}
+	asks = 0
+	n = f.night(b, func(call int) (string, int, error) {
+		asks++
+		if call == 1 {
+			return "{}", 5, nil
+		}
+		return down(call)
+	})
+	if out := f.run(t, n); out.State != notebook.Partial || out.Why != WhyModelFailed || asks != 4 {
+		t.Errorf("one group answered, then three failed: %d asks, %+v", asks, out)
 	}
 }
 

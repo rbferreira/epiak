@@ -133,9 +133,10 @@ a.name:hover { text-decoration: underline; }
 .awayList { list-style: none; margin: 8px 0 2px; padding: 0; display: grid; gap: 4px; max-width: 72ch; }
 .awayList li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font: 400 12.5px/1.35 var(--font); color: var(--text); }
 
-/* The period as a bar; each outage on it in red, at least a hairline so a short one still shows. */
+/* The period as a bar; each outage on it, gray once over and red only while it is open, at least a hairline so a short one still shows. */
 .strip { position: relative; display: block; height: 14px; min-width: 220px; width: 100%; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
-.outage { position: absolute; top: 0; bottom: 0; min-width: 2px; background: var(--crit); }
+.outage { position: absolute; top: 0; bottom: 0; min-width: 2px; background: var(--muted); }
+.outage[data-open] { background: var(--crit); }
 .outage:hover, .outage:focus-visible { outline: 2px solid var(--strong); outline-offset: 1px; }
 
 @media (max-width: 900px) {

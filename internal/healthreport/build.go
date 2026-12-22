@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -36,7 +37,9 @@ type Builder struct {
 	Agents func(ctx context.Context) ([]OldAgent, error)
 	// Name words an object's coded name in the installation's language; nil keeps it as it is.
 	Name func(name string) string
-	Log  *slog.Logger
+	// OwnHost is Epiak's own host, "" when there is none (spec 111); nil means none.
+	OwnHost func(ctx context.Context) (string, error)
+	Log     *slog.Logger
 }
 
 func (b *Builder) name(s string) string {
@@ -118,7 +121,12 @@ func (r *resolver) host(key, name string) string {
 			}
 		}
 	}
-	return ""
+	// A container, or a limit on a series that is gone, names its host itself.
+	h, coded := insights.HostNamed(key, name)
+	if _, ok := r.labels[h]; coded && !ok {
+		return ""
+	}
+	return h
 }
 
 // filter says what a report leaves out.
@@ -164,7 +172,7 @@ func (b *Builder) Report(ctx context.Context, s ReportSettings, from, to, now ti
 		return nil, false, err
 	}
 	f := newFilter(res, s)
-	ins, err := insights.Compute(ctx, b.DB, insights.Params{From: from, To: to, Now: now, Loc: loc})
+	ins, err := insights.Compute(ctx, b.DB, insights.Params{From: from, To: to, Now: now, Loc: loc, SkipMaintenance: true})
 	if err != nil {
 		return nil, false, fmt.Errorf("healthreport: insights: %w", err)
 	}
@@ -249,6 +257,7 @@ func (b *Builder) Report(ctx context.Context, s ReportSettings, from, to, now ti
 		if sn.Maintenance || f.out(sn.Root, sn.RootName) {
 			continue
 		}
+		body.OpenTotal++
 		if len(body.Open) < maxOpen {
 			body.Open = append(body.Open, OpenRow{ID: sn.ID, Severity: sn.Severity, Object: sn.Root, Name: b.name(sn.RootName), Since: sn.OpenedAt})
 		}
@@ -295,9 +304,15 @@ func (b *Builder) availability(ctx context.Context, body *Body, f filter, from, 
 		}
 	}
 	_ = rows.Close()
+	own := ""
+	if b.OwnHost != nil {
+		if own, err = b.OwnHost(ctx); err != nil {
+			b.logf("availability", err)
+		}
+	}
 	var all []Availability
 	for _, h := range hosts {
-		rep, err := sla.Compute(ctx, b.Query, b.DB, sla.Subject{Host: h.host, Check: h.check, Key: "host:" + h.host}, from, to, false)
+		rep, err := sla.Compute(ctx, b.Query, b.DB, sla.Subject{Host: h.host, Check: h.check, Key: "host:" + h.host, Own: own == h.host}, from, to, false)
 		if err != nil {
 			b.logf("availability", err)
 			return
@@ -312,7 +327,7 @@ func (b *Builder) availability(ctx context.Context, body *Body, f filter, from, 
 	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].Percent < all[j].Percent })
 	for _, a := range all {
-		if a.Percent < 100 && len(body.Availability) < topAvailability {
+		if math.Round(a.Percent*100) < 10000 && len(body.Availability) < topAvailability { // as it is printed, two digits
 			body.Availability = append(body.Availability, a)
 		}
 	}
@@ -325,7 +340,7 @@ func (b *Builder) Build(ctx context.Context, kind string, s Settings, from, to, 
 	if loc != nil {
 		tz = loc.String()
 	}
-	c := Content{Kind: kind, From: from, To: to, TZ: tz}
+	c := Content{Kind: kind, From: from, To: to, TZ: tz, BuiltAt: now}
 	res, err := b.load(ctx)
 	if err != nil {
 		return c, err

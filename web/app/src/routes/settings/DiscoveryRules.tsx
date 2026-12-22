@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, del, get, patch, post } from "../../api/client";
 import { Empty } from "../../components/Empty";
+import { LoadFailed } from "../../components/LoadFailed";
 import { ChoiceRow } from "../../forms/ChoiceRow";
 import { Confirm } from "../../forms/Confirm";
 import { Conflict } from "../../forms/Conflict";
@@ -39,6 +40,7 @@ export function DiscoveryRules() {
         <p>{t("discovery.rules_explain")}</p>
       </div>
       <div className={f.form}>
+        <LoadFailed query={rules} />
         {rules.isSuccess && rules.data.rules.length === 0 && !adding ? (
           <Empty
             action={

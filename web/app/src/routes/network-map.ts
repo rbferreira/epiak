@@ -148,6 +148,7 @@ export interface MapNode {
   shape: Shape;
   monitored: boolean; // a host; false is a Found device nobody monitors yet
   state: string; // the host's state; "" for a device that is not a host
+  restartKind?: string; // state "restarting": how the machine left (spec 116)
   alert?: "critical" | "high" | "medium" | "low"; // an open incident, or impacted: the only color
   incident?: NodeIncident; // the worst open incident on this host, when there is one
   runsOn?: string;
@@ -260,6 +261,7 @@ export function buildNodes(input: MapInput): MapNode[] {
       shape: net ? shapeOfType(net) : cls.guest ? "circle" : own ? shapeOfType(dt) : "square",
       monitored: true,
       state: row?.state ?? (h.disabled ? "disabled" : "unknown"),
+      restartKind: row?.restart_kind,
       alert: alertOf(row, input.incidents),
       incident: incidentOf(row, input.incidents),
       runsOn: h.runs_on || undefined,
@@ -352,9 +354,13 @@ export function inheritSubnet(nodes: MapNode[]): MapNode[] {
   });
 }
 
-// gatewayOf is the router with the lowest address in the group, when there is one (A4).
+// gatewayOf is the router with the lowest address in the group that hangs from nothing in it, when
+// there is one (A4): a router that depends on another one of the group is under that one, so it is
+// not what the rest hangs from.
 export function gatewayOf(g: Group): MapNode | undefined {
-  return g.nodes.filter((n) => n.typeKey === "router").sort(addressOrder)[0];
+  const here = new Set(g.nodes.map((n) => n.hostName).filter(Boolean));
+  const hangs = (n: MapNode) => (n.runsOn !== undefined && here.has(n.runsOn)) || (n.dependsOn ?? []).some((d) => here.has(d));
+  return g.nodes.filter((n) => n.typeKey === "router" && !hangs(n)).sort(addressOrder)[0];
 }
 
 // matches says a node holds every word of the search in its name, address or type.
@@ -394,7 +400,8 @@ function treeOf(root: MapNode, nodes: MapNode[], gateway: MapNode | undefined, k
     return undefined;
   };
   // loops says following those links from the node comes back to it: a cycle no root reaches, so
-  // the link is left out and the node goes under the gateway or the subnet instead.
+  // the link is left out and the node goes under the gateway or the subnet instead. A node that only
+  // hangs below a cycle keeps its place under what it hangs from.
   const loops = (n: MapNode): boolean => {
     let cur = n;
     for (let i = 0; i <= g.nodes.length; i++) {
@@ -403,7 +410,7 @@ function treeOf(root: MapNode, nodes: MapNode[], gateway: MapNode | undefined, k
       if (next === n) return true;
       cur = next;
     }
-    return true;
+    return false;
   };
   const parentsOf = (n: MapNode): string[] => {
     if (n.kind === "subnet") return [];

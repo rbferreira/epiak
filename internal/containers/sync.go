@@ -296,7 +296,7 @@ func (e *events) compare(prev row, c agentproto.Container) error {
 		}
 	}
 	stopped := c.State == "exited" || c.State == "dead"
-	asked := c.ExitRequested != nil && *c.ExitRequested
+	asked := c.ExitRequested == nil || *c.ExitRequested // unknown (a reboot, the agent away) is not "nobody asked"
 	code := ""
 	if c.ExitCode != nil {
 		code = strconv.Itoa(*c.ExitCode)

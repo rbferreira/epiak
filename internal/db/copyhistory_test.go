@@ -61,3 +61,49 @@ func TestCopyHistoryFromAnOlderSchema(t *testing.T) {
 		t.Errorf("the cause after the restore: %d %v", n, err)
 	}
 }
+
+// TestCopyHistoryIntoANarrowerKey: before schema 49 an incident had one cause rating; since, one for
+// the rules and one for the model. Copied into a backup from before, one of them is kept, and the
+// copy does not fail (#675).
+func TestCopyHistoryIntoANarrowerKey(t *testing.T) {
+	ctx := context.Background()
+	ms, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	backup := filepath.Join(t.TempDir(), "backup.db")
+	conn, err := sql.Open("sqlite", dsn(backup, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := applyMigrations(ctx, conn, ms[:48], nil); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.Close()
+
+	cur, curPath := openTemp(t)
+	err = cur.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO incidents (id, root, root_name, severity, state, opened_at)
+			VALUES (7, 'host:web1', 'web1', 'high', 'resolved', 'x');
+			INSERT INTO cause_ratings (incident_id, of, verdict, source, rated_by, rated_at) VALUES
+				(7, 'rules', 'up', 'rules', 'admin', 'x'), (7, 'model', 'down', 'qwen', 'admin', 'x')`)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = cur.Close()
+
+	if err := CopyHistory(ctx, backup, curPath); err != nil {
+		t.Fatalf("CopyHistory into a schema-48 database: %v", err)
+	}
+	restored, err := Open(ctx, backup)
+	if err != nil {
+		t.Fatalf("migrating the restored database: %v", err)
+	}
+	defer func() { _ = restored.Close() }()
+	var n int
+	if err := restored.Read().QueryRow(`SELECT COUNT(*) FROM cause_ratings WHERE incident_id = 7`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("ratings after the restore: %d %v", n, err)
+	}
+}

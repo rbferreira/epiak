@@ -103,6 +103,7 @@ func (r *Renderer) settleVars(vars map[string]string, lang, event string, ps pay
 	n := len(ps.Out)
 	if event == incident.EventSettling {
 		vars["still_out"], vars["still_out_count"] = lines, strconv.Itoa(n)
+		vars["settle_rest"] = Duration(incident.SettleMax - incident.SettlePartial) // what is left of the wait
 		vars["settling_head"] = msg("notify_settling_head", map[string]any{"after": Duration(incident.SettlePartial), "out": count("notify_settling_out", n)})
 		return
 	}

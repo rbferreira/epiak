@@ -77,8 +77,9 @@ own.
    runs, **Then** that host is linked to the server (adopted) and no second object is created.
 2. **Given** an application on a server, **When** it is read, **Then** a host exists for it that
    depends on its server's host, and its charts and thresholds are the Coolify package's.
-3. **Given** a resource deleted in Coolify, **When** the next read runs, **Then** the host Epiak
-   created for it is removed, its history kept; an adopted server only loses the link.
+3. **Given** a resource deleted in Coolify, **When** three reads in a row lack it, **Then** the host Epiak
+   created for it is removed, its history kept; an adopted server only loses the link. A read that
+   skipped entries it did not understand removes nothing.
 4. **Given** a resource whose name is taken by a host Epiak does not read from this instance,
    **When** it is read, **Then** it is created under another name and the other host is untouched:
    resources are never adopted.

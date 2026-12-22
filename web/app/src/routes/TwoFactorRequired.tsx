@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router";
 import { safeNext } from "../api/client";
@@ -17,6 +18,7 @@ export default function TwoFactorRequired() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const logout = useLogout();
+  const [logoutFailed, setLogoutFailed] = useState(false);
   const [params] = useSearchParams();
   const next = safeNext(params.get("next"));
   return (
@@ -36,12 +38,23 @@ export default function TwoFactorRequired() {
             type="button"
             className={s.secondary}
             onClick={async () => {
-              await logout();
+              setLogoutFailed(false);
+              try {
+                await logout();
+              } catch {
+                setLogoutFailed(true);
+                return;
+              }
               navigate("/login", { replace: true });
             }}
           >
             {t("nav.logout")}
           </button>
+          {logoutFailed && (
+            <p role="alert" className={s.error}>
+              {t("nav.logout_failed")}
+            </p>
+          )}
         </div>
       </div>
     </main>

@@ -513,9 +513,6 @@ func (s *Service) plan(ctx context.Context, raw []byte, removeMissing bool) (*pl
 	if err := s.planDiscovery(ctx, in, cur, p, removeMissing); err != nil {
 		return nil, err
 	}
-	if err := s.planStatusPages(ctx, in, cur, p, removeMissing); err != nil {
-		return nil, err
-	}
 	if err := s.planMonitoring(ctx, in, cur, p, removeMissing); err != nil {
 		var fe *inventory.FieldError
 		var ce *inventory.CycleError
@@ -525,6 +522,9 @@ func (s *Service) plan(ctx context.Context, raw []byte, removeMissing bool) (*pl
 		return nil, err
 	}
 	if err := s.planHealthReport(ctx, in, cur, p, removeMissing); err != nil { // after the channels it may name
+		return nil, err
+	}
+	if err := s.planStatusPages(ctx, in, cur, p, removeMissing); err != nil { // after the checks it may name
 		return nil, err
 	}
 	if err := s.planLearning(ctx, in, p, removeMissing); err != nil {

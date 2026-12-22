@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
+import { serverNow } from "../api/clock";
 import { refetchEvery, useLive } from "../api/live";
 import { queryRange } from "../charts/query";
 import { Heartbeat } from "../components/Heartbeat";
@@ -36,7 +37,7 @@ export function CheckVantageRows({ id, name, host, vantages, rule, status, perio
   const strips = useQuery({
     queryKey: ["check", String(id), "vantage-strips", periodS],
     queryFn: async ({ signal }) => {
-      const w = stripWindow(Date.now() / 1000, periodS);
+      const w = stripWindow(serverNow() / 1000, periodS);
       const [up, latency] = await Promise.all([
         queryRange(stripQuery(name, host ?? ""), w.start, w.end, w.step, signal),
         queryRange(latencyQuery(name, host ?? ""), w.start, w.end, w.step, signal),

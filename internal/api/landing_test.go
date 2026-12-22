@@ -44,6 +44,11 @@ func TestChecksSayWhereTheyLand(t *testing.T) {
 			t.Errorf("%s: lands_on %v, want none", name, r.body["lands_on"])
 		}
 	}
+	// A save answers with the same line the page shows (review of 2026-12-22, finding 16).
+	site := a.do("GET", fmt.Sprintf("/checks/%d", ids["site"]), nil)
+	if r := a.do("PATCH", fmt.Sprintf("/checks/%d", ids["site"]), map[string]any{"severity": "high"}, "If-Match", site.header.Get("ETag")); r.status != 200 || r.body["lands_on"] != "web2" {
+		t.Errorf("PATCH: %d lands_on %v, want web2", r.status, r.body["lands_on"])
+	}
 	r := a.do("GET", "/checks?host=web1", nil)
 	for _, item := range r.list {
 		c := item.(map[string]any)

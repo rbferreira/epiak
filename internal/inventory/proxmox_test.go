@@ -8,6 +8,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 )
 
 func addCluster(t *testing.T, s *Store, name string) {
@@ -248,5 +249,28 @@ func TestHostedOnReadsTheProxmoxLinks(t *testing.T) {
 	}
 	if got, err := s.HostedOn(ctx, "nobody"); err != nil || len(got) != 0 {
 		t.Errorf("unknown: %v %v", got, err)
+	}
+}
+
+// A host a reader removed takes its windows with it, and once the cache is read again a new host of
+// the same name does not start in maintenance (the monitoring does the reading after every sync).
+func TestReaderRemovalDropsWindowsFromTheCache(t *testing.T) {
+	s := newStore(t)
+	addCluster(t, s, "lab")
+	syncLab(t, s, pve1, web)
+	m := NewWindows(s, func() *time.Location { return time.UTC })
+	if _, err := m.Create(ctx, Window{Object: "host:web", Kind: MaintSwitch, CreatedBy: "alexander"}); err != nil {
+		t.Fatal(err)
+	}
+	if !m.Active("host:web", s.clock.Now()) {
+		t.Fatal("the switch is not on")
+	}
+	syncLab(t, s, pve1) // the guest is gone
+	syncLab(t, s, pve1, web)
+	if err := m.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if m.Active("host:web", s.clock.Now()) {
+		t.Fatal("a new host of the same name starts in maintenance")
 	}
 }

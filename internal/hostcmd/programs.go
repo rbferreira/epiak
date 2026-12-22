@@ -267,10 +267,10 @@ func walked(c cmd) ([]word, bool) {
 	return operands, walks
 }
 
-// readsFiles are the readers whose operands are files they print; recursive, those that walk a
-// directory when asked.
+// readsFiles are the readers whose operands are files they print (dig with -f, tree with
+// --fromfile); recursive, those that walk a directory when asked.
 var (
-	readsFiles = map[string]bool{"cat": true, "head": true, "tail": true, "tac": true, "nl": true, "od": true, "hexdump": true,
+	readsFiles = map[string]bool{"dig": true, "tree": true, "cat": true, "head": true, "tail": true, "tac": true, "nl": true, "od": true, "hexdump": true,
 		"strings": true, "base64": true, "base32": true, "xxd": true, "grep": true, "egrep": true, "fgrep": true, "zgrep": true,
 		"zegrep": true, "zfgrep": true, "zcat": true, "bzcat": true, "xzcat": true, "zstdcat": true, "cut": true, "sort": true,
 		"uniq": true, "rev": true, "fold": true, "column": true, "jq": true, "diff": true, "cmp": true, "comm": true, "sed": true,
@@ -282,26 +282,40 @@ var (
 // which makes it the given verdict.
 func readerWithout(short string, longNames []string, v Verdict) func(cmd) Verdict {
 	return func(c cmd) Verdict {
+		if longOption(c.args, longNames...) {
+			return v
+		}
 		for _, a := range c.args {
 			t := a.text
 			if t == "--" {
 				break
 			}
-			if strings.HasPrefix(t, "--") {
-				name, _, _ := strings.Cut(t, "=")
-				for _, l := range longNames {
-					if name == l {
-						return v
-					}
-				}
-				continue
-			}
-			if len(t) > 1 && t[0] == '-' && strings.ContainsAny(t[1:], short) && short != "" {
+			if len(t) > 1 && t[0] == '-' && t[1] != '-' && strings.ContainsAny(t[1:], short) && short != "" {
 				return v
 			}
 		}
 		return reader(c)
 	}
+}
+
+// longOption says whether args use one of the long options names before a --. getopt takes the
+// beginning of a long option for the whole of it: --outp is --output (#700).
+func longOption(args []word, names ...string) bool {
+	for _, a := range args {
+		if a.text == "--" {
+			return false
+		}
+		name, _, _ := strings.Cut(a.text, "=")
+		if len(name) <= 2 || !strings.HasPrefix(name, "--") {
+			continue
+		}
+		for _, n := range names {
+			if strings.HasPrefix(n, name) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 var programs map[string]func(cmd) Verdict
@@ -328,6 +342,14 @@ func init() {
 		users lsblk echo printf true false test [ sleep pwd : type dpkg-query lsns lsipc lslocks`) {
 		programs[n] = reader
 	}
+	// bash's printf -v sets a variable, PATH for one, under what the rest of the line runs; dash's
+	// printf has no -v.
+	programs["printf"] = func(c cmd) Verdict {
+		if len(c.args) > 0 && strings.HasPrefix(c.args[0].text, "-v") {
+			return never(RuleEnvironment)
+		}
+		return reader(c)
+	}
 	for _, n := range []string{"cd", "pushd", "popd"} {
 		programs[n] = func(c cmd) Verdict { c.ln.cd = true; return read() }
 	}
@@ -343,8 +365,27 @@ func init() {
 		return readerWithout("r", nil, person(RuleNeverEnds))(c)
 	}
 	programs["findmnt"] = readerWithout("p", []string{"--poll"}, person(RuleNeverEnds))
-	programs["tree"] = readerWithout("o", nil, person(RuleWritesFile))
-	programs["sort"] = readerWithout("o", []string{"--output", "--compress-program"}, person(RuleWritesFile))
+	// tree -R runs tree again in each directory at the depth limit and writes a 00Tree.html there.
+	programs["tree"] = readerWithout("oR", nil, person(RuleWritesFile))
+	// dig -f reads its queries from a file, and sends each line of it to a name server: a file
+	// glued to the option is no operand the secret rule sees.
+	programs["dig"] = func(c cmd) Verdict {
+		for _, a := range c.args {
+			if strings.HasPrefix(a.text, "-f") {
+				return person(RuleSecretFile)
+			}
+		}
+		return reader(c)
+	}
+	sortWrites := readerWithout("o", []string{"--output", "--compress-program"}, person(RuleWritesFile))
+	programs["sort"] = func(c cmd) Verdict {
+		// --files0-from prints the files named in a file, or in its input with -: files Epiak
+		// cannot see. du and wc take it too, but print only sizes and counts.
+		if longOption(c.args, "--files0-from") {
+			return person(RuleSecretFile)
+		}
+		return sortWrites(c)
+	}
 	programs["dmesg"] = dmesg
 	programs["uniq"] = atMostOperands(1)
 	programs["xxd"] = atMostOperands(1)
@@ -393,7 +434,17 @@ func init() {
 	programs["nice"] = nice
 	programs["nohup"] = func(c cmd) Verdict { return inner(c, c.args) }
 	programs["ionice"] = ionice
-	programs["time"] = func(c cmd) Verdict { return inner(c, c.args) }
+	// time is bash's reserved word, with -p only; dash runs /usr/bin/time, whose -o writes a file.
+	programs["time"] = func(c cmd) Verdict {
+		args := c.args
+		if len(args) > 0 && args[0].text == "-p" {
+			args = args[1:]
+		}
+		if len(args) > 0 && strings.HasPrefix(args[0].text, "-") {
+			return never(RuleUnreadable)
+		}
+		return inner(c, args)
+	}
 	programs["xargs"] = xargs
 	programs["find"] = find
 	programs["sed"] = sed
@@ -402,14 +453,14 @@ func init() {
 	}
 
 	// Shells and programs that run what Epiak cannot read.
-	for _, n := range strings.Fields("sh bash dash zsh ksh mksh fish csh tcsh ash rbash eval exec source . trap") {
+	for _, n := range strings.Fields("sh bash dash zsh ksh mksh fish csh tcsh ash rbash eval exec source . trap fc") {
 		programs[n] = func(c cmd) Verdict { c.ln.executor = true; return never(RuleNestedShell) }
 	}
 	// The shell's own words: what follows them is a command Epiak would read as their argument.
 	for _, n := range strings.Fields("if then else elif fi for while until do done case esac in function select coproc ! [[ ]] return break continue wait") {
 		programs[n] = func(cmd) Verdict { return never(RuleUnreadable) }
 	}
-	for _, n := range strings.Fields("export unset alias unalias set declare typeset readonly local shopt hash enable ulimit") {
+	for _, n := range strings.Fields("export unset alias unalias set declare typeset readonly local shopt hash enable ulimit let mapfile readarray") {
 		programs[n] = func(cmd) Verdict { return never(RuleEnvironment) }
 	}
 	for _, n := range strings.Fields("su runuser") {
@@ -548,8 +599,16 @@ func init() {
 		}
 		return person(RuleChangesMachine)
 	}
-	programs["nvme"] = subcommands(map[string]Verdict{"list": read(), "smart-log": read(), "id-ctrl": read(),
+	nvme := subcommands(map[string]Verdict{"list": read(), "smart-log": read(), "id-ctrl": read(),
 		"format": never(RuleErasesDisk), "sanitize": never(RuleErasesDisk)}, false)
+	programs["nvme"] = func(c cmd) Verdict {
+		// smart-log and id-ctrl read a disk's health and identity from its device, as smartctl does,
+		// which the secret rule of a reader would refuse.
+		if len(c.args) == 2 && (c.args[0].text == "smart-log" || c.args[0].text == "id-ctrl") && blockDevice(cleanPath(c.args[1])) {
+			return read()
+		}
+		return nvme(c)
+	}
 	programs["hdparm"] = func(c cmd) Verdict {
 		for _, a := range c.args {
 			if strings.HasPrefix(a.text, "--security") || strings.HasPrefix(a.text, "--trim") || strings.HasPrefix(a.text, "--write") ||
@@ -652,6 +711,9 @@ func subcommands(table map[string]Verdict, anyOptions bool) func(cmd) Verdict {
 			if t := a.text; t == "-H" || t == "-M" || strings.HasPrefix(t, "--host") || strings.HasPrefix(t, "--machine") {
 				return never(RuleOtherMachine)
 			}
+		}
+		if longOption(c.args, "--host", "--machine") { // --ho=web2 is --host=web2
+			return never(RuleOtherMachine)
 		}
 		for _, a := range c.args {
 			if strings.HasPrefix(a.text, "-") {
@@ -2036,8 +2098,15 @@ func tablesSave(c cmd) Verdict {
 
 // smartctl reads a disk's health: its operand is a device, which a plain reader would refuse.
 func smartctl(c cmd) Verdict {
-	for _, a := range c.args {
+	// -l scterc,N,M and -l scttempint,N set the drive; scterc alone reads it (#703).
+	sets := func(log string) bool {
+		return strings.HasPrefix(log, "scterc,") || strings.HasPrefix(log, "scttempint")
+	}
+	for i, a := range c.args {
 		t := a.text
+		if v, ok := strings.CutPrefix(t, "--log="); ok && sets(v) || i > 0 && c.args[i-1].text == "-l" && sets(t) {
+			return person(RuleChangesMachine)
+		}
 		if !strings.HasPrefix(t, "-") {
 			continue
 		}

@@ -6,6 +6,7 @@ import { Fragment, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, get, patch, post } from "../api/client";
+import { serverNow } from "../api/clock";
 import g from "../components/Glide.module.css";
 import { Icon } from "../components/Icon";
 import { Mark } from "../components/Mark";
@@ -76,7 +77,7 @@ export default function Found() {
   const groups = grouped(rows);
   const chosen = rows.filter((d) => picked.has(d.id));
   const exposedNames = [...new Set(all.filter((d) => inView(d, "exposed")).flatMap((d) => d.exposed ?? []))];
-  const now = Date.now();
+  const now = serverNow();
 
   const choose = (v: View) => {
     setPicked(new Set());
@@ -241,9 +242,17 @@ export default function Found() {
         </div>
       )}
 
-      {list.isSuccess && all.length === 0 ? (
+      {list.isPending ? (
+        <p className={f.hint} role="status">
+          {t("common.loading")}
+        </p>
+      ) : list.isError && !list.data ? (
+        <p className={f.error} role="alert">
+          {t("common.load_failed")}
+        </p>
+      ) : all.length === 0 ? (
         <p className={f.hint}>{t("found.none")}</p>
-      ) : list.isSuccess && rows.length === 0 ? (
+      ) : rows.length === 0 ? (
         <p className={c.empty}>{query.trim() ? t("found.none_matching") : t("found.empty_" + view)}</p>
       ) : (
         <div className={c.wrap} role="region" aria-label={t("found.title")} ref={listRef} tabIndex={-1}>
@@ -258,7 +267,7 @@ export default function Found() {
             </colgroup>
             <thead>
               <tr>
-                <th>
+                <th scope="col">
                   <label className={c.pick}>
                     <input
                       type="checkbox"
@@ -268,11 +277,11 @@ export default function Found() {
                     />
                   </label>
                 </th>
-                <th>{t("found.col_device")}</th>
-                <th>{t("found.col_kind")}</th>
-                <th>{t("found.col_ports")}</th>
-                <th>{t("found.col_seen")}</th>
-                <th>
+                <th scope="col">{t("found.col_device")}</th>
+                <th scope="col">{t("found.col_kind")}</th>
+                <th scope="col">{t("found.col_ports")}</th>
+                <th scope="col">{t("found.col_seen")}</th>
+                <th scope="col">
                   <span className={c.sr}>{t("found.col_actions")}</span>
                 </th>
               </tr>

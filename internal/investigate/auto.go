@@ -37,6 +37,9 @@ func (s *Service) AutoStep(ctx context.Context, eligible func(ctx context.Contex
 	if s.Enabled != nil && !s.Enabled(ctx) {
 		return
 	}
+	if s.CapReached != nil && s.CapReached(ctx) { // past the cap a session would end at once, after an SSH login and a timeline line
+		return
+	}
 	rows, err := s.DB.Read().QueryContext(ctx, `SELECT i.id, i.root FROM incidents i WHERE i.state = 'open' AND i.notified = 1
 		AND i.maintenance = 0 AND i.merged_into IS NULL AND i.opened_at >= ?
 		AND NOT EXISTS (SELECT 1 FROM investigations v WHERE v.incident_id = i.id AND v.trigger = 'auto') ORDER BY i.id`,

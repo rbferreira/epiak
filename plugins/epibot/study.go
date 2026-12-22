@@ -31,7 +31,7 @@ waves are moments when many hosts failed within minutes: a power cut, the networ
 
 Before adding, read the notes on the subject: correct one that is wrong, out of date or written against these rules, join ones that say the same thing, archive one the material no longer supports, and add only what is new. Most nights there is nothing to learn: answer with no operations. That is the usual answer.
 
-At most %d operations, %d notes a subject, %d characters a text, on one line. Write subjects as the material does (host:web1, check:12, label:env=prod, installation).
+At most %d operations, %d notes a subject, %d characters a text, on one line. A note rests on at most %d sources, a join takes in at most %d notes, and no subject, kind or source word is over %d bytes: what is over is cut off. Write subjects as the material does (host:web1, check:12, label:env=prod, installation).
 
 Reply with one JSON object and nothing else: {"ops": [...]}, each operation one of
 {"do": "add", "subject": s, "kind": "fact" or "pattern", "text": t, "every_s": n or 0, "sources": [...]}
@@ -44,9 +44,17 @@ Give every field of the schema; one an operation does not use is 0, "" or [].`
 // notebook refuses a note over its characters on its own, one operation at a time.
 const maxNoteText = 1200
 
+// What Epiak keeps of an operation's lists and words, as the contract reads it (agentapi.MaxOpSources,
+// MaxNoteIDs, MaxNoteWord): Epiak cuts what is over, so the prompt says it.
+const (
+	maxOpSources = 32
+	maxNoteIDs   = 10
+	maxNoteWord  = 300
+)
+
 func studySystem(in pluginkit.AgentIn) string {
 	s := studyOf(in)
-	text := fmt.Sprintf(studyInstructions, fenceOpen, fenceClose, s.MaxOps, s.MaxPerSubject, s.MaxText)
+	text := fmt.Sprintf(studyInstructions, fenceOpen, fenceClose, s.MaxOps, s.MaxPerSubject, s.MaxText, maxOpSources, maxNoteIDs, maxNoteWord)
 	if g := strings.TrimSpace(s.Guidance); g != "" {
 		text += "\n\nThe administrator of this installation asks, in their words: " + oneLine(g)
 	}

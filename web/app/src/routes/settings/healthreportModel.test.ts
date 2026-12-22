@@ -32,6 +32,7 @@ describe("validation", () => {
     expect(problem({ ...base, report: { ...base.report, time: "8" } })).toBe("report.time");
     expect(problem({ ...base, checkup: { ...base.checkup, time: "99:00" } })).toBe("checkup.time");
     expect(problem({ ...base, report: { ...base.report, month_day: 29 } })).toBe("report.month_day");
+    expect(problem({ ...base, report: { ...base.report, month_day: null } })).toBe("report.month_day");
     expect(problem({ ...base, report: { ...base.report, exclude_labels: ["nokey"] } })).toBe("report.exclude_labels");
   });
   it("tells a change from the same settings", () => {

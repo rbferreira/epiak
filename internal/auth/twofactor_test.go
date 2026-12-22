@@ -437,3 +437,21 @@ func TestClipKeepsWholeCharacters(t *testing.T) {
 		t.Errorf("clip: %d bytes, valid %v", len(got), utf8.ValidString(got))
 	}
 }
+
+// TestCodeAfterTheClockSteppedBack (#668): a code taken while the clock was a day ahead does not
+// refuse every code until the clock catches up; a code is still taken only once.
+func TestCodeAfterTheClockSteppedBack(t *testing.T) {
+	e, _ := newEnrolled(t)
+	if _, _, err := e.s.verifySecondFactor(ctx, e.id, e.next(), ""); err != nil {
+		t.Fatal(err)
+	}
+	back := clock.NewFake(e.clk.Now().Add(-24 * time.Hour))
+	e.s.clock = back
+	code := hotp(e.secret, totpStepAt(back.Now()), totpDigits)
+	if _, _, err := e.s.verifySecondFactor(ctx, e.id, code, ""); err != nil {
+		t.Errorf("a day back: %v", err)
+	}
+	if _, _, err := e.s.verifySecondFactor(ctx, e.id, code, ""); !errors.Is(err, ErrInvalidCode) {
+		t.Errorf("the same code twice: %v", err)
+	}
+}

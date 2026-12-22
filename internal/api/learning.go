@@ -172,7 +172,11 @@ func (a *API) confirmAgentNote(w http.ResponseWriter, r *http.Request, p auth.Pr
 	if err != nil {
 		return err
 	}
-	n, err := a.Study.Notebook.Confirm(r.Context(), p.User.Username, id)
+	version, err := ifMatch(r)
+	if err != nil {
+		return err
+	}
+	n, err := a.Study.Notebook.Confirm(r.Context(), p.User.Username, id, version)
 	if err != nil {
 		return err
 	}

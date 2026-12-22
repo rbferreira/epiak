@@ -119,6 +119,7 @@ func (s *Scanner) probe(ctx context.Context, pc *pacer, ip netip.Addr, ports []i
 	if !alive || skip.Contains(ip) {
 		return f, false
 	}
+	// The reverse lookup asks the resolver, not the device: it takes no slot of the pace.
 	f.Names = mergeNames(nil, s.Net.Names(ctx, ip)...)
 	// More names, from the device itself (spec 066). Each lookup takes a slot of the pace, like a
 	// probe, so it counts against the rate.

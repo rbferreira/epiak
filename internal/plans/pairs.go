@@ -19,7 +19,6 @@ import (
 // the agent (ADR-0023): its items are made by build and each runs through run.
 type pair struct {
 	calls []string // the catalogue's actions it calls: the role must allow every one
-	risk  actions.Risk
 	build func(ctx context.Context, s *Service, p Person, a Ask) ([]Item, error)
 	run   func(ctx context.Context, s *Service, p Person, pl Plan, it Item) (string, *Detail)
 }
@@ -28,10 +27,20 @@ type pair struct {
 var pairs = map[string]pair{
 	"accept_rewrites": {
 		calls: []string{rewriteAccept, knowledgeConfirm},
-		risk:  actions.Change,
 		build: buildAcceptRewrites,
 		run:   runAcceptRewrite,
 	},
+}
+
+// pairRisk is the risk written for a pair in the catalogue, the one actions' tests keep at or above
+// its calls'; a pair not written there asks for the most.
+func pairRisk(name string) actions.Risk {
+	for _, p := range actions.Pairs() {
+		if p.Name == name {
+			return p.Risk
+		}
+	}
+	return actions.Alone
 }
 
 const (

@@ -17,6 +17,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -203,6 +204,8 @@ type API struct {
 
 	bulkStep func(done int) error // a test seam: called after each object of a bulk change
 
+	restoreMu sync.Mutex // one restore at a time: they share the upload file and the staging folder
+
 	shapeMu    sync.Mutex
 	shapeCache *overviewShape // the overview's shape between configuration changes
 	answerMu   sync.Mutex
@@ -339,7 +342,7 @@ func (a *API) handle(method, path string, acc access, fn handlerFunc) {
 		if acc.maxBody > 0 {
 			limit = acc.maxBody
 		}
-		if acc.maxBody == 0 && r.ContentLength != 0 && r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if limit <= maxBody && r.ContentLength != 0 && r.Method != http.MethodGet && r.Method != http.MethodHead {
 			r.Body = withBodyDeadline(w, r.Body)
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
@@ -634,7 +637,7 @@ func fieldError(field, code string, params map[string]any) error {
 }
 
 // bodyReadTimeout is how long a client may take to send a small body (spec 082, E12).
-const bodyReadTimeout = 30 * time.Second
+var bodyReadTimeout = 30 * time.Second // a variable so a test can shorten it
 
 // withBodyDeadline bounds how long the client may take to send body: without it, a client that
 // sends a byte now and then holds a connection for as long as it likes. The deadline is lifted as
@@ -659,7 +662,11 @@ func (b *deadlineBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
 	if err != nil && !b.done {
 		b.done = true
-		_ = b.rc.SetReadDeadline(time.Time{})
+		// A deadline that ran out stays out, so the server's drain of the unread rest of the body
+		// fails at once and the connection closes; lifted, it would wait for the client for ever.
+		if !errors.Is(err, os.ErrDeadlineExceeded) {
+			_ = b.rc.SetReadDeadline(time.Time{})
+		}
 	}
 	return n, err
 }
@@ -803,7 +810,15 @@ func (a *API) record(ctx context.Context, r *http.Request, p auth.Principal, act
 		e.ActorKind, e.ActorID = audit.ActorToken, p.TokenID
 		e.ActorName = fmt.Sprintf("%s (token %d)", p.User.Username, p.TokenID)
 	}
+	ctx, cancel := auditContext(ctx)
+	defer cancel()
 	if err := a.Audit.Record(ctx, e); err != nil {
 		a.Log.ErrorContext(ctx, "audit record failed", "action", action, "err", err)
 	}
+}
+
+// auditContext is the context an audit entry is written with: the change it tells of is already
+// made, so it must not be lost because the client left, but it must not wait for ever either.
+func auditContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 }

@@ -11,6 +11,7 @@ import { formatDay, formatTime, useTimeZone } from "../components/Time";
 import f from "./Form.module.css";
 import h from "./Host.module.css";
 import { AWAY_SHOWN_S, duration } from "./availability-data";
+import { percent } from "./status-pages-data";
 import { checkupCount, type Checkup, type Page } from "./settings/healthreportModel";
 
 // Report is one kept page (spec 044): the figures of a period, what is still open, and what is about
@@ -42,6 +43,7 @@ export default function Report() {
       <h1>{t("reports.kind_" + p.kind)}</h1>
       <p className={f.hint}>{p.kind === "report" ? t("reports.period", { from: when(p.from), to: when(p.to) }) : t("reports.as_of", { when: when(p.created_at) })}</p>
       {c.excluded && <p className={f.hint}>{t("reports.excluded")}</p>}
+      {c.failed && <p className={f.error} role="alert">{t("reports.failed")}</p>}
       {p.summary && (
         <Block title={t("reports.summary")}>
           <p>{p.summary}</p>
@@ -61,13 +63,16 @@ export default function Report() {
             {r.open.length === 0 ? (
               <p>{t("reports.open_none")}</p>
             ) : (
-              <ul>
-                {r.open.map((o) => (
-                  <li key={o.id}>
-                    <Link to={`/incidents/${o.id}`}>{o.name}</Link> {t("severity." + o.severity)} {t("reports.since", { when: when(o.since) })}
-                  </li>
-                ))}
-              </ul>
+              <>
+                {(r.open_total ?? 0) > r.open.length && <p className={f.hint}>{t("reports.open_cut", { total: r.open_total, shown: r.open.length })}</p>}
+                <ul>
+                  {r.open.map((o) => (
+                    <li key={o.id}>
+                      <Link to={`/incidents/${o.id}`}>{o.name}</Link> {t("severity." + o.severity)} {t("reports.since", { when: when(o.since) })}
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
           </Block>
           {(r.intermittent.length > 0 || (r.unstable ?? 0) > 0) && (
@@ -78,7 +83,7 @@ export default function Report() {
           )}
           <Block title={t("reports.availability")}>
             {r.availability.length > 0 ? (
-              <List items={r.availability.map((a) => `${a.host}: ${a.percent.toFixed(2)}%`)} title={t("reports.availability_lowest", { count: r.availability_hosts })} />
+              <List items={r.availability.map((a) => `${a.host}: ${percent(a.percent, i18n.language)}`)} title={t("reports.availability_lowest", { count: r.availability_hosts })} />
             ) : r.availability_hosts > 0 ? (
               <p>{t("reports.availability_all", { count: r.availability_hosts })}</p>
             ) : (

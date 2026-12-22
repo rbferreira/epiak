@@ -3,7 +3,8 @@
 
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { editableEvents, useDebounced } from "./Templates";
+import { useDebounced } from "../../components/useDebounced";
+import { editableEvents } from "./Templates";
 
 describe("template preview", () => {
   beforeEach(() => vi.useFakeTimers());

@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
+import { serverNow } from "../api/clock";
 import { useTimeZone } from "../components/Time";
 import { bandAt, eligible, fetchBands, hasBand, historyEnd, type Band } from "./baseline";
 import { eventText, fetchEvents, markToken, nearest, useEventsPref } from "./events";
@@ -107,7 +108,7 @@ export function withAlpha(hex: string, alpha: number): string {
 
 // minuteNow is the unix time in seconds, rounded down to the minute: the live edge of a chart.
 function minuteNow(): number {
-  return Math.floor(Date.now() / 60_000) * 60;
+  return Math.floor(serverNow() / 60_000) * 60;
 }
 
 // yRange is the scale of the value axis. A share is read against its whole, 0 to 100% (a ratio, 0
@@ -193,7 +194,7 @@ export function Chart({ title, queries, unit, periodS, actions, height = 140, on
   const step = stepFor(to - from, width || 600);
   const start = startFor(from, to, step); // the last point is at the live edge, so a new check has one
   const q = useQuery({
-    queryKey: ["chart", exprs, start, to, step],
+    queryKey: ["chart", exprs, start, to, step, queries.map((x) => x.label ?? "").join("|"), i18n.language],
     queryFn: ({ signal }) =>
       queryRange(
         queries.map((x) => ({ ...x, label: x.label && t(x.label) })),

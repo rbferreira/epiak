@@ -239,6 +239,21 @@ describe("groups and trees", () => {
     const t = groupTree(at(groupNodes(ns, [])));
     expect(names(t as TreeNode<MapNode>).sort()).toEqual(["192.0.2.0/24", "a", "b"]);
   });
+  it("hangs a router that depends on another one under it, with the other as the gateway", () => {
+    const ns = buildNodes(
+      input({
+        hosts: [host("gw1", "192.0.2.1", { depends_on: ["gw2"] }), host("gw2", "192.0.2.2")],
+        devices: [device(1, "192.0.2.1", { type: "router", host: "gw1" }), device(2, "192.0.2.2", { type: "router", host: "gw2" })],
+      }),
+    );
+    const g = at(groupNodes(ns, []));
+    expect(gatewayOf(g)?.name).toBe("gw2");
+    expect(names(groupTree(g) as TreeNode<MapNode>)).toEqual(["192.0.2.0/24", "gw2", "gw1"]);
+  });
+  it("leaves a node that hangs below a cycle under what it hangs from", () => {
+    const ns = buildNodes(input({ hosts: [host("a", "192.0.2.1", { runs_on: "b" }), host("b", "192.0.2.2", { runs_on: "a" }), host("x", "192.0.2.3", { runs_on: "a" })] }));
+    expect(names(groupTree(at(groupNodes(ns, []))) as TreeNode<MapNode>)).toEqual(["192.0.2.0/24", "a", "x", "b"]);
+  });
   it("keeps a match and the nodes above it, and drops a subnet with none", () => {
     const g = groupNodes(nodes(), ranges);
     const keep = (n: MapNode) => matches(n, "vm1");

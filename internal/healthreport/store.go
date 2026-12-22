@@ -41,8 +41,9 @@ type Item struct {
 	Manual     bool      `json:"manual"`
 	SentTo     string    `json:"sent_to"`
 	HasSummary bool      `json:"has_summary"`
-	Opened     int       `json:"opened"`    // a report: incidents opened in the period
-	Attention  int       `json:"attention"` // the check-up's items, in a report or on its own
+	Opened     int       `json:"opened"`           // a report: incidents opened in the period
+	Attention  int       `json:"attention"`        // the check-up's items, in a report or on its own
+	Failed     bool      `json:"failed,omitempty"` // the page only says it could not be made
 }
 
 // Save keeps a page and returns its number.
@@ -164,7 +165,7 @@ func (s *Store) List(ctx context.Context, kind string, limit int) ([]Item, error
 		if err != nil {
 			return nil, err
 		}
-		it := Item{ID: p.ID, Kind: p.Kind, From: p.From, To: p.To, CreatedAt: p.CreatedAt, Manual: p.Manual, SentTo: p.SentTo, HasSummary: p.Summary != ""}
+		it := Item{ID: p.ID, Kind: p.Kind, From: p.From, To: p.To, CreatedAt: p.CreatedAt, Manual: p.Manual, SentTo: p.SentTo, HasSummary: p.Summary != "", Failed: p.Content.Failed}
 		if p.Content.Report != nil {
 			it.Opened = p.Content.Report.Opened
 		}

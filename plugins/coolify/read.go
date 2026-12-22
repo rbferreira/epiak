@@ -72,13 +72,17 @@ func each[T any](body []byte, path string, fn func(T)) (skipped int, err error) 
 	for dec.More() {
 		var v T
 		if err := dec.Decode(&v); err != nil {
-			if _, syntax := err.(*json.SyntaxError); syntax {
-				return skipped, pluginkit.Errorf("bad_json", "%s: not a list", path)
+			if _, typed := err.(*json.UnmarshalTypeError); !typed {
+				// bad syntax, or a body cut short (io.ErrUnexpectedEOF, which would repeat for ever)
+				return skipped, pluginkit.Errorf("bad_json", "%s: not a complete list", path)
 			}
 			skipped++ // a value of another type: the decoder is past it
 			continue
 		}
 		fn(v)
+	}
+	if tok, err := dec.Token(); err != nil || tok != json.Delim(']') { // a list cut between two entries ends here
+		return skipped, pluginkit.Errorf("bad_json", "%s: not a complete list", path)
 	}
 	return skipped, nil
 }

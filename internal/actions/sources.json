@@ -1227,6 +1227,8 @@
   "method": "GET",
   "path": "/knowledge",
   "query": [
+   "limit",
+   "offset",
    "q",
    "status",
    "subject",
@@ -1597,7 +1599,8 @@
  },
  {
   "method": "POST",
-  "path": "/agent/notes/{id}/confirm"
+  "path": "/agent/notes/{id}/confirm",
+  "if_match": true
  },
  {
   "method": "GET",

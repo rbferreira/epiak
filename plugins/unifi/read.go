@@ -80,9 +80,8 @@ func (c *client) get(path string, out any) error {
 
 // admin is the key's administrator, as the site sees it.
 type admin struct {
-	Role        string   `json:"site_role"`
-	IsSuper     bool     `json:"is_super"`
-	Permissions []string `json:"site_permissions"`
+	Role    string `json:"site_role"`
+	IsSuper bool   `json:"is_super"`
 }
 
 func (a admin) canWrite() bool { return a.IsSuper || a.Role == "admin" }
@@ -118,21 +117,19 @@ func (n *num) UnmarshalJSON(b []byte) error {
 }
 
 type port struct {
-	Idx         int    `json:"port_idx"`
-	Name        string `json:"name"`
-	Up          bool   `json:"up"`
-	Enable      *bool  `json:"enable"`
-	Speed       num    `json:"speed"`
-	RxBytes     num    `json:"rx_bytes"`
-	TxBytes     num    `json:"tx_bytes"`
-	RxErrors    num    `json:"rx_errors"`
-	TxErrors    num    `json:"tx_errors"`
-	RxDropped   num    `json:"rx_dropped"`
-	PoE         *bool  `json:"port_poe"`
-	PoEPower    num    `json:"poe_power"`
-	LinkDown    num    `json:"link_down_count"`
-	IsUplink    bool   `json:"is_uplink"`
-	NetworkName string `json:"network_name"`
+	Idx       int    `json:"port_idx"`
+	Name      string `json:"name"`
+	Up        bool   `json:"up"`
+	Speed     num    `json:"speed"`
+	RxBytes   num    `json:"rx_bytes"`
+	TxBytes   num    `json:"tx_bytes"`
+	RxErrors  num    `json:"rx_errors"`
+	TxErrors  num    `json:"tx_errors"`
+	RxDropped num    `json:"rx_dropped"`
+	PoE       *bool  `json:"port_poe"`
+	PoEPower  num    `json:"poe_power"`
+	LinkDown  num    `json:"link_down_count"`
+	IsUplink  bool   `json:"is_uplink"`
 }
 
 type radio struct {
@@ -178,6 +175,36 @@ type device struct {
 	Radios []radio `json:"radio_table_stats"`
 	WAN1   *wan    `json:"wan1"`
 	WAN2   *wan    `json:"wan2"`
+
+	partial bool // only its identity could be decoded: no metrics
+}
+
+// The loose readers below serve a device that does not decode as a whole: a value of another type
+// is left out (text), false (flag) or unknown (state), never a failed read.
+func looseStr(v any) string { s, _ := v.(string); return s }
+
+func looseBool(v any) bool {
+	switch x := v.(type) {
+	case bool:
+		return x
+	case float64:
+		return x != 0
+	case string:
+		return x == "true" || x == "1"
+	}
+	return false
+}
+
+func looseInt(v any) int {
+	switch x := v.(type) {
+	case float64:
+		return int(x)
+	case string:
+		if f, err := strconv.ParseFloat(x, 64); err == nil {
+			return int(f)
+		}
+	}
+	return -1 // not a state the Network application has: unknown
 }
 
 // kind is the first part of a device's id: what the Network application calls its type.
@@ -232,9 +259,25 @@ func (c *client) devices() ([]device, error) {
 	}
 	var out []device
 	for _, r := range raw {
-		var d device
-		if json.Unmarshal(r, &d) != nil || d.MAC == "" || !d.Adopted {
+		var m map[string]any
+		if json.Unmarshal(r, &m) != nil {
+			continue // an entry that is no object is no device
+		}
+		// A device that fails to decode is not a device that is gone: a dropped device is a deleted host.
+		// Its identity is read tolerantly and it stays, without metrics; one whose MAC cannot be read
+		// at all is an error of the read.
+		mac, isStr := m["mac"].(string)
+		if _, has := m["mac"]; has && !isStr {
+			return nil, pluginkit.Errorf("bad_json", "/stat/device: a device whose mac is not text")
+		}
+		if mac == "" || !looseBool(m["adopted"]) {
 			continue
+		}
+		var d device
+		if json.Unmarshal(r, &d) != nil {
+			d = device{MAC: mac, Name: looseStr(m["name"]), Type: looseStr(m["type"]), Model: looseStr(m["model"]),
+				IP: looseStr(m["ip"]), LanIP: looseStr(m["lan_ip"]), Version: looseStr(m["version"]),
+				State: looseInt(m["state"]), Adopted: true, partial: true}
 		}
 		out = append(out, d)
 	}
@@ -393,6 +436,9 @@ func b2f(b bool) float64 {
 // adds (spec 074, User Story 3). Each family is written whole before the next, as the text format
 // asks.
 func metricsOf(d device) string {
+	if d.partial {
+		return ""
+	}
 	var e exposition
 	e.add("unifi_device_up", b2f(d.State == 1))
 	if d.Uptime.ok {

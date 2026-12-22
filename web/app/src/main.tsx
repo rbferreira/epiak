@@ -24,11 +24,17 @@ registerServiceWorker();
 const root = document.getElementById("root");
 if (root) {
   // The browser's language until the user's own is known (FR-031).
-  void initI18n(pickLanguage(undefined, navigator.languages)).then(() => {
-    createRoot(root).render(
-      <StrictMode>
-        <App />
-      </StrictMode>,
-    );
-  });
+  void initI18n(pickLanguage(undefined, navigator.languages))
+    .then(() => {
+      createRoot(root).render(
+        <StrictMode>
+          <App />
+        </StrictMode>,
+      );
+    })
+    .catch(() => {
+      // The text of the interface did not load (a stale page after an upgrade, a flaky network): no
+      // catalog to say it with, so it is said in both languages, plainly, instead of a blank page.
+      root.textContent = "Epiak could not load its text. Reload the page. / O Epiak não conseguiu carregar os textos. Recarregue a página.";
+    });
 }

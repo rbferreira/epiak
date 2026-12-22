@@ -45,7 +45,7 @@ Na nova máquina, inicie o Epiak, faça login como `admin` com a senha de uso ú
 
 ```sh
 curl -X POST https://new.example.com:8443/api/v1/restore -b cookies -H "X-Epiak-CSRF: $CSRF" \
-  -F password='the backup password' -F confirm=true -F file=@epiak-manual-20261014T053010Z.epiak-backup
+  -F password='the backup password' -F confirm=true -F file=@epiak-manual-20261014T053010Z-12.epiak-backup
 ```
 
 O Epiak verifica a senha, a soma de verificação de cada arquivo e a versão antes de alterar qualquer coisa. Depois, ele reinicia e inicia com os dados restaurados. Faça login com as contas restauradas.
@@ -57,7 +57,7 @@ Um backup de uma versão mais recente do Epiak é recusado: atualize primeiro.
 ## Abrindo um backup sem o Epiak
 
 ```sh
-age -d -o backup.tar epiak-manual-20261014T053010Z.epiak-backup   # asks for the password
+age -d -o backup.tar epiak-manual-20261014T053010Z-12.epiak-backup   # asks for the password
 tar -tf backup.tar
 ```
 

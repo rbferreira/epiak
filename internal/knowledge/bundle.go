@@ -120,6 +120,7 @@ type BundleEntry struct {
 	Via         string            `json:"via"`
 	ID          int64             `json:"id"`
 	Type        string            `json:"type"`
+	Origin      string            `json:"origin"` // who wrote it: what Epiak drafted from an incident carries a check's own words
 	Title       string            `json:"title"`
 	Fields      map[string]string `json:"fields,omitempty"`
 	Body        string            `json:"body,omitempty"`
@@ -274,8 +275,12 @@ func timeline(d incident.Detail) Timeline {
 					ev.Detail = map[string]string{}
 				}
 				ev.Detail[k] = fmt.Sprint(v)
-				if k == "output" && len(ev.Detail[k]) > diagnosticOutputMax {
-					ev.Detail[k] = ev.Detail[k][:diagnosticOutputMax] + "…"
+				if v := ev.Detail[k]; k == "output" && len(v) > diagnosticOutputMax {
+					cut := diagnosticOutputMax
+					for cut > 0 && !utf8.RuneStart(v[cut]) { // never in the middle of a character
+						cut--
+					}
+					ev.Detail[k] = v[:cut] + "…"
 				}
 			}
 		}
@@ -313,7 +318,7 @@ func (b *Builder) finish(ctx context.Context, bu Bundle, key string, current int
 	bu.History = hist
 	for _, r := range res.Entries {
 		e := r.Entry
-		bu.Knowledge = append(bu.Knowledge, BundleEntry{Fact: KnowledgeFact(e.ID), Rank: r.Rank, Reason: r.Reason, Via: r.Via, ID: e.ID, Type: e.Type,
+		bu.Knowledge = append(bu.Knowledge, BundleEntry{Fact: KnowledgeFact(e.ID), Rank: r.Rank, Reason: r.Reason, Via: r.Via, ID: e.ID, Type: e.Type, Origin: e.Origin,
 			Title: e.Title, Fields: e.Fields, Body: e.Body, ConfirmedBy: e.ConfirmedBy, ConfirmedAt: e.ConfirmedAt})
 	}
 	b.fit(&bu)
@@ -521,16 +526,33 @@ func (b *Builder) Markdown(bu Bundle) string {
 	}
 	for _, e := range bu.Knowledge {
 		line("")
-		line("### [%s] #%d %s: %s", e.Fact, e.ID, e.Type, e.Title)
+		// What a person wrote is the team's word. What Epiak drafted from an incident (or a model
+		// rewrote from it) copies a failure reason a host controls, however a person confirmed it:
+		// its title, fields and body go inside a fence.
+		drafted := e.Origin != ByPerson
+		if drafted {
+			line("### [%s] #%d %s:", e.Fact, e.ID, e.Type)
+		} else {
+			line("### [%s] #%d %s: %s", e.Fact, e.ID, e.Type, e.Title)
+		}
 		line("- %s", msg("bundle_why_"+e.Reason, map[string]any{"via": e.Via}))
+		var text strings.Builder
+		if drafted {
+			text.WriteString(e.Title + "\n")
+		}
 		for _, k := range fieldsOf[e.Type] {
 			if v := e.Fields[k]; v != "" {
-				line("- %s: %s", k, v)
+				fmt.Fprintf(&text, "- %s: %s\n", k, v)
 			}
 		}
 		if e.Body != "" {
-			line("")
-			line("%s", e.Body)
+			text.WriteString("\n" + e.Body)
+		}
+		switch {
+		case drafted && strings.TrimSpace(text.String()) != "":
+			line("%s", untrusted.Fence(text.String()))
+		case !drafted && text.Len() > 0:
+			line("%s", strings.TrimRight(text.String(), "\n"))
 		}
 	}
 	if len(bu.Omitted) > 0 {

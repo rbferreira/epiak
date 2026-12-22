@@ -53,10 +53,13 @@ export function totals(rows: FeatureUsage[]): FeatureUsage {
   return out;
 }
 
-// providerBody is what the provider form sends: the key only when typed or removed.
+// providerBody is what the provider form sends: the key only when typed or removed. A local model
+// takes none, so switching to one drops the stored key (the server asks for a new key for a new
+// address otherwise, and the screen has no field to type it in).
 export function providerBody(d: { kind: Kind; base_url: string; model: string; key?: string }): Record<string, string> {
   const out: Record<string, string> = { kind: d.kind, base_url: d.base_url.trim(), model: d.model.trim() };
-  if (d.kind === "openai" && d.key !== undefined) out.key = d.key;
+  if (d.kind === "ollama") out.key = "";
+  else if (d.key !== undefined) out.key = d.key;
   return out;
 }
 

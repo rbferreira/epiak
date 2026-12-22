@@ -45,7 +45,7 @@ func (a *API) askPromQL(w http.ResponseWriter, r *http.Request, p auth.Principal
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	s, err := a.Assist.AskPromQL(r.Context(), p.User.Username, in.Question)
+	s, err := a.Assist.AskPromQL(forAgentIf(r.Context(), p), p.User.Username, in.Question)
 	if err != nil {
 		return err
 	}

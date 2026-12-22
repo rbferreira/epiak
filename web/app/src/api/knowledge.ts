@@ -106,10 +106,11 @@ export function withType(input: EntryInput, type: EntryType): EntryInput {
   return { ...input, type, fields };
 }
 
-// subjectWords is a subject as a person reads it: "host web-01", "every host with role=db".
+// subjectParts splits a subject key into its kind and value: "host:web-01" is host and web-01.
 export function subjectParts(subject: string): { kind: string; value: string } {
   if (subject === "epiak:any") return { kind: "any", value: "" };
   const i = subject.indexOf(":");
+  if (i < 0) return { kind: subject, value: "" };
   return { kind: subject.slice(0, i), value: subject.slice(i + 1) };
 }
 

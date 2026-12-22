@@ -5,6 +5,7 @@ package localchecks
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"sync"
 	"testing"
@@ -104,4 +105,23 @@ func TestRunsAndReports(t *testing.T) {
 		return last.Name == "queue" && last.ExitCode == 2
 	})
 	s.Stop()
+}
+
+// mawk prints inf for a division by zero and exits 0. JSON has no infinity, so a value of inf made
+// the whole result unsendable: it goes without a value, as any output that is not a number.
+func TestNonFiniteOutputSendsNoValue(t *testing.T) {
+	for _, output := range []string{"inf\n", "-inf", "nan", "Infinity"} {
+		out := &sink{}
+		s := New(t.Context(), out, slog.New(slog.DiscardHandler))
+		s.run = func(context.Context, string, time.Duration) runner.Result { return runner.Result{Output: output} }
+		s.once(t.Context(), localfiles.Check{Name: "ratio", Run: "ratio", Timeout: time.Second})
+		got := out.results()
+		if len(got) != 1 || got[0].Value != nil || got[0].Output != output {
+			t.Errorf("%q: sent %+v, want one result without a value", output, got)
+			continue
+		}
+		if _, err := json.Marshal(agentproto.Results{Checks: got}); err != nil {
+			t.Errorf("%q: the result cannot be sent: %v", output, err)
+		}
+	}
 }

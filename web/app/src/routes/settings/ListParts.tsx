@@ -107,6 +107,10 @@ export function RowMenu({ name, items, open, onOpen }: { name: string; items: Me
     <div
       className={c.menuWrap}
       ref={ref}
+      // Tabbing out of the menu closes it.
+      onBlur={(e) => {
+        if (open && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) onOpen(false);
+      }}
       onKeyDown={(e) => {
         if (e.key === "Escape" && open) {
           e.stopPropagation();
@@ -115,7 +119,7 @@ export function RowMenu({ name, items, open, onOpen }: { name: string; items: Me
         }
       }}
     >
-      <button type="button" className={c.menuButton} aria-expanded={open} aria-label={t("lists.menu", { name })} title={t("lists.menu", { name })} onClick={() => onOpen(!open)}>
+      <button type="button" className={c.menuButton} aria-haspopup="true" aria-expanded={open} aria-label={t("lists.menu", { name })} title={t("lists.menu", { name })} onClick={() => onOpen(!open)}>
         <Icon name="more" size={16} />
       </button>
       {shown.mounted && (
@@ -132,6 +136,9 @@ export function RowMenu({ name, items, open, onOpen }: { name: string; items: Me
                   type="button"
                   className={it.danger ? c.danger : undefined}
                   onClick={() => {
+                    // The item goes with the menu: focus the menu's button first, so a dialog this opens
+                    // gives focus back to something that is still there when it closes.
+                    ref.current?.querySelector("button")?.focus();
                     onOpen(false);
                     it.onClick?.();
                   }}

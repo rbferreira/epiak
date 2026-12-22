@@ -13,12 +13,13 @@ export interface Placed {
 
 // placeError puts an error where the person looks (FR-002): an API error naming a field under
 // that field, with the API's own message (it answers in the session's language); a version
-// conflict as a conflict (FR-003); anything else beside the save button.
-export function placeError(err: unknown, networkMessage: string): Placed {
+// conflict as a conflict (FR-003); anything else beside the save button. A field that the screen
+// does not draw right now (onScreen says no) goes beside the save button too, so no refusal is mute.
+export function placeError(err: unknown, networkMessage: string, onScreen: (field: string) => boolean = () => true): Placed {
   if (!(err instanceof ApiError)) return { fields: {}, form: networkMessage, conflict: false };
   if (err.code === "version_conflict") return { fields: {}, form: null, conflict: true };
   const field = err.fields.field;
-  if (typeof field === "string" && field !== "") return { fields: { [field]: err.message }, form: null, conflict: false };
+  if (typeof field === "string" && field !== "" && onScreen(field)) return { fields: { [field]: err.message }, form: null, conflict: false };
   return { fields: {}, form: err.message, conflict: false };
 }
 
@@ -53,6 +54,9 @@ export function changedLabels<T extends object>(a: T, b: T, label: FieldLabels<T
 
 export interface Form<T> {
   draft: T;
+  // base is what was loaded or last saved (or the other version, after "keep mine"): what a body
+  // that sends only changes is measured against.
+  base: T;
   set: <K extends keyof T>(k: K, v: T[K]) => void;
   dirty: boolean;
   // changes lists the on-screen labels of the fields whose draft value differs from base.
@@ -73,7 +77,14 @@ export interface Form<T> {
 
 // useForm keeps an edited copy of an object (data-model.md, Form draft). reload reads the object
 // again when a save meets a version conflict.
-export function useForm<T extends object>(loaded: T, reload: () => Promise<T>, networkMessage: string): Form<T> {
+// onScreen says whether the screen draws a field's error for this draft; an error for a field it
+// does not draw (a key under a kind that has none) is shown beside the save button instead.
+export function useForm<T extends object>(
+  loaded: T,
+  reload: () => Promise<T>,
+  networkMessage: string,
+  onScreen?: (field: string, draft: T) => boolean,
+): Form<T> {
   const [base, setBase] = useState(loaded);
   const [draft, setDraft] = useState(loaded);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -114,7 +125,7 @@ export function useForm<T extends object>(loaded: T, reload: () => Promise<T>, n
       reset(saved);
       return true;
     } catch (err) {
-      const placed = placeError(err, networkMessage);
+      const placed = placeError(err, networkMessage, onScreen && ((field) => onScreen(field, draft)));
       setErrors(placed.fields);
       setFormError(placed.form);
       if (placed.conflict) {
@@ -134,6 +145,7 @@ export function useForm<T extends object>(loaded: T, reload: () => Promise<T>, n
 
   return {
     draft,
+    base,
     set,
     dirty: JSON.stringify(draft) !== JSON.stringify(base),
     changes: (label) => changedLabels(base, draft, label),

@@ -11,7 +11,7 @@ export interface ReportSettings {
   period: Period;
   time: string;
   weekday: number;
-  month_day: number;
+  month_day: number | null; // null while the field is empty
   channel: string;
   exclude_hosts: string[];
   exclude_labels: string[];
@@ -51,7 +51,7 @@ export const validLabel = (s: string): boolean => {
 export function problem(d: HealthReportSettings): "report.time" | "checkup.time" | "report.month_day" | "report.exclude_labels" | null {
   if (!validTime(d.report.time)) return "report.time";
   if (!validTime(d.checkup.time)) return "checkup.time";
-  if (d.report.month_day < 1 || d.report.month_day > 28 || !Number.isInteger(d.report.month_day)) return "report.month_day";
+  if (d.report.month_day === null || d.report.month_day < 1 || d.report.month_day > 28 || !Number.isInteger(d.report.month_day)) return "report.month_day";
   if (d.report.exclude_labels.some((l) => !validLabel(l))) return "report.exclude_labels";
   return null;
 }
@@ -73,6 +73,7 @@ export interface PageItem {
   manual: boolean;
   sent_to: string;
   has_summary: boolean;
+  failed?: boolean; // the page only says it could not be made
   opened: number;
   attention: number;
 }
@@ -99,12 +100,13 @@ export interface Body {
   availability: { host: string; percent: number; down_s: number }[];
   availability_hosts: number;
   away_s?: number; // spec 111: Epiak itself was away, not measured
+  open_total?: number; // how many are open when `open` holds fewer
 }
 
-export interface Page extends Omit<PageItem, "has_summary" | "opened" | "attention"> {
+export interface Page extends Omit<PageItem, "has_summary" | "opened" | "attention" | "failed"> {
   summary: string;
   summary_model?: string;
-  content: { kind: string; from: string; to: string; tz: string; report?: Body; checkup?: Checkup; excluded?: boolean };
+  content: { kind: string; from: string; to: string; tz: string; report?: Body; checkup?: Checkup; excluded?: boolean; failed?: boolean };
 }
 
 // checkupCount is how many things a check-up lists.

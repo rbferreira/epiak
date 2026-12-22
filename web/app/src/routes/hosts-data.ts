@@ -3,25 +3,7 @@
 
 // The Hosts screen's figures and ordering, apart from the screen so they can be tested.
 import { asRuleSeverity, worstSeverity, type RuleSeverity } from "../components/problemRule";
-import { level, worst, type HostMetrics, type Level, type Metric } from "./host-metrics";
 import type { IncidentSummary, OverviewRow } from "./overview-data";
-
-export interface HostCounts {
-  total: number;
-  up: number;
-  down: number;
-  maintenance: number;
-  restarting: number; // their agent said the machine is shutting down (spec 116): like maintenance, nobody has to act
-  disabled: number; // switched off on purpose (spec 020): neither up nor down
-  impacted: number; // up themselves but behind something that is down; neither up nor down
-}
-
-// hostCounts counts each host once, by its own state. A host in maintenance is not up and a host
-// that is down is down; the overview's counts say the same on the same data.
-export function hostCounts(hosts: OverviewRow[]): HostCounts {
-  const n = (state: string) => hosts.filter((h) => h.state === state).length;
-  return { total: hosts.length, up: n("up"), down: n("down"), maintenance: n("maintenance"), restarting: n("restarting"), disabled: n("disabled"), impacted: n("impacted") };
-}
 
 // ---- Sorting, the problems filter and what the URL keeps ----
 
@@ -34,18 +16,6 @@ const columnKeys: readonly string[] = ["name", "state", "cpu", "memory", "disk",
 export function asSortKey(raw: string): SortKey | null {
   if (columnKeys.includes(raw)) return raw as SortKey;
   return raw.startsWith("label:") && raw.length > "label:".length ? (raw as SortKey) : null;
-}
-
-// labelSortKey is the label key a sort groups by, or null for any other sort.
-export function labelSortKey(sort: Sort | null): string | null {
-  return sort && sort[0].startsWith("label:") ? sort[0].slice("label:".length) : null;
-}
-
-// labelKeysOf lists the label keys on the rows, sorted: what the "Sort by label" choice offers.
-export function labelKeysOf(rows: readonly OverviewRow[]): string[] {
-  const keys = new Set<string>();
-  for (const r of rows) for (const k of Object.keys(r.labels ?? {})) keys.add(k);
-  return [...keys].sort((a, b) => a.localeCompare(b));
 }
 
 // labelValue is a row's value for the key of a label sort; undefined (last) when it has none or the
@@ -104,17 +74,16 @@ export function writeHostsState(s: HostsState): URLSearchParams {
 export const silenced = (state: string): boolean => state === "maintenance" || state === "restarting" || state === "disabled";
 
 // needsAttention is a row to look at first (spec 078): neither in maintenance nor disabled, and
-// down, impacted, of unknown state, with a failing part, an open incident on one of its threshold
-// series, or a number past its limit.
-export function needsAttention(r: OverviewRow, m: HostMetrics | undefined): boolean {
+// down, impacted, of unknown state, with a failing part or an open incident on one of its threshold
+// series. A number alone never puts a row here: only what the server has judged open does.
+export function needsAttention(r: OverviewRow): boolean {
   if (silenced(r.state)) return false; // nobody has to look at it now
   return (
     r.state === "down" ||
     r.state === "impacted" ||
     r.state === "unknown" ||
     r.problems > 0 ||
-    (r.alerts?.length ?? 0) > 0 ||
-    (r.kind === "host" && worst(m) > 0)
+    (r.alerts?.length ?? 0) > 0
   );
 }
 
@@ -142,9 +111,9 @@ export function alertName(i: { root: string; root_name: string; reason: string; 
 }
 
 // hostRule is the 4 px left rule of a host or standalone check row (DESIGN.md §2, §4): critical
-// when down, else the worst open severity on it; a warning limit or impacted state is medium;
-// nothing when nothing is open (or while in maintenance or disabled).
-export function hostRule(r: OverviewRow, m: HostMetrics | undefined, incidents: readonly IncidentSummary[]): RuleSeverity | undefined {
+// when down, else the worst open severity on it; an impacted state is medium; nothing when
+// nothing is open (or while in maintenance or disabled). A number alone never draws it.
+export function hostRule(r: OverviewRow, incidents: readonly IncidentSummary[]): RuleSeverity | undefined {
   if (silenced(r.state)) return undefined;
   if (r.state === "down") return "critical";
   const severities: (string | undefined)[] = [];
@@ -155,15 +124,6 @@ export function hostRule(r: OverviewRow, m: HostMetrics | undefined, incidents: 
     const inc = byId.get(id);
     if (!inc || inc.maintenance) continue;
     severities.push(asRuleSeverity(inc.severity) ?? (inc.severity === "info" ? undefined : "medium"));
-  }
-  if (r.kind === "host" && m) {
-    for (const k of ["cpu", "memory", "disk"] as const) {
-      const v = m[k];
-      if (v === undefined) continue;
-      const lv = level(k, v);
-      if (lv === "crit") severities.push("critical");
-      else if (lv === "warn") severities.push("medium");
-    }
   }
   if (r.state === "impacted") severities.push("medium");
   if (r.state === "up" && r.problems > 0) {
@@ -217,14 +177,14 @@ export function shortAlertName(
   return { label: `${cut}…`, title };
 }
 
-export function inHostView(r: OverviewRow, m: HostMetrics | undefined, v: HostView): boolean {
+export function inHostView(r: OverviewRow, v: HostView): boolean {
   switch (v) {
     case "all":
       return true;
     case "attention":
-      return needsAttention(r, m);
+      return needsAttention(r);
     case "up":
-      return r.state === "up" && !needsAttention(r, m);
+      return r.state === "up" && !needsAttention(r);
     case "maintenance":
       return r.state === "maintenance" || r.state === "restarting"; // listed with it: nobody has to look
     default:
@@ -232,9 +192,9 @@ export function inHostView(r: OverviewRow, m: HostMetrics | undefined, v: HostVi
   }
 }
 
-export function hostViewCounts(rows: readonly OverviewRow[], metrics: Map<string, HostMetrics> | undefined): Record<HostView, number> {
+export function hostViewCounts(rows: readonly OverviewRow[]): Record<HostView, number> {
   const out = { attention: 0, up: 0, maintenance: 0, disabled: 0, all: 0 } as Record<HostView, number>;
-  for (const r of rows) for (const v of hostViews) if (inHostView(r, r.kind === "host" ? metrics?.get(r.name) : undefined, v)) out[v]++;
+  for (const r of rows) for (const v of hostViews) if (inHostView(r, v)) out[v]++;
   return out;
 }
 
@@ -307,14 +267,6 @@ export function grouped<T>(rows: readonly T[], origin: (r: T) => Origin): Group<
   );
 }
 
-// groupCounts is what a group heading counts besides its rows: a Proxmox group has nodes and
-// guests, a Coolify one servers and apps. A count of zero is left out ("1 guest", not "0 nodes · 1
-// guest"); the other kinds say nothing. Each entry is a catalog key and its count.
-export function groupCounts(kind: OriginKind, servers: number, others: number): { key: string; count: number }[] {
-  const keys = kind === "proxmox" ? ["hosts.ctx_nodes", "hosts.ctx_guests"] : kind === "coolify" ? ["hosts.ctx_servers", "hosts.ctx_apps"] : [];
-  return keys.map((key, i) => ({ key, count: i === 0 ? servers : others })).filter((c) => c.count > 0);
-}
-
 // sortRows orders rows by one column. A row with no value for it (no data) goes last whichever
 // way the column runs; ties are by name.
 export function sortRows<T extends { name: string }>(rows: T[], sort: Sort, value: (r: T, k: SortKey) => number | string | undefined): T[] {
@@ -336,26 +288,4 @@ export function sortRows<T extends { name: string }>(rows: T[], sort: Sort, valu
 // barWidth is a bar's width in percent: a value past 100 or below 0 must not leave its track.
 export function barWidth(v: number): number {
   return Math.max(0, Math.min(100, v));
-}
-
-// ---- The phone's card ----
-
-export interface LinePart {
-  metric: Metric;
-  text: string;
-  level: Level;
-}
-
-// phoneLine is the one line of a host's card on a phone: "CPU 12% · Mem 79% · Disk 94% /mnt/data".
-// A metric with no data is left out, never written as a zero; each part carries its level so the
-// one past its limit can be marked.
-export function phoneLine(m: HostMetrics | undefined, names: Record<Metric, string>): LinePart[] {
-  const parts: LinePart[] = [];
-  for (const metric of ["cpu", "memory", "disk"] as const) {
-    const v = m?.[metric];
-    if (v === undefined) continue;
-    const mount = metric === "disk" && m?.diskMount ? ` ${m.diskMount}` : "";
-    parts.push({ metric, text: `${names[metric]} ${Math.round(v)}%${mount}`, level: level(metric, v) });
-  }
-  return parts;
 }

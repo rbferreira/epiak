@@ -7,7 +7,7 @@ import { Chart } from "../charts/Chart";
 import c from "../charts/Chart.module.css";
 import { periods } from "../charts/host";
 import { Gauge } from "../components/Gauge";
-import { busiest, cpuOf, fleet, level, limits, type HostMetrics } from "./host-metrics";
+import { busiest, cpuOf, fleet, type HostMetrics } from "./host-metrics";
 import s from "./Overview.module.css";
 
 // The periods the overview's chart offers, as in the sketch: an hour to a year.
@@ -38,31 +38,25 @@ export default function Fleet({ metrics, hosts }: { metrics: Map<string, HostMet
         </div>
         <div className={s.gauges}>
           {f.cpu && (
-            <Gauge value={f.cpu.avg} limit={limits.cpu.warn} hot={level("cpu", f.cpu.topValue) !== "ok"} center={pct(f.cpu.avg)} label={t("fleet.cpu")}>
+            <Gauge value={f.cpu.avg} center={pct(f.cpu.avg)} label={t("fleet.cpu")}>
               <span className={s.gaugeMain}>{t("fleet.average")}</span>
               <span>{t("fleet.highest", { host: f.cpu.top, value: r(f.cpu.topValue) })}</span>
             </Gauge>
           )}
           {f.memory && (
-            <Gauge
-              value={f.memory.avg}
-              limit={limits.memory.warn}
-              hot={level("memory", f.memory.topValue) !== "ok"}
-              center={pct(f.memory.avg)}
-              label={t("fleet.memory")}
-            >
+            <Gauge value={f.memory.avg} center={pct(f.memory.avg)} label={t("fleet.memory")}>
               <span className={s.gaugeMain}>{t("fleet.average")}</span>
               <span>{t("fleet.highest", { host: f.memory.top, value: r(f.memory.topValue) })}</span>
             </Gauge>
           )}
           {f.disk && (
-            <Gauge value={f.disk.topValue} limit={limits.disk.warn} hot={level("disk", f.disk.topValue) !== "ok"} center={pct(f.disk.topValue)} label={t("fleet.disk")}>
+            <Gauge value={f.disk.topValue} center={pct(f.disk.topValue)} label={t("fleet.disk")}>
               <span className={s.gaugeMain}>{f.disk.top}</span>
               <span>{f.disk.mount}</span>
             </Gauge>
           )}
           <Gauge
-            value={hosts ? (f.hosts / hosts) * 100 : 0}
+            value={hosts ? Math.min(100, (f.hosts / hosts) * 100) : 0}
             center={
               <>
                 {f.hosts}
@@ -72,7 +66,7 @@ export default function Fleet({ metrics, hosts }: { metrics: Map<string, HostMet
             label={t("fleet.reporting")}
           >
             <span className={s.gaugeMain}>{t("fleet.reporting_hosts", { count: f.hosts })}</span>
-            <span>{t("fleet.reporting_rest", { count: hosts - f.hosts })}</span>
+            <span>{t("fleet.reporting_rest", { count: Math.max(0, hosts - f.hosts) })}</span>
           </Gauge>
         </div>
       </section>
@@ -85,7 +79,6 @@ export default function Fleet({ metrics, hosts }: { metrics: Map<string, HostMet
           height={150}
           table
           nameHref={(host) => `/hosts/${encodeURIComponent(host)}`}
-          limit={limits.cpu.warn}
           actions={
             <div className={c.ranges} role="group" aria-label={t("host.period")}>
               {ranges.map((p) => (

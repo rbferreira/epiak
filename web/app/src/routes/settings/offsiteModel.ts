@@ -18,7 +18,7 @@ export interface S3 {
 
 export interface SFTP {
   host: string;
-  port: number;
+  port: number | null; // null while the field is empty
   username: string;
   auth: Auth;
   directory: string;
@@ -88,5 +88,5 @@ export function ready(saved: Offsite, d: Draft, forTest = false): boolean {
   const s = d.sftp;
   const reading = forTest && s.host_key_fingerprint.trim() === ""; // only the host key is read: no sign-in yet
   const basics = s.host.trim() !== "" && s.username.trim() !== "" && s.directory.trim() !== "";
-  return basics && (reading || (s.host_key_fingerprint.trim() !== "" && secret));
+  return basics && Number.isInteger(s.port) && (reading || (s.host_key_fingerprint.trim() !== "" && secret));
 }

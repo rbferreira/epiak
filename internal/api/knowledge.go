@@ -154,13 +154,17 @@ func (a *API) listKnowledge(w http.ResponseWriter, r *http.Request, _ auth.Princ
 	if f.Status != "" && !slices.Contains([]string{knowledge.Draft, knowledge.Confirmed, knowledge.Archived, knowledge.All}, f.Status) {
 		return server.Errorf(http.StatusBadRequest, "invalid_input", nil)
 	}
-	for k, dst := range map[string]*int{"limit": &f.Limit, "offset": &f.Offset} {
-		if v := q.Get(k); v != "" {
-			n, err := strconv.Atoi(v)
+	// Read by name, in plain sight: the action catalogue's generator finds a query argument by q.Get("name").
+	for _, p := range []struct {
+		v   string
+		dst *int
+	}{{q.Get("limit"), &f.Limit}, {q.Get("offset"), &f.Offset}} {
+		if p.v != "" {
+			n, err := strconv.Atoi(p.v)
 			if err != nil || n < 0 {
 				return server.Errorf(http.StatusBadRequest, "invalid_input", nil)
 			}
-			*dst = n
+			*p.dst = n
 		}
 	}
 	page, err := a.Knowledge.Search(r.Context(), f)

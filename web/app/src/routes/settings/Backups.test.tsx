@@ -153,6 +153,21 @@ describe("Settings › Backups double submit and conflicts", () => {
     expect(screen.getByText("restore.done")).toBeInTheDocument();
   });
 
+  it("starts the restore of another backup with an empty password, and names the backup", async () => {
+    const older = { ...doneJob, id: 9, file_name: "epiak-9.bak", started_at: "2026-11-30T10:00:00Z", size_bytes: 1000 };
+    setupGets({ backups: () => [doneJob, older] });
+    const user = userEvent.setup();
+    mount();
+
+    const rows = await screen.findAllByRole("button", { name: "backups.restore" });
+    await user.click(rows[0] as HTMLElement);
+    await user.type(screen.getByLabelText("restore.password"), "first-secret");
+    expect(screen.getByText(/backups\.restore_which/)).toBeInTheDocument();
+
+    await user.click(rows[1] as HTMLElement);
+    expect(screen.getByLabelText("restore.password")).toHaveValue("");
+  });
+
   it("shows Conflict on Automatic backups version conflict and retries with the reloaded version", async () => {
     let settingsCalls = 0;
     setupGets({

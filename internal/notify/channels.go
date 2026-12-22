@@ -446,7 +446,10 @@ func (s *Store) List(ctx context.Context) ([]Channel, error) {
 	return out, err
 }
 
-// Enabled returns the enabled channels with their secrets, for sending.
+// Enabled returns the enabled channels with their secrets, for sending. A channel that cannot be
+// read (a secret that does not open, damaged parameters) is left out and named in the error, which
+// then comes with the others: a non-nil list with an error means some were skipped; a nil list
+// with an error means the read itself failed.
 func (s *Store) Enabled(ctx context.Context) ([]Resolved, error) { return s.list(ctx, true) }
 
 // Resolve returns one channel with its secret, for a test message.
@@ -481,20 +484,29 @@ func (s *Store) list(ctx context.Context, enabledOnly bool) ([]Resolved, error) 
 	}
 	defer func() { _ = rows.Close() }()
 	out := []Resolved{}
+	var skipped []error
 	for rows.Next() {
 		c, sealed, err := scanChannel(rows)
 		if err != nil {
+			if enabledOnly && c.ID != 0 { // the row was read, its content is bad: the other channels go on
+				skipped = append(skipped, err)
+				continue
+			}
 			return nil, err
 		}
 		r := Resolved{Channel: c}
 		if enabledOnly {
 			plain, err := s.open(c, sealed)
 			if err != nil {
-				return nil, err
+				skipped = append(skipped, err)
+				continue
 			}
 			r.Secret = plain
 		}
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, errors.Join(skipped...)
 }

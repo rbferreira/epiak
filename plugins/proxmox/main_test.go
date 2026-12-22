@@ -28,13 +28,18 @@ type fake struct {
 	requests []string
 	perms    map[string]map[string]int
 	refuse   bool
+	broken   map[string]bool // paths that answer 500
 }
 
 func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.requests = append(f.requests, r.Method+" "+r.URL.Path)
-	refuse, perms := f.refuse, f.perms
+	refuse, perms, broken := f.refuse, f.perms, f.broken[r.URL.Path]
 	f.mu.Unlock()
+	if broken {
+		http.Error(w, "busy", http.StatusInternalServerError)
+		return
+	}
 	if refuse || !strings.HasPrefix(r.Header.Get("Authorization"), "PVEAPIToken=epiak@pve!monitor=") {
 		http.Error(w, "authentication failure", http.StatusUnauthorized)
 		return
@@ -152,6 +157,23 @@ func TestDiscover(t *testing.T) {
 	}
 	if n := f.nonGET(); len(n) != 0 {
 		t.Fatalf("requests that are not GET: %v", n)
+	}
+}
+
+// A guest whose configuration could not be read is not reported as a state the data does not support:
+// a stopped guest that starts at boot must not turn "stopped" for one failed request.
+func TestGuestWhoseConfigFailsIsUnknown(t *testing.T) {
+	f, c := newFake(t)
+	f.broken = map[string]bool{"/api2/json/nodes/pve1/lxc/101/config": true}
+	objs, err := c.discover()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := byID(objs)["lxc/101"].State; got != "unknown" {
+		t.Errorf("lxc/101 with its config failing is %q, want unknown", got)
+	}
+	if got := byID(objs)["qemu/100"].State; got != "up" {
+		t.Errorf("a running guest is %q, want up", got)
 	}
 }
 

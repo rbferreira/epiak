@@ -70,7 +70,8 @@ const (
 // Logf writes a line to Epiak's log, counted against the 64 KiB a call may write.
 func Logf(level int, format string, args ...any) { logLine(level, fmt.Sprintf(format, args...)) }
 
-// Infof, Warnf and Errorf-like helpers.
+// Infof, Warnf and Debugf are the helpers of Logf; an error line is Logf(LevelError, ...), since Errorf
+// is the constructor of an *Error.
 func Infof(format string, args ...any)  { Logf(LevelInfo, format, args...) }
 func Warnf(format string, args ...any)  { Logf(LevelWarn, format, args...) }
 func Debugf(format string, args ...any) { Logf(LevelDebug, format, args...) }

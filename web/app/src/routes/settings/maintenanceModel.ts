@@ -13,6 +13,20 @@ export interface Listed {
   next_start?: string | null;
 }
 
+// toLocalInput writes an instant for a datetime-local field, in the zone the screen shows times in
+// ("UTC", or the browser's own); fromLocalInput reads what was typed back in that zone.
+export function toLocalInput(iso?: string | null, tz?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (tz === "UTC") return d.toISOString().slice(0, 16);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+export function fromLocalInput(v: string, tz?: string): string | null {
+  if (!v) return null;
+  return new Date(tz === "UTC" ? `${v}:00Z` : v).toISOString();
+}
+
 export const maintenanceViews = ["current", "ended", "all"] as const;
 export type MaintenanceView = (typeof maintenanceViews)[number];
 

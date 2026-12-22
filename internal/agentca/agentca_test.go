@@ -15,6 +15,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -334,5 +335,45 @@ func TestIdentifyAfterARename(t *testing.T) {
 	e.record(t, "web3", other)
 	if _, err := e.ca.Identify(leafOf(t, other)); !errors.Is(err, ErrNotCurrent) {
 		t.Errorf("a certificate named db1 for web3: %v", err)
+	}
+}
+
+// TestRefreshesSwapInTheOrderTheyStarted: a refresh that read the table before a renewal cannot
+// install its older registry after the refresh that read the renewal, or the renewed agent is
+// refused until some later change (#701).
+func TestRefreshesSwapInTheOrderTheyStarted(t *testing.T) {
+	e := newEnv(t)
+	first, _ := e.ca.Sign(csr(t), "web1")
+	e.record(t, "web1", first)
+	paused, resume := make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	afterRegistryRead = func() {
+		if calls.Add(1) == 1 {
+			close(paused)
+			<-resume
+		}
+	}
+	t.Cleanup(func() { afterRegistryRead = func() {} })
+	olderDone := make(chan struct{})
+	go func() { _ = e.ca.Refresh(ctx); close(olderDone) }()
+	<-paused // the older refresh has read the table, with first in it
+	next, _ := e.ca.Sign(csr(t), "web1")
+	if err := e.db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE agents SET cert_serial = ?`, next.Serial)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	newerDone := make(chan struct{})
+	go func() { _ = e.ca.Refresh(ctx); close(newerDone) }()
+	select {
+	case <-newerDone: // unordered, the newer refresh swaps first
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(resume)
+	<-olderDone
+	<-newerDone
+	if host, err := e.ca.Current(leafOf(t, next)); err != nil || host != "web1" {
+		t.Errorf("the renewed certificate after both refreshes: %q %v", host, err)
 	}
 }

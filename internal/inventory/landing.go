@@ -46,7 +46,11 @@ func WithLandings(nodes []Node, landings map[string]string, hosts []HostAddress)
 	for i, n := range nodes {
 		index[n.Key] = i
 	}
-	reach := reacher(nodes)
+	parents := make(map[string][]string, len(nodes))
+	for _, n := range nodes {
+		parents[n.Key] = n.Parents
+	}
+	reach := reachFrom(parents)
 	var out map[string]string
 	keys := make([]string, 0, len(landings))
 	for key := range landings {
@@ -81,10 +85,11 @@ func WithLandings(nodes []Node, landings map[string]string, hosts []HostAddress)
 				continue
 			}
 			n.Parents = append(slices.Clone(n.Parents), parent)
+			parents[key] = n.Parents
 			if j, ok := index[NoticeKey(key)]; ok {
 				nodes[j].Parents = append(slices.Clone(nodes[j].Parents), parent)
+				parents[nodes[j].Key] = nodes[j].Parents
 			}
-			reach = reacher(nodes)
 		}
 		if out == nil {
 			out = map[string]string{}

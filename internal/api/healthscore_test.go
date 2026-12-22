@@ -402,3 +402,23 @@ func TestHealthScoreReadsThresholdsOnlyForHostsThatAnswer(t *testing.T) {
 		t.Errorf("db1 back, a new port and low memory: %v", hosts["db1"])
 	}
 }
+
+// The list of hosts the score walks follows a change of the configuration at once, as the overview
+// does: a host just added is on it, a host just removed is not.
+func TestHealthScoreListFollowsAChange(t *testing.T) {
+	e := newEnv(t, newPassword)
+	a := adminClient(e)
+	e.expect(a.do("POST", "/hosts", map[string]any{"name": "web1", "address": "192.0.2.10"}), 201, "")
+	if _, hosts := scoreView(t, e, a); hosts["web1"] == nil {
+		t.Fatalf("web1 is not scored: %v", hosts)
+	}
+	e.expect(a.do("POST", "/hosts", map[string]any{"name": "db1", "address": "192.0.2.11"}), 201, "")
+	if _, hosts := scoreView(t, e, a); hosts["db1"] == nil {
+		t.Errorf("a host just added is not scored: %v", hosts)
+	}
+	web := a.do("GET", "/hosts/web1", nil)
+	e.expect(a.do("DELETE", "/hosts/web1", nil, "If-Match", versionOf(web)), 204, "")
+	if _, hosts := scoreView(t, e, a); hosts["web1"] != nil {
+		t.Errorf("a host just removed is still scored: %v", hosts)
+	}
+}

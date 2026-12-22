@@ -110,6 +110,10 @@ func TestPanelBoard(t *testing.T) {
 
 	// A charts panel reads no overview and gets no overview events.
 	e.expect(tv.do("GET", "/overview", nil), 403, "panel_not_shown")
+	// Nor the open incidents, the restarting hosts or the forecasts: a panel reads only what its content shows.
+	for _, path := range []string{"/incidents/1", "/settling", "/forecasts"} {
+		e.expect(tv.do("GET", path, nil), 403, "panel_not_shown")
+	}
 	e.expect(tv.do("GET", "/hosts", nil), 403, "panel_read_only")
 	e.expect(tv.do("POST", "/panels/"+id+"/charts", map[string]any{"charts": []any{}}), 403, "panel_read_only")
 	e.expect(tv.do("GET", "/panels/"+id+"/charts", nil), 403, "panel_read_only")

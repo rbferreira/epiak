@@ -44,7 +44,7 @@ var Variables = []string{
 	"changes_line",   // spec 099: how often an unstable incident went down and up, as a sentence
 	// Spec 101: a start that settles, and the settling's partial and summary.
 	"settle_wait", "stopped_at", "unclean_hosts", "unclean_count", "still_out", "still_out_count",
-	"not_back", "not_back_count", "left_off", "settling_head", "settled_head", "settled_tail",
+	"not_back", "not_back_count", "left_off", "settling_head", "settle_rest", "settled_head", "settled_tail",
 	// Spec 116: a host restart message.
 	"restart_text",
 }
@@ -224,7 +224,12 @@ func (r *Renderer) Vars(lang string, s incident.Snapshot, now time.Time) map[str
 		v["merged_into"] = strconv.FormatInt(*s.MergedInto, 10)
 	}
 	if s.Changes > 0 {
-		v["summary"] = msg("notify_summary_changes", map[string]any{"changes": s.Changes, "duration": v["duration"], "subject": v["subject"]})
+		// Changes counts every step down and every step up; the sentence counts the times it went down.
+		code, times := "notify_summary_changes_other", (s.Changes+1)/2
+		if times == 1 {
+			code = "notify_summary_changes_one"
+		}
+		v["summary"] = msg(code, map[string]any{"changes": times, "duration": v["duration"], "subject": v["subject"]})
 		v["changes_line"] = v["summary"]
 	}
 	// How it ended (MESSAGES.md, rule 4): what ended or was done, then that the incident closed
@@ -411,6 +416,14 @@ func (r *Renderer) Reason(lang, reason string) string {
 			params[k] = decimal(lang, fmt.Sprint(params[k]))
 		}
 	}
+	if code == "tls_expires" { // the days left, with their unit: "1 day", "less than a day"
+		if n, ok := wholeNumber(params["1"]); ok {
+			params["1"] = r.unit(lang, "days", n)
+			if n == 0 {
+				params["1"] = r.Catalog.Message(lang, "notify_less_than_a_day", nil)
+			}
+		}
+	}
 	if code == "blips" { // count and window in seconds
 		if secs, err := strconv.Atoi(fmt.Sprint(params["2"])); err == nil {
 			params["2"] = Duration(time.Duration(secs) * time.Second)
@@ -478,7 +491,7 @@ func Render(tmpl string, vars map[string]string) string {
 		line = tidy(fill(strings.ReplaceAll(first, "{impacted_count}", "")))
 	}
 	if utf8.RuneCountInString(line) > maxFirstLine {
-		keep := tidy(fill(cutAfterTarget(first)))
+		keep := tidy(fill(cutAfterTarget(strings.ReplaceAll(first, "{impacted_count}", ""))))
 		room := maxFirstLine - utf8.RuneCountInString(keep) - 1
 		tail := []rune(strings.TrimPrefix(line, keep))
 		if room > 0 && len(tail) > room {

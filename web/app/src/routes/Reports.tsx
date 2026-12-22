@@ -35,7 +35,7 @@ export default function Reports() {
                 {t("reports.kind_" + p.kind)} {formatTime(p.to, i18n.language, tz)}
               </Link>{" "}
               <span>
-                {p.kind === "report" ? t("reports.opened", { count: p.opened }) : t("reports.attention", { count: p.attention })}
+                {p.failed ? t("reports.failed_short") : p.kind === "report" ? t("reports.opened", { count: p.opened }) : t("reports.attention", { count: p.attention })}
                 {p.manual ? ` ${t("reports.manual")}` : ""}
                 {p.sent_to ? ` ${t("reports.sent_to", { channel: p.sent_to })}` : ""}
               </span>

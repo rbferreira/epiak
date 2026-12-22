@@ -95,6 +95,17 @@ func (w *statusWriter) WriteHeader(code int) {
 // Unwrap lets http.ResponseController reach the underlying writer.
 func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
+// label is the method as a metric label: the server accepts any token as a method, and a client
+// that sends a new one each time would add series for as long as the process runs.
+func label(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete,
+		http.MethodOptions, http.MethodConnect, http.MethodTrace:
+		return method
+	}
+	return "OTHER"
+}
+
 // Instrument counts and times every request that next answers. Labels avoid the path, whose
 // values (target names, ids) would create unbounded series.
 func (m *Metrics) Instrument(next http.Handler) http.Handler {
@@ -102,7 +113,8 @@ func (m *Metrics) Instrument(next http.Handler) http.Handler {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
 		next.ServeHTTP(sw, r)
-		m.httpRequests.WithLabelValues(r.Method, strconv.Itoa(sw.code)).Inc()
-		m.httpDuration.WithLabelValues(r.Method).Observe(time.Since(start).Seconds())
+		verb := label(r.Method)
+		m.httpRequests.WithLabelValues(verb, strconv.Itoa(sw.code)).Inc()
+		m.httpDuration.WithLabelValues(verb).Observe(time.Since(start).Seconds())
 	})
 }

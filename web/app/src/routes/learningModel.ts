@@ -14,8 +14,6 @@ export const MAX_NIGHT_TOKENS = 2_000_000;
 export const noteViews = ["all", "settled", "tentative", "archived"] as const;
 export type NoteView = (typeof noteViews)[number];
 
-export const isNoteView = (v: string | null): v is NoteView => noteViews.some((x) => x === v);
-
 // queryStateForView maps a counter tab to the API's ?state= filter. Omitting state returns both
 // settled and tentative notes (contracts/rest-api.yaml).
 export function queryStateForView(view: NoteView): NoteState | undefined {

@@ -49,7 +49,7 @@ func (s *Service) Proposing(ctx context.Context, action string) (bool, error) {
 
 // ProposeRewrites keeps the card that accepts the rewriting of drafts and confirms each.
 func (s *Service) ProposeRewrites(ctx context.Context, agent string, drafts []Draft) (Plan, error) {
-	pl := Plan{Agent: agent, Action: AcceptRewrites, Risk: pairs[AcceptRewrites].risk, Secrets: []Secret{}}
+	pl := Plan{Agent: agent, Action: AcceptRewrites, Risk: pairRisk(AcceptRewrites), Secrets: []Secret{}}
 	for _, d := range drafts {
 		e := entry{Type: d.Type, Title: d.Title, Body: d.Body, Fields: d.Fields}
 		pl.Items = append(pl.Items, rewriteItem(len(pl.Items)+1, e, map[string]any{"id": d.ID}, fmt.Sprint(d.Version),

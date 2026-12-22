@@ -101,7 +101,7 @@ type coolHost struct {
 	parent     sql.NullString
 	ran        bool
 	stoppedOK  bool // spec 020: stopped is normal for it
-	otherLink  bool // a Proxmox VE cluster reads it too
+	otherLink  bool // a Proxmox VE cluster or a plugin reads it too
 }
 
 // SyncCoolify brings the hosts in step with one read of an instance: a server becomes a host, or
@@ -110,10 +110,19 @@ type coolHost struct {
 // resource, an adopted one only loses the link. Call it only with a read that succeeded: while the
 // API does not answer, nothing changes.
 func (s *Store) SyncCoolify(ctx context.Context, instance string, members []CoolifyMember) (CoolifyChanges, error) {
+	return s.SyncCoolifyHolding(ctx, instance, members, nil)
+}
+
+// SyncCoolifyHolding is SyncCoolify, except that the linked members in hold, which the read lacks,
+// stay as they are: the caller waits for more reads before it lets one go.
+func (s *Store) SyncCoolifyHolding(ctx context.Context, instance string, members []CoolifyMember, hold map[string]bool) (CoolifyChanges, error) {
 	var ch CoolifyChanges
 	err := s.db.Write(ctx, func(tx *sql.Tx) error {
-		var err error
-		ch, err = s.SyncCoolifyTx(ctx, tx, instance, members)
+		id, err := s.coolifyInstanceID(ctx, tx, instance)
+		if err != nil {
+			return err
+		}
+		ch, err = s.syncCoolifyTx(ctx, tx, id, members, hold)
 		return err
 	})
 	return ch, err
@@ -122,15 +131,23 @@ func (s *Store) SyncCoolify(ctx context.Context, instance string, members []Cool
 // SyncCoolifyTx is SyncCoolify inside the caller's transaction, as removing an instance with the
 // hosts it created is one change (#388).
 func (s *Store) SyncCoolifyTx(ctx context.Context, tx *sql.Tx, instance string, members []CoolifyMember) (CoolifyChanges, error) {
+	id, err := s.coolifyInstanceID(ctx, tx, instance)
+	if err != nil {
+		return CoolifyChanges{}, err
+	}
+	return s.syncCoolifyTx(ctx, tx, id, members, nil)
+}
+
+func (s *Store) coolifyInstanceID(ctx context.Context, tx *sql.Tx, instance string) (int64, error) {
 	var id int64
 	err := tx.QueryRowContext(ctx, `SELECT id FROM coolify_instances WHERE name = ?`, instance).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return CoolifyChanges{}, ErrNotFound
+		return 0, ErrNotFound
 	}
 	if err != nil {
-		return CoolifyChanges{}, fmt.Errorf("inventory: coolify instance %s: %w", instance, err)
+		return 0, fmt.Errorf("inventory: coolify instance %s: %w", instance, err)
 	}
-	return s.syncCoolifyTx(ctx, tx, id, members)
+	return id, nil
 }
 
 // PreviewCoolify says what SyncCoolify would do with a read of the named instance, stored or not,
@@ -147,7 +164,7 @@ func (s *Store) PreviewCoolify(ctx context.Context, instance string, members []C
 		if err != nil {
 			return fmt.Errorf("inventory: coolify instance %s: %w", instance, err)
 		}
-		if ch, err = s.syncCoolifyTx(ctx, tx, id, members); err != nil {
+		if ch, err = s.syncCoolifyTx(ctx, tx, id, members, nil); err != nil {
 			return err
 		}
 		return errPreview
@@ -166,7 +183,7 @@ func shortID(id string) string {
 	return id
 }
 
-func (s *Store) syncCoolifyTx(ctx context.Context, tx *sql.Tx, instanceID int64, members []CoolifyMember) (CoolifyChanges, error) {
+func (s *Store) syncCoolifyTx(ctx context.Context, tx *sql.Tx, instanceID int64, members []CoolifyMember, hold map[string]bool) (CoolifyChanges, error) {
 	ch := CoolifyChanges{}
 	hosts, err := loadCoolHosts(ctx, tx)
 	if err != nil {
@@ -295,7 +312,7 @@ func (s *Store) syncCoolifyTx(ctx context.Context, tx *sql.Tx, instanceID int64,
 		present[m.ID] = true
 	}
 	for id, h := range linked {
-		if present[id] {
+		if present[id] || hold[id] {
 			continue
 		}
 		if h.created && !h.otherLink {
@@ -398,7 +415,7 @@ func (s *Store) readdressCool(ctx context.Context, tx *sql.Tx, h *coolHost, m Co
 
 func loadCoolHosts(ctx context.Context, tx *sql.Tx) ([]*coolHost, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id, name, address, depends_on, host_check_id IS NOT NULL,
-		coolify_instance_id, coolify_id, coolify_created, coolify_parent, coolify_ran, proxmox_cluster_id IS NOT NULL, stopped_normal
+		coolify_instance_id, coolify_id, coolify_created, coolify_parent, coolify_ran, proxmox_cluster_id IS NOT NULL OR plugin_id IS NOT NULL, stopped_normal
 		FROM hosts ORDER BY name`)
 	if err != nil {
 		return nil, fmt.Errorf("inventory: hosts: %w", err)

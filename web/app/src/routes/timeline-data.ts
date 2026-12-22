@@ -71,15 +71,6 @@ export function stateKey(i: { state: string; resolution?: string | null }): stri
   return !i.resolution || i.resolution === "recovered" ? "incident.state.resolved" : "incident.state.closed";
 }
 
-// closedFor is how a closed incident ends in a list: how long it lasted, and why it closed when it
-// did not come back ("lasted 1 d · closed: the host was set to On demand"); something that happened
-// was only noted.
-export function closedFor(i: Pick<IncidentSnapshot, "opened_at" | "resolved_at" | "resolution">, t: Translate): string {
-  if (!i.resolved_at) return "";
-  if (noted(i)) return t("timeline24.noted");
-  return t("timeline24.lasted", { time: duration(new Date(i.opened_at), new Date(i.resolved_at)) });
-}
-
 export type EventKind = "opened" | "acknowledged" | "resolved";
 
 export interface TimelineEvent {

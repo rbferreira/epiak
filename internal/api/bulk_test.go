@@ -4,6 +4,7 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rbferreira/epiak/internal/incident"
 )
 
 func bulkItems(r resp) map[string]map[string]any {
@@ -218,4 +221,78 @@ func TestBulkIsAtomic(t *testing.T) {
 	e.api.bulkStep = nil
 	e.expect(a.do("POST", "/bulk", map[string]any{"action": "remove", "objects": []string{"host:db1", "host:web1"}}), 200, "")
 	e.expect(a.do("GET", "/hosts/db1", nil), 404, "not_found")
+}
+
+// engineWriteProbe is an engine that, when asked for a host's open incidents, tries to write the way the
+// real one does: it needs the one write connection.
+type engineWriteProbe struct {
+	Incidents
+	write func(context.Context, func(*sql.Tx) error) error
+	err   error
+}
+
+func (p *engineWriteProbe) OpenOfHost(host string) []incident.Snapshot {
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if err := p.write(ctx, func(*sql.Tx) error { return nil }); err != nil {
+		p.err = err
+	}
+	return p.Incidents.OpenOfHost(host)
+}
+
+// A bulk change must not ask the engine anything while it holds the write connection: the engine
+// holds its own lock when it waits for that connection.
+func TestBulkDoesNotCallTheEngineInsideTheTransaction(t *testing.T) {
+	e, a, _ := bulkFixture(t)
+	probe := &engineWriteProbe{Incidents: e.api.Engine, write: e.api.DB.Write}
+	e.api.Engine = probe
+	for _, dry := range []bool{true, false} {
+		e.expect(a.do("POST", "/bulk", map[string]any{"action": "disable", "objects": []string{"host:web1", "host:db1"}, "dry_run": dry}), 200, "")
+		if probe.err != nil {
+			t.Fatalf("dry_run=%v: the engine was called while the transaction held the connection: %v", dry, probe.err)
+		}
+	}
+}
+
+// Removing hosts from the list names who removed them on their incidents' closing, as removing
+// one from its page does (spec 099, FR-024).
+func TestBulkRemovalNamesWhoRemoved(t *testing.T) {
+	e, a, _ := bulkFixture(t)
+	eng := e.api.Engine.(interface {
+		Report(string, bool, string, time.Time)
+	})
+	for range 8 {
+		e.clock.Advance(10 * time.Second)
+		eng.Report("host:db1", true, "no reply to ping", e.clock.Now())
+	}
+	if n := len(a.do("GET", "/incidents", nil).list); n != 1 {
+		t.Fatalf("open incidents: %d", n)
+	}
+	e.expect(a.do("POST", "/bulk", map[string]any{"action": "remove", "objects": []string{"host:db1", "host:nothere"}}), 200, "")
+	var detail, actor string
+	if err := e.api.DB.Read().QueryRow(`SELECT detail, actor FROM incident_events WHERE kind = 'resolved' ORDER BY id DESC LIMIT 1`).Scan(&detail, &actor); err != nil {
+		t.Fatal(err)
+	}
+	if actor != "admin" || !strings.Contains(detail, `"by":"admin"`) || !strings.Contains(detail, `"resolution":"removed"`) {
+		t.Errorf("the closing does not name who removed it: %s by %q", detail, actor)
+	}
+}
+
+// What depends on a host's checks, or on a check removed alone, loses that dependency too, so the
+// confirmation lists it (spec 017, FR-004).
+func TestBulkRemovalListsWhatDependsOnTheChecks(t *testing.T) {
+	e, a, _ := bulkFixture(t)
+	r := a.do("POST", "/checks", map[string]any{"host": "db1", "name": "postgres", "type": "tcp",
+		"params": map[string]any{"address": "192.0.2.11", "port": 5432}})
+	e.expect(r, 201, "")
+	pg := fmt.Sprintf("check:%d", int64(r.body["id"].(float64)))
+	e.expect(a.do("POST", "/hosts", map[string]any{"name": "app1", "address": "192.0.2.12", "depends_on": []string{pg}}), 201, "")
+	for _, objects := range [][]string{{"host:db1"}, {pg}} {
+		r := a.do("POST", "/bulk", map[string]any{"action": "remove", "dry_run": true, "objects": objects})
+		e.expect(r, 200, "")
+		takes := bulkItems(r)[objects[0]]["takes"].(map[string]any)
+		if got, _ := takes["dependents"].([]any); !strings.Contains(fmt.Sprint(got), "app1") {
+			t.Errorf("removing %v: dependents %v do not list app1", objects, got)
+		}
+	}
 }

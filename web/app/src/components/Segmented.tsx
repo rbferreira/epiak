@@ -56,7 +56,7 @@ export function Segmented<T extends string>({
         aria-hidden="true"
         style={{ width: `${100 / options.length}%`, transform: `translateX(${index * 100}%)` }}
       />
-      {options.map((o) => {
+      {options.map((o, i) => {
         const on = o.value === value;
         return (
           <button
@@ -67,7 +67,7 @@ export function Segmented<T extends string>({
             type="button"
             role="radio"
             aria-checked={on}
-            tabIndex={on ? 0 : -1}
+            tabIndex={i === index ? 0 : -1} // a value that is none of the options still leaves a way in
             disabled={disabled}
             className={s.option}
             onClick={() => onChange(o.value)}

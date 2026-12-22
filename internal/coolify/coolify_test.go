@@ -501,7 +501,7 @@ func TestReaderEndsTheSeriesWhenTheAPIDoesNotAnswer(t *testing.T) {
 	mu.Lock()
 	last := reports[len(reports)-1]
 	mu.Unlock()
-	if !strings.HasPrefix(last, "coolify:lab true @coolify|") {
+	if last != "coolify:lab true @coolify_http|503" {
 		t.Fatalf("report %q", last)
 	}
 	if synced != 1 {
@@ -509,5 +509,22 @@ func TestReaderEndsTheSeriesWhenTheAPIDoesNotAnswer(t *testing.T) {
 	}
 	if n := sink.stale(); n == 0 {
 		t.Error("no series ended")
+	}
+}
+
+// What reaches the incident is a plain sentence, not the Go error chain with the address and the
+// socket in it (#535).
+func TestFailureReasonIsPlain(t *testing.T) {
+	for name, err := range map[string]error{
+		"refused": fmt.Errorf("%w: %w", ErrUnreachable, errors.New(`Get "https://192.0.2.10:8006/api2/json/version": dial tcp 192.0.2.10:8006: connect: connection refused`)),
+		"status":  &HTTPError{Path: "/version", Status: 502},
+	} {
+		got := failureReason(err)
+		if strings.Contains(got, "Get ") || strings.Contains(got, "dial tcp") || strings.Contains(got, "192.0.2.10") || strings.Contains(got, "coolify:") {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	if got := failureReason(&HTTPError{Path: "/version", Status: 502}); !strings.HasSuffix(got, "|502") {
+		t.Errorf("the status is the parameter: %q", got)
 	}
 }

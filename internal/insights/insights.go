@@ -27,6 +27,9 @@ type Params struct {
 	Search    string         // part of an object's name, any case
 	Label     string         // key=value on the object's host
 	LabelKey  string         // asks for the breakdown by this key
+	// SkipMaintenance leaves out the incidents opened under planned maintenance: a report that adds
+	// them to the time down would count work that was meant.
+	SkipMaintenance bool
 }
 
 const (
@@ -74,6 +77,9 @@ func Compute(ctx context.Context, d *db.DB, p Params) (Report, error) {
 	all, err := loadRows(ctx, d, loadFrom, to)
 	if err != nil {
 		return Report{}, err
+	}
+	if p.SkipMaintenance {
+		all = slices.DeleteFunc(all, func(r row) bool { return r.maintenance })
 	}
 	objs, err := loadObjects(ctx, d)
 	if err != nil {

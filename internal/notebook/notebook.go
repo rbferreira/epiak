@@ -273,16 +273,8 @@ func (s *Store) Write(ctx context.Context, by string, in Note) (Note, error) {
 		if !ok {
 			return Code("unknown_subject")
 		}
-		var inSubject, all int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE subject = ?), COUNT(*) FROM agent_notes WHERE state <> 'archived'`,
-			n.Subject).Scan(&inSubject, &all); err != nil {
-			return fmt.Errorf("notebook: count: %w", err)
-		}
-		if inSubject >= MaxPerSubject {
-			return Code("subject_full")
-		}
-		if all >= MaxNotes {
-			return Code("notebook_full")
+		if err := room(ctx, tx, n.Subject); err != nil {
+			return err
 		}
 		return put(ctx, tx, &n)
 	})
@@ -292,8 +284,24 @@ func (s *Store) Write(ctx context.Context, by string, in Note) (Note, error) {
 	return n, nil
 }
 
+// room says, as a Code, when the subject or the notebook has no place for one more live note.
+func room(ctx context.Context, tx *sql.Tx, subject string) error {
+	var inSubject, all int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE subject = ?), COUNT(*) FROM agent_notes WHERE state <> 'archived'`,
+		subject).Scan(&inSubject, &all); err != nil {
+		return fmt.Errorf("notebook: count: %w", err)
+	}
+	if inSubject >= MaxPerSubject {
+		return Code("subject_full")
+	}
+	if all >= MaxNotes {
+		return Code("notebook_full")
+	}
+	return nil
+}
+
 // change applies a person's change to one note, which is theirs from then on for Undo.
-func (s *Store) change(ctx context.Context, id int64, fn func(n *Note, now time.Time) error) (Note, error) {
+func (s *Store) change(ctx context.Context, id int64, fn func(tx *sql.Tx, n *Note, now time.Time) error) (Note, error) {
 	var n Note
 	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		ns, err := load(ctx, tx, `WHERE id = ?`, `id`, id)
@@ -305,7 +313,7 @@ func (s *Store) change(ctx context.Context, id int64, fn func(n *Note, now time.
 		}
 		n = ns[0]
 		now := s.clock.Now()
-		if err := fn(&n, now); err != nil {
+		if err := fn(tx, &n, now); err != nil {
 			return err
 		}
 		n.PersonAt, n.UpdatedAt = &now, now
@@ -325,7 +333,7 @@ func (s *Store) Edit(ctx context.Context, by string, id, version int64, text str
 	if c := textCode(text); c != "" {
 		return Note{}, Code(c)
 	}
-	return s.change(ctx, id, func(n *Note, now time.Time) error {
+	return s.change(ctx, id, func(_ *sql.Tx, n *Note, now time.Time) error {
 		if n.Version != version {
 			return ErrVersionConflict
 		}
@@ -337,11 +345,24 @@ func (s *Store) Edit(ctx context.Context, by string, id, version int64, text str
 	})
 }
 
-// Confirm settles a note on a person's word.
-func (s *Store) Confirm(ctx context.Context, by string, id int64) (Note, error) {
-	return s.change(ctx, id, func(n *Note, now time.Time) error {
+// Confirm settles a note on a person's word. version is the one the person read: the text they
+// confirm is the text they saw. An archived note is brought back, when its subject exists and there
+// is room for it: the way for a person to undo what the rules of age did to a note.
+func (s *Store) Confirm(ctx context.Context, by string, id, version int64) (Note, error) {
+	return s.change(ctx, id, func(tx *sql.Tx, n *Note, now time.Time) error {
+		if n.Version != version {
+			return ErrVersionConflict
+		}
 		if n.State == Archived {
-			return Code("note_archived")
+			if ok, err := exists(ctx, tx, n.Subject); err != nil {
+				return err
+			} else if !ok {
+				return Code("unknown_subject")
+			}
+			if err := room(ctx, tx, n.Subject); err != nil {
+				return err
+			}
+			n.ArchivedAt, n.WhyArchived = nil, ""
 		}
 		n.State, n.ConfirmedBy, n.ConfirmedAt = Settled, by, &now
 		return nil
@@ -351,7 +372,7 @@ func (s *Store) Confirm(ctx context.Context, by string, id int64) (Note, error) 
 // Pin keeps a note from every night and every rule of age, or lets it go again. version is the one
 // the person read.
 func (s *Store) Pin(ctx context.Context, id, version int64, pinned bool) (Note, error) {
-	return s.change(ctx, id, func(n *Note, _ time.Time) error {
+	return s.change(ctx, id, func(_ *sql.Tx, n *Note, _ time.Time) error {
 		if n.Version != version {
 			return ErrVersionConflict
 		}

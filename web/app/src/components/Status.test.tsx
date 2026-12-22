@@ -3,7 +3,7 @@
 
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { SeverityBadge, severityTone } from "./Status";
+import { SeverityBadge, severityTone, StateBadge } from "./Status";
 
 afterEach(cleanup);
 
@@ -80,5 +80,23 @@ describe("SeverityBadge", () => {
     expect(high).toHaveAttribute("data-severity", "high");
     expect(high).toHaveAttribute("data-resolved", "");
     expect(high).not.toHaveAttribute("data-upper");
+  });
+});
+
+describe("StateBadge of a machine that left", () => {
+  it("says it was shut down when the row says so, with no host to ask", () => {
+    render(<StateBadge state="restarting" kind="poweroff" />);
+    expect(screen.getByText(/shut_down/)).toBeInTheDocument();
+    expect(screen.queryByText(/state\.restarting/)).toBeNull();
+  });
+
+  it("says restarting for a machine that comes back, and when it does not know how it left", () => {
+    render(
+      <>
+        <StateBadge state="restarting" kind="reboot" />
+        <StateBadge state="restarting" />
+      </>,
+    );
+    expect(screen.getAllByText(/state\.restarting/)).toHaveLength(2);
   });
 });

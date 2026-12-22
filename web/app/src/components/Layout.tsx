@@ -184,6 +184,7 @@ function AccountItems() {
   const { t } = useTranslation();
   const logout = useLogout();
   const navigate = useNavigate();
+  const [logoutFailed, setLogoutFailed] = useState(false);
   return (
     <>
       <Menu.Item className={s.item} onSelect={() => navigate("/settings/me")}>
@@ -197,14 +198,26 @@ function AccountItems() {
       <Menu.Separator className={s.sep} />
       <Menu.Item
         className={s.item}
-        onSelect={async () => {
-          await logout();
+        onSelect={async (e) => {
+          e.preventDefault(); // stay open: if signing out fails, the menu is where it says so
+          setLogoutFailed(false);
+          try {
+            await logout();
+          } catch {
+            setLogoutFailed(true);
+            return;
+          }
           navigate("/login", { replace: true });
         }}
       >
         <Icon name="logout" size={16} />
         {t("nav.logout")}
       </Menu.Item>
+      {logoutFailed && (
+        <p role="alert" className={s.menuError}>
+          {t("nav.logout_failed")}
+        </p>
+      )}
     </>
   );
 }

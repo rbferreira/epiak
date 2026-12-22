@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/rbferreira/epiak/internal/db"
+	"github.com/rbferreira/epiak/internal/thresholds"
 )
 
 // loadTargets reads the checks, the hosts' ping checks and the thresholds the rules can tune. A
@@ -67,22 +68,22 @@ func loadTargets(ctx context.Context, d *db.DB) (map[string]*target, error) {
 		return nil, err
 	}
 
-	ths, err := d.Read().QueryContext(ctx, `SELECT id, package, name, op, value, for_s, enabled FROM thresholds`)
+	ths, err := d.Read().QueryContext(ctx, `SELECT id, package, name, op, value, for_s, enabled, unit FROM thresholds`)
 	if err != nil {
 		return nil, fmt.Errorf("tuning: thresholds: %w", err)
 	}
 	defer func() { _ = ths.Close() }()
 	for ths.Next() {
 		var id, forS int64
-		var pkg, name, op string
+		var pkg, name, op, unit string
 		var value float64
 		var enabled bool
-		if err := ths.Scan(&id, &pkg, &name, &op, &value, &forS, &enabled); err != nil {
+		if err := ths.Scan(&id, &pkg, &name, &op, &value, &forS, &enabled, &unit); err != nil {
 			return nil, err
 		}
 		out[fmt.Sprintf("threshold:%d", id)] = &target{threshold: true, key: fmt.Sprintf("threshold:%d", id),
 			name: pkg + " · " + name, link: "/settings/thresholds", enabled: enabled, current: float64(forS),
-			op: op, value: value}
+			op: op, value: value, percent: unit == thresholds.Percent}
 	}
 	return out, ths.Err()
 }

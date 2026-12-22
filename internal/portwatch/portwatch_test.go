@@ -32,13 +32,17 @@ type sunk struct {
 }
 
 type events struct {
-	mu  sync.Mutex
-	got []sunk
+	mu   sync.Mutex
+	got  []sunk
+	fail bool // the next recording fails
 }
 
-func (e *events) RecordEvents(_ context.Context, host string, evs []agentproto.HostEvent) error {
+func (e *events) RecordEventsTx(_ context.Context, _ *sql.Tx, host string, evs []agentproto.HostEvent) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.fail {
+		return errors.New("the events could not be stored")
+	}
 	for _, ev := range evs {
 		e.got = append(e.got, sunk{host, ev.Kind, ev.Key, ev.At, ev.Detail})
 	}
@@ -310,6 +314,8 @@ func TestUnreachableAndOldPortsDoNotAlert(t *testing.T) {
 	e.clk.Advance(time.Minute)
 	e.send(tcp(22, "0.0.0.0"), tcp(8080, "0.0.0.0")) // 8080 refuses the connect
 	e.w.probeDue(ctx)
+	e.clk.Advance(probeRetry + time.Second) // and refuses it again at the retry
+	e.w.probeDue(ctx)
 	if err := e.w.Sync(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -332,6 +338,92 @@ func TestUnreachableAndOldPortsDoNotAlert(t *testing.T) {
 	e.send(tcp(22, "0.0.0.0"), tcp(8080, "0.0.0.0"))
 	if l := e.find("tcp", 8080); l.New || l.Exposed {
 		t.Errorf("a week later: %+v", l)
+	}
+}
+
+// One lost connect is not the port's answer: it is tried once more a few minutes later, and a new
+// port that is reachable alerts then, not a day later.
+func TestALostConnectIsTriedAgainBeforeItSaysNo(t *testing.T) {
+	e := newEnv(t)
+	e.send(tcp(22, "0.0.0.0"))
+	e.w.probeDue(ctx)
+	e.clk.Advance(time.Minute)
+	e.send(tcp(22, "0.0.0.0"), tcp(8080, "0.0.0.0"))
+	e.dials = nil
+	e.w.probeDue(ctx) // the connect is lost
+	if l := e.find("tcp", 8080); l.Reachable == No {
+		t.Fatalf("one failed connect already says no: %+v", l)
+	}
+	e.reach[8080] = true
+	e.w.probeDue(ctx)
+	if n := len(e.dialed()); n != 1 {
+		t.Fatalf("%d connects, want the one that failed: the retry waits", n)
+	}
+	e.clk.Advance(probeRetry + time.Second)
+	e.w.probeDue(ctx)
+	if l := e.find("tcp", 8080); l.Reachable != Yes || !l.Exposed {
+		t.Fatalf("the retry did not find it: %+v", l)
+	}
+	// A port that still refuses at the retry is "no".
+	e.send(tcp(22, "0.0.0.0"), tcp(8080, "0.0.0.0"), tcp(9090, "0.0.0.0"))
+	e.w.probeDue(ctx)
+	e.clk.Advance(probeRetry + time.Second)
+	e.w.probeDue(ctx)
+	if l := e.find("tcp", 9090); l.Reachable != No {
+		t.Errorf("refused twice: %+v", l)
+	}
+}
+
+// While the host itself is failing, a failed connect says nothing: a port seen reachable stays so,
+// and is not reported again as new when the host comes back.
+func TestAFailingHostDoesNotTurnYesIntoNo(t *testing.T) {
+	e := newEnv(t)
+	e.send(tcp(22, "0.0.0.0"))
+	e.w.probeDue(ctx)
+	e.clk.Advance(time.Minute)
+	e.reach[8080] = true
+	e.send(tcp(22, "0.0.0.0"), tcp(8080, "0.0.0.0"))
+	e.w.probeDue(ctx)
+	if l := e.find("tcp", 8080); l.Reachable != Yes {
+		t.Fatalf("setup: %+v", l)
+	}
+	down := true
+	e.w.HostDown = func(host string) bool { return host == "web1" && down }
+	e.reach[8080] = false
+	e.clk.Advance(25 * time.Hour)
+	e.send(tcp(22, "0.0.0.0"), tcp(8080, "0.0.0.0"))
+	for i := 0; i < 3; i++ {
+		e.w.probeDue(ctx)
+		e.clk.Advance(probeRetry + time.Second)
+		e.send(tcp(22, "0.0.0.0"), tcp(8080, "0.0.0.0"))
+	}
+	if l := e.find("tcp", 8080); l.Reachable != Yes {
+		t.Fatalf("the host was failing and the port went to %q", l.Reachable)
+	}
+	down = false
+	e.w.probeDue(ctx)
+	if l := e.find("tcp", 8080); l.Reachable != No {
+		t.Errorf("the host answers and the port refuses: %+v", l)
+	}
+}
+
+// An event is stored with the listener it tells about: when it cannot be stored, neither is the
+// listener, and the agent's next report raises it again (#537).
+func TestAPortEventIsNotLostWhenItCannotBeStored(t *testing.T) {
+	e := newEnv(t)
+	e.send(tcp(22, "0.0.0.0"))
+	e.ev.reset()
+	e.clk.Advance(time.Minute)
+	e.ev.fail = true
+	err := e.store.SaveListeners(ctx, "web1", &agentproto.ListenerReport{Version: agentproto.PortReportVersion, At: e.clk.Now(),
+		Listeners: []agentproto.Listener{tcp(22, "0.0.0.0"), tcp(8080, "0.0.0.0")}})
+	if err == nil {
+		t.Fatal("the failure was not reported")
+	}
+	e.ev.fail = false
+	e.send(tcp(22, "0.0.0.0"), tcp(8080, "0.0.0.0"))
+	if k := e.ev.kinds(); len(k) != 1 || k[0] != agentproto.EventPortOpened {
+		t.Errorf("events %v, want the port_opened that the failed report could not store", k)
 	}
 }
 
@@ -723,7 +815,7 @@ func TestPortThatComesBackIsTheSameListener(t *testing.T) {
 			e := newEnv(t)
 			e.send(tcp(22, "0.0.0.0"), tcp(9000, "0.0.0.0"))
 			e.clk.Advance(time.Minute)
-			e.reach[8080] = true
+			e.reach[8080], e.reach[22], e.reach[9000] = true, true, true // nothing waits for a retry
 			e.send(tcp(22, "0.0.0.0"), tcp(9000, "0.0.0.0"), tcp(8080, "0.0.0.0"))
 			e.w.probeDue(ctx)
 			before := e.find("tcp", 8080)

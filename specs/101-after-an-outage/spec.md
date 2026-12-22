@@ -78,7 +78,7 @@ A start that does not settle keeps today's sentence.
 > • The check http of media1 is failing.
 > • The Coolify container media is unhealthy.
 > • The agent of web3 is not sending data.
-> Epiak waits 5 more minutes before opening alerts.
+> Epiak waits another 5 min before opening alerts.
 
 > 5 min depois da volta do Epiak, 4 coisas ainda estão fora:
 > • O host nas2 não responde ao ping.

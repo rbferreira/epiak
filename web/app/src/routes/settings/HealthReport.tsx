@@ -195,7 +195,7 @@ function Form({ saved, channels }: { saved: HealthReportSettings; channels: Chan
               <Select label={t("health.weekday")} value={String(d.report.weekday)} onChange={(v) => report({ weekday: Number(v) })} options={weekdays.map((n) => ({ value: String(n), label: t("health.weekday_" + n) }))} />
             )}
             {d.report.period === "monthly" && (
-              <NumberField label={t("health.month_day")} hint={t("health.month_day_hint")} min={1} max={28} step={1} value={d.report.month_day} onChange={(v) => report({ month_day: v ?? 1 })} error={err("report.month_day")} />
+              <NumberField label={t("health.month_day")} hint={t("health.month_day_hint")} min={1} max={28} step={1} value={d.report.month_day} onChange={(v) => report({ month_day: v })} error={err("report.month_day")} />
             )}
             <TextField label={t("health.time")} hint={t("health.time_hint")} example="08:00" value={d.report.time} onChange={(v) => report({ time: v })} error={err("report.time")} spellCheck={false} />
             <Select label={t("health.channel")} hint={t("health.channel_hint")} value={d.report.channel} onChange={(v) => report({ channel: v })} options={channelOptions} />

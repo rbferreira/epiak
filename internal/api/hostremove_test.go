@@ -41,3 +41,34 @@ func TestRemoveAHostAReaderOwns(t *testing.T) {
 		t.Fatalf("bulk: %v", item)
 	}
 }
+
+// A host a Coolify server or a plugin makes is refused too, in the single and the bulk removal: the
+// reader makes it again at its next read, without the labels and dependencies it was given (review
+// of 2026-12-22, finding 8).
+func TestRemoveAHostACoolifyOrPluginOwns(t *testing.T) {
+	e, a, _ := bulkFixture(t)
+	err := e.api.DB.Write(t.Context(), func(tx *sql.Tx) error {
+		for _, q := range []string{
+			`INSERT INTO coolify_instances (id, name, url, secret, created_at, updated_at) VALUES (1, 'cool', 'https://192.0.2.30', x'00', 'x', 'x')`,
+			`UPDATE hosts SET coolify_instance_id = 1, coolify_id = 'server/abc' WHERE name = 'web1'`,
+			`INSERT INTO plugins (id, name, module_version, sha256, describe, created_at, updated_at) VALUES (1, 'unifi', '1', 'x', '{}', 'x', 'x')`,
+			`UPDATE hosts SET plugin_id = 1, plugin_object = 'o1' WHERE name = 'db1'`,
+		} {
+			if _, err := tx.ExecContext(t.Context(), q); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for host, owner := range map[string]string{"web1": "coolify", "db1": "plugin"} {
+		h := a.do("GET", "/hosts/"+host, nil)
+		e.expect(a.do("DELETE", "/hosts/"+host, nil, "If-Match", versionOf(h)), 409, "host_"+owner+"_owned")
+		r := a.do("POST", "/bulk", map[string]any{"action": "remove", "dry_run": true, "objects": []string{"host:" + host}})
+		if item := r.body["items"].([]any)[0].(map[string]any); item["status"] != "skip" || item["reason"] != owner+"_owned" {
+			t.Fatalf("bulk %s: %v", host, item)
+		}
+	}
+}

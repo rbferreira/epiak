@@ -235,8 +235,8 @@ type Engine struct {
 	vantage  map[string]bool // keys some object's own incident waits on (Node.Vantage)
 
 	// Spec 020: the hosts that are disabled, from the last Reload; every object that belongs to one
-	// is not monitored. disabledBy holds who disabled a host until the next Reload closes its
-	// incidents, for their closing line.
+	// is not monitored. disabledBy holds who disabled a host until the Reload that disables it
+	// closes its incidents, for their closing line.
 	disabledHosts map[string]bool
 	disabledBy    map[string]string
 	removedBy     map[string]removal // spec 099: who removed an object, by its key or its host's ("host:" key)
@@ -316,6 +316,9 @@ type ObjectState struct {
 	State    string     `json:"state"` // up, down, impacted, unknown, maintenance, disabled
 	Since    *time.Time `json:"since,omitempty"`
 	Incident *int64     `json:"incident,omitempty"` // the open incident it is the root of, or impacted by
+	// RestartKind is how the machine left (reboot, kexec, poweroff, halt or unknown) when State is
+	// "restarting", so a screen says "Shut down by command" for one that is not coming back.
+	RestartKind string `json:"restart_kind,omitempty"`
 	// Host is the host an object that appears on its own measures (a threshold's series), so a
 	// screen can show its incident on that host's row (spec 078).
 	Host string `json:"-"`
@@ -345,8 +348,8 @@ func (e *Engine) objectState(key string, at time.Time) ObjectState {
 		o.State = "down"
 		if e.impactOf[key] != nil {
 			o.State = "impacted"
-		} else if e.byRoot[key] == nil && e.leaveFor(key, s) != nil {
-			o.State = "restarting" // its host, or what it depends on, said it is shutting down (spec 116)
+		} else if l := e.leaveFor(key, s); e.byRoot[key] == nil && l != nil {
+			o.State, o.RestartKind = "restarting", l.kind // its host, or what it depends on, said it is shutting down (spec 116)
 		}
 		since := s.since
 		o.Since = &since
@@ -605,8 +608,13 @@ func (e *Engine) HostRenamed(ctx context.Context, from, to string) {
 			v.used[to] = u
 			delete(v.used, from)
 		}
+		for i := range v.said { // its restart, not said yet, is said by its new name (#651)
+			if v.said[i].Name == from {
+				v.said[i].Name = to
+			}
+		}
 	}
-	for _, kind := range []string{"host:", "agent:"} {
+	for _, kind := range []string{"host:", "agent:", "docker:", "container:"} {
 		old, next := kind+from, kind+to
 		var keys []string
 		for key := range e.state {
@@ -711,7 +719,11 @@ func (e *Engine) Reload(ctx context.Context, nodes []inventory.Node, s Settings)
 		}
 	}
 	now := e.clock.Now()
-	defer clear(e.disabledBy)
+	defer func() { // only the hosts this reload disables: another may come first (#651)
+		for h := range e.disabledHosts {
+			delete(e.disabledBy, h)
+		}
+	}()
 	for k, r := range e.removedBy {
 		if now.Sub(r.at) > removalNamed {
 			delete(e.removedBy, k)
@@ -901,6 +913,15 @@ func (e *Engine) State(key string, at time.Time) string {
 	return "down"
 }
 
+// Failing reports whether key's last result failed, whatever its state says of why: a host that
+// does not answer inside its restart window or its maintenance is still not answering (#644).
+func (e *Engine) Failing(key string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	s := e.state[key]
+	return s != nil && s.failing
+}
+
 // Report records one result of key. Results of unknown objects are ignored.
 func (e *Engine) Report(key string, failing bool, reason string, at time.Time) {
 	e.mu.Lock()
@@ -969,9 +990,11 @@ func (e *Engine) Report(key string, failing bool, reason string, at time.Time) {
 		if l := e.leaveFor(key, s); l != nil && s.failing && (s.leaveHeld || !s.confirmed) && e.byRoot[key] == nil && e.impactOf[key] == nil {
 			// Back inside a restart window that explains the failure: as if it never failed, and no
 			// micro-outage (spec 116). The host's own check answering again after it failed inside its
-			// window is the host's return. A failure older than the notice goes the way of any day.
+			// window for longer than LeaveSettled is the host's return: one answer lost while the
+			// machine stops its services, and answered at the retry, is not (#647). A failure older
+			// than the notice goes the way of any day.
 			own := e.leave.open[n.Host]
-			back := own != nil && key == "host:"+n.Host && own.failed
+			back := own != nil && key == "host:"+n.Host && own.failed && at.Sub(s.began) > LeaveSettled
 			s.forgetSettled()
 			if back {
 				e.leaveBack(own, at)
@@ -1033,6 +1056,7 @@ func (e *Engine) Report(key string, failing bool, reason string, at time.Time) {
 			}
 			return nil // still up: nothing to settle
 		}
+		e.releaseStarting(key, at)
 		return e.settleWaiting(w, at)
 	})
 	if err != nil {
@@ -1286,8 +1310,8 @@ func (e *Engine) openOwn(w *writer, key string, at time.Time) error {
 	// keeps the first message complete, whatever order the results arrive in.
 	for _, k := range e.sortedKeys() {
 		ds := e.state[k]
-		if !ds.failing || e.byRoot[k] != nil || e.impactOf[k] != nil || !e.descendsFrom(k, key) {
-			continue
+		if !ds.failing || e.byRoot[k] != nil || e.impactOf[k] != nil || !e.descendsFrom(k, key) || e.offDemandHost(k, at) != "" {
+			continue // a part of an On-demand machine that is off is off on purpose, as in confirm (#646)
 		}
 		ds.waiting = false
 		if e.nodes[k].Quiet {
@@ -1526,7 +1550,9 @@ func (e *Engine) resolveBy(w *writer, inc *incident, at time.Time, resolution, b
 // confirmation time again before it counts: a guest still booting when its node is back is not
 // yet a problem of its own.
 func (e *Engine) releaseImpacts(w *writer, inc *incident, at time.Time) error {
+	listed := make(map[string]bool, len(inc.impacts))
 	for key, imp := range inc.impacts {
+		listed[key] = true
 		if e.impactOf[key] == inc {
 			delete(e.impactOf, key)
 		}
@@ -1539,13 +1565,36 @@ func (e *Engine) releaseImpacts(w *writer, inc *incident, at time.Time) error {
 	}
 	for _, key := range e.sortedKeys() {
 		s := e.state[key]
-		if s.failing && s.confirmed && !s.recovering && e.byRoot[key] == nil && e.impactOf[key] == nil && e.descendsFrom(key, inc.root) {
+		if !s.failing || !s.confirmed || s.recovering || e.byRoot[key] != nil || e.impactOf[key] != nil {
+			continue
+		}
+		switch {
+		case e.descendsFrom(key, inc.root):
 			// Released by the network's return, nothing has to start: the time of before (spec 019).
 			s.held, s.waiting, s.confirmed, s.since, s.released = false, false, false, at, true
 			s.returning = !slices.Contains(e.nodes[key].Vantage, inc.root)
+		case listed[key] || s.held && !slices.ContainsFunc(e.ancestors(key), func(a string) bool { return e.byRoot[a] != nil && e.failingNow(a) }):
+			// Listed or held by inc, but it no longer depends on its root (removed, or the dependency
+			// taken away): its failure is its own, decided again at its next result (#640).
+			s.held, s.waiting, s.confirmed = false, false, false
 		}
 	}
+	e.releaseStarting(inc.root, at)
 	return nil
+}
+
+// releaseStarting gives every object that depends on key and is failing, not confirmed yet and
+// without an incident, the return time from at: key passes again, and they may be starting (spec
+// 116, FR-001, #642). A probe whose path to the network came back has nothing to start and counts
+// as before (FR-004); a failure older than ReturnMax is not given time again.
+func (e *Engine) releaseStarting(key string, at time.Time) {
+	for k, s := range e.state {
+		if !s.failing || s.confirmed || e.byRoot[k] != nil || e.impactOf[k] != nil || at.Sub(s.began) >= ReturnMax ||
+			slices.Contains(e.nodes[k].Vantage, key) || !e.descendsFrom(k, key) {
+			continue
+		}
+		s.since, s.released, s.returning = at, true, true
+	}
 }
 
 // ReturnTime is how long an object has to come back after what it depends on came back, before its

@@ -76,6 +76,9 @@ describe("ready", () => {
     expect(ready(none, sftpDraft({ host_key_fingerprint: "" }, "pw"))).toBe(false);
     expect(ready(none, sftpDraft({}))).toBe(false);
   });
+  it("does not take an empty port for 22", () => {
+    expect(ready(none, sftpDraft({ port: null }, "pw"))).toBe(false);
+  });
   it("lets SFTP be tried without a fingerprint, to read it", () => {
     expect(ready(none, sftpDraft({ host_key_fingerprint: "" }), true)).toBe(true);
     expect(ready(none, sftpDraft({ host: "", host_key_fingerprint: "" }), true)).toBe(false);

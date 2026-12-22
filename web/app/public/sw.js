@@ -14,7 +14,14 @@ const PAGE = "/index.html";
 const NEVER = ["/api/", "/prometheus/", "/agent/", "/install.sh", "/metrics"];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
+  event.waitUntil(
+    caches.open(CACHE).then(async (cache) => {
+      // A file that fails to come must not stop the worker from installing (addAll rejects on the
+      // first): the rest serves offline, the missing one goes to the network. Without the page, no.
+      await Promise.allSettled(SHELL.map((path) => cache.add(path)));
+      if (!(await cache.match(PAGE))) throw new Error("the page was not cached");
+    }),
+  );
 });
 
 self.addEventListener("activate", (event) => {
@@ -43,11 +50,12 @@ self.addEventListener("fetch", (event) => {
 });
 
 // The page comes from the network when it can, so a new release is seen at once; the cached copy
-// opens the app when the server cannot be reached.
+// opens the app when the server cannot be reached, or a proxy in front of it answers with an error.
 async function pageFirst(request) {
   const cache = await caches.open(CACHE);
   try {
     const response = await fetch(request);
+    if (response.status >= 500) return (await cache.match(PAGE)) || response;
     if (response.ok && (response.headers.get("content-type") || "").startsWith("text/html")) {
       await cache.put(PAGE, response.clone());
     }

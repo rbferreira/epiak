@@ -49,13 +49,6 @@ const (
 	userAgentMax    = 256
 )
 
-// Login checks a username and password from source (the client address) and opens a session.
-// It returns the session value for the cookie, never stored in clear.
-func (s *Service) Login(ctx context.Context, username, password, source string) (string, Principal, error) {
-	in, err := s.SignIn(ctx, Attempt{Username: username, Password: password, Source: source})
-	return in.Session, in.Principal, err
-}
-
 // SignIn checks an attempt and opens a session, or, for an account with two-factor, a pending
 // sign-in. The attempt is counted before the password is verified, so a burst cannot pass a check
 // that the first failures have not written yet (spec 082, E7); a blocked attempt is refused
@@ -321,7 +314,10 @@ func (s *Service) Session(ctx context.Context, value string) (Principal, error) 
 		return Principal{}, err
 	}
 	now := s.clock.Now()
-	if u.Disabled || now.Sub(lastSeenAt) > s.sessionIdle || now.Sub(createdAt) > s.sessionAbsolute {
+	// A time well after now was stored before the clock stepped back: the session is over rather
+	// than its limits stretched by the step (#668). A small correction of the clock ends nothing.
+	if u.Disabled || now.Sub(lastSeenAt) > s.sessionIdle || now.Sub(createdAt) > s.sessionAbsolute ||
+		lastSeenAt.Sub(now) > clockSlack || createdAt.Sub(now) > clockSlack {
 		_ = s.deleteSession(ctx, hash)
 		return Principal{}, ErrUnauthenticated
 	}

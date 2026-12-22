@@ -47,11 +47,13 @@ func (a *API) channelView(r *http.Request, c notify.Channel, once string) channe
 	return channelView{Channel: c, SecretOnce: once, Status: st, URLHasCredentials: has}
 }
 
-// channelFor hides a webhook's or ntfy server's query string from a caller below administrator,
-// who alone edits channels (spec 082, E5).
+// channelFor hides a webhook's or ntfy server's query string, and an ntfy topic (the only secret of
+// a topic with no access token), from a caller below administrator, who alone edits channels
+// (spec 082, E5).
 func channelFor(p auth.Principal, v channelView) channelView {
 	if !p.Allows(auth.PermAdmin) {
 		v.URL = secrets.HideQuery(v.URL)
+		v.Topic = ""
 	}
 	return v
 }

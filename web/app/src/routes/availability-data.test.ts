@@ -17,7 +17,6 @@ import {
   openRule,
   labelKeys,
   labelled,
-  period,
   readLabels,
   reportObjects,
   runGate,
@@ -51,6 +50,20 @@ describe("csv", () => {
   });
 });
 
+describe("csv cells", () => {
+  it("makes a name that starts like a formula text, and quotes a carriage return", () => {
+    const line = (name: string) => csv([{ name, kind: "host", report }]).split("\n")[1];
+    expect(line("=SUM(A1)")).toMatch(/^'=SUM\(A1\),host,/);
+    expect(line("+1 app")).toMatch(/^'\+1 app,host,/);
+    expect(line("a\rb")).toMatch(/^"a\rb",host,/);
+    expect(line("web-1")).toMatch(/^web-1,host,/);
+  });
+  it("counts outages as the page does: the incidents and the times Epiak's own host was off", () => {
+    const own = { ...report, incidents: [], absences: [{ start: "2026-09-10T00:00:00Z", end: "2026-09-10T02:00:00Z", how: "unclean" as const, down: true }] };
+    expect(csv([{ name: "epiak", kind: "host", report: own }]).split("\n")[1]).toMatch(/,1$/);
+  });
+});
+
 describe("the time Epiak was away (spec 111)", () => {
   const a = (start: string, end: string, how: Absence["how"] = "unclean", down = false): Absence => ({ start, end, how, down });
   it("says it once for the period, from every report, each stretch once and cut to the period", () => {
@@ -70,13 +83,6 @@ describe("the time Epiak was away (spec 111)", () => {
     const own = { ...report, incidents: [], absences: [a("2026-09-10T00:00:00Z", "2026-09-10T02:00:00Z", "unclean", true), a("2026-09-11T00:00:00Z", "2026-09-11T00:05:00Z", "clean")] };
     expect(outageCount(own)).toBe(1);
     expect(outageCount(report)).toBe(1);
-  });
-});
-
-describe("period", () => {
-  it("last month is the whole previous calendar month", () => {
-    const [from, to] = period("last_month", new Date(2026, 9, 16, 15, 0));
-    expect([from.getMonth(), from.getDate(), to.getMonth(), to.getDate()]).toEqual([8, 1, 9, 1]);
   });
 });
 

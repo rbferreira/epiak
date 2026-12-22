@@ -102,6 +102,8 @@
   "tz": "local (Epiak's time zone), utc, or an IANA zone name such as America/Sao_Paulo"
  },
  "GET /knowledge": {
+  "limit": "min 1; max 200; the default is 50",
+  "offset": "how many entries to skip, to read the next page of a longer list",
   "q": "max length 200; words; case and accents ignored",
   "status": "one of draft, confirmed, archived, all; all lists every status, newest first",
   "subject": "an exact subject",

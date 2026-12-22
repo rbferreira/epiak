@@ -65,7 +65,7 @@ export function HostForm({ host, checks, onDone }: { host: EditableHost; checks:
 
   const label = (k: string) => t(k === "host_check" ? "hostform.host_check" : "host." + k);
   return (
-    <form className={`${f.form} ${f.box}`} onSubmit={save} aria-label={t("hostform.title", { name: host.name })}>
+    <form className={`${f.form} ${f.box}`} onSubmit={save} noValidate aria-label={t("hostform.title", { name: host.name })}>
       <h2>{t("hostform.title", { name: host.name })}</h2>
       {form.conflict && <Conflict mine={d} theirs={form.conflict} label={label} onReload={form.takeTheirs} onOverwrite={form.keepMine} />}
       <TextField

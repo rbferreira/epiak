@@ -7,10 +7,8 @@ import {
   about,
   authorOf,
   foldRuns,
-  groupDraftCount,
   groupsFor,
   groupUniformState,
-  isPersonKind,
   kindTone,
   openOn,
   pickAll,
@@ -167,13 +165,6 @@ describe("foldRuns", () => {
 });
 
 describe("kind and group helpers", () => {
-  it("distinguishes person-written kinds from incident reports", () => {
-    expect(isPersonKind("resolution")).toBe(true);
-    expect(isPersonKind("note")).toBe(true);
-    expect(isPersonKind("runbook")).toBe(true);
-    expect(isPersonKind("known_issue")).toBe(true);
-    expect(isPersonKind("postmortem")).toBe(false);
-  });
   it("maps each knowledge kind to its mark tone", () => {
     expect(kindTone("resolution")).toBe("s6");
     expect(kindTone("note")).toBe("s1");
@@ -181,10 +172,6 @@ describe("kind and group helpers", () => {
     expect(kindTone("known_issue")).toBe("s2");
     expect(kindTone("postmortem")).toBe("plain");
     expect(kindTone("other")).toBe("plain");
-  });
-  it("counts drafts in a group", () => {
-    expect(groupDraftCount([entry(1, { status: "confirmed" }), entry(2, { status: "draft" }), entry(3, { status: "draft" })])).toBe(2);
-    expect(groupDraftCount([entry(1, { status: "confirmed" })])).toBe(0);
   });
   it("reports the shared state when every row of a group matches, and null otherwise", () => {
     expect(groupUniformState([entry(1, { status: "confirmed" }), entry(2, { status: "confirmed" })])).toBe("confirmed");

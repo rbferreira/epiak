@@ -18,7 +18,7 @@ type word struct {
 
 // redirect is one redirection of a simple command.
 type redirect struct {
-	op     string // ">" (also >>, >|, &>, &>>: every one writes target), "<" (reads target), "dup" (N>&M)
+	op     string // ">" (also >> and >|: each writes target), "<" (reads target), "dup" (N>&M)
 	target word
 }
 
@@ -169,15 +169,9 @@ func (l *lexer) run() ([]simple, error) {
 				}
 				l.i += 2
 			case strings.HasPrefix(l.src[l.i:], "&>"):
-				l.endWord()
-				n := 2
-				if strings.HasPrefix(l.src[l.i:], "&>>") {
-					n = 3
-				}
-				l.i += n
-				if err := l.redirectTo(">"); err != nil {
-					return nil, err
-				}
+				// bash writes both outputs; dash runs the command in the background, then a bare
+				// redirection (#698).
+				return nil, refuse("&>, which bash and sh read differently")
 			default:
 				return nil, refuse("&, which runs a command in the background")
 			}
@@ -277,11 +271,15 @@ func (l *lexer) double() error {
 
 // redirection reads <, >, >>, >|, N>, N>>, N>&M, <&N and their target.
 func (l *lexer) redirection() error {
-	// A word made only of unquoted digits right before the operator is its file descriptor.
+	// One unquoted digit right before the operator is its file descriptor. A longer number is one
+	// for bash and an argument for dash, /bin/sh on Debian: `date 12312359>/dev/null` (#697).
 	if l.inWord {
-		if !l.digits {
+		switch {
+		case !l.digits:
 			l.endWord()
-		} else {
+		case l.buf.Len() > 1:
+			return refuse("a number of more than one digit before a redirection")
+		default:
 			l.inWord = false
 			l.buf.Reset()
 		}
@@ -292,20 +290,24 @@ func (l *lexer) redirection() error {
 		return refuse("a here document, <> or process substitution")
 	case strings.HasPrefix(rest, "<&"), strings.HasPrefix(rest, ">&"):
 		l.i += 2
+		for l.i < len(l.src) && (l.src[l.i] == ' ' || l.src[l.i] == '\t') {
+			l.i++
+		}
 		j := l.i
-		for j < len(l.src) && (l.src[j] >= '0' && l.src[j] <= '9' || l.src[j] == '-') {
+		for j < len(l.src) && l.src[j] >= '0' && l.src[j] <= '9' {
 			j++
 		}
-		if j > l.i && (j == len(l.src) || strings.IndexByte(" \t;|&", l.src[j]) >= 0) {
-			l.cur.redirects = append(l.cur.redirects, redirect{op: "dup", target: word{text: l.src[l.i:j]}})
-			l.i = j
-			return nil
+		if j == l.i && j < len(l.src) && l.src[j] == '-' {
+			j++
 		}
-		if rest[0] == '<' {
-			return refuse("<& with a file")
+		// A descriptor or - is the same in every sh. bash writes both outputs to a file named here
+		// and moves a descriptor with N-, where dash refuses the line.
+		if j == l.i || j < len(l.src) && strings.IndexByte(" \t;|&<>", l.src[j]) < 0 {
+			return refuse(">& or <& with something other than a descriptor")
 		}
-		// >&file writes both outputs to file.
-		return l.redirectTo(">")
+		l.cur.redirects = append(l.cur.redirects, redirect{op: "dup", target: word{text: l.src[l.i:j]}})
+		l.i = j
+		return nil
 	case strings.HasPrefix(rest, ">>"):
 		l.i += 2
 		return l.redirectTo(">")

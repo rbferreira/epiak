@@ -321,10 +321,18 @@ func (s *Store) ApplyRules(ctx context.Context, inv *inventory.Store, packageOK 
 		}
 	}
 	_ = rows.Close()
+	// A device that changed address is two rows with one MAC (Fold keeps the one with a host apart):
+	// the new row is that host's device, not one more for a rule to make a host of.
+	taken := map[string]bool{}
+	for _, d := range devices {
+		if d.MAC != "" && (d.Host != "" || adopted[d.ID]) {
+			taken[d.MAC] = true
+		}
+	}
 	var out []Applied
 	var first error
 	for _, d := range devices {
-		if d.Host != "" || d.State == StateKnown || adopted[d.ID] {
+		if d.Host != "" || d.State == StateKnown || adopted[d.ID] || taken[d.MAC] {
 			continue
 		}
 		for _, r := range rules {

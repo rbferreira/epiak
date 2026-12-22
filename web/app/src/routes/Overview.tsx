@@ -21,6 +21,7 @@ import { activeAlerts, type IncidentSummary, type Overview as Data, type Overvie
 import { Timeline } from "./Timeline";
 import { NetworkScore } from "./HealthScore";
 import { SettlingLine } from "./Settling";
+import { restartCounterKey } from "./settlingModel";
 import { useSummary } from "../api/knowledge";
 import s from "./Overview.module.css";
 
@@ -53,7 +54,7 @@ export default function Overview() {
 
   const data = q.data;
   if (q.isPending) return <p role="status" data-motion="wait">{t("common.loading")}</p>;
-  if (q.isError || !data) {
+  if (!data) {
     return (
       <p className={s.error} role="alert">
         {t("overview.load_failed")}
@@ -108,6 +109,7 @@ function Counters({ data }: { data: Data }) {
   const upHosts = hosts.filter((h) => h.state === "up").length;
   const maintenance = data.counts.maintenance ?? 0;
   const restarting = data.counts.restarting ?? 0;
+  const restartLabel = restartCounterKey(data.objects.filter((o) => o.state === "restarting").map((o) => o.restart_kind));
   const disabled = data.counts.disabled ?? 0;
   return (
     <section className={s.counters} aria-label={t("counters.title")}>
@@ -149,7 +151,7 @@ function Counters({ data }: { data: Data }) {
       </div>
       {restarting > 0 && (
         <div className={s.counter}>
-          <span className={s.label}>{t("counters.restarting")}</span>
+          <span className={s.label}>{t(restartLabel)}</span>
           <span className={s.value}>
             <span className={s.big}>{restarting}</span>
           </span>

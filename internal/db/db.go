@@ -26,6 +26,7 @@ const readers = 4
 type DB struct {
 	write *sql.DB
 	read  *sql.DB
+	path  string
 }
 
 // BeforeMigrate is called when an existing database is about to change schema (FR-027). copy
@@ -63,7 +64,7 @@ func open(ctx context.Context, path, readDriver string, before []BeforeMigrate) 
 		return nil, fmt.Errorf("db: open %s for reading: %w", path, err)
 	}
 	read.SetMaxOpenConns(readers)
-	return &DB{write: write, read: read}, nil
+	return &DB{write: write, read: read, path: path}, nil
 }
 
 // dsn builds the connection string. WAL lets readers proceed during a write; synchronous=FULL
@@ -115,9 +116,16 @@ func (d *DB) Begin(ctx context.Context) (*sql.Tx, error) {
 }
 
 // CopyTo writes a consistent copy of the database to path while it is in use (VACUUM INTO),
-// for backups (ADR-0007). path must not exist.
+// for backups (ADR-0007). path must not exist. It runs on a connection of its own: VACUUM INTO only
+// reads the database, so under WAL the writes go on meanwhile, instead of waiting behind the copy
+// on the only write connection (#681).
 func (d *DB) CopyTo(ctx context.Context, path string) error {
-	return vacuumInto(ctx, d.write, path)
+	conn, err := sql.Open("sqlite", dsn(d.path, false))
+	if err != nil {
+		return fmt.Errorf("db: copy: %w", err)
+	}
+	defer func() { _ = conn.Close() }()
+	return vacuumInto(ctx, conn, path)
 }
 
 func vacuumInto(ctx context.Context, conn *sql.DB, path string) error {
@@ -180,6 +188,21 @@ func ClearHistory(ctx context.Context, path string) error {
 // both sides have, by name (an older schema lacks the columns added since, and their values are
 // lost; a later migration gives them their default), and all of it in one transaction (#363).
 func CopyHistory(ctx context.Context, dst, src string) error {
+	return copyInto(ctx, dst, src, copyHistory)
+}
+
+// machineTables describe this machine rather than its configuration or its history: the backups it
+// made, whose files are on its disk. A backup's own copy holds its job as running (#672).
+var machineTables = []string{"backup_jobs"}
+
+// KeepMachine replaces the machine tables of the database at dst with those of src, so a restore,
+// with or without history, keeps the list of this installation's own backups.
+func KeepMachine(ctx context.Context, dst, src string) error {
+	return copyInto(ctx, dst, src, func(ctx context.Context, tx *sql.Tx) error { return copyTables(ctx, tx, machineTables) })
+}
+
+// copyInto runs fn in one transaction on the database at dst, with the one at src attached as old.
+func copyInto(ctx context.Context, dst, src string, fn func(context.Context, *sql.Tx) error) error {
 	pool, err := sql.Open("sqlite", dsn(dst, false))
 	if err != nil {
 		return fmt.Errorf("db: %w", err)
@@ -197,7 +220,7 @@ func CopyHistory(ctx context.Context, dst, src string) error {
 	if err != nil {
 		return fmt.Errorf("db: begin: %w", err)
 	}
-	if err := copyHistory(ctx, tx); err != nil {
+	if err := fn(ctx, tx); err != nil {
 		return errors.Join(err, tx.Rollback())
 	}
 	if err := tx.Commit(); err != nil {
@@ -221,42 +244,52 @@ func copyHistory(ctx context.Context, tx *sql.Tx) error {
 			}
 		}
 	}
-	for _, t := range HistoryTables {
+	if err := copyTables(ctx, tx, HistoryTables); err != nil {
+		return err
+	}
+	return keepIDMarks(ctx, tx)
+}
+
+// copyTables replaces each of tables in main with old's, by the columns both have.
+func copyTables(ctx context.Context, tx *sql.Tx, tables []string) error {
+	for _, t := range tables {
 		inMain, err := hasTable(ctx, tx, "main", t)
 		if err != nil {
-			return fmt.Errorf("db: history %s: %w", t, err)
+			return fmt.Errorf("db: copy %s: %w", t, err)
 		}
 		inOld, err := hasTable(ctx, tx, "old", t)
 		if err != nil {
-			return fmt.Errorf("db: history %s: %w", t, err)
+			return fmt.Errorf("db: copy %s: %w", t, err)
 		}
 		if !inMain || !inOld {
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM main.`+t); err != nil {
-			return fmt.Errorf("db: history %s: %w", t, err)
+			return fmt.Errorf("db: copy %s: %w", t, err)
 		}
 		cols, err := sharedColumns(ctx, tx, t)
 		if err != nil {
-			return fmt.Errorf("db: history %s: %w", t, err)
+			return fmt.Errorf("db: copy %s: %w", t, err)
 		}
 		where := ""
 		if kept, ok := historyKept[t]; ok {
 			// An installation whose schema predates the column has nothing the filter would leave out.
 			theirs, err := columnNames(ctx, tx, t, "old")
 			if err != nil {
-				return fmt.Errorf("db: history %s: %w", t, err)
+				return fmt.Errorf("db: copy %s: %w", t, err)
 			}
 			if slices.Contains(theirs, kept.column) {
 				where = ` WHERE ` + kept.where
 			}
 		}
 		list := strings.Join(cols, ", ")
-		if _, err := tx.ExecContext(ctx, `INSERT INTO main.`+t+` (`+list+`) SELECT `+list+` FROM old.`+t+where); err != nil {
-			return fmt.Errorf("db: history %s: %w", t, err)
+		// OR IGNORE: an older schema's key can be narrower (cause_ratings before 0049); one row is
+		// kept, and the migration that widened the key maps it (#675).
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO main.`+t+` (`+list+`) SELECT `+list+` FROM old.`+t+where); err != nil {
+			return fmt.Errorf("db: copy %s: %w", t, err)
 		}
 	}
-	return keepIDMarks(ctx, tx)
+	return nil
 }
 
 // sharedColumns lists the columns of table both main and old have, in main's order, quoted.

@@ -175,8 +175,9 @@ export function deleteNote(id: number): Promise<unknown> {
   return del(`/agent/notes/${id}`);
 }
 
-export function confirmNote(id: number): Promise<Note> {
-  return post<Note>(`/agent/notes/${id}/confirm`);
+// version is the one the person read; an archived note is brought back by confirming it.
+export function confirmNote(id: number, version: number): Promise<Note> {
+  return post<Note>(`/agent/notes/${id}/confirm`, undefined, { ifMatch: version });
 }
 
 export function listNights(): Promise<NightsResponse> {

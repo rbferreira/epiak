@@ -5,6 +5,7 @@ package ship
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
@@ -21,10 +22,11 @@ import (
 
 // server stands in for Epiak: up or down, recording the batches it took.
 type server struct {
-	mu   sync.Mutex
-	up   bool
-	got  []string
-	gaps []agentproto.Gap
+	mu       sync.Mutex
+	up       bool
+	got      []string
+	gaps     []agentproto.Gap
+	gapSends []int // the gaps of each report that carried some
 }
 
 func (s *server) Write(_ context.Context, batch []byte) error {
@@ -44,6 +46,9 @@ func (s *server) Results(_ context.Context, r agentproto.Results) error {
 		return conn.ErrUnavailable
 	}
 	s.gaps = append(s.gaps, r.Gaps...)
+	if len(r.Gaps) > 0 {
+		s.gapSends = append(s.gapSends, len(r.Gaps))
+	}
 	return nil
 }
 
@@ -297,5 +302,41 @@ func TestBufferAvailableAgainAfterLiveDataFlows(t *testing.T) {
 	r.collect(1, 1)
 	if st, _ := r.buf.State(); st != agentproto.BufferOK {
 		t.Errorf("state after live data flowed: %s", st)
+	}
+}
+
+// A long outage drops hundreds of segments. A server keeps at most 100 gaps of one report and
+// answers it as taken, so they go 100 at a time and none is forgotten unsent.
+func TestManyGapsAllReachTheServer(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "buffer")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 10, 15, 3, 0, 0, 0, time.UTC)
+	var gaps []agentproto.Gap
+	for i := range 300 {
+		from := at.Add(time.Duration(i) * 10 * time.Minute)
+		gaps = append(gaps, agentproto.Gap{From: from, To: from.Add(9 * time.Minute), Samples: 3000})
+	}
+	raw, _ := json.Marshal(gaps)
+	if err := os.WriteFile(filepath.Join(dir, "gaps"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	buf, err := buffer.Open(dir, buffer.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &server{up: true}
+	New(buf, srv, slog.New(slog.DiscardHandler)).reportGaps(context.Background())
+	if len(srv.gaps) != 300 || !srv.gaps[299].From.Equal(gaps[299].From) {
+		t.Errorf("the server got %d gaps, want 300", len(srv.gaps))
+	}
+	for _, n := range srv.gapSends {
+		if n > 100 {
+			t.Errorf("one report carried %d gaps, more than the 100 a server keeps", n)
+		}
+	}
+	if left := buf.Gaps(); len(left) != 0 {
+		t.Errorf("%d gaps still pending", len(left))
 	}
 }

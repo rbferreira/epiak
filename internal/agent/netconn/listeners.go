@@ -18,6 +18,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -75,7 +76,7 @@ type lkey struct {
 }
 
 type lentry struct {
-	inode   uint64
+	inodes  []uint64 // its sockets: several share an address and port with SO_REUSEPORT
 	process string
 	tries   int
 	rounds  int // consecutive rounds seen
@@ -136,20 +137,23 @@ func (l *Listeners) Round() error {
 	lo, hi := ephemeralRange(l.o.Proc)
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	present := map[lkey]bool{}
+	present := map[lkey][]uint64{}
 	for _, s := range socks {
-		ephem := int(s.k.port) >= lo && int(s.k.port) <= hi
-		present[s.k] = true
-		e := l.known[s.k]
-		if e == nil || e.inode != s.inode {
-			e = &lentry{inode: s.inode}
-			l.known[s.k] = e
+		present[s.k] = append(present[s.k], s.inode)
+	}
+	for k, inodes := range present {
+		e := l.known[k]
+		// A listener is new when none of the sockets it was seen with is still there.
+		if e == nil || !slices.ContainsFunc(inodes, func(n uint64) bool { return slices.Contains(e.inodes, n) }) {
+			e = &lentry{}
+			l.known[k] = e
 		}
-		e.ephem = ephem // the range can change under a socket that stays
+		e.inodes = inodes
+		e.ephem = int(k.port) >= lo && int(k.port) <= hi // the range can change under a socket that stays
 		e.rounds++
 	}
 	for k := range l.known {
-		if !present[k] {
+		if present[k] == nil {
 			delete(l.known, k)
 		}
 	}
@@ -198,9 +202,9 @@ func (l *Listeners) Round() error {
 func (l *Listeners) findOwners() {
 	want := map[uint64][]*lentry{}
 	for _, e := range l.known {
-		if e.process == "" && e.tries < ownerTries && (!e.ephem || e.rounds >= confirmRounds) && e.inode != 0 {
+		if e.process == "" && e.tries < ownerTries && (!e.ephem || e.rounds >= confirmRounds) && e.inodes[0] != 0 {
 			e.tries++
-			want[e.inode] = append(want[e.inode], e)
+			want[e.inodes[0]] = append(want[e.inodes[0]], e)
 		}
 	}
 	if len(want) == 0 {

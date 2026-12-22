@@ -40,7 +40,7 @@ func TestCorrection(t *testing.T) {
 	three := []Source{inc(1, 1), inc(2, 2), inc(3, 3)}
 	f.night(t, mat(three...), add("host:web1", "web1 runs nginx", three...), add("host:nas1", "nas1 runs samba", three...),
 		add("host:git1", "git1 runs gitea", three...))
-	if _, err := f.s.Confirm(ctx, "ana", 3); err != nil {
+	if _, err := f.s.Confirm(ctx, "ana", 3, f.note(t, 3).Version); err != nil {
 		t.Fatal(err)
 	}
 	f.clk.Advance(time.Hour)
@@ -190,7 +190,7 @@ func TestPersonNoteUntouched(t *testing.T) {
 	if _, err := f.s.Pin(ctx, 3, f.note(t, 3).Version, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Confirm(ctx, "ana", 4); err != nil {
+	if _, err := f.s.Confirm(ctx, "ana", 4, f.note(t, 4).Version); err != nil {
 		t.Fatal(err)
 	}
 	theirs := f.dump(t, "WHERE id IN (1, 3)")
@@ -275,7 +275,7 @@ func TestUndo(t *testing.T) {
 		t.Fatal(err)
 	}
 	nas := f.ids(t, "host:nas1")[0]
-	if _, err := f.s.Confirm(ctx, "bia", nas); err != nil {
+	if _, err := f.s.Confirm(ctx, "bia", nas, f.note(t, nas).Version); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.s.Delete(ctx, 4); err != nil {

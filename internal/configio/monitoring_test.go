@@ -153,6 +153,57 @@ func TestMonitoringExportAndRoundTrip(t *testing.T) {
 
 // TestImportedHostGetsItsPing is FR-002 for configuration files: a new host with no checks key
 // gets the API's ping check; `checks: {}` means none, and an export writes it.
+// TestCheckMovedElsewhereAsksForItsSecret: a file that sends an authenticated check to another
+// endpoint without its secret lists the secret as missing in the preview, since the stored one goes
+// only where it was typed for, instead of a clean preview and a refused Apply (#683).
+func TestCheckMovedElsewhereAsksForItsSecret(t *testing.T) {
+	s := newMonitoringService(t)
+	populate(t, s)
+	raw, err := s.Export(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := strings.Replace(string(raw), "https://web1.example.com/", "https://web2.example.com/", 1)
+	d, err := s.Preview(ctx, []byte(moved), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(d.MissingSecrets, ",") != "checks/web1/site/auth" {
+		t.Errorf("missing secrets: %v", d.MissingSecrets)
+	}
+}
+
+// TestRemoveMissingTakesBothOfTwoEqualWindows: two identical maintenance windows missing from the
+// file are both removed, not one of them twice (#684).
+func TestRemoveMissingTakesBothOfTwoEqualWindows(t *testing.T) {
+	s := newMonitoringService(t)
+	populate(t, s)
+	ws, err := s.Windows.List(ctx)
+	if err != nil || len(ws) != 1 {
+		t.Fatalf("windows: %v %v", ws, err)
+	}
+	twin := ws[0]
+	twin.ID, twin.Version = 0, 0
+	if _, err := s.Windows.Create(ctx, twin); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := s.Export(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	none := regexp.MustCompile(`(?m)^maintenance:\n(?:[ -].*\n)*`).ReplaceAll(raw, []byte("maintenance: []\n"))
+	d, err := s.Preview(ctx, none, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Apply(ctx, none, true, d.Hash); err != nil {
+		t.Fatal(err)
+	}
+	if ws, err := s.Windows.List(ctx); err != nil || len(ws) != 0 {
+		t.Errorf("windows left: %+v %v", ws, err)
+	}
+}
+
 func TestImportedHostGetsItsPing(t *testing.T) {
 	s := newMonitoringService(t)
 	file := []byte("apiVersion: epiak/v1\nkind: Configuration\nhosts:\n" +

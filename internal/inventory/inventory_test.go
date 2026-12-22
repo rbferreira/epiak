@@ -466,7 +466,7 @@ func TestSyncLocalChecks(t *testing.T) {
 		var skipped []string
 		err := s.db.Write(ctx, func(tx *sql.Tx) error {
 			var err error
-			changed, skipped, err = s.SyncLocalChecksTx(ctx, tx, "web1", want)
+			changed, skipped, err = s.SyncLocalChecksTx(ctx, tx, "web1", want, nil)
 			return err
 		})
 		if err != nil {
@@ -731,5 +731,35 @@ func TestDependenciesOnAnyObject(t *testing.T) {
 	}
 	if c, _ := s.GetCheck(ctx, c2.ID); len(c.DependsOn) != 0 {
 		t.Errorf("reference to a removed check kept: %v", c.DependsOn)
+	}
+}
+
+// A local check the agent no longer reports leaves no dependency on it behind, as a deleted check
+// does not.
+func TestRemovedLocalCheckIsDroppedFromDependents(t *testing.T) {
+	s := newStore(t)
+	mustHost(t, s, "web1")
+	sync := func(want ...LocalCheck) {
+		t.Helper()
+		if err := s.db.Write(ctx, func(tx *sql.Tx) error {
+			_, _, err := s.SyncLocalChecksTx(ctx, tx, "web1", want, nil)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sync(LocalCheck{Name: "queue", Run: "count", File: "/etc/epiak/actions.d/web.yaml", EveryS: 60, TimeoutS: 20})
+	local, err := s.LocalCheckByName(ctx, "web1", "queue")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dep, err := s.CreateCheck(ctx, Check{Name: "ext", Type: TypePing, Params: Params{Address: "192.0.2.50"}, Severity: High,
+		ConfirmS: 60, IntervalS: 30, TimeoutS: 10, Enabled: true, DependsOn: []string{CheckDepRef(local.ID)}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sync()
+	if got, err := s.GetCheck(ctx, dep.ID); err != nil || len(got.DependsOn) != 0 {
+		t.Fatalf("the dependent still lists the removed check: %+v %v", got.DependsOn, err)
 	}
 }

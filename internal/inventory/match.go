@@ -469,19 +469,35 @@ func intersects(a, b map[string]bool) (string, bool) {
 // administrator dismissed.
 func (m *matcher) pairs(dismissed map[dismissKey]bool) []pair {
 	var out []pair
+	// What a host answers to is worked out once, not once per pair.
+	type facts struct {
+		names, addrs map[string]bool
+		strong       map[string]MatchReason
+	}
+	known := make(map[int64]facts, len(m.hosts))
+	factsOf := func(h *mHost) facts {
+		f, ok := known[h.id]
+		if !ok {
+			f = facts{h.names(), h.addresses(), m.strongOf(h)}
+			known[h.id] = f
+		}
+		return f
+	}
 	for _, j := range m.hosts {
 		if !j.absorbable() {
 			continue
 		}
-		jn, ja, js := j.names(), j.addresses(), m.strongOf(j)
+		jf := factsOf(j)
+		jn, ja, js := jf.names, jf.addrs, jf.strong
 		for _, k := range m.hosts {
 			if k.id == j.id || !k.keeps() || dismissed[dismissKey{k.id, j.pluginID.Int64, j.object.String}] {
 				continue
 			}
 			p := pair{keep: k, join: j}
-			_, p.nameEq = intersects(jn, k.names())
-			_, p.addrEq = intersects(ja, k.addresses())
-			ks := m.strongOf(k)
+			kf := factsOf(k)
+			_, p.nameEq = intersects(jn, kf.names)
+			_, p.addrEq = intersects(ja, kf.addrs)
+			ks := kf.strong
 			keys := make([]string, 0, len(js))
 			for key := range js {
 				if _, in := ks[key]; in {
@@ -637,6 +653,9 @@ func (s *Store) joinTx(ctx context.Context, tx *sql.Tx, p pair, auto bool) (Join
 		p.keep.id, p.join.id, IdentPlugin); err != nil {
 		return j, fmt.Errorf("inventory: move identifiers: %w", err)
 	}
+	if err := s.moveDependents(ctx, tx, p.join.name, p.keep.name); err != nil {
+		return j, err
+	}
 	if _, err := s.DeleteHostTx(ctx, tx, p.join.name, version); err != nil {
 		return j, fmt.Errorf("inventory: join %s: %w", p.join.name, err)
 	}
@@ -653,6 +672,48 @@ func (s *Store) joinTx(ctx context.Context, tx *sql.Tx, p pair, auto bool) (Join
 		return j, fmt.Errorf("inventory: record link: %w", err)
 	}
 	return j, nil
+}
+
+// moveDependents points what depended on the host called from at the host called to, which takes its
+// place: the plugin's objects under a joined object keep their dependency instead of losing it until
+// the next discovery. A host dependency that would make a loop, or that to already has, is left to
+// the removal of from, which drops it. shortcut: a check's dependency is not tested for a loop, only
+// a host's; it would take a host that depends on that very check.
+func (s *Store) moveDependents(ctx context.Context, tx *sql.Tx, from, to string) error {
+	graph, err := hostDeps(ctx, tx)
+	if err != nil {
+		return err
+	}
+	now := db.FormatTime(s.clock.Now())
+	for _, table := range []string{"hosts", "checks"} {
+		found, err := dependentsIn(ctx, tx, table, from)
+		if err != nil {
+			return err
+		}
+		for _, d := range found {
+			if table == "hosts" && d.name == to {
+				continue
+			}
+			next := slices.DeleteFunc(slices.Clone(d.deps), func(x string) bool { return x == from })
+			if !slices.Contains(next, to) {
+				next = append(next, to)
+			}
+			slices.Sort(next)
+			if table == "hosts" && checkGraph(graph, d.name, next) != nil {
+				graph[d.name] = d.deps
+				continue
+			}
+			raw, _ := json.Marshal(next)
+			if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET depends_on = ?, version = version + 1, updated_at = ? WHERE id = ?`,
+				string(raw), now, d.id); err != nil {
+				return fmt.Errorf("inventory: join dependents: %w", err)
+			}
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE hosts SET plugin_parent = ? WHERE plugin_parent = ?`, to, from); err != nil {
+		return fmt.Errorf("inventory: join dependents: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) findPair(ctx context.Context, tx *sql.Tx, keep, join string) (pair, error) {

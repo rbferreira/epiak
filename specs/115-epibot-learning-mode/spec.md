@@ -42,6 +42,7 @@ host entered; a screen and a weekly message, with the approvals possible in Tele
    the next night. A change of daylight saving neither skips nor doubles a night.
 2. **Study now** runs at any time and does not move the schedule.
 3. A night stops at its ceiling of tokens, keeps what was already checked and says so.
+4. A night that finds the model unreachable stops at the third group in a row that could not reach it. If no group could be used, a scheduled night writes nothing, so it is tried again within the same three hours; after them, it is missed. One asked for by hand says so in its row.
 
 ## Requirements
 
@@ -56,7 +57,10 @@ host entered; a screen and a weekly message, with the approvals possible in Tele
   of the notebook is refused.
 - **FR-005** Tentative until its evidence falls on three days, past ones counted, or a person confirms
   it. Facts are checked again on Sunday; a pattern is archived when due twice and absent, never before
-  60 days; a confirmed note only when its subject is gone. Deleted 90 days after. At most 10 notes a
+  60 days; a note a person wrote or confirmed only when its subject has been gone on three nights in a
+  row (a rename or a reader that drops a guest for a day costs the team nothing), and a person brings an
+  archived note back by confirming it while its subject exists. Confirming asks for the version read, as
+  editing does. Deleted 90 days after. At most 10 notes a
   subject, 1,000 in all, 300 characters each.
 - **FR-006** At most 4 KB of settled notes enter a conversation: by subject, then by the words of the
   question, then the rest while they fit.

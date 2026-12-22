@@ -161,12 +161,14 @@ func (a *API) recordLoginFailure(r *http.Request, username string, cause error) 
 	case errors.Is(cause, auth.ErrSignInExpired):
 		reason = "sign_in_expired"
 	}
-	err := a.Audit.Record(r.Context(), audit.Entry{
+	ctx, cancel := auditContext(r.Context())
+	defer cancel()
+	err := a.Audit.Record(ctx, audit.Entry{
 		ActorKind: audit.ActorUser, ActorName: username, Action: "login.failed",
 		Detail: map[string]any{"reason": reason}, Source: a.source(r),
 	})
 	if err != nil {
-		a.Log.ErrorContext(r.Context(), "audit record failed", "action", "login.failed", "err", err)
+		a.Log.ErrorContext(ctx, "audit record failed", "action", "login.failed", "err", err)
 	}
 }
 

@@ -33,6 +33,7 @@ export interface OverviewRow {
   has_host_check?: boolean; // hosts only: false when there is no host check to ask availability of
   below_plan?: boolean; // checks only: a speed check down because it measured less than its plan (#276)
   alerts?: number[]; // hosts only: open incidents on its threshold series, such as its swap (spec 078)
+  restart_kind?: string; // state "restarting" only: how the machine left (reboot, poweroff...), spec 116
 }
 
 export interface Overview {

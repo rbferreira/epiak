@@ -727,3 +727,31 @@ func TestRestartingIsSaid(t *testing.T) {
 		t.Errorf("an incident opened inside the window: %v", eng.Open())
 	}
 }
+
+// Spec 116, FR-020: a row that is restarting says how the machine left, so a screen that has only
+// the row does not call a machine shut down by a command "restarting".
+func TestRestartingRowSaysHowTheMachineLeft(t *testing.T) {
+	e, admin, eng := liveEnv(t)
+	e.expect(admin.do("POST", "/hosts", map[string]any{"name": "pve1", "address": "192.0.2.13"}), 201, "")
+	e.expect(admin.do("POST", "/hosts", map[string]any{"name": "nas2", "address": "192.0.2.14"}), 201, "")
+	now := e.clock.Now()
+	for host, kind := range map[string]string{"pve1": "reboot", "nas2": "poweroff"} {
+		eng.Report("host:"+host, false, "", now)
+		if !eng.Leaving(host, kind, now) {
+			t.Fatalf("the window of %s did not open", host)
+		}
+		eng.Report("host:"+host, true, "timeout", now.Add(5*time.Second))
+	}
+	r := admin.do("GET", "/overview", nil)
+	e.expect(r, 200, "")
+	got := map[string]any{}
+	for _, o := range r.body["objects"].([]any) {
+		row := o.(map[string]any)
+		if row["state"] == "restarting" {
+			got[row["name"].(string)] = row["restart_kind"]
+		}
+	}
+	if len(got) != 2 || got["pve1"] != "reboot" || got["nas2"] != "poweroff" {
+		t.Errorf("restart_kind of the restarting rows: %v", got)
+	}
+}

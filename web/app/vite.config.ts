@@ -14,7 +14,7 @@ const target = process.env.EPIAK_URL ?? "https://127.0.0.1:8443";
 
 // The service worker (public/sw.js, spec 039) names its cache after the build and precaches the
 // app shell. Once the bundle is written, this plugin fills in the build id (a hash of index.html,
-// which names every hashed asset) and the list of shell files.
+// which names every hashed asset, and of the shell files beside it) and the list of shell files.
 const shellFiles = ["/", "/index.html", "/favicon.svg", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
 
 function serviceWorker(): Plugin {
@@ -23,7 +23,11 @@ function serviceWorker(): Plugin {
     apply: "build",
     closeBundle() {
       const dist = fileURLToPath(new URL("./dist", import.meta.url));
-      const build = createHash("sha256").update(readFileSync(`${dist}/index.html`)).digest("hex").slice(0, 12);
+      // The id changes when the page does, and when any other shell file does (an icon, the manifest):
+      // otherwise sw.js stays the same, no new worker installs, and the old copies are served on.
+      const hash = createHash("sha256").update(readFileSync(`${dist}/index.html`));
+      for (const f of shellFiles.slice(2)) hash.update(readFileSync(`${dist}${f}`));
+      const build = hash.digest("hex").slice(0, 12);
       const assets = readdirSync(`${dist}/assets`).map((f) => `/assets/${f}`).sort();
       const sw = `${dist}/sw.js`;
       const source = readFileSync(sw, "utf8")

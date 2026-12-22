@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { calendarDays, dayKey, objectLink, openOn, phaseGroups, phaseOf, until, viewCounts, type Listed } from "./maintenanceModel";
+import { calendarDays, dayKey, fromLocalInput, objectLink, openOn, phaseGroups, phaseOf, toLocalInput, until, viewCounts, type Listed } from "./maintenanceModel";
 
 const now: Listed = { id: 1, object: "host:b", kind: "switch", active_now: true };
 const soon: Listed = { id: 2, object: "host:a", kind: "weekly", next_start: "2026-12-01T02:00:00Z" };
@@ -57,5 +57,18 @@ describe("maintenance calendar days", () => {
     expect(new Set(days.map((d) => d.key)).size).toBe(30);
     expect(days[0]?.key).toBe("2026-10-20");
     expect(days[29]?.key).toBe("2026-11-18");
+  });
+});
+
+describe("datetime-local fields", () => {
+  it("read and write the zone the screen shows times in, whatever the browser's is", () => {
+    expect(fromLocalInput("2026-12-21T02:00", "UTC")).toBe("2026-12-21T02:00:00.000Z");
+    expect(toLocalInput("2026-12-21T02:00:00Z", "UTC")).toBe("2026-12-21T02:00");
+    expect(fromLocalInput("", "UTC")).toBeNull();
+    expect(toLocalInput(null, "UTC")).toBe("");
+  });
+  it("keeps the browser's zone when none is chosen", () => {
+    const iso = "2026-12-21T02:00:00.000Z";
+    expect(fromLocalInput(toLocalInput(iso))).toBe(iso);
   });
 });

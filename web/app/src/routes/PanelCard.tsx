@@ -106,12 +106,16 @@ export function PanelCard({ panel, onRevoke }: { panel: PanelAccess; onRevoke: (
       <section className={p.board} aria-label={t("panels.board")}>
         <div className={p.boardHead}>
           <h3>{t("panels.board_title", { n: rows.length, limit: BoardLimit })}</h3>
-          <button type="button" className={f.secondary} onClick={() => setPicking(true)} disabled={rows.length >= BoardLimit}>
+          <button type="button" className={f.secondary} onClick={() => setPicking(true)} disabled={rows.length >= BoardLimit || !board.data}>
             {t("panels.add_charts")}
           </button>
         </div>
         {panel.content === "overview" && rows.length > 0 && <p className={p.hint}>{t("panels.board_hidden")}</p>}
-        {rows.length === 0 ? (
+        {board.isError && !board.data ? (
+          <p className={p.hint} role="alert">
+            {t("common.load_failed")}
+          </p>
+        ) : rows.length === 0 ? (
           <p className={p.hint}>{t("panels.board_empty")}</p>
         ) : (
           <ol className={p.rows}>

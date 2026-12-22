@@ -7,7 +7,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -54,5 +56,56 @@ func TestClassifyUnitError(t *testing.T) {
 		if nf != tc.notFound || dead != tc.dead {
 			t.Errorf("%s: notFound %v broken %v, want %v %v", tc.name, nf, dead, tc.notFound, tc.dead)
 		}
+	}
+}
+
+// A system bus that takes the connection and never answers holds a call no longer than its
+// deadline, and the calls after it fail at once instead of queueing behind it: such a hang once
+// stopped every metric, and the shutdown with them.
+func TestSystemdGivesUpOnASilentBus(t *testing.T) {
+	if _, err := os.Stat("/run/systemd/system"); err != nil {
+		t.Skip("not booted with systemd")
+	}
+	sock := filepath.Join(t.TempDir(), "bus")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	go func() {
+		var held []net.Conn // taken, never answered
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				for _, c := range held {
+					_ = c.Close()
+				}
+				return
+			}
+			held = append(held, c)
+		}
+	}()
+	t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path="+sock)
+	var s Systemd
+	call := func(f func() error) error {
+		done := make(chan error, 1)
+		go func() { done <- f() }()
+		select {
+		case err := <-done:
+			return err
+		case <-time.After(5 * time.Second):
+			t.Fatal("a call waited for ever on a silent bus")
+			return nil
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if err := call(func() error { _, err := s.FailedUnits(ctx); return err }); !errors.Is(err, errBusSilent) {
+		t.Fatalf("first call: %v", err)
+	}
+	start := time.Now()
+	err = call(func() error { _, _, err := s.UnitState(context.Background(), "docker.service"); return err })
+	if !errors.Is(err, errBusSilent) || time.Since(start) > time.Second {
+		t.Errorf("the next call: %v after %v", err, time.Since(start))
 	}
 }

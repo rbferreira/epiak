@@ -6,6 +6,7 @@ package agentsrv
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -127,5 +128,39 @@ func TestNegativeGapDoesNotDropTheBatch(t *testing.T) {
 	e.rec.mu.Unlock()
 	if want := `queue up=true reason="" value=17`; !strings.Contains(got, want) {
 		t.Errorf("recorded:\n%s\nwant it to contain %s", got, want)
+	}
+}
+
+// TestAnIgnoredFileKeepsItsChecks: a file that is invalid or unreadable for a moment is reported
+// ignored; the checks it defined stay, with their settings, and go only when the file is gone (R12).
+func TestAnIgnoredFileKeepsItsChecks(t *testing.T) {
+	e := newEnv(t)
+	a, _, _ := e.enroll(e.token("web1"))
+	const path = "/etc/epiak/actions.d/lab.yaml"
+	send := func(files ...agentproto.File) {
+		t.Helper()
+		body, _ := json.Marshal(agentproto.Results{Files: files})
+		if code, raw := a.post(t, e.srv.URL, agentproto.PathResults, body); code != 204 {
+			t.Fatalf("files: %d %s", code, raw)
+		}
+	}
+	send(agentproto.File{Path: path, State: agentproto.FileLoaded,
+		Checks: []agentproto.LocalCheck{{Name: "queue", Run: "echo 17", EveryS: 30, TimeoutS: 30}}})
+	c, err := e.inv.LocalCheckByName(ctx, "web1", "queue")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Severity = inventory.Critical
+	if c, err = e.inv.UpdateCheck(ctx, c, ""); err != nil {
+		t.Fatal(err)
+	}
+	send(agentproto.File{Path: path, State: agentproto.FileIgnored, Reason: "@group_writable|" + path})
+	again, err := e.inv.LocalCheckByName(ctx, "web1", "queue")
+	if err != nil || again.ID != c.ID || again.Severity != inventory.Critical {
+		t.Fatalf("after the file was ignored: %+v %v", again, err)
+	}
+	send(agentproto.File{Path: path, State: agentproto.FileLoaded})
+	if _, err := e.inv.LocalCheckByName(ctx, "web1", "queue"); !errors.Is(err, inventory.ErrNotFound) {
+		t.Errorf("a file loaded without the check still has it: %v", err)
 	}
 }

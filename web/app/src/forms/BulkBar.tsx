@@ -9,7 +9,7 @@ import { useLabels } from "../api/labels";
 import { can, useMe } from "../api/session";
 import f from "../routes/Form.module.css";
 import { standing, type MaintWindow } from "../routes/maintenance-data";
-import { runBulk, type Outcome } from "./bulk";
+import { maintenanceBody, runBulk, type Outcome } from "./bulk";
 import { BulkConfirm } from "./BulkConfirm";
 import { LabelPairInput, LabelProblem, LabelRule } from "./LabelsInput";
 import { keyProblem } from "./labels";
@@ -103,15 +103,7 @@ export function BulkBar({ selected, onDone }: Props) {
           for (const w of st.endable) await patch(`/maintenance/${w.id}`, { active: false }, { ifMatch: w.version });
           return;
         }
-        if (action === "maintenance") {
-          const now = new Date();
-          return post(
-            "/maintenance",
-            duration === 0
-              ? { object: o.key, kind: "switch", active: true, note }
-              : { object: o.key, kind: "once", starts_at: now.toISOString(), ends_at: new Date(now.getTime() + duration * 1000).toISOString(), note },
-          );
-        }
+        if (action === "maintenance") return post("/maintenance", maintenanceBody(o.key, duration, note));
         const enc = encodeURIComponent(o.name);
         const h = await get<{ labels: Record<string, string>; version: number }>(`/hosts/${enc}`);
         const kept = Object.entries(h.labels ?? {}).filter(([k]) => k !== key);

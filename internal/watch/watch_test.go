@@ -593,3 +593,29 @@ func TestSentencesByKindOfLimit(t *testing.T) {
 		}
 	}
 }
+
+// A view of an incident lists what may be watched once, however many watches it has: listing opens
+// every check of the installation.
+func TestViewListsTheChecksOnce(t *testing.T) {
+	s, _, _ := newService(t, &fakeQuery{value: func(time.Time) float64 { return 70 }})
+	addIncident(t, s, 1, disk, "nas1 /", "")
+	if err := s.DB.Write(ctx, func(tx *sql.Tx) error {
+		for range 5 {
+			if _, err := tx.Exec(`INSERT INTO incident_watches (incident_id, kind, target, value, minutes, source, state, started_at)
+				VALUES (1, 'metric_below', ?, 83, 600, 'person', 'stopped', ?)`, disk, db.FormatTime(t0)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	listed, checks := 0, s.Checks
+	s.Checks = func(ctx context.Context) ([]inventory.Resolved, error) { listed++; return checks(ctx) }
+	if _, err := s.Of(ctx, 1, "en"); err != nil {
+		t.Fatal(err)
+	}
+	if listed != 1 {
+		t.Errorf("the checks were listed %d times, want once", listed)
+	}
+}

@@ -173,6 +173,45 @@ func TestCapUnderThenWarningThenReached(t *testing.T) {
 	}
 }
 
+// A call an agent's plan makes goes by the cap, card or no card; a person's own goes on (spec 015
+// FR-003, spec 109).
+func TestAnAgentsCallStopsAtTheCap(t *testing.T) {
+	e := newCapEnv(t, 100)
+	if err := e.manual(); err != nil { // 120 tokens: over the cap
+		t.Fatal(err)
+	}
+	sent := e.fake.Count()
+	res := e.r.Do(ForAgent(ctx), Call{Feature: DraftRewrite, Trigger: "alex"})
+	if !isCapped(res.Err) || e.fake.Count() != sent {
+		t.Fatalf("an agent's call past the cap: %v, %d requests more", res.Err, e.fake.Count()-sent)
+	}
+	if err := e.manual(); err != nil {
+		t.Fatalf("a person's own call past the cap: %v", err)
+	}
+}
+
+// A history retention shorter than the month does not take the month's calls out of the cap.
+func TestPruneKeepsTheCapsMonth(t *testing.T) {
+	e := newCapEnv(t, 1000)
+	_ = e.auto(t) // 10 March, 120 tokens
+	// 20 March
+	e.clk.Advance(10 * 24 * time.Hour)
+	if err := e.s.Prune(ctx, e.clk.Now().Add(-7*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if st := e.status(t); st.Used != 120 {
+		t.Fatalf("the month's use after pruning with a 7-day retention: %d, want 120", st.Used)
+	}
+	e.clk.Advance(20 * 24 * time.Hour) // 9 April: March is no longer counted, and goes
+	if err := e.s.Prune(ctx, e.clk.Now().Add(-7*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := e.s.DB.Read().QueryRow(`SELECT COUNT(*) FROM ai_calls`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d call records left from the month before: %v", n, err)
+	}
+}
+
 func TestCapMonthRollsOver(t *testing.T) {
 	e := newCapEnv(t, 200)
 	for range 2 { // 240 tokens: reached

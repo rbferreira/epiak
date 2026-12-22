@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { ApiError, del, get, patch, post } from "../../api/client";
 import { SettingsFrame } from "../../components/SettingsFrame";
+import { LoadFailed } from "../../components/LoadFailed";
 import { formatTime, useTimeZone } from "../../components/Time";
 import { ChoiceRow } from "../../forms/ChoiceRow";
 import { Confirm } from "../../forms/Confirm";
@@ -98,6 +99,7 @@ export function ReaderList<S extends ReaderStatus, TTest>(props: ReaderListProps
         </Link>
       }
     >
+      <LoadFailed query={list} />
       <ul className={`${h.list} ${h.stack}`}>
         {(list.data ?? []).map((c) => (
           <li key={c.name}>
@@ -216,7 +218,7 @@ function ReaderForm<S extends ReaderStatus, TTest>({
       {config.tokenId && (
         <TextField label={t("clusters.field_token_id")} example={config.tokenId.example} value={d.token_id ?? ""} onChange={(v) => form.set("token_id", v)} error={form.errors.token_id} spellCheck={false} />
       )}
-      <SecretField label={config.secretLabel} hasSecret={d.has_secret} value={d.secret} onChange={(v) => form.set("secret", v)} error={form.errors.secret} />
+      <SecretField label={config.secretLabel} hasSecret={d.has_secret} value={d.secret} onChange={(v) => form.set("secret", v)} error={form.errors.secret} removable={false} />
       <TextField
         label={t("clusters.field_tls_fingerprint")}
         hint={config.fingerprintHint}

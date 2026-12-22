@@ -334,7 +334,10 @@ func (d *Drafter) compose(ctx context.Context, tx *sql.Tx, host string, ids []in
 	var lines []string
 	var last Incident
 	fix := ""
-	for _, id := range ids {
+	// Only the latest incidents are read and written as lines: a flapping check would otherwise cost
+	// a read of all of its history at each resolution, and its body, cut at the end, would stop
+	// showing the new ones. Every incident stays linked to the draft.
+	for _, id := range ids[max(0, len(ids)-maxIncidents):] {
 		inc, err := scanIncident(tx.QueryRowContext(ctx, `SELECT `+incidentColumns+` FROM incidents WHERE id = ?`, id))
 		if errors.Is(err, sql.ErrNoRows) {
 			continue // no longer in history

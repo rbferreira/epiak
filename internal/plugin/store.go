@@ -33,6 +33,8 @@ var (
 	ErrNotFound        = errors.New("plugin: not found")
 	ErrNameTaken       = errors.New("plugin: name already in use")
 	ErrVersionConflict = errors.New("plugin: changed by someone else")
+	// ErrModuleKept: a plugin was deleted but its module file was not removed.
+	ErrModuleKept = errors.New("plugin: the plugin is deleted but its file was not removed")
 )
 
 // FieldError is a validation failure on one field. Code is a catalog code; Params fill it.
@@ -73,6 +75,8 @@ type Resolved struct {
 	Config
 	Secrets map[string]string
 	Module  []byte
+
+	Unrunnable error // an active plugin whose module is gone or changed on disk: it does not run
 }
 
 // AllSettings is what the plugin is called with: the plain values and the secrets.
@@ -182,7 +186,8 @@ type Store struct {
 	log    *slog.Logger
 
 	// installMu lets one install or delete at a time check a name and write or remove its files, so
-	// neither writes, or removes, a module another one just took.
+	// neither writes, or removes, a module another one just took. Install and Delete also hold
+	// scanMu (always installMu first), so a scan never sees the folder and the table half changed.
 	installMu sync.Mutex
 
 	scanMu  sync.Mutex
@@ -256,8 +261,13 @@ func (s *Store) Install(ctx context.Context, wasm, sig []byte, name, source stri
 	if !ValidName(name) {
 		return Config{}, &FieldError{Field: "name", Code: "invalid_name"}
 	}
+	if reservedName(name) && !pluginsign.Verify(wasm, sig) {
+		return Config{}, &FieldError{Field: "name", Code: "plugin_reserved_name"}
+	}
 	s.installMu.Lock()
 	defer s.installMu.Unlock()
+	s.scanMu.Lock()
+	defer s.scanMu.Unlock()
 	var exists int
 	if err := s.db.Read().QueryRowContext(ctx, `SELECT COUNT(*) FROM plugins WHERE name = ?`, name).Scan(&exists); err != nil {
 		return Config{}, fmt.Errorf("plugin: %w", err)
@@ -280,9 +290,7 @@ func (s *Store) Install(ctx context.Context, wasm, sig []byte, name, source stri
 		_ = os.Remove(sigPath)
 	}
 	if st, err := os.Stat(s.modulePath(name)); err == nil {
-		s.scanMu.Lock()
 		s.seen[name+".wasm"] = stamp{st.Size(), st.ModTime()}
-		s.scanMu.Unlock()
 	}
 	raw, _ := json.Marshal(d)
 	now := db.FormatTime(s.clock.Now())
@@ -417,7 +425,8 @@ func (s *Store) List(ctx context.Context) ([]Config, error) {
 }
 
 // Active returns the active plugins with their secrets and modules, for the manager. A plugin
-// whose module cannot be read is left out and logged.
+// whose module cannot be read, or is not the one that was installed, is logged and comes back
+// with Unrunnable set, for the manager to say so.
 func (s *Store) Active(ctx context.Context) ([]Resolved, error) { return s.list(ctx, true) }
 
 func (s *Store) list(ctx context.Context, activeOnly bool) ([]Resolved, error) {
@@ -452,6 +461,7 @@ func (s *Store) list(ctx context.Context, activeOnly bool) ([]Resolved, error) {
 		r, err := s.resolve(it.c, it.plain)
 		if err != nil {
 			s.log.Error("plugin: not run", "plugin", it.c.Name, "err", err)
+			out = append(out, Resolved{Config: it.c, Unrunnable: err})
 			continue
 		}
 		out = append(out, r)
@@ -674,14 +684,26 @@ func otherActiveAgent(ctx context.Context, tx *sql.Tx, name string) (string, err
 	return "", rows.Err()
 }
 
-// Delete removes a plugin whose version is still version, and its module. The caller has already
-// let the inventory forget the hosts it read.
-func (s *Store) Delete(ctx context.Context, name string, version int64) error {
+// Delete removes a plugin whose version is still version, and its module. forget, when given, runs
+// in the same transaction, after the version is checked and before the row goes (the hosts the
+// plugin read are the inventory's to forget): a stale version or a failure changes nothing.
+func (s *Store) Delete(ctx context.Context, name string, version int64, forget func(*sql.Tx) error) error {
 	s.installMu.Lock()
 	defer s.installMu.Unlock()
+	s.scanMu.Lock()
+	defer s.scanMu.Unlock()
 	err := s.db.Write(ctx, func(tx *sql.Tx) error {
-		if _, _, err := s.get(ctx, tx, name); err != nil {
+		c, _, err := s.get(ctx, tx, name)
+		if err != nil {
 			return err
+		}
+		if c.Version != version {
+			return ErrVersionConflict
+		}
+		if forget != nil {
+			if err := forget(tx); err != nil {
+				return err
+			}
 		}
 		res, err := tx.ExecContext(ctx, `DELETE FROM plugins WHERE name = ? AND version = ?`, name, version)
 		if err != nil {
@@ -697,11 +719,9 @@ func (s *Store) Delete(ctx context.Context, name string, version int64) error {
 	}
 	// A module that cannot be removed would be found again at the next scan, after a restart: say so.
 	rmErr := errors.Join(removeFile(s.modulePath(name)), removeFile(s.modulePath(name)+pluginsign.SignatureSuffix))
-	s.scanMu.Lock()
 	delete(s.seen, name+".wasm")
-	s.scanMu.Unlock()
 	if rmErr != nil {
-		return fmt.Errorf("plugin: the plugin is deleted but its file was not removed: %w", rmErr)
+		return fmt.Errorf("%w: %w", ErrModuleKept, rmErr)
 	}
 	return nil
 }
@@ -772,6 +792,11 @@ func (s *Store) Scan(ctx context.Context) (ScanResult, error) {
 		}
 		s.seen[file] = st
 		sig := s.readSignature(name)
+		if reservedName(name) && !pluginsign.Verify(wasm, sig) {
+			res.Refused = append(res.Refused, Refused{File: file, Code: "plugin_reserved_name",
+				Reason: "this name is kept for the metrics of Epiak's own agent; only a module signed by the project may take it"})
+			continue
+		}
 		cfg, gerr := s.Get(ctx, name)
 		switch {
 		case errors.Is(gerr, ErrNotFound):

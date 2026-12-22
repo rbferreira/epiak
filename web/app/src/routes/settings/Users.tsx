@@ -10,7 +10,8 @@ import { ChoiceRow } from "../../forms/ChoiceRow";
 import { Confirm } from "../../forms/Confirm";
 import { Select, TextField } from "../../forms/fields";
 import { useUnsaved } from "../../forms/useUnsaved";
-import { placeError } from "../../forms/useForm";
+import { Conflict } from "../../forms/Conflict";
+import { placeError, useForm } from "../../forms/useForm";
 import { Mark } from "../../components/Mark";
 import { Sessions } from "../../components/Sessions";
 import { SettingsFrame } from "../../components/SettingsFrame";
@@ -48,7 +49,7 @@ export default function Users() {
       area="users"
       wide
       actions={
-        <button type="button" className={f.primary} disabled={adding} onClick={() => setAdding(true)}>
+        <button type="button" className={adding ? f.secondary : f.primary} disabled={adding} onClick={() => setAdding(true)}>
           {t("users.add")}
         </button>
       }
@@ -233,41 +234,50 @@ function requiresNote(policy: Policy | undefined, u: User, t: (k: string) => str
 function EditUser({ user: u, onClose }: { user: User; onClose: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [draft, setDraft] = useState({ role: u.role, disabled: u.disabled });
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const dirty = draft.role !== u.role || draft.disabled !== u.disabled;
+  const toDraft = (x: User) => ({ role: x.role, disabled: x.disabled, version: x.version });
+  const form = useForm(
+    toDraft(u),
+    async () => {
+      const fresh = (await get<User[]>("/users")).find((x) => x.id === u.id);
+      if (!fresh) throw new Error("gone");
+      return toDraft(fresh);
+    },
+    t("common.network_error"),
+  );
+  const { draft, errors, formError, saving, dirty } = form;
   const leave = useUnsaved(dirty);
   const save = async (ev: FormEvent) => {
     ev.preventDefault();
     const body: Record<string, unknown> = {};
-    if (draft.role !== u.role) body.role = draft.role;
-    if (draft.disabled !== u.disabled) body.disabled = draft.disabled;
-    setSaving(true);
-    try {
-      await patch(`/users/${u.id}`, body, { ifMatch: u.version });
+    if (draft.role !== form.base.role) body.role = draft.role;
+    if (draft.disabled !== form.base.disabled) body.disabled = draft.disabled;
+    const ok = await form.submit(async (d) => {
+      await patch(`/users/${u.id}`, body, { ifMatch: d.version });
       await qc.invalidateQueries({ queryKey: ["users"] });
-      onClose();
-    } catch (e) {
-      const p = placeError(e, t("common.network_error"));
-      setErrors(p.fields);
-      setFormError(p.conflict ? t("form.conflict_title") : p.form);
-    } finally {
-      setSaving(false);
-    }
+      return d;
+    });
+    if (ok) onClose();
   };
   return (
     <form className={`${f.form} ${f.box}`} onSubmit={save} aria-label={t("users.edit", { name: u.username })}>
+      {form.conflict && (
+        <Conflict
+          mine={draft}
+          theirs={form.conflict}
+          label={(k) => (k === "role" ? t("users.role") : t("users.can_sign_in"))}
+          onReload={form.takeTheirs}
+          onOverwrite={form.keepMine}
+        />
+      )}
       <Select
         label={t("users.role")}
         hint={t("users.role_hint")}
         value={draft.role}
-        onChange={(v) => setDraft({ ...draft, role: v as User["role"] })}
+        onChange={(v) => form.set("role", v as User["role"])}
         error={errors.role}
         options={roles.map((r) => ({ value: r, label: t("role." + r) }))}
       />
-      <ChoiceRow label={t("users.can_sign_in")} hint={t("users.can_sign_in_hint")} checked={!draft.disabled} onChange={(v) => setDraft({ ...draft, disabled: !v })} />
+      <ChoiceRow label={t("users.can_sign_in")} hint={t("users.can_sign_in_hint")} checked={!draft.disabled} onChange={(v) => form.set("disabled", !v)} />
       {errors.disabled && (
         <p className={f.error} role="alert">
           {errors.disabled}
@@ -298,6 +308,7 @@ function AddUser({ onDone }: { onDone: () => void }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const leave = useUnsaved(u.username !== "" || u.password !== "");
   const save = async (ev: FormEvent) => {
     ev.preventDefault();
     setSaving(true);
@@ -333,6 +344,7 @@ function AddUser({ onDone }: { onDone: () => void }) {
           {t("common.cancel")}
         </button>
       </div>
+      {leave}
     </form>
   );
 }

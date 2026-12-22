@@ -29,10 +29,10 @@ describe("totals", () => {
 });
 
 describe("providerBody", () => {
-  it("sends the key only when typed or removed, and never for Ollama", () => {
+  it("sends the key only when typed or removed, and an empty one for Ollama", () => {
     expect(providerBody({ kind: "openai", base_url: " https://x/v1 ", model: "m" })).toEqual({ kind: "openai", base_url: "https://x/v1", model: "m" });
     expect(providerBody({ kind: "openai", base_url: "https://x", model: "m", key: "" }).key).toBe("");
-    expect(providerBody({ kind: "ollama", base_url: "http://h", model: "m", key: "k" }).key).toBeUndefined();
+    expect(providerBody({ kind: "ollama", base_url: "http://h", model: "m", key: "k" }).key).toBe("");
   });
 });
 

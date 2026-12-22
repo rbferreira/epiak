@@ -3,7 +3,7 @@
 
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
-import { useMe } from "../api/session";
+import { can, useMe } from "../api/session";
 import { Segmented } from "../components/Segmented";
 import s from "./Charts.module.css";
 
@@ -17,7 +17,7 @@ const paths: Record<Tab, string> = { mine: "/charts", panels: "/charts/panels", 
 // few (spec 028).
 export default function Charts() {
   const { t } = useTranslation();
-  const admin = useMe().data?.role === "admin";
+  const admin = can(useMe().data, "admin");
   const nav = useNavigate();
   const path = useLocation().pathname;
   const tab: Tab = path.startsWith("/charts/panels") ? "panels" : path.startsWith("/charts/status-pages") ? "status" : "mine";

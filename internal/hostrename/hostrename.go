@@ -129,9 +129,12 @@ func (s *Store) rename(ctx context.Context, from, to string, version int64, rena
 	return res, err
 }
 
-// objectKeys are the keys of the host's own objects that carry its name; check keys carry the
+// objectKeys are the keys of the host's own objects that carry its name: the host, its agent, its
+// container engine and (as a prefix, "container:<host>/<name>") its containers. Check keys carry the
 // check's id and stay.
-func objectKeys(name string) []string { return []string{"host:" + name, "agent:" + name} }
+func objectKeys(name string) []string {
+	return []string{"host:" + name, "agent:" + name, "docker:" + name, "container:" + name}
+}
 
 // keyMatch is the SQL for "col is key, or key with a suffix such as /blips".
 func keyMatch(col string, keys []string) (string, []any) {
@@ -170,7 +173,7 @@ func (s *Store) survey(ctx context.Context, q querier, h inventory.Host, checkID
 	}
 	c.Dependents, c.Checks = len(deps), len(checkIDs)
 	all := append(objectKeys(name), checkKeys(checkIDs)...)
-	match, args := keyMatch("object", all)
+	match, args := keyMatch("object", append([]string{"host:" + name}, checkKeys(checkIDs)...)) // a window is on a host or a check
 	if c.Windows, err = count(ctx, q, `SELECT COUNT(*) FROM maintenance WHERE `+match, args...); err != nil {
 		return c, nil, err
 	}
@@ -184,7 +187,7 @@ func (s *Store) survey(ctx context.Context, q querier, h inventory.Host, checkID
 	if c.OpenIncidents, err = count(ctx, q, `SELECT COUNT(*) FROM incidents WHERE state != 'resolved' AND (`+match+`)`, args...); err != nil {
 		return c, nil, err
 	}
-	if c.Knowledge, err = count(ctx, q, `SELECT COUNT(DISTINCT entry_id) FROM knowledge_subjects WHERE subject IN (?, ?)`, objectKeys(name)[0], objectKeys(name)[1]); err != nil {
+	if c.Knowledge, err = count(ctx, q, `SELECT COUNT(DISTINCT entry_id) FROM knowledge_subjects WHERE subject IN (?, ?)`, "host:"+name, "agent:"+name); err != nil {
 		return c, nil, err
 	}
 	if c.PinnedCharts, err = count(ctx, q, `SELECT COUNT(*) FROM pinned_charts WHERE kind = 'host' AND host = ?`, name); err != nil {
@@ -280,6 +283,14 @@ func move(ctx context.Context, tx *sql.Tx, from, to string, checkIDs []int64) er
 				return err
 			}
 		}
+		// The engine's and the containers' names are coded: "@docker|host", "@container|host|name".
+		if err := exec(`UPDATE `+t.table+` SET `+t.nameCol+` = '@docker|' || ? WHERE `+t.nameCol+` = '@docker|' || ?`, to, from); err != nil {
+			return err
+		}
+		if err := exec(`UPDATE `+t.table+` SET `+t.nameCol+` = '@container|' || ? || substr(`+t.nameCol+`, ?) WHERE substr(`+t.nameCol+`, 1, ?) = '@container|' || ? || '|'`,
+			to, len("@container|"+from)+1, len("@container|"+from)+1, from); err != nil {
+			return err
+		}
 		for i, k := range hostKeys {
 			nk := objectKeys(to)[i]
 			if err := exec(`UPDATE `+t.table+` SET `+t.keyCol+` = ? || substr(`+t.keyCol+`, ?) WHERE `+t.keyCol+` = ? OR substr(`+t.keyCol+`, 1, ?) = ?`,
@@ -314,6 +325,22 @@ func move(ctx context.Context, tx *sql.Tx, from, to string, checkIDs []int64) er
 		}
 	}
 	if err := exec(`UPDATE conversations SET subject_host = ? WHERE subject_host = ?`, to, from); err != nil {
+		return err
+	}
+	// A public status page lists the host by name, the report's exclude list too, and the notebook has
+	// its notes about the host.
+	if err := exec(`UPDATE status_page_entries SET ref = ? WHERE kind = 'host' AND ref = ?`, to, from); err != nil {
+		return err
+	}
+	if err := exec(`UPDATE health_report_settings SET version = version + 1,
+		exclude_hosts = (SELECT json_group_array(CASE WHEN value = ? THEN ? ELSE value END) FROM (SELECT value FROM json_each(exclude_hosts) ORDER BY key))
+		WHERE id = 1 AND EXISTS (SELECT 1 FROM json_each(exclude_hosts) WHERE value = ?)`, from, to, from); err != nil {
+		return err
+	}
+	if err := exec(`UPDATE agent_notes SET subject = ? WHERE subject = ?`, "host:"+to, "host:"+from); err != nil {
+		return err
+	}
+	if err := exec(`UPDATE OR IGNORE agent_note_sources SET ref = ? WHERE kind = 'host' AND ref = ?`, to, from); err != nil {
 		return err
 	}
 	return vantage(ctx, tx, from, to)

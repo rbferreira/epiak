@@ -1,12 +1,13 @@
 // Copyright The Epiak Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { get } from "../../api/client";
+import { LoadFailed } from "../../components/LoadFailed";
 import { Mark } from "../../components/Mark";
 import { formatTime, useTimeZone } from "../../components/Time";
 import { Select, TextField } from "../../forms/fields";
@@ -14,7 +15,7 @@ import { SettingsFrame } from "../../components/SettingsFrame";
 import f from "../Form.module.css";
 import { GroupHead, useView, ViewCounters } from "./ListParts";
 import c from "./Lists.module.css";
-import { useDebounced } from "./Templates";
+import { useDebounced } from "../../components/useDebounced";
 import {
   actorWords,
   auditQuery,
@@ -58,7 +59,7 @@ export default function Audit() {
   const actions = matchingActions(q, words);
   const v = view ?? "people";
   const path = auditQuery(v, q, actions, days, limit, now);
-  const list = useQuery({ queryKey: ["audit", path], queryFn: () => get<Entry[]>(path) });
+  const list = useQuery({ queryKey: ["audit", path], queryFn: () => get<Entry[]>(path), placeholderData: keepPreviousData });
   const counts = useQuery({ queryKey: ["audit", "counts", countsQuery(q, actions, days, now)], queryFn: () => get<Counts>(countsQuery(q, actions, days, now)) });
   const rows = list.data ?? [];
   const n = counts.data;
@@ -96,6 +97,7 @@ export default function Audit() {
         </div>
       </div>
 
+      <LoadFailed query={list} />
       {list.isSuccess && rows.length === 0 ? (
         <p className={c.empty}>{q ? t("audit.no_match") : t("audit.empty_" + v)}</p>
       ) : (

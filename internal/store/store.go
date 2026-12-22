@@ -156,6 +156,12 @@ func Open(cfg Config) (*Store, error) {
 		_ = s.arch.Close()
 		return nil, fmt.Errorf("store: open %s: %w", cfg.RawDir, err)
 	}
+	// The library refuses any sample older than its newest one minus the out-of-order window: after
+	// the clock stepped back that far, nothing new is stored until the clock catches up (#682).
+	if ahead := time.UnixMilli(s.raw.Head().MaxTime()).Sub(s.clock.Now()); ahead > outOfOrderWindow {
+		cfg.Log.Error("the newest stored sample is ahead of this machine's clock: new samples are refused until the clock reaches it",
+			"ahead", ahead.Round(time.Second))
+	}
 	if cfg.Registerer != nil {
 		// Epiak's own view of its rollups (spec 091), next to the library's metrics.
 		cfg.Registerer.MustRegister(

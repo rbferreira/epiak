@@ -40,7 +40,7 @@ describe("tuningLine", () => {
       object: "web · http",
       current: "60",
       proposed: "120",
-      incidents: 5,
+      count: 5,
       flapping: 1,
       avoided: 2,
     });

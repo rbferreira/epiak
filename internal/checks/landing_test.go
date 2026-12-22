@@ -139,30 +139,37 @@ func TestLandingsOnlyWhatConnected(t *testing.T) {
 }
 
 func TestLandingForgottenWithItsCheck(t *testing.T) {
-	c1, c2 := check(1, "web1", false), check(2, "web1", false)
-	e := newLandEnv(c1, c2)
+	c1, c2, c3 := check(1, "web1", false), check(2, "web1", false), check(3, "web1", false)
+	e := newLandEnv(c1, c2, c3)
 	for range 3 {
 		e.run(1, true, "192.0.2.20")
 		e.run(2, true, "192.0.2.20")
+		e.run(3, true, "192.0.2.20")
 	}
-	if len(e.s.Landings()) != 2 || e.changed != 2 {
+	if len(e.s.Landings()) != 3 || e.changed != 3 {
 		t.Fatalf("%v, told %d times", e.s.Landings(), e.changed)
 	}
-	// Check 1 is removed, check 2 is changed: both are forgotten, and the engine is told once.
+	// Check 1 is removed and check 3 tests another address now: both are forgotten, and the engine is
+	// told once. Check 2 is changed otherwise: it keeps where it lands, which its loop restarting does
+	// not change (#649).
 	c2.IntervalS = 60
-	e.s.source = &fakeSource{list: []inventory.Resolved{c2}}
+	c3.Params.Address = "192.0.2.30"
+	e.s.source = &fakeSource{list: []inventory.Resolved{c2, c3}}
 	for _, l := range e.s.loops {
 		l.key = "stale" // so that Reload stops what it finds
 		l.cancel = func() {}
 		close(l.done)
 	}
 	e.s.base = context.Background()
+	e.s.SetProber(func(inventory.Check, string, func() time.Time) (probe.Prober, error) {
+		return proberFunc(func() probe.Result { return probe.Result{Up: true} }), nil
+	})
 	before := e.changed
 	if err := e.s.Reload(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(e.s.Stop)
-	if got := e.s.Landings(); !maps.Equal(got, map[int64]string{}) {
+	if got := e.s.Landings(); !maps.Equal(got, map[int64]string{2: "192.0.2.20"}) {
 		t.Errorf("after the reload: %v", got)
 	}
 	if e.changed != before+1 {

@@ -7,6 +7,7 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -145,5 +146,23 @@ func TestEpiaksOwnPortIsNoDependency(t *testing.T) {
 	s.Observe("web-01", []agentproto.Connection{conn("192.0.2.20", 5432, 1)})
 	if got := targets(t, s, "web-01"); len(got) != 2 || got[1].Target != "db-01" || !slices.Equal(got[1].Ports, []int{5432}) {
 		t.Errorf("another port of Epiak's host: %+v", got)
+	}
+}
+
+// A host that talks to many peers fills its slots; once those are older than the memory a new peer
+// is taken, whether or not anyone read its suggestions meanwhile.
+func TestAFullHostLearnsAgainWhenItsOldPairsExpire(t *testing.T) {
+	s, clk := newService(t)
+	for i := 0; i < maxPerHost; i += 100 { // a report carries a few hundred at most
+		var report []agentproto.Connection
+		for j := i; j < i+100; j++ {
+			report = append(report, conn("198.51.100."+strconv.Itoa(j%250), 1000+j, 1))
+		}
+		s.Observe("web-01", report)
+	}
+	clk.Advance(Memory + time.Hour)
+	s.Observe("web-01", []agentproto.Connection{conn("192.0.2.20", 5432, 3)})
+	if got := targets(t, s, "web-01"); len(got) != 1 || got[0].Target != "db-01" {
+		t.Fatalf("suggestions: %+v", got)
 	}
 }

@@ -190,3 +190,21 @@ func TestUsableAddress(t *testing.T) {
 		}
 	}
 }
+
+// A host Proxmox VE made and a Coolify server adopted is read by both: when the guest leaves the
+// cluster the host stays, for Coolify still reads it.
+func TestProxmoxKeepsAHostCoolifyReads(t *testing.T) {
+	s := newStore(t)
+	addCluster(t, s, "lab")
+	addInstance(t, s, "lab")
+	syncLab(t, s, pve1, web)
+	if ch := syncCool(t, s, CoolifyMember{ID: "server/w", Name: "Web", Address: "192.0.2.101", Alive: true}); !slices.Equal(ch.Adopted, []string{"web"}) {
+		t.Fatalf("coolify did not adopt the guest's host: %+v", ch)
+	}
+	if ch := syncLab(t, s, pve1); len(ch.Removed) != 0 {
+		t.Fatalf("proxmox removed %v while coolify reads it", ch.Removed)
+	}
+	if h := host(t, s, "web"); h.Proxmox != nil || h.Coolify == nil {
+		t.Fatalf("web: proxmox %+v coolify %+v", h.Proxmox, h.Coolify)
+	}
+}

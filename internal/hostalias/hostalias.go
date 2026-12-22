@@ -119,3 +119,19 @@ func (m *Map) Canonical(name string) string {
 	}
 	return name
 }
+
+// Groups returns the names of every renamed host, each host once, its current name first.
+func (m *Map) Groups() [][]string {
+	if m == nil {
+		return nil
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var out [][]string
+	for name, names := range m.group {
+		if name == names[0] {
+			out = append(out, names)
+		}
+	}
+	return out
+}

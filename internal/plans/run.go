@@ -185,10 +185,12 @@ func (s *Service) take(ctx context.Context, p Person, id int64, state, where str
 
 // allowed says whether p's role allows every call of an action or a pair.
 func (s *Service) allowed(p Person, action string) error {
+	var err error
 	if pr, ok := pairs[action]; ok {
-		return s.allowedPair(p, action, pr)
+		err = s.allowedPair(p, action, pr)
+	} else {
+		_, err = s.action(p, action)
 	}
-	_, err := s.action(p, action)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrForbidden, err)
 	}
@@ -212,9 +214,6 @@ func (s *Service) start(ctx context.Context, id int64, p Person, secrets map[str
 		s.run(context.WithoutCancel(ctx), id, p, secrets, stop)
 	}()
 }
-
-// wait waits for the runs started so far.
-func (s *Service) wait() { s.wg.Wait() }
 
 // Wait waits for the runs in the background to end: at shutdown, once the server takes no more.
 func (s *Service) Wait() { s.wg.Wait() }
@@ -303,9 +302,15 @@ func (s *Service) mark(ctx context.Context, id int64, it *Item, state string, de
 		kept = string(answer)
 	}
 	err = s.db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE plan_items SET state = ?, detail = ?, answer = ?, at = ? WHERE plan_id = ? AND n = ?`,
+		res, err := tx.ExecContext(ctx, `UPDATE plan_items SET state = ?, detail = ?, answer = ?, at = ? WHERE plan_id = ? AND n = ?`,
 			state, d, kept, at, id, it.N)
-		return err
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 { // the plan is gone: its run ends here, nothing is left to record
+			return ErrNotFound
+		}
+		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("plans: item: %w", err)
@@ -402,8 +407,34 @@ func complete(a actions.Action, body, obj map[string]any) {
 				continue
 			}
 		}
+		if !fits(f.Type, now) { // the object shows the field in a shape the route does not take back
+			names, ok := namesOf(now)
+			if !ok || f.Type != "[]string" {
+				continue
+			}
+			now = names
+		}
 		body[f.Name] = now
 	}
+}
+
+// namesOf reads a list of objects as the names they carry: an access shows its hosts as objects
+// and takes them back as names.
+func namesOf(v any) ([]any, bool) {
+	xs, ok := v.([]any)
+	if !ok {
+		return nil, false
+	}
+	names := make([]any, 0, len(xs))
+	for _, x := range xs {
+		o, _ := x.(map[string]any)
+		name, ok := o["name"].(string)
+		if !ok {
+			return nil, false
+		}
+		names = append(names, name)
+	}
+	return names, true
 }
 
 // unchanged reads an item's object again, and returns it: with a state when it is gone or moved

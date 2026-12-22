@@ -7,6 +7,7 @@
 // and one range query over the whole host, so the view costs three requests however many metrics
 // there are (ADR-0010).
 import i18next from "i18next";
+import { serverNow } from "../api/clock";
 
 // How far back a metric must have been seen to be listed, and the sparkline's span and step.
 export const seenWithinS = 86400;
@@ -157,7 +158,7 @@ async function prom<T>(path: string, params: URLSearchParams, signal?: AbortSign
 
 // fetchCatalog lists the series the host has had in the last day.
 export async function fetchCatalog(host: string, signal?: AbortSignal): Promise<Labels[]> {
-  const end = Math.floor(Date.now() / 1000);
+  const end = Math.floor(serverNow() / 1000);
   const params = new URLSearchParams({ start: String(end - seenWithinS), end: String(end), limit: String(seriesLimit) });
   params.append("match[]", `{${hostMatcher(host)}}`);
   return prom<Labels[]>("/series", params, signal);
@@ -171,7 +172,7 @@ export async function fetchNow(host: string, signal?: AbortSignal): Promise<Samp
 
 // fetchSparks is the last hour of every series of the host, one value per step.
 export async function fetchSparks(host: string, signal?: AbortSignal): Promise<Sample[]> {
-  const end = Math.floor(Date.now() / 1000);
+  const end = Math.floor(serverNow() / 1000);
   const start = end - sparkSpanS;
   const data = await prom<{ result: { metric: Labels; values: [number, string][] }[] }>(
     "/query_range",
@@ -188,12 +189,4 @@ export async function fetchSparks(host: string, signal?: AbortSignal): Promise<S
     }
     return { labels: r.metric, points };
   });
-}
-
-// seriesKey identifies a series by its labels, to match the instant and range answers.
-export function seriesKey(labels: Labels): string {
-  return Object.keys(labels)
-    .sort()
-    .map((k) => `${k}=${labels[k]}`)
-    .join(",");
 }

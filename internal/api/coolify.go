@@ -41,6 +41,9 @@ type coolifyView struct {
 }
 
 func (a *API) coolifyView(r *http.Request, c coolify.InstanceConfig) coolifyView {
+	// Validate has refused a user or password in the address since the reader was written, so
+	// this finds nothing in a database this version made; it is kept for a row put in by hand,
+	// which must never be shown (legacyurl_test pins it).
 	var has bool
 	c.URL, has = secrets.RedactURL(c.URL)
 	v := coolifyView{InstanceConfig: c, URLHasCredentials: has}

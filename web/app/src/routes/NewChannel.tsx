@@ -3,7 +3,8 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
+import { useGoBack } from "../components/useGoBack";
 import { SettingsFrame } from "../components/SettingsFrame";
 import { ApiError, post } from "../api/client";
 import { CopyText } from "../components/CopyText";
@@ -25,13 +26,8 @@ type Kind = (typeof kinds)[number];
 
 export default function NewChannel() {
   const { t, i18n } = useTranslation();
-  const navigate = useNavigate();
   const ids = { name: useId(), chat: useId(), token: useId(), lang: useId(), url: useId() };
-  const cancel = () => {
-    const st = window.history.state as { idx?: number } | null;
-    if (typeof st?.idx === "number" && st.idx > 0) navigate(-1);
-    else navigate("/settings/channels");
-  };
+  const cancel = useGoBack("/settings/channels");
   const [kind, setKind] = useState<Kind>("telegram");
   const [more, setMore] = useState<MoreFields>(emptyMore);
   const [busy, setBusy] = useState(false);

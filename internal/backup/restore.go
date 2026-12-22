@@ -57,8 +57,8 @@ func Discard(dataDir string) error { return os.RemoveAll(filepath.Join(dataDir, 
 
 // ApplyPending swaps a staged restore in, at startup, before the database and the storage are
 // opened. Current files move to <data>/pre-restore-<time>; history is carried over when the
-// backup has none; metrics stay as they are when the backup has none. It reports whether a
-// restore was applied.
+// backup has none, and the list of backups always; metrics stay as they are when the backup has
+// none. It reports whether a restore was applied.
 func ApplyPending(ctx context.Context, dataDir string, now time.Time, log *slog.Logger) (bool, error) {
 	dir := filepath.Join(dataDir, stagingDir)
 	raw, err := os.ReadFile(filepath.Join(dir, readyMarker))
@@ -76,7 +76,7 @@ func ApplyPending(ctx context.Context, dataDir string, now time.Time, log *slog.
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return false, fmt.Errorf("backup: restore: %w", err)
 	}
-	// A start that stops halfway (a power cut, a history copy that failed) is finished by the next
+	// A start that stops halfway (a power cut, a stop during the history copy) is finished by the next
 	// one: the folder the current files go to is chosen once, and a part already swapped is left as
 	// it is, so the restored files are never put aside in their turn (#363).
 	aside, err := asideDir(dataDir, dir, now)
@@ -102,11 +102,29 @@ func ApplyPending(ctx context.Context, dataDir string, now time.Time, log *slog.
 			return false, err
 		}
 	}
-	if !m.Has(PartHistory) {
-		if _, err := os.Stat(filepath.Join(aside, "epiak.db")); err == nil {
-			if err := db.CopyHistory(ctx, filepath.Join(dataDir, "epiak.db"), filepath.Join(aside, "epiak.db")); err != nil {
+	// The backups listed are this machine's, with or without history: the restored copy holds its
+	// own job as running, and none made since (#672).
+	current, restored := filepath.Join(aside, "epiak.db"), filepath.Join(dataDir, "epiak.db")
+	// A copy that fails does not stop every start from then on: Epiak starts with the restored
+	// configuration, and what was not carried stays in the previous files (#675). A stop is not a
+	// failure: the next start copies again.
+	carry := func(what string, copyFn func(context.Context, string, string) error) error {
+		err := copyFn(ctx, restored, current)
+		if err == nil || ctx.Err() != nil {
+			return err
+		}
+		log.Error("restore: the "+what+" could not be carried over; Epiak starts without it, and the previous database is kept",
+			"previous_files", filepath.Base(aside), "err", err)
+		return nil
+	}
+	if _, err := os.Stat(current); err == nil {
+		if !m.Has(PartHistory) {
+			if err := carry("history", db.CopyHistory); err != nil {
 				return false, err
 			}
+		}
+		if err := carry("list of backups", db.KeepMachine); err != nil {
+			return false, err
 		}
 	}
 	if err := os.RemoveAll(dir); err != nil {

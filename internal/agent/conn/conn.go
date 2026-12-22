@@ -69,8 +69,9 @@ type Client struct {
 	cfg  Config
 	base string // scheme://host:port
 	id   atomic.Pointer[identity]
-	http *http.Client
-	tr   *http.Transport
+	// tr carries every request. A renewal puts a new one in its place: a connection keeps the
+	// certificate of its handshake for as long as it lives, and the heartbeats keep one busy.
+	tr atomic.Pointer[http.Transport]
 
 	renewMu sync.Mutex
 	cancel  atomic.Pointer[context.CancelFunc] // ends the current stream
@@ -106,8 +107,19 @@ func Open(cfg Config) (*Client, error) {
 	}
 	c := &Client{cfg: cfg, base: "https://" + u.Host}
 	c.id.Store(id)
-	c.tr = &http.Transport{
+	c.tr.Store(c.transport(id))
+	return c, nil
+}
+
+// transport is a new transport that trusts id's CA and presents the current certificate.
+func (c *Client) transport(id *identity) *http.Transport {
+	return &http.Transport{
 		ForceAttemptHTTP2: true,
+		// The server writes nothing on an idle stream, so a path that drops packets without a reset
+		// (a firewall that lost the flow's state, a black-holed route) would be noticed only when
+		// TCP gives up its retries, some 15 minutes on. A connection silent for 30 s is pinged, and
+		// closed when no answer comes within 15 s; the heartbeats' answers keep a healthy one busy.
+		HTTP2: &http.HTTP2Config{SendPingTimeout: 30 * time.Second, PingTimeout: 15 * time.Second},
 		TLSClientConfig: &tls.Config{
 			MinVersion: tls.VersionTLS12,
 			ServerName: agentproto.ServerName, // the agent CA's server certificate (research R4)
@@ -120,8 +132,11 @@ func Open(cfg Config) (*Client, error) {
 		IdleConnTimeout:     90 * time.Second,
 		TLSHandshakeTimeout: 15 * time.Second,
 	}
-	c.http = &http.Client{Transport: c.tr}
-	return c, nil
+}
+
+// do sends req through the current transport.
+func (c *Client) do(req *http.Request) (*http.Response, error) {
+	return (&http.Client{Transport: c.tr.Load()}).Do(req)
 }
 
 // Host is the host name in the agent's certificate.
@@ -155,7 +170,7 @@ func (c *Client) Run(ctx context.Context, h Handler) {
 		backoff = min(backoff*2, c.cfg.MaxBackoff)
 	}
 	wg.Wait()
-	c.tr.CloseIdleConnections()
+	c.tr.Load().CloseIdleConnections()
 }
 
 // jitter spreads reconnections of many agents after a server restart: 50% to 100% of d.
@@ -164,14 +179,14 @@ func jitter(d time.Duration) time.Duration {
 }
 
 // errVersionRefused ends the stream when the server does not accept this agent's version.
-var errVersionRefused = errors.New("the server does not accept this agent's version; update the agent")
+var errVersionRefused = errors.New("the server does not accept this agent's version")
 
 func (c *Client) stream(ctx context.Context, h Handler) error {
 	req, err := c.request(ctx, "GET", agentproto.PathStream, nil)
 	if err != nil {
 		return err
 	}
-	resp, err := c.http.Do(req)
+	resp, err := c.do(req)
 	if err != nil {
 		return err
 	}
@@ -189,7 +204,11 @@ func (c *Client) stream(ctx context.Context, h Handler) error {
 		return fmt.Errorf("stream: no hello: %s", sc.Bytes())
 	}
 	if !hello.Accepted {
-		return fmt.Errorf("%w (server %s, agent %s)", errVersionRefused, hello.ServerVersion, c.cfg.Version)
+		advice := "update the agent"
+		if !agentproto.Older(c.cfg.Version, hello.ServerVersion) {
+			advice = "the agent is newer than the server: update the server, or install the agent it offers"
+		}
+		return fmt.Errorf("%w (server %s, agent %s); %s", errVersionRefused, hello.ServerVersion, c.cfg.Version, advice)
 	}
 	c.cfg.Log.Info("connected", "server_version", hello.ServerVersion, "host", c.Host())
 	c.servicesDue.Store(true)
@@ -254,7 +273,7 @@ func (c *Client) post(ctx context.Context, path, contentType string, body []byte
 	for i := 0; i+1 < len(extra); i += 2 {
 		req.Header.Set(extra[i], extra[i+1])
 	}
-	resp, err := c.http.Do(req)
+	resp, err := c.do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -367,7 +386,7 @@ func (c *Client) Download(ctx context.Context, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	resp, err := c.http.Do(req)
+	resp, err := c.do(req)
 	if err != nil {
 		return err
 	}
@@ -443,11 +462,14 @@ func (c *Client) renew(ctx context.Context) error {
 		return err
 	}
 	c.id.Store(id)
-	// The old certificate is no longer accepted: the stream and the connection made with it go,
-	// and the next ones use the new certificate.
+	// The server accepts the old certificate until the new one is first used, and a connection
+	// made with it would keep it until it expires: the stream ends, and the next requests go
+	// through a new transport, which handshakes with the new certificate. The old one's
+	// connections take no new request and close once idle.
+	old := c.tr.Swap(c.transport(id))
 	if cancel := c.cancel.Load(); cancel != nil {
 		(*cancel)()
 	}
-	c.tr.CloseIdleConnections()
+	old.CloseIdleConnections()
 	return nil
 }

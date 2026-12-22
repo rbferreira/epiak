@@ -9,7 +9,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +18,8 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/rbferreira/epiak/internal/agent/runner"
 )
 
 // Debounce is the least time between two counts of pending updates.
@@ -34,42 +35,16 @@ const (
 // that cannot be started is an error.
 type Exec func(ctx context.Context, name string, args ...string) (out []byte, exit int, err error)
 
-// binDirs are the only places a package manager is looked for, never the agent's own PATH: the
-// agent runs as root, and a PATH set by whoever started it must not choose what root executes.
-var binDirs = []string{"/usr/sbin", "/usr/bin", "/sbin", "/bin"}
-
-// resolveBinary is the path of name in the first of dirs that has it, as long as the program is
-// owned by owner (root) and writable by nobody else. A program that is there but is not safe to
-// run as root is refused, not skipped for one further on.
-func resolveBinary(dirs []string, name string, owner uint32) (string, error) {
-	if name == "" || strings.Contains(name, "/") {
-		return "", fmt.Errorf("system: %q is not a program name", name)
-	}
-	for _, d := range dirs {
-		p := filepath.Join(d, name)
-		fi, err := os.Stat(p)
-		if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm()&0o111 == 0 {
-			continue
-		}
-		st, ok := fi.Sys().(*syscall.Stat_t)
-		if !ok || st.Uid != owner || fi.Mode().Perm()&0o022 != 0 {
-			return "", fmt.Errorf("system: %s is not owned by root or can be written by others", p)
-		}
-		return p, nil
-	}
-	return "", fmt.Errorf("system: %s: %w", name, exec.ErrNotFound)
-}
-
 // runReal runs the program with no shell, a fixed environment and the lowest priority.
 func runReal(ctx context.Context, name string, args ...string) ([]byte, int, error) {
-	return runIn(ctx, binDirs, 0, execTimeout, name, args...)
+	return runIn(ctx, runner.BinDirs, 0, execTimeout, name, args...)
 }
 
 // runIn is runReal with the directories, the owner they must have and the timeout given. A
 // timeout kills the program's whole process group, so what it started goes with it, and the
 // command is always waited for.
 func runIn(ctx context.Context, dirs []string, owner uint32, timeout time.Duration, name string, args ...string) ([]byte, int, error) {
-	path, err := resolveBinary(dirs, name, owner)
+	path, err := runner.ResolveBinary(dirs, name, owner)
 	if err != nil {
 		return nil, -1, err
 	}
@@ -161,7 +136,7 @@ func (s *Signals) haveCmd(name string) bool {
 	if s.o.Exec != nil {
 		return true // a test's runner answers for every program it was given
 	}
-	_, err := resolveBinary(binDirs, name, 0)
+	_, err := runner.ResolveBinary(runner.BinDirs, name, 0)
 	return err == nil
 }
 

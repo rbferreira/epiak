@@ -4,6 +4,7 @@
 package offsite
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"log/slog"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func automatic(name string) bool {
@@ -88,6 +90,33 @@ func TestCopyWithoutATargetDoesNothing(t *testing.T) {
 	}
 }
 
+// TestCopyTimeoutEndsAStalledSFTP: a server that stops reading in the middle of a copy is given up
+// at the copy's timeout, and the failure recorded, rather than holding the backups for ever (#674).
+func TestCopyTimeoutEndsAStalledSFTP(t *testing.T) {
+	fx := newFixture(t)
+	s := newSSHServer(t)
+	s.stall = true
+	cfg := s.config(AuthPassword)
+	if _, err := fx.store.Put(bg, Input{Kind: KindSFTP, Secret: ptr("pw"), SFTP: &cfg}, 0, "a"); err != nil {
+		t.Fatal(err)
+	}
+	c := &Copier{Store: fx.store, Log: slog.New(slog.DiscardHandler), Timeout: 200 * time.Millisecond}
+	file := writeBackup(t, fx.dir, "epiak-automatic-20261114T120000Z.epiak-backup", "stuck")
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		c.Copy(bg, file, automatic, 7)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the copy to a stalled server did not end at its timeout")
+	}
+	if st, _ := fx.store.LastStatus(bg); st == nil || st.OK || st.Error == "" {
+		t.Errorf("status = %+v", st)
+	}
+}
+
 func TestCopyWithSFTPAndAChangedHostKey(t *testing.T) {
 	fx := newFixture(t)
 	s := newSSHServer(t)
@@ -120,5 +149,24 @@ func TestCopyWithSFTPAndAChangedHostKey(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(s.root, "backups", "prod", "epiak-automatic-20261115T120000Z.epiak-backup")); err == nil {
 		t.Error("a file was sent to a server whose key was not the saved one")
+	}
+}
+
+// TestCopyStoppedIsRecorded: a copy that Epiak's stop interrupts is recorded as not done, so the
+// screen does not keep showing the previous copy's success (#684).
+func TestCopyStoppedIsRecorded(t *testing.T) {
+	fx := newFixture(t)
+	f := newFakeS3(t)
+	if _, err := fx.store.Put(bg, s3Input(f, ptr(testSecret)), 0, "a"); err != nil {
+		t.Fatal(err)
+	}
+	c := &Copier{Store: fx.store, Log: slog.New(slog.DiscardHandler)}
+	c.Copy(bg, writeBackup(t, fx.dir, "epiak-automatic-20261113T120000Z.epiak-backup", "first"), automatic, 3)
+	stopped, stop := context.WithCancel(bg)
+	stop()
+	c.Copy(stopped, writeBackup(t, fx.dir, "epiak-automatic-20261114T120000Z.epiak-backup", "second"), automatic, 3)
+	st, err := fx.store.LastStatus(bg)
+	if err != nil || st == nil || st.OK || st.File != "epiak-automatic-20261114T120000Z.epiak-backup" || st.Error == "" {
+		t.Errorf("status after a stopped copy = %+v %v", st, err)
 	}
 }

@@ -37,7 +37,7 @@ func (s *Service) Build(ctx context.Context, p Person, conversationID int64, a A
 		if err := s.allowedPair(p, a.Action, pr); err != nil {
 			return Plan{}, err
 		}
-		pl.Risk = pr.risk
+		pl.Risk = pairRisk(a.Action)
 		if pl.Items, err = pr.build(ctx, s, p, a); err != nil {
 			return Plan{}, err
 		}

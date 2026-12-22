@@ -4,6 +4,7 @@
 package insights
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -41,15 +42,11 @@ type tally struct {
 // was removed or stopped sending data did not recover (FR-013).
 func recovered(r row) bool { return r.resolved != nil && r.resolution == "recovered" }
 
-// refired says whether the object of a recovered incident opened another one within 24 hours.
+// refired says whether the object of a recovered incident opened another one within 24 hours; same
+// is sorted by opening, so the first one opened after the recovery is the one to look at.
 func refired(same []row, r row) bool {
-	limit := r.resolved.Add(refireWindow)
-	for _, o := range same {
-		if o.opened.After(*r.resolved) && !o.opened.After(limit) {
-			return true
-		}
-	}
-	return false
+	i := sort.Search(len(same), func(i int) bool { return same[i].opened.After(*r.resolved) })
+	return i < len(same) && !same[i].opened.After(r.resolved.Add(refireWindow))
 }
 
 // gaps returns the time between consecutive openings of one object inside p; same is sorted by

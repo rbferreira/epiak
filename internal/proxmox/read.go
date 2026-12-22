@@ -103,7 +103,7 @@ func (c *Client) Read(ctx context.Context, at time.Time) (*Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.Slow = c.readSlow(ctx, s, at)
+	s.Slow = c.readSlow(ctx, s, at, nil)
 	return s, nil
 }
 
@@ -155,26 +155,47 @@ func (c *Client) readFast(ctx context.Context, at time.Time) (*Snapshot, error) 
 
 // readSlow reads, for the guests of s, whether they start at boot and their addresses, and the
 // last backup of each guest. A request that fails is noted and the rest goes on: a guest whose
-// agent does not answer must not hide the others' addresses.
-func (c *Client) readSlow(ctx context.Context, s *Snapshot, at time.Time) *Slow {
+// agent does not answer must not hide the others' addresses. What a request could not read keeps
+// the value of prev, the last slow read, and a node that is not online is not asked about.
+func (c *Client) readSlow(ctx context.Context, s *Snapshot, at time.Time, prev *Slow) *Slow {
 	out := &Slow{At: at, OnBoot: map[string]bool{}, Addresses: map[string]string{},
 		LastBackup: map[int]time.Time{}, Errors: map[string]string{}}
 	fail := func(what string, err error) { out.Errors[what] = err.Error() }
+	online := map[string]bool{}
+	for _, n := range s.Nodes {
+		online[n.Node] = n.Status == "online"
+	}
+	if prev == nil {
+		prev = &Slow{}
+	}
 	for _, g := range s.Guests {
 		var cfg map[string]any
 		path := fmt.Sprintf("/nodes/%s/%s/%d/config", g.Node, g.Type, g.VMID)
-		if err := c.get(ctx, path, &cfg); err != nil {
-			fail(path, err)
+		var err error
+		if online[g.Node] {
+			err = c.get(ctx, path, &cfg)
+		}
+		if !online[g.Node] || err != nil {
+			if err != nil {
+				fail(path, err)
+			}
+			if v, ok := prev.OnBoot[g.ID]; ok {
+				out.OnBoot[g.ID] = v
+			}
+			if a, ok := prev.Addresses[g.ID]; ok {
+				out.Addresses[g.ID] = a
+			}
 			continue
 		}
 		out.OnBoot[g.ID] = truthy(cfg["onboot"])
-		addr := ""
+		addr, failed := "", false
 		if g.Status == "running" {
 			if g.Type == "lxc" {
 				var ifs []iface
 				path = fmt.Sprintf("/nodes/%s/lxc/%d/interfaces", g.Node, g.VMID)
 				if err := c.get(ctx, path, &ifs); err != nil {
 					fail(path, err)
+					failed = true
 				}
 				addr = pickAddress(ifs)
 			} else if agentEnabled(cfg["agent"]) {
@@ -184,6 +205,7 @@ func (c *Client) readSlow(ctx context.Context, s *Snapshot, at time.Time) *Slow 
 				path = fmt.Sprintf("/nodes/%s/qemu/%d/agent/network-get-interfaces", g.Node, g.VMID)
 				if err := c.get(ctx, path, &r); err != nil {
 					fail(path, err)
+					failed = true
 				}
 				addr = pickAddress(r.Result)
 			}
@@ -191,13 +213,17 @@ func (c *Client) readSlow(ctx context.Context, s *Snapshot, at time.Time) *Slow 
 		if addr == "" && g.Type == "lxc" {
 			addr = staticAddress(cfg) // a stopped container still has the address it is configured with
 		}
+		if addr == "" && failed {
+			addr = prev.Addresses[g.ID] // the request failed: not knowing is not "has none"
+		}
 		if addr != "" {
 			out.Addresses[g.ID] = addr
 		}
 	}
 	seen := map[string]bool{}
+	listed := true
 	for _, st := range s.Storages {
-		if !slices.Contains(strings.Split(st.Content, ","), "backup") || st.Status != "available" {
+		if !slices.Contains(strings.Split(st.Content, ","), "backup") || st.Status != "available" || !online[st.Node] {
 			continue
 		}
 		key := st.ID
@@ -215,11 +241,19 @@ func (c *Client) readSlow(ctx context.Context, s *Snapshot, at time.Time) *Slow 
 		path := fmt.Sprintf("/nodes/%s/storage/%s/content?content=backup", st.Node, st.Storage)
 		if err := c.get(ctx, path, &files); err != nil {
 			fail(path, err)
+			listed = false
 			continue
 		}
 		for _, f := range files {
 			if t := time.Unix(f.CTime, 0); f.VMID > 0 && t.After(out.LastBackup[f.VMID]) {
 				out.LastBackup[f.VMID] = t
+			}
+		}
+	}
+	if !listed { // a listing is missing: the last backups it held stay until it answers
+		for id, t := range prev.LastBackup {
+			if t.After(out.LastBackup[id]) {
+				out.LastBackup[id] = t
 			}
 		}
 	}
@@ -229,6 +263,7 @@ func (c *Client) readSlow(ctx context.Context, s *Snapshot, at time.Time) *Slow 
 	}
 	if err := c.get(ctx, "/cluster/backup-info/not-backed-up", &nb); err != nil {
 		fail("/cluster/backup-info/not-backed-up", err)
+		out.NotBackedUp = prev.NotBackedUp
 	} else {
 		out.NotBackedUp = map[string]bool{}
 		for _, g := range nb {

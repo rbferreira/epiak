@@ -12,7 +12,7 @@
 @media (pointer: coarse) {
   .open { min-height: var(--control-h); min-width: var(--control-h); }
 }
-.overlay { position: fixed; inset: 0; background: rgb(0 0 0 / 0.45); }
+.overlay { position: fixed; inset: 0; background: var(--scrim); }
 .dialog {
   position: fixed;
   left: 50%;

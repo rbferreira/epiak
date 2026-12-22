@@ -1,8 +1,8 @@
 // Copyright The Epiak Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { get, post, setCsrf } from "./client";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { ApiError, get, post, setCsrf } from "./client";
 
 export type Role = "admin" | "operator" | "viewer";
 
@@ -42,8 +42,18 @@ export interface SecondFactorRequired {
 
 export const meKey = ["me"] as const;
 
+// forgetSession drops what the person who is leaving saw, so the next one to sign in on this tab
+// never sees it: the CSRF token and every cached answer but the caller's own.
+export function forgetSession(qc: QueryClient): void {
+  setCsrf("");
+  qc.removeQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] });
+}
+
 // useMe is the caller, or null without a session. It also restores the CSRF token after a reload.
+// Only a 401 says the session is over: any other failure (the server restarting, no network) is
+// an error that keeps the caller known before it, so a blip does not send anyone to the login.
 export function useMe(enabled = true) {
+  const qc = useQueryClient();
   return useQuery({
     queryKey: meKey,
     queryFn: async () => {
@@ -51,7 +61,9 @@ export function useMe(enabled = true) {
         const me = await get<Me>("/me", { quiet401: true });
         setCsrf(me.csrf_token);
         return me;
-      } catch {
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 401)) throw e;
+        forgetSession(qc);
         return null;
       }
     },
@@ -95,11 +107,12 @@ export function useLogout() {
   return async () => {
     try {
       await post("/auth/logout");
-    } finally {
-      setCsrf("");
-      qc.clear();
-      qc.setQueryData(meKey, null);
+    } catch (e) {
+      // A 401 says there was no session left to end. Anything else: it is still open, so stay.
+      if (!(e instanceof ApiError && e.status === 401)) throw e;
     }
+    forgetSession(qc);
+    qc.setQueryData(meKey, null);
   };
 }
 

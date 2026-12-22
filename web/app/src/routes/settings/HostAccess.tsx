@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useAgent } from "../../api/agent";
-import { del, get, post, put } from "../../api/client";
+import { ApiError, del, get, post, put } from "../../api/client";
 import { Empty } from "../../components/Empty";
 import { Mark } from "../../components/Mark";
 import { SettingsFrame } from "../../components/SettingsFrame";
@@ -20,7 +20,7 @@ import x from "../../forms/Forms.module.css";
 import f from "../Form.module.css";
 import NotFound from "../NotFound";
 import m from "./HostAccess.module.css";
-import { accessBody, draftOf, emptyDraft, hostState, modes, pasteLine, toggle, type Access, type Draft, type TestResult } from "./hostAccessModel";
+import { accessBody, draftOf, emptyDraft, hostState, modes, pasteLine, toggle, validPort, type Access, type Draft, type TestResult } from "./hostAccessModel";
 
 interface Settings {
   enabled: boolean;
@@ -257,6 +257,8 @@ function AccessForm({ access, onDone }: { access: Access | null; onDone: () => v
   const save = async (ev: FormEvent) => {
     ev.preventDefault();
     const ok = await form.submit(async (draft) => {
+      // A port that is not one is said, not replaced by 22.
+      if (!validPort(draft.port)) throw new ApiError(400, "invalid_port", t("hostai.port_bad"), { field: "port" });
       const saved = access ? await put<Access>(`/ai/host-accesses/${access.id}`, accessBody(draft), { ifMatch: draft.version }) : await post<Access>("/ai/host-accesses", accessBody(draft));
       return toEdit(saved);
     });

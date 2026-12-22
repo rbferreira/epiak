@@ -6,12 +6,14 @@ package plugin
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -128,6 +130,32 @@ func TestSeriesOfAHyphenatedPlugin(t *testing.T) {
 	}
 }
 
+// A module that is not signed by the project cannot take a name whose metrics are the agent's.
+func TestReservedNameIsRefused(t *testing.T) {
+	ctx := context.Background()
+	s, _ := auditStore(t)
+	for _, name := range []string{"node", "epiak"} {
+		_, err := s.Install(ctx, behave(t), nil, name, SourceUpload)
+		var fe *FieldError
+		if !errors.As(err, &fe) || fe.Code != "plugin_reserved_name" {
+			t.Errorf("install as %q: %v", name, err)
+		}
+	}
+	if err := os.MkdirAll(s.dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.dir, "node.wasm"), behave(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.Scan(ctx)
+	if err != nil || len(res.Installed) != 0 || len(res.Refused) != 1 || res.Refused[0].Code != "plugin_reserved_name" {
+		t.Fatalf("scan: %+v %v", res, err)
+	}
+	if _, err := s.Install(ctx, behave(t), nil, "node-red", SourceUpload); err != nil {
+		t.Errorf("node-red writes node_red_*: %v", err)
+	}
+}
+
 func TestStopIsSticky(t *testing.T) {
 	ctx := context.Background()
 	s, clk := auditStore(t)
@@ -210,6 +238,36 @@ func TestFailedInventorySyncIsReportedAsFailing(t *testing.T) {
 	}
 }
 
+// An active plugin whose file was replaced is not run, and the source says so: it must not just
+// fall silent at the next reload (the scan that deactivates it comes with the Plugins screen).
+func TestActivePluginWhoseModuleChangedIsReportedFailing(t *testing.T) {
+	ctx := context.Background()
+	s, clk := auditStore(t)
+	if _, err := s.Install(ctx, behave(t), nil, "behave", SourceUpload); err != nil {
+		t.Fatal(err)
+	}
+	activateAudit(t, s, "behave")
+	f, err := os.OpenFile(s.modulePath("behave"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write([]byte{0}); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	var got []string
+	m := NewManager(s, clk, quiet(), Hooks{Report: func(key string, failing bool, reason string, _ time.Time) {
+		got = append(got, key+" "+strconv.FormatBool(failing)+" "+reason)
+	}})
+	if err := m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Stop)
+	if len(got) != 1 || got[0] != "plugin:behave true @plugin_module_changed" {
+		t.Errorf("reports %q", got)
+	}
+}
+
 func TestDeleteReturnsTheFileRemovalError(t *testing.T) {
 	ctx := context.Background()
 	s, _ := auditStore(t)
@@ -225,8 +283,79 @@ func TestDeleteReturnsTheFileRemovalError(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(p, "x"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Delete(ctx, "behave", c.Version); err == nil {
+	if err := s.Delete(ctx, "behave", c.Version, nil); err == nil {
 		t.Error("Delete said nothing though the module stayed, to come back at the next scan")
+	}
+}
+
+// Deleting a plugin forgets its hosts and removes its row as one change: a stale version, or a forget
+// that fails, leaves both as they were.
+func TestDeleteForgetsInTheSameTransaction(t *testing.T) {
+	ctx := context.Background()
+	s, _ := auditStore(t)
+	c, err := s.Install(ctx, behave(t), nil, "behave", SourceUpload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	forget := func(*sql.Tx) error { called = true; return nil }
+	if err := s.Delete(ctx, "behave", c.Version+1, forget); !errors.Is(err, ErrVersionConflict) || called {
+		t.Fatalf("stale version: %v, forget called %v", err, called)
+	}
+	boom := errors.New("boom")
+	if err := s.Delete(ctx, "behave", c.Version, func(*sql.Tx) error { return boom }); !errors.Is(err, boom) {
+		t.Fatalf("failing forget: %v", err)
+	}
+	if _, err := s.Get(ctx, "behave"); err != nil {
+		t.Fatalf("the plugin must stay when the hosts could not be forgotten: %v", err)
+	}
+	if err := s.Delete(ctx, "behave", c.Version, forget); err != nil || !called {
+		t.Fatalf("delete: %v, forget called %v", err, called)
+	}
+	if _, err := s.Get(ctx, "behave"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("after delete: %v", err)
+	}
+}
+
+// A scan running while a plugin is deleted must not store it again: no row may be left without its
+// module (a stress test of the order Delete and Scan take their locks in).
+func TestScanAndDeleteLeaveNoRowWithoutItsModule(t *testing.T) {
+	ctx := context.Background()
+	s, _ := auditStore(t)
+	wasm := behave(t)
+	for i := 0; i < 60; i++ {
+		if err := os.MkdirAll(s.dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(s.dir, "behave.wasm"), wasm, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Scan(ctx); err != nil {
+			t.Fatal(err)
+		}
+		c, err := s.Get(ctx, "behave")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.scanMu.Lock()
+		delete(s.seen, "behave.wasm") // as if the file had changed: the scan looks again
+		s.scanMu.Unlock()
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); _, _ = s.Scan(ctx) }()
+		go func() { defer wg.Done(); _ = s.Delete(ctx, "behave", c.Version, nil) }()
+		wg.Wait()
+		_, gerr := s.Get(ctx, "behave")
+		_, ferr := os.Stat(s.modulePath("behave"))
+		if (gerr == nil) != (ferr == nil) {
+			t.Fatalf("round %d: row %v, module %v", i, gerr, ferr)
+		}
+		if gerr == nil { // the delete lost the race to a changed version: start clean
+			c, _ = s.Get(ctx, "behave")
+			if err := s.Delete(ctx, "behave", c.Version, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
 

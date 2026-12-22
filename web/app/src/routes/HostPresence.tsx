@@ -7,6 +7,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { serverNow } from "../api/clock";
 import { refetchEvery, useLive } from "../api/live";
 import { Chart } from "../charts/Chart";
 import { hostPlotHeight } from "../charts/host";
@@ -22,7 +23,7 @@ export function HostPresence({ host, periodS }: { host: string; periodS: number 
   const strip = useQuery({
     queryKey: ["host", host, "presence"],
     queryFn: ({ signal }) => {
-      const { start, end } = stripWindow(Date.now() / 1000);
+      const { start, end } = stripWindow(serverNow() / 1000);
       return queryRange(stripQuery(host), start, end, presenceStep, signal);
     },
     refetchInterval: every,

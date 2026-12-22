@@ -12,12 +12,18 @@ type Content struct {
 	From time.Time `json:"from"`
 	To   time.Time `json:"to"`
 	TZ   string    `json:"tz"`
+	// BuiltAt is when the page was made: the open incidents are as old as they were then, which for a
+	// report of a past period is later than its end.
+	BuiltAt time.Time `json:"built_at"`
 	// Report is the report's own sections; nil for a check-up on its own.
 	Report *Body `json:"report,omitempty"`
 	// Checkup is the "about to become a problem" section; nil when the report leaves it out.
 	Checkup *Checkup `json:"checkup,omitempty"`
 	// Excluded says the report left hosts or labels out, so the page can say so.
 	Excluded bool `json:"excluded,omitempty"`
+	// Failed says the figures could not be gathered: the page is only a note of it, so a period
+	// never goes by without a trace.
+	Failed bool `json:"failed,omitempty"`
 }
 
 // Body is the health report of a period.
@@ -37,6 +43,8 @@ type Body struct {
 	// AwayS is how long Epiak itself was away in the period (spec 111): not measured, for every
 	// host, so the availability is never said over it alone.
 	AwayS float64 `json:"away_s,omitempty"`
+	// OpenTotal is how many are open now when Open holds fewer: it keeps the most serious ones.
+	OpenTotal int `json:"open_total,omitempty"`
 }
 
 // awayShown is the time away a report says (spec 111, as the availability screen).
@@ -142,4 +150,14 @@ type Forgotten struct {
 type OldAgent struct {
 	Host    string `json:"host"`
 	Version string `json:"version"`
+}
+
+// openAge is how long an incident has been open on the page: from its opening to when the page was
+// built, or to the end of the period for a page that does not say (made before BuiltAt existed).
+func (c Content) openAge(since time.Time) time.Duration {
+	at := c.To
+	if c.BuiltAt.After(at) {
+		at = c.BuiltAt
+	}
+	return at.Sub(since)
 }

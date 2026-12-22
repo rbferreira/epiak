@@ -148,7 +148,7 @@ func kindOf(s Settings, day time.Time, past []notebook.Recorded, loc *time.Locat
 // none did. One that failed wrote nothing, so what it was given is studied again.
 func Since(past []notebook.Recorded) time.Time {
 	for _, r := range past {
-		if r.State != notebook.Missed && r.State != notebook.Failed && r.State != "running" && !r.EndedAt.IsZero() {
+		if r.State != notebook.Missed && r.State != notebook.Failed && !r.EndedAt.IsZero() {
 			return r.EndedAt
 		}
 	}

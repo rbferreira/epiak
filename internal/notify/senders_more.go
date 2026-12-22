@@ -20,11 +20,13 @@ import (
 	"net/http"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/rbferreira/epiak/internal/incident"
@@ -146,6 +148,9 @@ func httpFailure(kind string, resp *http.Response) error {
 			return &retryLater{err: f, after: time.Duration(secs * float64(time.Second))}
 		}
 	}
+	if refusesTheMessage(resp.StatusCode) {
+		return &permanent{f}
+	}
 	return f
 }
 
@@ -238,11 +243,28 @@ func (s *Service) sendNtfy(ctx context.Context, ch Resolved, d *Delivery) error 
 
 // slackEscape escapes the three characters Slack reads as markup, and keeps a name's own emphasis
 // characters (a Coolify resource may be called "blog_*[prod]") from turning into bold or italic: a
-// word joiner after each one breaks Slack's pattern and shows nothing. Links are left as they are.
+// word joiner after each one breaks Slack's pattern and shows nothing. One between two letters or
+// digits ("db_primary_1") is not emphasis in Slack and is left alone. Links are left as they are.
 func slackEscape(s string) string {
 	s = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
-	return outsideLinks(s, strings.NewReplacer("*", "*\u2060", "_", "_\u2060", "~", "~\u2060", "`", "`\u2060").Replace)
+	return outsideLinks(s, func(w string) string {
+		rs := []rune(w)
+		var b strings.Builder
+		for i, r := range rs {
+			b.WriteRune(r)
+			if !strings.ContainsRune("*_~`", r) {
+				continue
+			}
+			inside := i > 0 && i+1 < len(rs) && isWordRune(rs[i-1]) && isWordRune(rs[i+1])
+			if !inside {
+				b.WriteRune('\u2060')
+			}
+		}
+		return b.String()
+	})
 }
+
+func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
 // discordEscape keeps names and reasons from being read as Discord markdown (bold, a masked link,
 // a spoiler, a heading): each markdown character outside a link gets a backslash, which Discord hides.
@@ -546,15 +568,17 @@ func (s *Service) sendEmail(ctx context.Context, ch Resolved, d *Delivery) error
 	if err != nil {
 		return err
 	}
-	if err := s.smtpSend(ctx, ch, raw); err != nil {
-		return err
+	sendErr := s.smtpSend(ctx, ch, raw)
+	var part *someRefused
+	if sendErr != nil && !errors.As(sendErr, &part) {
+		return sendErr
 	}
 	if root {
 		if err := s.remember(ctx, c.snap.ID, ch.ID, 1); err != nil {
 			s.Log.Error("notify: remembering a sent message", "channel", ch.Name, "incident", c.snap.ID, "err", err)
 		}
 	}
-	return nil
+	return sendErr
 }
 
 // loginAuth is SMTP AUTH LOGIN, which some servers offer instead of PLAIN. Like PlainAuth, it
@@ -605,7 +629,8 @@ func (s *Service) smtpSend(ctx context.Context, ch Resolved, raw []byte) error {
 		return smtpFailure(err)
 	}
 	// Whatever happens, the connection ends with the call or with its context.
-	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	dialed := conn // the AfterFunc runs on another goroutine: it must not read conn, which the TLS handshake replaces
+	stop := context.AfterFunc(ctx, func() { _ = dialed.Close() })
 	defer stop()
 	defer func() { _ = conn.Close() }()
 	if dl, ok := ctx.Deadline(); ok {
@@ -647,21 +672,49 @@ func (s *Service) smtpSend(ctx context.Context, ch Resolved, raw []byte) error {
 	if err := cl.Mail(ch.From); err != nil {
 		return smtpFailure(err)
 	}
+	// A refused address does not keep the mail from the others: the server's answer is kept, and only
+	// when nobody is accepted does the send fail.
+	var refused []string
 	for _, rcpt := range ch.To {
 		if err := cl.Rcpt(rcpt); err != nil {
-			return smtpFailure(err)
+			var refusal *textproto.Error
+			if !errors.As(err, &refusal) {
+				return smtpFailure(err)
+			}
+			refused = append(refused, rcpt+": "+err.Error())
 		}
+	}
+	if len(refused) == len(ch.To) {
+		return smtpFailure(errors.New(strings.Join(refused, "; ")))
+	}
+	// From DATA on, a 5xx is the server refusing this message (too large, rejected as spam).
+	dataFailure := func(err error) error {
+		f := smtpFailure(err)
+		var refusal *textproto.Error
+		if errors.As(err, &refusal) && refusal.Code >= 500 {
+			return &permanent{f}
+		}
+		return f
 	}
 	w, err := cl.Data()
 	if err != nil {
-		return smtpFailure(err)
+		return dataFailure(err)
 	}
 	if _, err := w.Write(raw); err != nil {
-		return smtpFailure(err)
+		return dataFailure(err)
 	}
 	if err := w.Close(); err != nil {
-		return smtpFailure(err)
+		return dataFailure(err)
 	}
 	_ = cl.Quit()
+	if len(refused) > 0 {
+		return &someRefused{smtpFailure(errors.New(strings.Join(refused, "; ")))}
+	}
 	return nil
 }
+
+// someRefused is what smtpSend returns when the mail left but the server refused some recipients:
+// the delivery is sent, and the refusals stay in its last error.
+type someRefused struct{ error }
+
+func (r *someRefused) Unwrap() error { return r.error }

@@ -145,6 +145,7 @@ func (a *API) undoPlan(w http.ResponseWriter, r *http.Request, p auth.Principal)
 	if err := a.Plans.Undo(r.Context(), planPerson(p.User), id); err != nil {
 		return err
 	}
+	a.record(r.Context(), r, p, "plan.undone", "plan:"+strconv.FormatInt(id, 10), nil)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

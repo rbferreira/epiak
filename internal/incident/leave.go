@@ -142,8 +142,9 @@ func (v *leaves) spent(host string, at time.Time) time.Duration {
 	return sum
 }
 
-// Returned ends host's window: its agent is connected again. A connection sooner than LeaveSettled
-// after the notice is the old one being replaced, not a return.
+// Returned ends host's window: its agent is connected again, or sent a heartbeat. A connection
+// sooner than LeaveSettled after the notice is the old one being replaced, not a return; the
+// agent's next heartbeat is.
 func (e *Engine) Returned(host string, at time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()

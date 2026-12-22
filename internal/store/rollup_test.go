@@ -333,6 +333,49 @@ func TestReadsOverRollupsAreExact(t *testing.T) {
 	}
 }
 
+// TestCounterIncreaseAcrossBlocks: a counter rebuilt from its increases runs on from one block to
+// the next and meets the raw data, so increase() over a window across midnight is the true growth
+// even when the counter reset earlier in the day (#671). The synthetic counter resets every ~20 h.
+func TestCounterIncreaseAcrossBlocks(t *testing.T) {
+	f := newFixture(t)
+	f.rollAndReopen(t)
+	// increase as PromQL computes it over the samples of (from, to]: a drop is a reset.
+	promIncrease := func(s []Sample, from, to int64) (float64, int64, int64) {
+		got, first, last := 0.0, int64(-1), int64(-1)
+		var prev *Sample
+		for i := range s {
+			if s[i].T <= from || s[i].T > to {
+				continue
+			}
+			if prev != nil {
+				got += counterDelta(prev.V, s[i].V)
+			} else {
+				first = s[i].T
+			}
+			prev, last = &s[i], s[i].T
+		}
+		return got, first, last
+	}
+	for _, c := range []struct {
+		name     string
+		midnight time.Time
+	}{
+		{"two day blocks", f.now.Add(-20 * day)},
+		{"rollups to raw", f.now.Add(-15 * day)},
+	} {
+		samples := selectValues(t, f.s, counterL, "increase", c.midnight.Add(-2*day).UnixMilli(), c.midnight.Add(day).UnixMilli()-1)
+		from, to := c.midnight.Add(-5*time.Minute).UnixMilli(), c.midnight.Add(5*time.Minute).UnixMilli()
+		got, first, last := promIncrease(samples, from, to)
+		want := 0.0
+		for ts := first - first%15_000 + 15_000; ts <= last; ts += 15_000 {
+			want += counterDelta(counterAt(ts-15_000), counterAt(ts))
+		}
+		if first < 0 || got != want {
+			t.Errorf("%s: increase across midnight %v, want %v", c.name, got, want)
+		}
+	}
+}
+
 func TestApproximateFunctionsWarn(t *testing.T) {
 	f := newFixture(t)
 	f.rollAndReopen(t)

@@ -5,6 +5,7 @@ package collect
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"math"
@@ -124,6 +125,28 @@ func TestIngestKeepListAndLimit(t *testing.T) {
 	_ = app.Commit()
 	if res.kept != 2 || !res.limitHit || len(sink.find("node_load1")) != 0 {
 		t.Errorf("keep+limit: %+v", res)
+	}
+}
+
+// refusingApp refuses the samples of one metric, as the storage refuses one out of its window.
+type refusingApp struct {
+	recApp
+	name string
+}
+
+func (a *refusingApp) Append(ref uint64, l labels.Labels, ts int64, v float64) (uint64, error) {
+	if l.Get(model.MetricNameLabel) == a.name {
+		return 0, errors.New("out of bounds")
+	}
+	return a.recApp.Append(ref, l, ts, v)
+}
+
+// A sample the storage refuses is not counted as kept (#707).
+func TestIngestCountsWhatWasStored(t *testing.T) {
+	app := &refusingApp{recApp: recApp{s: &recSink{}}, name: "node_load1"}
+	res, err := ingest(app, []byte(body), "text/plain", 1, labels.FromStrings("job", "x"), nil, 0, map[string]labels.Labels{})
+	if err != nil || res.offered != 5 || res.kept != 3 {
+		t.Errorf("offered %d kept %d (%v), want 5 and 3", res.offered, res.kept, err)
 	}
 }
 

@@ -48,7 +48,7 @@ export function tuningLine(s: Suggestion, lang: string): Line {
     object: s.object.name,
     current: num.format(s.current),
     proposed: num.format(s.proposed),
-    incidents: s.incidents,
+    count: s.incidents, // the sentence is worded by how many incidents there were
     flapping: s.flapping,
     avoided: s.avoided ?? 0,
   };

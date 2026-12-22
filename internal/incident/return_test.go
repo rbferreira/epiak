@@ -4,8 +4,11 @@
 package incident
 
 import (
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/rbferreira/epiak/internal/inventory"
 )
 
 // nodeGuestService is a node, a guest on it and a service of the guest.
@@ -130,4 +133,106 @@ func TestACircleOfDependenciesStillOpens(t *testing.T) {
 	if len(open) != 1 || open[0].ImpactedCount != 1 {
 		t.Fatalf("open: %+v", open)
 	}
+}
+
+// stepIn is step with only the keys of order reported, in that order: those in failing fail.
+func (e *env) stepIn(d time.Duration, order []string, failing ...string) {
+	for elapsed := time.Duration(0); elapsed < d; elapsed += 10 * time.Second {
+		e.clk.Advance(10 * time.Second)
+		for _, k := range order {
+			e.eng.Report(k, slices.Contains(failing, k), "test reason", e.clk.Now())
+		}
+		e.eng.Tick(ctx)
+	}
+}
+
+// #642 (FR-001): a dependent whose own failure was not confirmed yet when what it depends on answers
+// again counts from that moment, with the return time. A guest without an agent reboots in 40 s and
+// its ping never confirms; its service answers a minute after it. Before, the service confirmed with
+// no failing parent and opened, to close 40 s later.
+func TestServiceNotConfirmedWhenItsGuestAnswersGetsTheReturnTime(t *testing.T) {
+	e := restartEnv(t)
+	e.step(40*time.Second, "host:guest2", "check:2")
+	e.step(60*time.Second, "check:2")
+	e.step(5 * time.Minute)
+	e.expect()
+	e.noIncident()
+}
+
+// The same events in other orders, and with a reload or a restart of the server in between.
+func TestServiceNotConfirmedWhenItsGuestAnswersInAnyOrder(t *testing.T) {
+	both := []string{"host:guest2", "check:2"}
+	childFirst := []string{"check:2", "host:guest2"}
+	cases := map[string]func(e *env){
+		"the service reported before its guest": func(e *env) {
+			e.stepIn(40*time.Second, childFirst, both...)
+			e.stepIn(60*time.Second, childFirst, "check:2")
+		},
+		"the service fails first": func(e *env) {
+			e.stepIn(20*time.Second, both, "check:2")
+			e.stepIn(40*time.Second, both, both...)
+			e.stepIn(40*time.Second, both, "check:2")
+		},
+		"the guest fails first": func(e *env) {
+			e.stepIn(20*time.Second, both, "host:guest2")
+			e.stepIn(20*time.Second, both, both...)
+			e.stepIn(60*time.Second, both, "check:2")
+		},
+		"a reload between the guest's return and the service's minute": func(e *env) {
+			e.stepIn(40*time.Second, both, both...)
+			e.stepIn(10*time.Second, both, "check:2")
+			e.reload(e.nodes...)
+			e.stepIn(50*time.Second, both, "check:2")
+		},
+		"the server restarts between the guest's return and the service's minute": func(e *env) {
+			e.stepIn(40*time.Second, both, both...)
+			e.stepIn(10*time.Second, both, "check:2")
+			e.start()
+			e.stepIn(50*time.Second, both, "check:2")
+		},
+		"two levels: the node, then the guest, then the service come back": func(e *env) {
+			all := []string{"host:pve1", "host:guest1", "check:1"}
+			e.stepIn(30*time.Second, all, all...)
+			e.stepIn(60*time.Second, all, "host:guest1", "check:1")
+			e.stepIn(60*time.Second, all, "check:1")
+		},
+	}
+	for name, run := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := restartEnv(t)
+			run(e)
+			e.step(5 * time.Minute)
+			e.expect()
+			e.noIncident()
+		})
+	}
+}
+
+// A service that does not come back opens its return time after its guest answered, not before.
+func TestServiceNotConfirmedThatDoesNotComeBack(t *testing.T) {
+	e := restartEnv(t)
+	e.step(40*time.Second, "host:guest2", "check:2")
+	back := e.clk.Now().Add(10 * time.Second)
+	e.step(ReturnTime-10*time.Second, "check:2")
+	e.expect()
+	e.step(20*time.Second, "check:2")
+	e.expect("opened:guest2/svc2")
+	if open := e.eng.Open(); len(open) != 1 || open[0].OpenedAt.Sub(back) < ReturnTime {
+		t.Errorf("open: %+v, the guest answered at %v", open, back)
+	}
+}
+
+// FR-004: a probe whose path to the network came back, before that path confirmed its failure, has
+// nothing to start; it counts as before.
+func TestProbeNotConfirmedWhenThePathAnswersKeepsItsTime(t *testing.T) {
+	gateway := pathHost("gateway")
+	gateway.ConfirmS = 60
+	nodes := inventory.WithVantage([]inventory.Node{gateway, probeCheck(1, 60)}, []string{"gateway"})
+	e := newEnv(t, nodes...)
+	e.primed("host:gateway", "check:1")
+	rs := every("host:gateway", 0, 20, true)
+	rs = append(rs, every("host:gateway", 20, 300, false)...)
+	rs = append(rs, every("check:1", 0, 300, true)...)
+	e.replay(rs, 100)
+	e.expect("opened:svc01")
 }

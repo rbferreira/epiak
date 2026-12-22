@@ -40,6 +40,19 @@ export default function Container() {
   });
   const k = list.data?.containers.find((x) => x.name === container);
   if (list.isPending || charts.isPending) return <p role="status">{t("common.loading")}</p>;
+  // Only a 404 means there is no such container; any other failure of the list is said as one.
+  if (list.isError && !(list.error instanceof ApiError && list.error.status === 404)) {
+    return (
+      <section>
+        <p className={h.error} role="alert">
+          {t("common.load_failed")}
+        </p>
+        <button type="button" className={h.secondary} onClick={() => void list.refetch()}>
+          {t("common.retry")}
+        </button>
+      </section>
+    );
+  }
   if (!k || (charts.error instanceof ApiError && charts.error.status === 404)) {
     return (
       <section>

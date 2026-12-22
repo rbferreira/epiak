@@ -18,6 +18,7 @@ import { SecretField } from "../../forms/SecretField";
 import { useForm } from "../../forms/useForm";
 import { useUnsaved } from "../../forms/useUnsaved";
 import { SettingsFrame } from "../../components/SettingsFrame";
+import { LoadFailed } from "../../components/LoadFailed";
 import f from "../Form.module.css";
 import h from "../Host.module.css";
 import s from "../../forms/Forms.module.css";
@@ -167,6 +168,7 @@ export default function Plugins() {
         </>
       }
     >
+      <LoadFailed query={list} />
       {rescanError && (
         <p className={f.error} role="alert">
           {rescanError}

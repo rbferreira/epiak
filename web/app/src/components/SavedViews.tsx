@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { del, get, patch, post } from "../api/client";
+import { Confirm } from "../forms/Confirm";
 import {
   filterOf,
   hasFilter,
@@ -33,6 +34,8 @@ export function SavedViews({ filter, onApply }: { filter: ViewFilter; onApply: (
   const [editing, setEditing] = useState<number | null>(null);
   const [editName, setEditName] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<SavedView | null>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
   const reload = () => qc.invalidateQueries({ queryKey: KEY });
 
   const create = useMutation({
@@ -61,10 +64,13 @@ export function SavedViews({ filter, onApply }: { filter: ViewFilter; onApply: (
     mutationFn: (v: SavedView) => del(`/me/views/${v.id}`, { ifMatch: v.version }),
     onSuccess: () => {
       setErr(null);
-      void reload();
+      setRemoving(null);
+      // The row is gone with its button: the focus goes back to where the panel is opened.
+      void reload().then(() => toggle.current?.focus());
     },
     onError: (e) => {
       setErr((e as Error).message);
+      setRemoving(null);
       void reload();
     },
   });
@@ -76,12 +82,14 @@ export function SavedViews({ filter, onApply }: { filter: ViewFilter; onApply: (
   const canSave = hasFilter(filter) && name.trim() !== "" && nameProblem(name, taken) === null && !create.isPending;
   const current = views.find((v) => isCurrent(v, filter));
   const close = (e: KeyboardEvent) => {
-    if (e.key === "Escape") setOpen(false);
+    if (e.key !== "Escape") return;
+    setOpen(false);
+    toggle.current?.focus(); // the panel and the button in it are gone: keep the place in the page
   };
 
   return (
     <div className={s.wrap}>
-      <button type="button" className={s.toggle} aria-expanded={open} aria-controls="saved-views-panel" onClick={() => setOpen(!open)}>
+      <button ref={toggle} type="button" className={s.toggle} aria-expanded={open} aria-controls="saved-views-panel" onClick={() => setOpen(!open)}>
         {current ? current.name : t("views.button")}
       </button>
       {open && (
@@ -97,7 +105,9 @@ export function SavedViews({ filter, onApply }: { filter: ViewFilter; onApply: (
                       className={s.rename}
                       onSubmit={(e) => {
                         e.preventDefault();
-                        if (nameProblem(editName, taken, v.name) === null) rename.mutate(v);
+                        const problem = nameProblem(editName, taken, v.name);
+                        if (problem === null) rename.mutate(v);
+                        else setErr(t(`views.err_${problem}`));
                       }}
                     >
                       <input
@@ -142,9 +152,7 @@ export function SavedViews({ filter, onApply }: { filter: ViewFilter; onApply: (
                         type="button"
                         className={s.small}
                         disabled={remove.isPending}
-                        onClick={() => {
-                          if (window.confirm(t("views.delete_confirm", { name: v.name }))) remove.mutate(v);
-                        }}
+                        onClick={() => setRemoving(v)}
                       >
                         {t("views.delete")}
                       </button>
@@ -188,6 +196,17 @@ export function SavedViews({ filter, onApply }: { filter: ViewFilter; onApply: (
           )}
         </div>
       )}
+      {/* Beside the panel, not in it: an Escape that closes the question must not close the panel. */}
+      <Confirm
+        open={removing !== null}
+        title={t("views.delete_title", { name: removing?.name ?? "" })}
+        consequences={[t("views.delete_effect")]}
+        action={t("views.delete")}
+        danger
+        busy={remove.isPending}
+        onConfirm={() => removing && remove.mutate(removing)}
+        onCancel={() => setRemoving(null)}
+      />
     </div>
   );
 }

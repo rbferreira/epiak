@@ -384,3 +384,25 @@ func TestGuestWindowsEndWithANodeThatNeverReturns(t *testing.T) {
 		t.Errorf("windows: %+v", e.eng.Restarting())
 	}
 }
+
+// #643: a container rebooted in 8 s: its agent's connection comes too soon after the notice to be a
+// return, and its ping never saw the gap. Its next heartbeat ends the window, and the restart is said
+// (FR-017: no window ends in silence).
+func TestAQuickReturnIsSaidAtTheNextHeartbeat(t *testing.T) {
+	e := restartEnv(t)
+	start := e.clk.Now()
+	e.eng.Leaving("guest1", agentproto.LeaveReboot, start)
+	e.eng.Returned("guest1", start.Add(8*time.Second)) // the stream connects again
+	e.eng.Returned("guest1", start.Add(8*time.Second)) // and the first heartbeat, as soon
+	e.step(20 * time.Second)
+	if len(e.eng.Restarting()) != 1 {
+		t.Fatalf("windows: %+v", e.eng.Restarting())
+	}
+	e.eng.Returned("guest1", e.clk.Now()) // the next heartbeat
+	if len(e.eng.Restarting()) != 0 {
+		t.Fatalf("windows after the heartbeat: %+v", e.eng.Restarting())
+	}
+	e.step(time.Minute)
+	e.expect("host_restarted:guest1")
+	e.noIncident()
+}

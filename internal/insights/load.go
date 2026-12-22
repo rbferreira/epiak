@@ -32,17 +32,17 @@ type delivery struct {
 	sent time.Time
 }
 
-// loadRows returns the incidents that matter to [from, to): opened in it, resolved in it, or open
-// now, plus those opened up to 24 hours after it, which decide whether a fix held.
+// loadRows returns the incidents that matter to [from, to): those that were failing at any time in it,
+// or open now, plus those opened up to 24 hours after it, which decide whether a fix held.
 func loadRows(ctx context.Context, d *db.DB, from, to time.Time) ([]row, error) {
-	f, t, after := db.FormatTime(from), db.FormatTime(to), db.FormatTime(to.Add(refireWindow))
+	f, after := db.FormatTime(from), db.FormatTime(to.Add(refireWindow))
 	rows, err := d.Read().QueryContext(ctx, `SELECT id, root, root_name, severity, state, reason, maintenance, notified,
 		acknowledged_at, opened_at, resolved_at, IFNULL(resolution, ''), changes,
 		(SELECT COUNT(*) FROM incident_impacts i WHERE i.incident_id = incidents.id)
 		FROM incidents
 		WHERE IFNULL(resolution, '') != 'merged'
-		AND ((opened_at >= ? AND opened_at < ?) OR (resolved_at >= ? AND resolved_at < ?) OR state != 'resolved')
-		ORDER BY opened_at, id`, f, after, f, t)
+		AND ((opened_at < ? AND (resolved_at IS NULL OR resolved_at >= ?)) OR state != 'resolved')
+		ORDER BY opened_at, id`, after, f)
 	if err != nil {
 		return nil, fmt.Errorf("insights: incidents: %w", err)
 	}

@@ -5,6 +5,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"strconv"
 
 	"github.com/rbferreira/epiak/internal/auth"
+	"github.com/rbferreira/epiak/internal/inventory"
 	"github.com/rbferreira/epiak/internal/plugin"
 	"github.com/rbferreira/epiak/internal/pluginsign"
 	"github.com/rbferreira/epiak/internal/server"
@@ -333,16 +335,27 @@ func (a *API) deletePlugin(w http.ResponseWriter, r *http.Request, p auth.Princi
 	if c.Version != version {
 		return plugin.ErrVersionConflict
 	}
-	ch, err := a.Inventory.SyncPlugin(r.Context(), name, nil)
-	if err != nil {
+	// One change: a plugin that cannot be removed keeps the hosts it created (#388).
+	var ch inventory.PluginChanges
+	err = a.Plugins.Delete(r.Context(), name, version, func(tx *sql.Tx) (err error) {
+		ch, err = a.Inventory.SyncPluginTx(r.Context(), tx, name, nil)
+		return err
+	})
+	if err != nil && !errors.Is(err, plugin.ErrModuleKept) {
 		return err
 	}
-	if err := a.Plugins.Delete(r.Context(), name, version); err != nil {
-		return err
+	keptErr := err // the plugin is gone, so the change is audited and applied; the person still hears of the file
+	keys := make([]string, len(ch.Removed))
+	for i, h := range ch.Removed {
+		keys[i] = "host:" + h
 	}
+	a.Engine.RemovedBy(keys, p.User.Username) // the reload below closes their incidents
 	a.record(r.Context(), r, p, "plugin.remove", "plugin:"+name,
 		map[string]any{"hosts_removed": nonNil(ch.Removed), "hosts_unlinked": nonNil(ch.Unlinked)})
 	a.changed(r.Context())
+	if keptErr != nil {
+		return keptErr
+	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

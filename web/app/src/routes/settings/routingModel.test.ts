@@ -51,6 +51,24 @@ describe("schedules", () => {
     expect(d.schedules[0]?.name).toBe("night");
     expect(d.rules[0]?.on_call).toEqual(["night"]);
   });
+  it("does not move another schedule's rules when a name is typed through theirs", () => {
+    const first = sample.schedules[0] as Routing["schedules"][number];
+    const two: Routing = {
+      rules: [
+        { severities: [], labels: {}, channels: ["tg"], on_call: ["oncall"] },
+        { severities: [], labels: {}, channels: ["tg"], on_call: ["oncall-2"] },
+      ],
+      schedules: [
+        { ...first, name: "oncall" },
+        { ...first, name: "oncall-2" },
+      ],
+    };
+    let d = toDraft(two);
+    for (const typed of ["oncall-", "oncall-2", "oncall-2x"]) d = renameSchedule(d, 0, typed);
+    const body = toBody(d);
+    expect(body.schedules.map((s) => s.name)).toEqual(["oncall-2x", "oncall-2"]);
+    expect(body.rules.map((r) => r.on_call)).toEqual([["oncall-2x"], ["oncall-2"]]);
+  });
   it("removes a schedule from the rules that use it", () => {
     const d = removeSchedule(toDraft(sample), 0);
     expect(d.schedules).toEqual([]);

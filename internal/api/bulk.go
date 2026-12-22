@@ -16,6 +16,7 @@ import (
 
 	"github.com/rbferreira/epiak/internal/auth"
 	"github.com/rbferreira/epiak/internal/collect"
+	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/inventory"
 	"github.com/rbferreira/epiak/internal/server"
 )
@@ -28,7 +29,6 @@ const (
 	skipNotFound      = "not_found"
 	skipBadKey        = "bad_key"
 	skipBuiltinTarget = "builtin_target"
-	skipProxmoxOwned  = "proxmox_owned"
 	skipLocalCheck    = "local_check"
 	skipWithHost      = "with_host"
 	skipUnchanged     = "unchanged"
@@ -82,9 +82,9 @@ type bulkObj struct {
 	host    string // check: its host's name
 	typ     string // check: its type
 	enabled bool
-	hostChk bool // check: it decides its host's state
-	pve     bool // host: read from a Proxmox VE cluster
-	hostOff bool // host: disabled (spec 020)
+	hostChk bool   // check: it decides its host's state
+	owner   string // host: the reader that makes it again if it goes (inventory.Host.Owner)
+	hostOff bool   // host: disabled (spec 020)
 	checks  []bulkCheck
 }
 
@@ -126,15 +126,40 @@ func (a *API) bulk(w http.ResponseWriter, r *http.Request, p auth.Principal) err
 			}
 		}
 	}
+	// The engine takes its own lock and then waits for the write connection, so it is asked before
+	// the transaction takes that connection, never inside it.
+	open := map[string][]incident.Snapshot{}
+	if in.Action == "disable" {
+		for _, key := range in.Objects {
+			if name, ok := strings.CutPrefix(key, "host:"); ok {
+				open[name] = a.Engine.OpenOfHost(name)
+			}
+		}
+	}
+	var named []string // who removes them is told to the engine before the change, as the single removals do
+	if !in.DryRun && in.Action == "remove" {
+		for _, key := range in.Objects {
+			if strings.HasPrefix(key, "host:") || strings.HasPrefix(key, "check:") {
+				named = append(named, key)
+			}
+		}
+		a.Engine.RemovedBy(named, p.User.Username)
+	}
 	var res bulkResult
 	var posts []bulkPost
 	err := a.DB.Write(r.Context(), func(tx *sql.Tx) error {
 		var err error
-		res, posts, err = a.bulkRun(r.Context(), tx, in, !in.DryRun)
+		res, posts, err = a.bulkRun(r.Context(), tx, in, !in.DryRun, open)
 		return err
 	})
 	if err != nil {
+		a.Engine.RemovedBy(named, "")
 		return err
+	}
+	for _, i := range res.Items {
+		if slices.Contains(named, i.Object) && i.Status != "apply" {
+			a.Engine.RemovedBy([]string{i.Object}, "") // skipped: it was not removed by this request
+		}
 	}
 	if !in.DryRun {
 		for _, e := range posts {
@@ -159,7 +184,7 @@ func (a *API) bulk(w http.ResponseWriter, r *http.Request, p auth.Principal) err
 // bulkRun builds the plan inside tx and, when apply is set, carries it out in the same
 // transaction. The plan is the same either way: only the writing is left out of a preview, so the
 // list the person confirms is what the change does (spec 017, FR-004).
-func (a *API) bulkRun(ctx context.Context, tx *sql.Tx, in bulkRequest, apply bool) (bulkResult, []bulkPost, error) {
+func (a *API) bulkRun(ctx context.Context, tx *sql.Tx, in bulkRequest, apply bool, open map[string][]incident.Snapshot) (bulkResult, []bulkPost, error) {
 	res := bulkResult{Action: in.Action, DryRun: !apply, Applied: apply, Items: []bulkItem{}}
 	var objs []*bulkObj
 	seen := map[string]bool{}
@@ -214,7 +239,7 @@ func (a *API) bulkRun(ctx context.Context, tx *sql.Tx, in bulkRequest, apply boo
 	}
 	for _, o := range objs {
 		if o.item.Status == "apply" {
-			if err := a.bulkTakes(ctx, tx, in.Action, o, gone); err != nil {
+			if err := a.bulkTakes(ctx, tx, in.Action, o, gone, open); err != nil {
 				return res, nil, err
 			}
 		}
@@ -260,15 +285,16 @@ func (a *API) bulkResolve(ctx context.Context, tx *sql.Tx, key string) (*bulkObj
 	switch kind {
 	case "host":
 		o.item.Kind, o.item.Name, o.name = "host", rest, rest
-		var pve, off bool
-		err := tx.QueryRowContext(ctx, `SELECT id, proxmox_cluster_id IS NOT NULL, disabled FROM hosts WHERE name = ?`, rest).Scan(&o.id, &pve, &off)
+		var off bool
+		err := tx.QueryRowContext(ctx, `SELECT id, CASE WHEN proxmox_cluster_id IS NOT NULL THEN 'proxmox' WHEN coolify_instance_id IS NOT NULL THEN 'coolify'
+			WHEN plugin_id IS NOT NULL THEN 'plugin' ELSE '' END, disabled FROM hosts WHERE name = ?`, rest).Scan(&o.id, &o.owner, &off)
 		if errors.Is(err, sql.ErrNoRows) {
 			return skip(skipNotFound)
 		}
 		if err != nil {
 			return nil, err
 		}
-		o.pve, o.hostOff = pve, off
+		o.hostOff = off
 		rows, err := tx.QueryContext(ctx, `SELECT c.id, c.name, c.type, c.enabled, h.host_check_id = c.id
 			FROM checks c JOIN hosts h ON h.id = c.host_id WHERE c.host_id = ? ORDER BY c.name`, o.id)
 		if err != nil {
@@ -329,8 +355,8 @@ func (a *API) bulkDecide(action string, o *bulkObj) {
 	want := action == "enable"
 	switch {
 	case o.item.Kind == "host" && action == "remove":
-		if o.pve {
-			skip(skipProxmoxOwned)
+		if o.owner != "" {
+			skip(o.owner + "_owned") // proxmox_owned, coolify_owned, plugin_owned
 		}
 	case o.item.Kind == "host":
 		// Disabling a host is the host's own flag (spec 020), the same as its page sets.
@@ -347,7 +373,7 @@ func (a *API) bulkDecide(action string, o *bulkObj) {
 }
 
 // bulkTakes fills what the action takes with the object.
-func (a *API) bulkTakes(ctx context.Context, tx *sql.Tx, action string, o *bulkObj, gone map[string]bool) error {
+func (a *API) bulkTakes(ctx context.Context, tx *sql.Tx, action string, o *bulkObj, gone map[string]bool, open map[string][]incident.Snapshot) error {
 	t := &o.item.Takes
 	var roots []string // keys whose open incident closes
 	var wkeys []string // keys of maintenance windows and knowledge subjects
@@ -356,7 +382,7 @@ func (a *API) bulkTakes(ctx context.Context, tx *sql.Tx, action string, o *bulkO
 		if action == "disable" {
 			// Every open incident of the host and of what belongs to it closes, thresholds and
 			// its agent's silence included: the engine knows them all.
-			for _, inc := range a.Engine.OpenOfHost(o.name) {
+			for _, inc := range open[o.name] {
 				t.Incidents = append(t.Incidents, bulkIncident{ID: inc.ID, Name: inc.RootName})
 			}
 		}
@@ -379,7 +405,11 @@ func (a *API) bulkTakes(ctx context.Context, tx *sql.Tx, action string, o *bulkO
 				return err
 			}
 			t.Agent = n > 0
-			deps, err := a.bulkDependents(ctx, tx, o.name, gone)
+			refs := []string{o.name}
+			for _, c := range o.checks {
+				refs = append(refs, inventory.CheckDepRef(c.id))
+			}
+			deps, err := a.bulkDependents(ctx, tx, refs, gone)
 			if err != nil {
 				return err
 			}
@@ -394,6 +424,11 @@ func (a *API) bulkTakes(ctx context.Context, tx *sql.Tx, action string, o *bulkO
 		}
 		if action == "remove" {
 			wkeys = append(wkeys, key)
+			deps, err := a.bulkDependents(ctx, tx, []string{inventory.CheckDepRef(o.id)}, gone)
+			if err != nil {
+				return err
+			}
+			t.Dependents = deps
 		}
 	case "target":
 		if action != "enable" {
@@ -436,8 +471,27 @@ func (a *API) bulkTakes(ctx context.Context, tx *sql.Tx, action string, o *bulkO
 	return nil
 }
 
-// bulkDependents names the hosts and checks that depend on a host and are not themselves going.
-func (a *API) bulkDependents(ctx context.Context, tx *sql.Tx, name string, gone map[string]bool) ([]string, error) {
+// bulkDependents names the hosts and checks that depend on any of refs (a host's name, the
+// references to its checks, a check's reference) and are not themselves going. Removing a host
+// or a check drops those references from what lists them, as the stores do.
+func (a *API) bulkDependents(ctx context.Context, tx *sql.Tx, refs []string, gone map[string]bool) ([]string, error) {
+	var out []string
+	for _, name := range refs {
+		more, err := a.bulkDependentsOn(ctx, tx, name, gone)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range more {
+			if !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	return out, nil
+}
+
+// bulkDependentsOn is bulkDependents for one reference.
+func (a *API) bulkDependentsOn(ctx context.Context, tx *sql.Tx, name string, gone map[string]bool) ([]string, error) {
 	var out []string
 	for _, table := range []string{"hosts", "checks"} {
 		q := `SELECT id, name, depends_on, '' FROM hosts WHERE depends_on LIKE ? ORDER BY name`

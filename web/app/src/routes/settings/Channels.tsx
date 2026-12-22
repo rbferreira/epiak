@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { get } from "../../api/client";
 import { Empty } from "../../components/Empty";
+import { LoadFailed } from "../../components/LoadFailed";
 import { formatTime, useTimeZone } from "../../components/Time";
 import { SettingsFrame } from "../../components/SettingsFrame";
 import f from "../Form.module.css";
@@ -51,6 +52,7 @@ export default function Channels() {
         </Link>
       }
     >
+      <LoadFailed query={list} />
       {list.data && list.data.length === 0 ? (
         <Empty>{t("channels.none")}</Empty>
       ) : (

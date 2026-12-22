@@ -480,6 +480,29 @@ func TestRuleCreatesTheHostWithItsPackageAndNamesTheRule(t *testing.T) {
 	}
 }
 
+// A device whose address changed is the host a rule already made, not a second one to make.
+func TestARuleDoesNotMakeASecondHostForADeviceThatMoved(t *testing.T) {
+	fx := newFixture(t)
+	lab := fx.addRange(t, "lab", "192.0.2.0/29")
+	if _, err := fx.store.CreateRule(bg, Rule{Name: "ssh", Ports: []int{22}, Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	fx.net.add("192.0.2.1", fakeHost{ping: true, open: []int{22}, mac: iana})
+	_, _ = fx.mgr.Enqueue(bg, lab.ID)
+	fx.runScan(t)
+	if hosts, _ := fx.inv.ListHosts(bg); len(hosts) != 1 {
+		t.Fatalf("setup: %d hosts", len(hosts))
+	}
+	delete(fx.net.hosts, netip.MustParseAddr("192.0.2.1")) // the lease changes
+	fx.net.add("192.0.2.5", fakeHost{ping: true, open: []int{22}, mac: iana})
+	fx.clk.Advance(time.Hour)
+	_, _ = fx.mgr.Enqueue(bg, lab.ID)
+	fx.runScan(t)
+	if hosts, _ := fx.inv.ListHosts(bg); len(hosts) != 1 {
+		t.Errorf("%d hosts for one device that moved", len(hosts))
+	}
+}
+
 func TestRulesSkipKnownIgnoredAndMissingPackages(t *testing.T) {
 	fx := newFixture(t)
 	lab := fx.addRange(t, "lab", "192.0.2.0/29")

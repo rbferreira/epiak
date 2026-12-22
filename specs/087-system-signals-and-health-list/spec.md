@@ -286,6 +286,8 @@ and when the firewall turned off or changed. See part 2.
   - again for every port of a host when its firewall report changes (a rule may have opened or
     closed one),
   - and once a day.
+  A connect that fails is tried once more three minutes later before the answer is `no`, and while
+  the host itself is failing a failed connect changes nothing.
   An accepted port is never tried, not even when the firewall changes. The answer is written to
   the listeners it speaks for: the port's wildcard binds and a bind on the host's own address; a
   bind on another specific address is `unknown` and not tried. A pass takes at most 8 ports of a

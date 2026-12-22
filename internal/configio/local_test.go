@@ -20,7 +20,7 @@ func TestLocalChecksStayOnTheirHost(t *testing.T) {
 	}
 	err := s.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, _, err := s.Inventory.SyncLocalChecksTx(ctx, tx, "web1", []inventory.LocalCheck{
-			{Name: "mail-queue", Run: "count", File: "/etc/epiak/actions.d/web.yaml", EveryS: 60, TimeoutS: 20}})
+			{Name: "mail-queue", Run: "count", File: "/etc/epiak/actions.d/web.yaml", EveryS: 60, TimeoutS: 20}}, nil)
 		return err
 	})
 	if err != nil {

@@ -216,3 +216,29 @@ func TestPruneKeepsTheNewestIncidentSoIDsAreNotReused(t *testing.T) {
 		t.Errorf("the next incident got id %d, want 3", next)
 	}
 }
+
+// Deliveries that belong to no incident are pruned with the history; a pending one stays.
+func TestPruneDeletesOldDeliveriesWithoutAnIncident(t *testing.T) {
+	d := pruneDB(t)
+	old, recent := db.FormatTime(pruneNow.Add(-40*pruneDay)), db.FormatTime(pruneNow.Add(-pruneDay))
+	if err := d.Write(ctx, func(tx *sql.Tx) error {
+		for _, row := range []struct{ state, at string }{{"sent", old}, {"failed", old}, {"pending", old}, {"sent", recent}} {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO deliveries (channel_id, incident_id, event, payload, state, next_at, created_at)
+				VALUES (1, NULL, 'report', '{}', ?, ?, ?)`, row.state, row.at, row.at); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Prune(ctx, d, pruneNow.Add(-30*pruneDay)); err != nil {
+		t.Fatal(err)
+	}
+	if got := rowCount(t, d, `SELECT COUNT(*) FROM deliveries WHERE incident_id IS NULL AND state = 'pending'`); got != 1 {
+		t.Errorf("the pending delivery: %d", got)
+	}
+	if got := rowCount(t, d, `SELECT COUNT(*) FROM deliveries WHERE incident_id IS NULL`); got != 2 {
+		t.Errorf("%d deliveries are left, want the pending one and the recent one", got)
+	}
+}

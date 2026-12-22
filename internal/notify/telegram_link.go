@@ -171,7 +171,7 @@ func (s *Service) UnlinkTelegram(ctx context.Context, userID int64) error {
 // telegramChannel returns the enabled Telegram channel with the lowest id: the bot the link names.
 func (s *Service) telegramChannel(ctx context.Context) (Resolved, bool, error) {
 	chans, err := s.Store.Enabled(ctx)
-	if err != nil {
+	if err != nil && chans == nil { // channels that cannot be read are skipped
 		return Resolved{}, false, err
 	}
 	var out Resolved

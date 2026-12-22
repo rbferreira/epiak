@@ -30,11 +30,12 @@ type Failure struct {
 	FailingSince *time.Time `json:"failing_since"` // nil when a call has succeeded since
 }
 
-// Usage is the calls in [from, to) per feature, the three features and the Test in that order.
+// Usage is the calls in [from, to) per feature: the features, the host investigations (which the cap
+// counts, though they are not in Features) and the Test, in that order.
 func Usage(ctx context.Context, d *db.DB, from, to time.Time) ([]FeatureUsage, error) {
 	byName := map[string]*FeatureUsage{}
 	out := []FeatureUsage{}
-	for _, f := range append(append([]string{}, Features...), Test) {
+	for _, f := range append(append([]string{}, Features...), HostInvestigation, Test) {
 		out = append(out, FeatureUsage{Feature: f})
 	}
 	for i := range out {
@@ -108,9 +109,15 @@ func LastFailure(ctx context.Context, d *db.DB) (*Failure, error) {
 	return &f, nil
 }
 
-// Prune deletes call records older than retention (they follow the incidents' history).
-func Prune(ctx context.Context, d *db.DB, before time.Time) error {
-	return d.Write(ctx, func(tx *sql.Tx) error {
+// Prune deletes call records older than retention (they follow the incidents' history), but never
+// those of the month the cap is counting: a retention shorter than the month would take its use
+// out of the sum and let the features spend past the cap.
+func (s *Store) Prune(ctx context.Context, before time.Time) error {
+	from, _ := MonthBounds(s.Clock.Now(), s.location())
+	if from.Before(before) {
+		before = from
+	}
+	return s.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `DELETE FROM ai_calls WHERE at < ?`, db.FormatTime(before))
 		return err
 	})

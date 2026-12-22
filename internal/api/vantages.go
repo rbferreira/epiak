@@ -75,19 +75,42 @@ func (a *API) fileReason(r *http.Request, reason string) string {
 
 // vantageWarnings says which agents of c may not reach its target; nil for a check run from the
 // server alone, which never asks the database.
-func (a *API) vantageWarnings(ctx context.Context, c inventory.Check) []inventory.VantageWarning {
+// A list of checks reads the policies and the addresses once and passes them (vi); one check asks
+// for them itself (vi nil).
+func (a *API) vantageWarnings(ctx context.Context, c inventory.Check, vi *vantageInputs) []inventory.VantageWarning {
 	if c.ServerOnly() {
 		return nil
 	}
-	pols, err := a.Inventory.VantagePolicies(ctx)
-	if err != nil {
+	if vi == nil {
+		vi = &vantageInputs{}
+		if c.Host != "" && c.Params.Address == "" {
+			if h, err := a.Inventory.GetHost(ctx, c.Host); err == nil {
+				vi.addr = map[string]string{h.Name: h.Address}
+			}
+		}
+	}
+	if !vi.loaded {
+		vi.loaded = true
+		var err error
+		if vi.pols, err = a.Inventory.VantagePolicies(ctx); err != nil {
+			vi.failed = true
+		}
+	}
+	if vi.failed {
 		return nil
 	}
 	addr := ""
 	if c.Host != "" && c.Params.Address == "" {
-		if h, err := a.Inventory.GetHost(ctx, c.Host); err == nil {
-			addr = h.Address
-		}
+		addr = vi.addr[c.Host]
 	}
-	return inventory.VantageWarnings(c, addr, pols)
+	return inventory.VantageWarnings(c, addr, vi.pols)
+}
+
+// vantageInputs is what vantageWarnings reads for a check: every agent's policy and the address of
+// each host.
+type vantageInputs struct {
+	pols   []inventory.VantagePolicy
+	loaded bool // pols were asked for: a list of server-only checks never asks
+	failed bool
+	addr   map[string]string
 }

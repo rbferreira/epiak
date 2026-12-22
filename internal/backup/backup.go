@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -82,11 +83,29 @@ type Service struct {
 	// waits for an upload (#370). nil: never.
 	Stop <-chan struct{}
 
-	wg sync.WaitGroup // running jobs, so a shutdown can wait for them
+	mu      sync.Mutex
+	running map[int64]chan struct{} // running jobs, each closed when it ends (#677)
 }
 
-// Wait blocks until running jobs end.
-func (s *Service) Wait() { s.wg.Wait() }
+// Wait blocks until the jobs running now end, so a shutdown can wait for them.
+func (s *Service) Wait() {
+	s.mu.Lock()
+	jobs := slices.Collect(maps.Values(s.running))
+	s.mu.Unlock()
+	for _, done := range jobs {
+		<-done
+	}
+}
+
+// WaitFor blocks until job id ends; it returns at once when the job is not running.
+func (s *Service) WaitFor(id int64) {
+	s.mu.Lock()
+	done := s.running[id]
+	s.mu.Unlock()
+	if done != nil {
+		<-done
+	}
+}
 
 // normalizeParts validates parts and puts them in a fixed order.
 func normalizeParts(parts []string) ([]string, error) {
@@ -150,9 +169,20 @@ func (s *Service) Start(ctx context.Context, kind string, parts []string, passwo
 	if err != nil {
 		return Job{}, fmt.Errorf("backup: start: %w", err)
 	}
-	s.wg.Add(1)
+	done := make(chan struct{})
+	s.mu.Lock()
+	if s.running == nil {
+		s.running = map[int64]chan struct{}{}
+	}
+	s.running[id] = done
+	s.mu.Unlock()
 	go func() {
-		defer s.wg.Done()
+		defer func() {
+			s.mu.Lock()
+			delete(s.running, id)
+			s.mu.Unlock()
+			close(done)
+		}()
 		s.run(context.WithoutCancel(ctx), id, kind, ps, password)
 	}()
 	return s.Get(ctx, id)
@@ -161,7 +191,7 @@ func (s *Service) Start(ctx context.Context, kind string, parts []string, passwo
 // run builds the backup file and records the outcome.
 func (s *Service) run(ctx context.Context, id int64, kind string, parts []string, password string) {
 	s.setState(ctx, id, "running", "", "", 0)
-	file, size, err := s.build(ctx, kind, parts, password)
+	file, size, err := s.build(ctx, id, kind, parts, password)
 	if err != nil {
 		s.Log.Error("backup failed", "id", id, "kind", kind, "err", err)
 		s.setState(ctx, id, "failed", err.Error(), "", 0)
@@ -225,7 +255,7 @@ func (s *Service) setState(ctx context.Context, id int64, state, errMsg, file st
 // build stages the parts in a temporary directory, packs and encrypts them into the backup
 // directory, and returns the file and its size. The file appears under its final name only
 // when complete.
-func (s *Service) build(ctx context.Context, kind string, parts []string, password string) (string, int64, error) {
+func (s *Service) build(ctx context.Context, id int64, kind string, parts []string, password string) (string, int64, error) {
 	set, err := s.Settings.Get(ctx)
 	if err != nil {
 		return "", 0, err
@@ -257,7 +287,9 @@ func (s *Service) build(ctx context.Context, kind string, parts []string, passwo
 		}
 	}
 	now := s.Clock.Now().UTC()
-	name := fmt.Sprintf("epiak-%s-%s%s", kind, now.Format("20060102T150405Z"), Extension)
+	// The job's id after the time: two backups in one second never share a file, and names still
+	// sort by age for pruning (#676).
+	name := fmt.Sprintf("epiak-%s-%s-%d%s", kind, now.Format("20060102T150405Z"), id, Extension)
 	final := filepath.Join(set.BackupDir, name)
 	return writeEncrypted(final, stage, password, Manifest{
 		Format: formatVersion, EpiakVersion: version.Version, SchemaVersion: db.SchemaVersion(),
@@ -450,14 +482,16 @@ func (s *Service) automaticOnce(ctx context.Context) error {
 	if err != nil || !set.BackupEnabled {
 		return err
 	}
+	// A job dated after now (recorded while the clock ran ahead) does not count, or no backup would be
+	// due until that date (#679).
+	now := s.Clock.Now()
 	var lastDone, lastTry sql.NullString
 	err = s.DB.Read().QueryRowContext(ctx, `SELECT
-		(SELECT MAX(started_at) FROM backup_jobs WHERE kind = 'automatic' AND state = 'done'),
-		(SELECT MAX(started_at) FROM backup_jobs WHERE kind = 'automatic')`).Scan(&lastDone, &lastTry)
+		(SELECT MAX(started_at) FROM backup_jobs WHERE kind = 'automatic' AND state = 'done' AND started_at <= ?1),
+		(SELECT MAX(started_at) FROM backup_jobs WHERE kind = 'automatic' AND started_at <= ?1)`, db.FormatTime(now)).Scan(&lastDone, &lastTry)
 	if err != nil {
 		return fmt.Errorf("backup: %w", err)
 	}
-	now := s.Clock.Now()
 	for _, w := range []struct {
 		at   sql.NullString
 		wait time.Duration
@@ -481,7 +515,7 @@ func (s *Service) automaticOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	s.wg.Wait()
+	s.WaitFor(j.ID)
 	if j, err = s.Get(ctx, j.ID); err == nil && j.State == "done" {
 		return s.pruneAutomatic(ctx, set.BackupDir, int(set.BackupKeep))
 	}

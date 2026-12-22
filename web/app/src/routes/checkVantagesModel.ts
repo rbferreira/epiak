@@ -268,9 +268,6 @@ export function sortAgents(list: VantageAgent[]): VantageAgent[] {
   return [...list].sort((a, b) => Number(b.eligible) - Number(a.eligible) || a.host.localeCompare(b.host));
 }
 
-// Whether any agent could be chosen: when none can, the editor says one quiet line, not a list.
-export const anyEligible = (list: VantageAgent[]) => list.some((a) => a.eligible);
-
 // What the rule says, in numbers: how many of the vantages that know are failing.
 export interface Combined {
   rule: Rule;

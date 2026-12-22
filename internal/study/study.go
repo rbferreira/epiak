@@ -6,6 +6,7 @@ package study
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"slices"
 	"sync/atomic"
@@ -27,7 +28,14 @@ const (
 	maxAsks  = 2
 	maxTurns = 4
 	nightOps = 12 // operations asked of one group: more was a list of incidents, not what is worth knowing (#460)
+	// maxModelFailures is how many groups in a row may find the model unreachable before the night
+	// stops: a provider that is down is down for every group, and each costs two minutes.
+	maxModelFailures = 3
 )
+
+// ErrModelDown says a scheduled night found no way to the model and wrote nothing, not even its row,
+// so that the clock offers the date again within Late. Keep waits an hour and tries.
+var ErrModelDown = errors.New("study: the model could not be reached")
 
 // Why a group was skipped or a night stopped short.
 const (
@@ -177,7 +185,7 @@ func (n *Night) Run(ctx context.Context, req Request, due time.Time) (notebook.O
 	}
 	var ops []notebook.Op
 	refuse := map[int]string{}
-	used, last := 0, ""
+	used, last, failures := 0, "", 0
 	for i, g := range groups {
 		switch {
 		case n.CapReached != nil && n.CapReached(ctx):
@@ -200,8 +208,16 @@ func (n *Night) Run(ctx context.Context, req Request, due time.Time) (notebook.O
 		if why != "" {
 			night.Skipped++
 			last = why
+			if failures++; why != WhyModelFailed {
+				failures = 0
+			}
+			if failures == maxModelFailures {
+				night.Why = WhyModelFailed
+				break
+			}
 			continue
 		}
+		failures = 0
 		used++
 		for _, op := range got {
 			// A source no group gave is the notebook's to judge (a note's own source may be cited
@@ -217,6 +233,9 @@ func (n *Night) Run(ctx context.Context, req Request, due time.Time) (notebook.O
 	if used == 0 && len(groups) > 0 {
 		if night.Why == "" {
 			night.Why = last
+		}
+		if night.Why == WhyModelFailed && !due.IsZero() {
+			return notebook.Outcome{}, ErrModelDown
 		}
 		return n.Notebook.Fail(ctx, night)
 	}

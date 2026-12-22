@@ -8,6 +8,8 @@ import { Link } from "react-router";
 import { ApiError, del, get, patch, post, put } from "../../api/client";
 import { Empty } from "../../components/Empty";
 import { SettingsFrame } from "../../components/SettingsFrame";
+import { LoadFailed } from "../../components/LoadFailed";
+import { useDebounced } from "../../components/useDebounced";
 import { dayTime, stamp, useTimeZone } from "../../components/Time";
 import { useNow } from "../../components/useNow";
 import { When } from "../../components/When";
@@ -80,6 +82,7 @@ export default function Discovery() {
           </div>
           <div className={f.form}>
             <ScanStatus status={status.data} />
+            <LoadFailed query={ranges} />
             {ranges.isSuccess && rangeList.length === 0 && !adding ? (
               <Empty
                 action={
@@ -217,21 +220,23 @@ function DiscoverySettingsForm({ saved }: { saved: DiscoverySettings }) {
       return;
     }
     setPortsError(null);
-    const ok = await form.submit(async (draft) =>
-      toSettingsDraft(
-        await put<DiscoverySettings>(
-          "/settings/discovery",
-          {
-            pace: draft.pace,
-            port_list: draft.port_list,
-            extra_ports: parsed.ports,
-            oui_enabled: draft.oui_enabled,
-            ...(saved.passive_supported ? { passive_enabled: draft.passive_enabled } : {}),
-          },
-          { ifMatch: draft.version },
-        ),
-      ),
-    );
+    const ok = await form.submit(async (draft) => {
+      const out = await put<DiscoverySettings>(
+        "/settings/discovery",
+        {
+          pace: draft.pace,
+          port_list: draft.port_list,
+          extra_ports: parsed.ports,
+          oui_enabled: draft.oui_enabled,
+          ...(saved.passive_supported ? { passive_enabled: draft.passive_enabled } : {}),
+        },
+        { ifMatch: draft.version },
+      );
+      // The answer becomes the saved settings at once: the form is not dirty any more, and until the
+      // refresh lands it would take the old ones for the new.
+      qc.setQueryData(["discovery-settings"], out);
+      return toSettingsDraft(out);
+    });
     if (ok) {
       setSavedOnce(true);
       await qc.invalidateQueries({ queryKey: ["discovery-settings"] });
@@ -433,11 +438,7 @@ function RangeRow({
 
 // useEstimate asks how long one scan of what is typed takes, once the typing pauses.
 function useEstimate(cidr: string) {
-  const [typed, setTyped] = useState(cidr.trim());
-  useEffect(() => {
-    const timer = setTimeout(() => setTyped(cidr.trim()), 400);
-    return () => clearTimeout(timer);
-  }, [cidr]);
+  const typed = useDebounced(cidr.trim(), 400);
   return useQuery({
     queryKey: ["discovery-estimate", typed],
     enabled: typed !== "",
@@ -457,11 +458,7 @@ interface RangeDraft {
 
 // useAgents asks which agents could scan what is typed: the ones whose host has an address inside it.
 function useAgents(cidr: string) {
-  const [typed, setTyped] = useState(cidr.trim());
-  useEffect(() => {
-    const timer = setTimeout(() => setTyped(cidr.trim()), 400);
-    return () => clearTimeout(timer);
-  }, [cidr]);
+  const typed = useDebounced(cidr.trim(), 400);
   return useQuery({
     queryKey: ["discovery-agents", typed],
     enabled: typed !== "",

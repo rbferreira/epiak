@@ -3,6 +3,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Report } from "./insights-data";
@@ -92,5 +93,22 @@ describe("Insights UTC clamped date", () => {
       expect(screen.getByText("insights.clamped")).toBeInTheDocument();
       expect(spy.mock.calls.some(([, opts]) => (opts as Intl.DateTimeFormatOptions | undefined)?.timeZone === "UTC")).toBe(true);
     });
+  });
+});
+
+describe("Insights search", () => {
+  it("asks the server for the report once, when the typing stops, not at every key", async () => {
+    const user = userEvent.setup();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={["/insights"]}>
+          <Insights />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await user.type(await screen.findByRole("searchbox", { name: "overview.search" }), "database");
+    await waitFor(() => expect(getMock.mock.calls.some((c) => String(c[0]).includes("search=database"))).toBe(true));
+    expect(getMock.mock.calls.filter((c) => String(c[0]).includes("search="))).toHaveLength(1);
   });
 });

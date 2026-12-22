@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"log/slog"
+	"reflect"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -202,11 +203,18 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 		}
 	}
 	s.mu.Unlock()
-	// A loop that fails a check takes mu in triggerHost, so the loops stop without it held.
-	for _, l := range stopping {
+	// A loop that fails a check takes mu in triggerHost, so the loops stop without it held. A check
+	// changed in what it does not test (its name, its interval) keeps where it lands: its new loop
+	// starts from it, as FR-030 keeps it while the check fails (#649).
+	kept := map[int64]landing{}
+	for id, l := range stopping {
 		l.stop()
 		l.mu.Lock()
-		dropped = dropped || l.land.addr != ""
+		if c, ok := want[id]; ok && reflect.DeepEqual(c.Params, l.c.Params) {
+			kept[id] = l.land
+		} else {
+			dropped = dropped || l.land.addr != ""
+		}
 		l.mu.Unlock()
 	}
 	s.mu.Lock()
@@ -218,9 +226,11 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 		p, err := s.prober(c.Check, c.Secret, s.clock.Now)
 		if err != nil {
 			s.log.Error("check cannot run", "check", c.DisplayName(), "err", err)
+			dropped = dropped || kept[id].addr != ""
 			continue
 		}
-		l := &loop{c: c, key: fingerprint(c), s: s, prober: p, trigger: make(chan struct{}, 1), recheck: make(chan chan Recheck), done: make(chan struct{})}
+		l := &loop{c: c, key: fingerprint(c), s: s, prober: p, trigger: make(chan struct{}, 1), recheck: make(chan chan Recheck), done: make(chan struct{}),
+			land: kept[id]}
 		l.status.State = "unknown"
 		parent := s.base
 		if parent == nil {

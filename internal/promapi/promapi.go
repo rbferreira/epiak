@@ -121,7 +121,7 @@ func (a *API) wrap(fn func(*http.Request) (any, *query.Result, error), panelOK b
 			writeError(w, http.StatusUnauthorized, "unauthorized", "authentication required: send an API token as a bearer token")
 			return
 		}
-		if p.User.MustChangePassword || !p.Allows(auth.PermRead) {
+		if p.User.MustChangePassword || p.MustSetUp || !p.Allows(auth.PermRead) {
 			writeError(w, http.StatusForbidden, "unauthorized", "this account cannot read yet")
 			return
 		}

@@ -10,8 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 func openTemp(t *testing.T) (*DB, string) {
@@ -599,5 +601,54 @@ func TestOpenInADirectoryWhoseNameSQLiteWouldRead(t *testing.T) {
 			got = append(got, e.Name())
 		}
 		t.Errorf("something was written beside the directories: %v", got)
+	}
+}
+
+// TestIncidentChildrenAreIndexed: the rows that name an incident are found by index, for its page
+// and for the deletes of pruning (#678).
+func TestIncidentChildrenAreIndexed(t *testing.T) {
+	d, _ := openTemp(t)
+	for query, index := range map[string]string{
+		`SELECT id FROM deliveries WHERE incident_id = 1`:              "deliveries_incident",
+		`SELECT id FROM repair_proposals WHERE incident_id = 1`:        "repair_proposals_incident",
+		`SELECT 1 FROM incidents AS child WHERE child.merged_into = 1`: "incidents_merged",
+	} {
+		rows, err := d.Read().Query(`EXPLAIN QUERY PLAN ` + query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan := ""
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			plan += detail + "; "
+		}
+		_ = rows.Close()
+		if !strings.Contains(plan, index) {
+			t.Errorf("%s: %s, want %s", query, plan, index)
+		}
+	}
+}
+
+// TestCopyDoesNotWaitForTheWriter: the backup copy reads on a connection of its own, so it neither
+// waits behind a write nor holds the only write connection while it runs (#681).
+func TestCopyDoesNotWaitForTheWriter(t *testing.T) {
+	ctx := context.Background()
+	d, _ := openTemp(t)
+	tx, err := d.Begin(ctx) // the only write connection, busy
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`INSERT INTO audit_log (at, actor_kind, actor_name, action) VALUES ('x', 'system', 'test', 'a')`); err != nil {
+		t.Fatal(err)
+	}
+	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := d.CopyTo(cctx, filepath.Join(t.TempDir(), "copy.db")); err != nil {
+		t.Errorf("a copy during a write: %v", err)
 	}
 }

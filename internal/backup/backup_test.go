@@ -197,6 +197,28 @@ func hasPrefix(entries []os.DirEntry, p string) bool {
 	return false
 }
 
+// TestTwoBackupsInOneSecond: two backups of one kind in the same second make two files, each its
+// job's and each readable, rather than one replacing the other (#676).
+func TestTwoBackupsInOneSecond(t *testing.T) {
+	in := newInstall(t) // its clock does not move
+	a := in.backupNow(t, KindManual, PartConfig)
+	b := in.backupNow(t, KindManual, PartConfig)
+	if a.File == b.File {
+		t.Fatalf("both backups wrote %s", a.File)
+	}
+	for _, j := range []Job{a, b} {
+		f, err := os.Open(j.File)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = Stage(t.TempDir(), f, password)
+		_ = f.Close()
+		if err != nil {
+			t.Errorf("%s: %v", filepath.Base(j.File), err)
+		}
+	}
+}
+
 func TestRestoreWithoutHistoryKeepsCurrentHistory(t *testing.T) {
 	src := newInstall(t)
 	src.audit(t, "source-history")
@@ -218,6 +240,105 @@ func TestRestoreWithoutHistoryKeepsCurrentHistory(t *testing.T) {
 	var action string
 	if err := conn.QueryRow(`SELECT action FROM audit_log`).Scan(&action); err != nil || action != "local-history" {
 		t.Errorf("history after a restore without history: %q %v", action, err)
+	}
+}
+
+// TestRestoreKeepsThisMachinesBackups: restoring the latest automatic backup does not bring back
+// its own job as running (then failed at the start), and the backup taken just before the restore
+// is still listed (#672).
+func TestRestoreKeepsThisMachinesBackups(t *testing.T) {
+	in := newInstall(t)
+	if err := in.svc.automaticOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	if err := in.db.Read().QueryRowContext(ctx, `SELECT id FROM backup_jobs WHERE kind = 'automatic'`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	auto, err := in.svc.Get(ctx, id)
+	if err != nil || auto.State != "done" {
+		t.Fatalf("the automatic backup: %+v %v", auto, err)
+	}
+	pre := in.backupNow(t, KindPreRestore, PartConfig, PartHistory)
+	in.close()
+	f, err := os.Open(auto.File)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if _, err := Stage(in.dir, f, password); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyPending(ctx, in.dir, time.Now(), slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	d, err := db.Open(ctx, filepath.Join(in.dir, "epiak.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = d.Close() }()
+	sealer, err := secrets.LoadOrCreate(filepath.Join(in.dir, "secret.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := &Service{DataDir: in.dir, DB: d, Settings: settings.New(d, in.clk, sealer, filepath.Join(in.dir, "backups")),
+		Clock: in.clk, Log: slog.New(slog.DiscardHandler)}
+	svc.CleanInterrupted(ctx)
+	if st, err := svc.Automatic(ctx); err != nil || st.Failing {
+		t.Errorf("automatic backups after the restore: %+v %v", st, err)
+	}
+	jobs, err := svc.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := false
+	for _, j := range jobs {
+		listed = listed || (j.ID == pre.ID && j.Kind == KindPreRestore && j.State == "done")
+	}
+	if !listed {
+		t.Errorf("the backup taken before the restore is not listed: %+v", jobs)
+	}
+}
+
+// TestRestoreStartsWhenTheHistoryCannotBeCarried: a history copy that fails (here the previous
+// database cannot be read) no longer stops every start: the restored configuration is in place, the
+// restore is done, and the previous files are kept (#675).
+func TestRestoreStartsWhenTheHistoryCannotBeCarried(t *testing.T) {
+	src := newInstall(t)
+	j := src.backupNow(t, KindManual, PartConfig)
+	dst := newInstall(t)
+	dst.close()
+	for _, n := range []string{"epiak.db-wal", "epiak.db-shm"} {
+		_ = os.Remove(filepath.Join(dst.dir, n))
+	}
+	if err := os.WriteFile(filepath.Join(dst.dir, "epiak.db"), []byte("not a database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(j.File)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if _, err := Stage(dst.dir, f, password); err != nil {
+		t.Fatal(err)
+	}
+	if applied, err := ApplyPending(ctx, dst.dir, time.Now(), slog.New(slog.DiscardHandler)); err != nil || !applied {
+		t.Fatalf("apply: %v %v", applied, err)
+	}
+	if _, err := os.Stat(filepath.Join(dst.dir, stagingDir)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the restore is left to apply again: %v", err)
+	}
+	d, err := db.Open(ctx, filepath.Join(dst.dir, "epiak.db"))
+	if err != nil {
+		t.Fatalf("the restored database: %v", err)
+	}
+	_ = d.Close()
+	kept, _ := filepath.Glob(filepath.Join(dst.dir, "pre-restore-*", "epiak.db"))
+	if len(kept) != 1 {
+		t.Fatalf("previous database kept: %v", kept)
+	}
+	if b, _ := os.ReadFile(kept[0]); string(b) != "not a database" {
+		t.Errorf("the previous database changed: %q", b)
 	}
 }
 
@@ -419,6 +540,61 @@ func TestAutomaticBackups(t *testing.T) {
 	}
 	if st, _ := in.svc.Automatic(ctx); st.Failing {
 		t.Errorf("the retry an hour later did not run: %+v", st)
+	}
+}
+
+// TestAutomaticBackupIgnoresAFutureJob: a job recorded while the clock ran a year ahead does not make
+// every check "not due" until that date (#679).
+func TestAutomaticBackupIgnoresAFutureJob(t *testing.T) {
+	in := newInstall(t)
+	if err := in.db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO backup_jobs (kind, parts, state, estimated_bytes, started_at, finished_at)
+			VALUES ('automatic', '["config","history"]', 'done', 1, ?, ?)`,
+			db.FormatTime(in.clk.Now().AddDate(1, 0, 0)), db.FormatTime(in.clk.Now().AddDate(1, 0, 0)))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := in.svc.automaticOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := in.db.Read().QueryRowContext(ctx, `SELECT COUNT(*) FROM backup_jobs WHERE kind = 'automatic'`).Scan(&n); err != nil || n != 2 {
+		t.Errorf("automatic jobs: %d, want 2 (a backup made now) %v", n, err)
+	}
+}
+
+// blockingOffsite holds the off-site copy of a manual backup until release is closed.
+type blockingOffsite struct{ release chan struct{} }
+
+func (b blockingOffsite) Copy(_ context.Context, file string, _ func(string) bool, _ int) {
+	if strings.Contains(filepath.Base(file), KindManual) {
+		<-b.release
+	}
+}
+
+// TestAutomaticBackupWaitsForItsOwnJob: the automatic backup waits for its own job, not for a manual
+// backup still sending its copy off-site (#677).
+func TestAutomaticBackupWaitsForItsOwnJob(t *testing.T) {
+	in := newInstall(t)
+	off := blockingOffsite{release: make(chan struct{})}
+	in.svc.Offsite = off
+	defer close(off.release) // before the cleanup waits for every job
+	if _, err := in.svc.Start(ctx, KindManual, []string{PartConfig}, password); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- in.svc.automaticOnce(ctx) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the automatic backup waited for a manual backup's off-site copy")
+	}
+	if st, err := in.svc.Automatic(ctx); err != nil || st.LastSuccess == nil {
+		t.Errorf("automatic backups: %+v %v", st, err)
 	}
 }
 

@@ -475,18 +475,28 @@ func userNames(ctx context.Context, q rowQuerier) (map[string]bool, error) {
 	return out, rows.Err()
 }
 
-// rootLabels are the labels of what an incident's root is: its host, or the target. A root that
-// has none (or is not one of those) matches only rules without labels.
-func rootLabels(ctx context.Context, q rowQuerier, root string) map[string]string {
-	kind, name, _ := strings.Cut(root, ":")
+// rootLabels are the labels of what an incident's root belongs to: its host, or the target. name is
+// the root's name, which says the host of a package's limit ("@code|host|..."). A root that has no
+// labels (or is not one of those) matches only rules without labels.
+func rootLabels(ctx context.Context, q rowQuerier, root, name string) map[string]string {
+	kind, rest, _ := strings.Cut(strings.TrimSuffix(strings.TrimSuffix(root, "/blips"), "/notice"), ":")
+	const ofHost = `SELECT labels FROM hosts WHERE name = ?`
 	var row *sql.Row
 	switch kind {
-	case "host", "agent":
-		row = q.QueryRowContext(ctx, `SELECT labels FROM hosts WHERE name = ?`, name)
+	case "host", "agent", "docker":
+		row = q.QueryRowContext(ctx, ofHost, rest)
+	case "container": // "container:<host>/<name>"
+		host, _, _ := strings.Cut(rest, "/")
+		row = q.QueryRowContext(ctx, ofHost, host)
+	case "threshold":
+		if !strings.HasPrefix(name, "@") || codedPart(name, 0) == "" {
+			return nil
+		}
+		row = q.QueryRowContext(ctx, ofHost, codedPart(name, 0))
 	case "check":
-		row = q.QueryRowContext(ctx, `SELECT h.labels FROM checks c JOIN hosts h ON h.id = c.host_id WHERE c.id = ?`, name)
+		row = q.QueryRowContext(ctx, `SELECT h.labels FROM checks c JOIN hosts h ON h.id = c.host_id WHERE c.id = ?`, rest)
 	case "target":
-		row = q.QueryRowContext(ctx, `SELECT labels FROM targets WHERE name = ?`, name)
+		row = q.QueryRowContext(ctx, `SELECT labels FROM targets WHERE name = ?`, rest)
 	default:
 		return nil
 	}
@@ -521,7 +531,7 @@ func (s *Service) routeFilter(ctx context.Context, tx *sql.Tx, p payload, incide
 		if p.Restart == nil || len(p.Restart.Hosts) == 0 {
 			return "", nil, nil // Epiak's own started, stopping and settling messages reach everyone
 		}
-		everyone, ids, why, err := s.evaluateFor(ctx, tx, "host:"+p.Restart.Hosts[0].Name, inventory.Critical)
+		everyone, ids, why, err := s.evaluateFor(ctx, tx, "host:"+p.Restart.Hosts[0].Name, "", inventory.Critical)
 		if err != nil {
 			return "", nil, err
 		}
@@ -536,7 +546,7 @@ func (s *Service) routeFilter(ctx context.Context, tx *sql.Tx, p payload, incide
 		if p.Incident == nil {
 			everyone = true
 		} else {
-			everyone, ids, why, err = s.evaluateFor(ctx, tx, p.Incident.Root, p.Incident.Severity)
+			everyone, ids, why, err = s.evaluateFor(ctx, tx, p.Incident.Root, p.Incident.RootName, p.Incident.Severity)
 			if err != nil {
 				return "", nil, err
 			}
@@ -592,9 +602,9 @@ func storedRoute(ctx context.Context, tx *sql.Tx, incidentID int64) (everyone bo
 	return everyone, ids, true, nil
 }
 
-// evaluateFor applies the rules to an object root and severity. everyone is true when there are no
+// evaluateFor applies the rules to an object root (and its name) and severity. everyone is true when there are no
 // rules (today's behaviour) or when the answer would be nobody; why says the latter.
-func (s *Service) evaluateFor(ctx context.Context, tx *sql.Tx, root, severity string) (everyone bool, ids []int64, why string, err error) {
+func (s *Service) evaluateFor(ctx context.Context, tx *sql.Tx, root, name, severity string) (everyone bool, ids []int64, why string, err error) {
 	rules, err := loadRules(ctx, tx)
 	if err != nil {
 		return false, nil, "", err
@@ -602,7 +612,7 @@ func (s *Service) evaluateFor(ctx context.Context, tx *sql.Tx, root, severity st
 	if len(rules) == 0 {
 		return true, nil, "", nil
 	}
-	labels := rootLabels(ctx, tx, root)
+	labels := rootLabels(ctx, tx, root, name)
 	scheds, err := loadSchedules(ctx, tx)
 	if err != nil {
 		return false, nil, "", err

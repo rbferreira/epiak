@@ -92,3 +92,26 @@ func TestSourceOfDropsThePort(t *testing.T) {
 		}
 	}
 }
+
+// TestRefusedEnrollmentDoesNotWaitForTheWriteConnection: a token that is unknown is refused on a
+// read, while another write holds the server's one write connection, so a flood of guesses does
+// not queue the incident engine's writes behind it (#704).
+func TestRefusedEnrollmentDoesNotWaitForTheWriteConnection(t *testing.T) {
+	e := newEnv(t)
+	e.enroll("no-such-token") // audited; the next refusal of this minute is not
+	tx, err := e.db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	codes := make(chan int, 1)
+	go func() { _, code, _ := e.enroll("no-such-token"); codes <- code }()
+	select {
+	case code := <-codes:
+		if code != http.StatusUnauthorized {
+			t.Errorf("refusal: %d", code)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("a refused enrollment waited for the write connection")
+	}
+}

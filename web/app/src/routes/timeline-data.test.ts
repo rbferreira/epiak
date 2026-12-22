@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { afterName, byDay, closedFor, lineName, titleOf, duration, groupEvents, lastDay, periodEvents, stateKey, withNewDevices, type IncidentSnapshot } from "./timeline-data";
+import { afterName, byDay, lineName, titleOf, duration, groupEvents, lastDay, periodEvents, stateKey, withNewDevices, type IncidentSnapshot } from "./timeline-data";
 
 const base: IncidentSnapshot = {
   id: 1,
@@ -227,14 +227,6 @@ describe("the words of a line", () => {
     const image = { ...closed, id: 9, root: "threshold:9/x", opened_at: "2026-12-01T18:20:00Z", resolution: "noted" };
     const kinds = lastDay([image], new Date("2026-12-01T00:00:00Z")).map((e) => e.kind);
     expect(kinds).toEqual(["opened"]);
-  });
-
-  it("ends a closed incident in a list with how long it lasted; the sentence says why", () => {
-    const opened = "2026-12-01T18:20:00Z";
-    expect(closedFor({ ...closed, opened_at: opened, resolution: "recovered" }, t)).toBe("timeline24.lasted(1 h)");
-    expect(closedFor({ ...closed, opened_at: opened, resolution: "on_demand" }, t)).toBe("timeline24.lasted(1 h)");
-    expect(closedFor({ ...closed, opened_at: opened, resolution: "noted" }, t)).toBe("timeline24.noted");
-    expect(closedFor(base, t)).toBe("");
   });
 
   it("calls an incident by its sentence, or by its name from an older server", () => {

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { cpuSeverity, SPARK_MAX, SPARK_MIN_SPAN, sparkHosts, sparkPath, sparkRange, sparkShape, sparkQuery, sparksFrom } from "./hostSparkModel";
+import { cpuSeverity, SPARK_H, SPARK_MAX, SPARK_MIN_SPAN, SPARK_W, sparkHosts, sparkRange, sparkShape, sparkQuery, sparksFrom } from "./hostSparkModel";
 
 describe("sparkQuery", () => {
   it("asks for the named hosts only, in whole percents, with the window spelled out", () => {
@@ -52,6 +52,8 @@ describe("sparkRange", () => {
     expect(sparkRange([null, null])).toEqual([0, 100]);
   });
 });
+
+const sparkPath = (values: (number | null)[], w = SPARK_W, h = SPARK_H) => sparkShape(values, w, h).path;
 
 describe("sparkPath", () => {
   it("runs from the left edge to the right, lowest value at the bottom and highest at the top", () => {

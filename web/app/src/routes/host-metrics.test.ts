@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { busiest, byHost, cpuOf, fleet, level, metricQueries, seenByHost, seenQueries, shownState, watchedBy, worst } from "./host-metrics";
+import { busiest, byHost, cpuOf, fleet, metricQueries, seenByHost, seenQueries, shownState, watchedBy } from "./host-metrics";
 
 const sample = (host: string, value: number, extra: Record<string, string> = {}) => ({ metric: { host, ...extra }, value });
 
@@ -19,21 +19,6 @@ describe("byHost", () => {
 
   it("ignores samples without a host", () => {
     expect(byHost([{ metric: {}, value: 3 }], [], []).size).toBe(0);
-  });
-});
-
-describe("level and worst", () => {
-  it("is medium past the warning limit and critical past the critical one", () => {
-    expect(level("disk", 89)).toBe("ok");
-    expect(level("disk", 90)).toBe("warn");
-    expect(level("disk", 96)).toBe("crit");
-    expect(level("cpu", undefined)).toBe("ok");
-  });
-
-  it("orders hosts by their worst number", () => {
-    expect(worst({ cpu: 10, memory: 92 })).toBe(1);
-    expect(worst({ disk: 99 })).toBe(2);
-    expect(worst(undefined)).toBe(0);
   });
 });
 

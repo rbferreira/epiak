@@ -44,6 +44,7 @@ func (p *coolHosts) hostOf(instance, id string) string {
 func coolifySync(inv *inventory.Store, hosts *coolHosts, auditLog *audit.Log,
 	report func(string, bool, string, time.Time),
 	changed func(), log *slog.Logger) func(context.Context, string, *coolify.Snapshot) error {
+	gone := &absences{}
 	return func(ctx context.Context, instance string, s *coolify.Snapshot) error {
 		// As for Proxmox VE (#364): a read without a single server, or a single resource, while the
 		// inventory still follows some changes nothing.
@@ -56,7 +57,14 @@ func coolifySync(inv *inventory.Store, hosts *coolHosts, auditLog *audit.Log,
 				"servers", len(s.Servers), "resources", len(s.Resources))
 			return nil
 		}
-		ch, err := inv.SyncCoolify(ctx, instance, inventory.CoolifyMembers(s))
+		members := inventory.CoolifyMembers(s)
+		ids := make([]string, len(members))
+		for i, m := range members {
+			ids[i] = m.ID
+		}
+		// A member that leaves is let go after leaveAfter reads without it, never on a read that
+		// skipped entries it did not understand: they may be the ones missing.
+		ch, err := inv.SyncCoolifyHolding(ctx, instance, members, gone.hold(instance, known[instance], ids, s.Skipped > 0))
 		if err != nil {
 			return err
 		}
@@ -97,6 +105,9 @@ func coolifySync(inv *inventory.Store, hosts *coolHosts, auditLog *audit.Log,
 					failing, reason = true, "@coolify_server_unreachable"
 				}
 			} else if r, ok := resources[id]; ok {
+				if r.State == "starting" {
+					continue // a deploy, or a start in progress: not a failure, and not a recovery either
+				}
 				if !r.Up() && ch.Ran[id] && !ch.StoppedOK[id] { // spec 020: stopped is normal for it
 					status := r.Status
 					if status == "" {

@@ -29,19 +29,21 @@ type Copier struct {
 // never returned: the local backup is already safe (spec 040, FR-006).
 func (c *Copier) Copy(ctx context.Context, file string, retain func(name string) bool, keep int) {
 	name := filepath.Base(file)
-	t, err := c.Store.Open(ctx)
+	timeout := c.Timeout
+	if timeout == 0 {
+		timeout = DefaultTimeout
+	}
+	// The target is opened under the timeout: an SFTP connection ends with the context it was
+	// opened with, and its transfers watch nothing else (#674).
+	cctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	t, err := c.Store.Open(cctx)
 	if errors.Is(err, ErrNone) {
 		return
 	}
 	st := Status{At: c.Store.Clock.Now(), File: name}
 	if err == nil {
 		defer func() { _ = t.Close() }()
-		timeout := c.Timeout
-		if timeout == 0 {
-			timeout = DefaultTimeout
-		}
-		cctx, cancel := context.WithTimeout(ctx, timeout)
-		defer cancel()
 		st.SizeBytes, err = upload(cctx, t, name, file)
 		if err == nil && retain != nil && keep > 0 {
 			if perr := prune(cctx, t, retain, keep); perr != nil {
@@ -56,7 +58,8 @@ func (c *Copier) Copy(ctx context.Context, file string, retain func(name string)
 		st.OK = true
 		c.Log.Info("off-site copy done", "file", name, "bytes", st.SizeBytes)
 	}
-	if rerr := c.Store.Record(ctx, st); rerr != nil {
+	// Recorded even when a stop ended the copy, so the screen does not keep the last success (#684).
+	if rerr := c.Store.Record(context.WithoutCancel(ctx), st); rerr != nil {
 		c.Log.Error("recording the off-site status", "err", rerr)
 	}
 }

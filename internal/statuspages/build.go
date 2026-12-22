@@ -6,6 +6,7 @@ package statuspages
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -83,8 +84,9 @@ type Builder struct {
 	States    States
 	Series    Series
 
-	mu    sync.Mutex
-	cache map[int64]cached
+	mu     sync.Mutex
+	cache  map[int64]cached
+	flight map[int64]*sync.Mutex // one computation of a page at a time
 }
 
 type cached struct {
@@ -95,13 +97,26 @@ type cached struct {
 
 // Build returns the public answer of p, computed at most once a minute per page.
 func (b *Builder) Build(ctx context.Context, p Page) (Public, error) {
-	now := b.Clock.Now()
+	if pub, ok := b.fresh(p, b.Clock.Now()); ok {
+		return pub, nil
+	}
+	// Requests that arrive together on a cold cache wait for one computation and share its answer.
 	b.mu.Lock()
-	if c, ok := b.cache[p.ID]; ok && c.version.Equal(p.UpdatedAt) && now.Sub(c.at) < cacheFor && !now.Before(c.at) {
-		b.mu.Unlock()
-		return c.answer, nil
+	if b.flight == nil {
+		b.flight = map[int64]*sync.Mutex{}
+	}
+	fl := b.flight[p.ID]
+	if fl == nil {
+		fl = &sync.Mutex{}
+		b.flight[p.ID] = fl
 	}
 	b.mu.Unlock()
+	fl.Lock()
+	defer fl.Unlock()
+	now := b.Clock.Now()
+	if pub, ok := b.fresh(p, now); ok {
+		return pub, nil
+	}
 	pub, err := b.compute(ctx, p, now)
 	if err != nil {
 		return Public{}, err
@@ -113,6 +128,17 @@ func (b *Builder) Build(ctx context.Context, p Page) (Public, error) {
 	b.cache[p.ID] = cached{version: p.UpdatedAt, at: now, answer: pub}
 	b.mu.Unlock()
 	return pub, nil
+}
+
+// fresh is the cached answer of p, when it is still good.
+func (b *Builder) fresh(p Page, now time.Time) (Public, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	c, ok := b.cache[p.ID]
+	if ok && c.version.Equal(p.UpdatedAt) && now.Sub(c.at) < cacheFor && !now.Before(c.at) {
+		return c.answer, true
+	}
+	return Public{}, false
 }
 
 // member is one object an entry stands for.
@@ -256,11 +282,7 @@ func (b *Builder) entry(ctx context.Context, e Entry, ms []member, objs map[stri
 }
 
 func sortIncidents(in []PublicIncident) {
-	for i := 1; i < len(in); i++ {
-		for j := i; j > 0 && in[j].OpenedAt.Before(in[j-1].OpenedAt); j-- {
-			in[j], in[j-1] = in[j-1], in[j]
-		}
-	}
+	slices.SortStableFunc(in, func(a, b PublicIncident) int { return a.OpenedAt.Compare(b.OpenedAt) })
 }
 
 // stateOf maps the engine's state of one object to a page state.
@@ -311,16 +333,12 @@ func combine(states []string) string {
 	return Operational
 }
 
-func quote(s string) string {
-	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(s) + `"`
-}
-
 // days adds the observed seconds of m, day by day over the last Days UTC days, to up and down.
 // Time in maintenance is left out, as in the availability report.
 func (b *Builder) days(ctx context.Context, m member, now time.Time, up, down []float64) error {
 	today := now.UTC().Truncate(24 * time.Hour)
 	first := today.AddDate(0, 0, -(Days - 1)) // the first block's day
-	sel := fmt.Sprintf(`%s{check=%s,host=%s,maintenance="false"}`, checks.MetricSeconds, quote(m.check), quote(m.host))
+	sel := fmt.Sprintf(`%s{check=%s,host=%s,maintenance="false"}`, checks.MetricSeconds, query.Quote(m.check), query.Quote(m.host))
 	// The closed days: evaluated at each day's end over the day before it.
 	ser, err := b.Series.Matrix(ctx, fmt.Sprintf(`sum by (state) (sum_over_time(%s[1d]))`, sel),
 		first.Add(24*time.Hour), today, 24*time.Hour)

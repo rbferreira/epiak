@@ -50,6 +50,14 @@ export function CheckVantages({ draft, value, rule, onChange, warnings, error, r
   const q = useVantageAgents();
   const [open, setOpen] = useState(!serverOnly(value));
   if (!canChooseVantage(draft.type) || q.isPending) return null;
+  // A list that failed is not an empty one: "install the agent there" would be a false answer.
+  if (q.isError && !q.data) {
+    return (
+      <p className={s.quiet} role="alert">
+        {t("common.load_failed")}
+      </p>
+    );
+  }
   const agents = sortAgents(q.data ?? []);
   if (agents.length === 0 && serverOnly(value)) {
     return (

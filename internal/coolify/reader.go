@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strconv"
 	"sync"
 	"time"
 
@@ -163,11 +164,16 @@ func (r *reader) read(ctx context.Context) {
 // parameter of "the Coolify API does not answer".
 func failureReason(err error) string {
 	var tlsErr *TLSUnknownError
+	var httpErr *HTTPError
 	switch {
 	case errors.As(err, &tlsErr):
 		return i18n.Coded("coolify_tls_unknown")
 	case errors.Is(err, ErrTokenRefused):
 		return i18n.Coded("coolify_token_refused")
+	case errors.Is(err, ErrUnreachable):
+		return i18n.Coded("coolify_unreachable") // the Go error chain, with the address in it, stays in the log
+	case errors.As(err, &httpErr):
+		return i18n.Coded("coolify_http", strconv.Itoa(httpErr.Status))
 	}
 	return i18n.Coded("coolify", err.Error())
 }

@@ -153,6 +153,37 @@ func TestRunPrunerDaily(t *testing.T) {
 	}
 }
 
+// TestRunPrunerPrunesAtStart (#666): the first pruning runs at start, not a day later, so a server
+// restarted more often than daily prunes too.
+func TestRunPrunerPrunesAtStart(t *testing.T) {
+	l, clk := newLog(t)
+	if err := l.Record(ctx, Entry{ActorKind: ActorSystem, ActorName: "epiak", Action: "old"}); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(2 * time.Hour)
+	runCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		l.RunPruner(runCtx, func(context.Context) (time.Duration, error) { return time.Hour, nil }, func(error) {})
+		close(done)
+	}()
+	defer func() { cancel(); <-done }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		left, err := l.List(ctx, Filter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(left) == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("an entry older than the retention is still there after the start")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 // Spec 079: the screen's views split the log, and the search reads actor, action, object and detail.
 func TestViewsSearchAndCount(t *testing.T) {
 	l, clk := newLog(t)

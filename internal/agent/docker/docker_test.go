@@ -48,6 +48,7 @@ type engine struct {
 	failing  map[string]int    // path -> status
 	requests []string          // "METHOD /path"
 	events   []string          // the raw query of each /events request
+	slow     time.Duration     // how long each inspect takes
 }
 
 func newEngine(t *testing.T) *engine {
@@ -90,7 +91,11 @@ func (e *engine) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	body, ok := e.answers[path]
 	status := e.failing[path]
+	slow := e.slow
 	e.mu.Unlock()
+	if strings.HasPrefix(path, "/containers/") && path != "/containers/json" {
+		time.Sleep(slow)
+	}
 	switch {
 	case status != 0:
 		w.WriteHeader(status)
@@ -552,4 +557,34 @@ func TestIdentity(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("names:\n got %v\nwant %v", got, want)
 	}
+}
+
+// An engine too slow to inspect every container within one round's budget is read over a few
+// rounds: what was inspected is kept, so a big Podman host does not read as down for good.
+func TestSlowEngineIsReadOverAFewRounds(t *testing.T) {
+	defer func(b time.Duration) { budget = b }(budget)
+	budget = 300 * time.Millisecond
+	e := newEngine(t)
+	e.slow = 10 * time.Millisecond // a second for the hundred: more than three rounds' budget
+	var list []string
+	for i := range 100 {
+		id := fmt.Sprintf("%064x", i+1)
+		list = append(list, fmt.Sprintf(`{"Id":"%s","Names":["/c%03d"],"Image":"busybox","ImageID":"sha256:01","Created":1764400000,"State":"exited","Status":"Exited (0) 1 hour ago","Labels":{}}`,
+			id, i))
+		e.set("/containers/"+id+"/json", fmt.Sprintf(`{"Id":"%s","Name":"/c%03d","Image":"sha256:01","State":{"Status":"exited","Pid":0,"StartedAt":"2026-11-29T08:00:00Z","FinishedAt":"2026-11-29T09:00:00Z"}}`,
+			id, i))
+	}
+	e.set("/containers/json", "["+strings.Join(list, ",")+"]")
+	ck := &clock{now: time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)}
+	c := newCollector(e, "testdata/root/cgroup", ck, "")
+	for round := 1; round <= 20; round++ {
+		if got := series(t, c); got["epiak_docker_up{}"] == 1 {
+			if got["epiak_docker_containers{}"] != 100 {
+				t.Errorf("round %d: %v containers", round, got["epiak_docker_containers{}"])
+			}
+			return
+		}
+		ck.now = ck.now.Add(time.Minute)
+	}
+	t.Error("the engine still reads as down after 20 rounds")
 }

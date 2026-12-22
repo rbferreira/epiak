@@ -16,7 +16,7 @@ import {
 } from "react-router";
 import { onUnauthorized } from "./api/client";
 import { LiveProvider, useLive } from "./api/live";
-import { useMe } from "./api/session";
+import { forgetSession, useMe } from "./api/session";
 import { languages, pickLanguage, setLanguage } from "./i18n";
 import { Crashed, ErrorBoundary } from "./components/ErrorBoundary";
 import { Layout } from "./components/Layout";
@@ -100,13 +100,27 @@ function Loading() {
   );
 }
 
+function Unreachable({ retry }: { retry: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div role="alert">
+      <p>{t("common.network_error")}</p>
+      <button type="button" onClick={retry}>
+        {t("common.retry")}
+      </button>
+    </div>
+  );
+}
+
 // RequireUser holds a screen until there is a session: without one, the login, then back here
 // (FR-006); with a password to change, only the password screen (FR-004).
 function RequireUser({ children }: { children: ReactNode }) {
-  const { data: me, isPending } = useMe();
+  const { data: me, isPending, isError, refetch } = useMe();
   const location = useLocation();
   const here = location.pathname + location.search + location.hash;
   if (isPending) return <Loading />;
+  // The server did not answer and nothing is known of the session: not "signed out".
+  if (me === undefined && isError) return <Unreachable retry={() => void refetch()} />;
   if (!me) return <Navigate to={"/login?next=" + encodeURIComponent(here)} replace />;
   if (me.kind === "panel") return <Navigate to="/panel" replace />; // a panel shows nothing else
   if (me.must_change_password && location.pathname !== "/password") {
@@ -176,6 +190,7 @@ function Session() {
   }, [location]);
   useEffect(() => {
     onUnauthorized(() => {
+      forgetSession(queryClient);
       queryClient.setQueryData(["me"], null);
       const at = here.current;
       if (at.pathname !== "/login" && at.pathname !== "/panel" && !isPublicStatus(at.pathname)) {

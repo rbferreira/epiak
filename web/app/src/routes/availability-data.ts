@@ -98,24 +98,6 @@ export function runGate() {
   };
 }
 
-export type PresetId = "7d" | "30d" | "this_month" | "last_month";
-
-// period returns the start and end of a preset, at whole days in the browser's time zone.
-export function period(id: PresetId, now: Date): [Date, Date] {
-  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const today = day(now);
-  switch (id) {
-    case "7d":
-      return [new Date(today.getTime() - 7 * 86_400_000), now];
-    case "30d":
-      return [new Date(today.getTime() - 30 * 86_400_000), now];
-    case "this_month":
-      return [new Date(now.getFullYear(), now.getMonth(), 1), now];
-    case "last_month":
-      return [new Date(now.getFullYear(), now.getMonth() - 1, 1), new Date(now.getFullYear(), now.getMonth(), 1)];
-  }
-}
-
 // duration writes seconds as days, hours and minutes: "2 d 3 h", "45 min", "0 min".
 export function duration(s: number): string {
   const m = Math.round(s / 60);
@@ -127,16 +109,18 @@ export function duration(s: number): string {
   return `${min} min`;
 }
 
+// A name that starts with = + - @ (a Coolify app can be called anything) would run as a formula in a
+// spreadsheet: a leading ' makes it text. Numbers are the API's own and are written as they are.
 const cell = (v: string | number | null) => {
-  const s = v === null ? "" : String(v);
-  return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+  const s = v === null ? "" : typeof v === "string" && /^[=+\-@\t\r]/.test(v) ? `'${v}` : String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
 };
 
 // csv writes one line per object, with the API's numbers unchanged: seconds and the percentage.
 export function csv(rows: { name: string; kind: string; report: Report }[]): string {
   const head = ["object", "kind", "from", "to", "availability_percent", "up_s", "down_s", "maintenance_s", "no_data_s", "away_s", "incidents"];
   const lines = rows.map(({ name, kind, report: r }) =>
-    [name, kind, r.from, r.to, r.availability_percent, r.up_s, r.down_s, r.maintenance_s, r.no_data_s, r.away_s ?? 0, r.incidents.length]
+    [name, kind, r.from, r.to, r.availability_percent, r.up_s, r.down_s, r.maintenance_s, r.no_data_s, r.away_s ?? 0, outageCount(r)]
       .map(cell)
       .join(","),
   );

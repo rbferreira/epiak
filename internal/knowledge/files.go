@@ -34,6 +34,9 @@ var (
 	maxImportRows = 20000
 )
 
+// maxImportFile is the most bytes of one entry in an archive: its title and body are far shorter.
+const maxImportFile = 1 << 20
+
 // frontMatter is an entry's file header: every common and type field except the body (ADR-0015,
 // Export and import as files).
 type frontMatter struct {
@@ -212,6 +215,9 @@ func parse(raw []byte) ([]parsed, int, error) {
 		}
 		if len(out) == maxImportRows {
 			return nil, 0, fmt.Errorf("%w: more than %d entries", ErrBadFile, maxImportRows)
+		}
+		if h.Size > maxImportFile { // a sparse member expands to its declared size
+			return nil, 0, badFile(name, "more than %d bytes", maxImportFile)
 		}
 		data, err := io.ReadAll(tr)
 		if err != nil {

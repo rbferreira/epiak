@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/rbferreira/epiak/internal/agent/runner"
 )
 
 // script writes an executable shell script named name in a new directory and returns the directory.
@@ -46,22 +48,22 @@ func TestPackageManagerIsNotFoundOnThePath(t *testing.T) {
 func TestPackageManagerMustBeRootsAndClosed(t *testing.T) {
 	dir := script(t, "dnf", "echo hi")
 	me := uint32(os.Getuid())
-	if _, err := resolveBinary([]string{dir}, "dnf", me); err != nil {
+	if _, err := runner.ResolveBinary([]string{dir}, "dnf", me); err != nil {
 		t.Fatalf("a safe program: %v", err)
 	}
-	if _, err := resolveBinary([]string{dir}, "dnf", me+1); err == nil {
+	if _, err := runner.ResolveBinary([]string{dir}, "dnf", me+1); err == nil {
 		t.Error("a program of another owner was accepted")
 	}
 	for _, mode := range []os.FileMode{0o775, 0o757, 0o777} {
 		if err := os.Chmod(filepath.Join(dir, "dnf"), mode); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := resolveBinary([]string{dir}, "dnf", me); err == nil {
+		if _, err := runner.ResolveBinary([]string{dir}, "dnf", me); err == nil {
 			t.Errorf("a program with mode %o was accepted", mode)
 		}
 	}
 	for _, bad := range []string{"", "../x", "a/b"} {
-		if _, err := resolveBinary([]string{dir}, bad, me); err == nil {
+		if _, err := runner.ResolveBinary([]string{dir}, bad, me); err == nil {
 			t.Errorf("%q was taken for a program name", bad)
 		}
 	}
@@ -174,8 +176,8 @@ func TestSealedSecuritySinceSurvivesARestart(t *testing.T) {
 func TestKmsgFloodOfLostRecordsEnds(t *testing.T) {
 	reads := 0
 	k := &kmsgReader{rd: func(int, []byte) (int, error) { reads++; return 0, syscall.EPIPE }}
-	if got := k.read(200); len(got) != 0 {
-		t.Errorf("records from nothing: %v", got)
+	if got := k.read(200, func(record) {}); got != 0 {
+		t.Errorf("%d records from nothing", got)
 	}
 	if reads == 0 || reads > 4*200 {
 		t.Errorf("%d reads", reads)

@@ -25,25 +25,34 @@ export function CopyText({ text }: { text: string }) {
 export function CopyButton({ text, className }: { text: string; className?: string }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(0); // the copy being confirmed, 0 for none
+  const [refused, setRefused] = useState(false); // the browser would not copy (a page opened over plain HTTP)
   useEffect(() => {
-    if (!copied) return;
-    const back = window.setTimeout(() => setCopied(0), COPIED_FOR);
+    if (!copied && !refused) return;
+    const back = window.setTimeout(() => {
+      setCopied(0);
+      setRefused(false);
+    }, COPIED_FOR);
     return () => window.clearTimeout(back);
-  }, [copied]);
+  }, [copied, refused]);
   return (
     <button
       type="button"
       className={className}
+      aria-live="polite"
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text);
+          setRefused(false);
           setCopied((n) => n + 1);
         } catch {
           setCopied(0);
+          setRefused(true);
         }
       }}
     >
-      {copied ? (
+      {refused ? (
+        t("common.copy_by_hand")
+      ) : copied ? (
         <span key={copied} className={s.done} data-motion="draw">
           <Icon name="check" size={14} />
           {t("common.copied")}

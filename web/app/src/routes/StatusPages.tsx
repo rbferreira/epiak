@@ -169,7 +169,7 @@ function Editor({ page, onClose }: { page: StatusPage | null; onClose: () => voi
               </div>
               <ChoiceRow label={t("statuspages.open")} hint={t("statuspages.open_hint")} checked={open} onChange={setOpen} />
               {open && <p className={p.hint}>{t("statuspages.open_warning")}</p>}
-              {save.error && <p className={f.error}>{save.error instanceof ApiError ? save.error.message : String(save.error)}</p>}
+              {save.error && <p className={f.error} role="alert">{save.error instanceof ApiError ? save.error.message : String(save.error)}</p>}
               <div className={p.dialogButtons}>
                 <button className={f.primary} disabled={save.isPending || !complete(name, entries)}>
                   {page ? t("form.save") : t("statuspages.create")}
@@ -269,7 +269,7 @@ export default function StatusPages() {
           </table>
         </div>
       )}
-      {rotate.error && <p className={f.error}>{rotate.error.message}</p>}
+      {rotate.error && <p className={f.error} role="alert">{rotate.error.message}</p>}
       {revoked.length > 0 && (
         <details className={p.revoked}>
           <summary>{t("statuspages.revoked_title", { n: revoked.length })}</summary>

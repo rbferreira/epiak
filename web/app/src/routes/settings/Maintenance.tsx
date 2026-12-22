@@ -9,18 +9,21 @@ import { Link } from "react-router";
 import { ApiError, del, get, patch, post } from "../../api/client";
 import { ago, dayTime, formatTime, useTimeZone } from "../../components/Time";
 import { useNow } from "../../components/useNow";
+import { Conflict } from "../../forms/Conflict";
 import { Confirm } from "../../forms/Confirm";
 import { DurationField, Select, TextField } from "../../forms/fields";
+import { useForm } from "../../forms/useForm";
 import { useUnsaved } from "../../forms/useUnsaved";
-import { useDebounced } from "./Templates";
+import { useDebounced } from "../../components/useDebounced";
 import { SettingsFrame } from "../../components/SettingsFrame";
+import { duration } from "../availability-data";
 import f from "../Form.module.css";
 import h from "../Host.module.css";
 import s from "../../forms/Forms.module.css";
 import { GroupHead, RowMenu, useView, ViewCounters } from "./ListParts";
 import c from "./Lists.module.css";
 import k from "./Settings.module.css";
-import { calendarDays, dayKey, maintenanceViews, objectLink, openOn, phaseGroups, phaseOf, until, viewCounts, type MaintenanceView } from "./maintenanceModel";
+import { calendarDays, dayKey, fromLocalInput, toLocalInput, maintenanceViews, objectLink, openOn, phaseGroups, phaseOf, until, viewCounts, type MaintenanceView } from "./maintenanceModel";
 
 export type Kind = "switch" | "once" | "weekly" | "monthly" | "cron";
 export const weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -75,14 +78,22 @@ export function body(w: Window): Record<string, unknown> {
   return out;
 }
 
-// toLocalInput writes an instant for a datetime-local field; fromLocalInput reads it back.
-export const toLocalInput = (iso?: string | null) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+// The labels of the fields a window sends (body), as the form names them.
+const fieldLabels: Record<string, string> = {
+  object: "maintenance.object",
+  kind: "maintenance.kind",
+  active: "maintenance.kind",
+  starts_at: "maintenance.starts_at",
+  ends_at: "maintenance.ends_at",
+  weekdays: "maintenance.weekdays",
+  month_day: "maintenance.month_day_field",
+  month_week: "maintenance.month_day_field",
+  month_weekday: "maintenance.month_day_field",
+  cron: "maintenance.cron",
+  local_start: "maintenance.local_start",
+  duration_s: "maintenance.duration",
+  note: "maintenance.note",
 };
-export const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : null);
 
 const blank = (object = ""): Window => ({ object, kind: "weekly", weekdays: ["sun"], local_start: "02:00", duration_s: 7200, note: "" });
 
@@ -119,7 +130,7 @@ export default function Maintenance() {
       area="maintenance"
       wide
       actions={
-        <button type="button" className={f.primary} disabled={editing !== null} onClick={() => setEditing(blank())}>
+        <button type="button" className={editing !== null ? f.secondary : f.primary} disabled={editing !== null} onClick={() => setEditing(blank())}>
           {t("maintenance.add")}
         </button>
       }
@@ -198,7 +209,7 @@ const withSaved = (all: Window[], saved: Window) =>
 
 // describe says a window's schedule in a few words.
 function describe(w: Window, t: TFunction): string {
-  const dur = w.duration_s ? ` · ${Math.round(w.duration_s / 60)} min` : "";
+  const dur = w.duration_s ? ` · ${duration(w.duration_s)}` : "";
   switch (w.kind) {
     case "switch":
       return t("maintenance.kind_switch");
@@ -245,7 +256,8 @@ function WindowRow({
   const endNow = async () => {
     setError(null);
     try {
-      await patch(`/maintenance/${w.id}`, w.kind === "switch" ? { active: false } : { ends_at: new Date().toISOString() }, { ifMatch: w.version });
+      // The server ends it at its own now; the browser's clock may be minutes off.
+      await patch(`/maintenance/${w.id}`, { active: false }, { ifMatch: w.version });
       await qc.invalidateQueries({ queryKey: ["maintenance"] });
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t("common.network_error"));
@@ -354,13 +366,18 @@ function WindowForm({ initial, objects, onDone }: { initial: Window; objects: { 
   const tz = useTimeZone();
   const qc = useQueryClient();
   const id = useId();
-  const [w, setW] = useState<Window>(initial);
-  const dirty = JSON.stringify(w) !== JSON.stringify(initial);
+  const form = useForm<Window>(
+    initial,
+    async () => {
+      const fresh = (await get<Window[]>("/maintenance")).find((x) => x.id === initial.id);
+      if (!fresh) throw new Error("gone");
+      return fresh;
+    },
+    t("common.network_error"),
+  );
+  const { draft: w, errors, formError, saving, dirty } = form;
   const leave = useUnsaved(dirty);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const set = (patchW: Partial<Window>) => setW({ ...w, ...patchW });
+  const set = (patchW: Partial<Window>) => (Object.keys(patchW) as (keyof Window)[]).forEach((key) => form.set(key, patchW[key] as never));
   const typed = useDebounced(w, 300);
   const preview = useQuery({
     queryKey: ["maintenance", "preview", JSON.stringify(body(typed))],
@@ -372,28 +389,31 @@ function WindowForm({ initial, objects, onDone }: { initial: Window; objects: { 
 
   const save = async (ev: FormEvent) => {
     ev.preventDefault();
-    setErrors({});
-    setFormError(null);
-    setSaving(true);
-    try {
-      const saved = w.id
-        ? await patch<Window>(`/maintenance/${w.id}`, body(w), { ifMatch: w.version })
-        : await post<Window>("/maintenance", body(w));
+    const ok = await form.submit(async (draft) => {
+      const saved = draft.id
+        ? await patch<Window>(`/maintenance/${draft.id}`, body(draft), { ifMatch: draft.version })
+        : await post<Window>("/maintenance", body(draft));
       // The answer is the window as the list shows it. Waiting for the refresh would hold the form
       // until the list and every window's preview came back (spec 006, FR-010).
       qc.setQueryData<Window[]>(["maintenance"], (all) => all && withSaved(all, saved));
       void qc.invalidateQueries({ queryKey: ["maintenance"] });
-      onDone();
-    } catch (e) {
-      setSaving(false);
-      if (e instanceof ApiError && typeof e.fields.field === "string") setErrors({ [e.fields.field]: e.message });
-      else setFormError(e instanceof ApiError ? e.message : t("common.network_error"));
-    }
+      return saved;
+    });
+    if (ok) onDone();
   };
 
   return (
     <form className={`${f.form} ${f.box}`} onSubmit={save} aria-label={w.id ? t("maintenance.edit_title") : t("maintenance.add")}>
       <h2>{w.id ? t("maintenance.edit_title") : t("maintenance.add")}</h2>
+      {form.conflict && (
+        <Conflict
+          mine={body(w)}
+          theirs={body(form.conflict)}
+          label={(k) => t(fieldLabels[k] ?? "maintenance.kind")}
+          onReload={form.takeTheirs}
+          onOverwrite={form.keepMine}
+        />
+      )}
       <div className={f.field}>
         <label htmlFor={id + "-object"}>{t("maintenance.object")}</label>
         <input id={id + "-object"} list={id + "-objects"} value={objects.find((o) => o.value === w.object)?.label ?? w.object} onChange={(e) => {
@@ -415,8 +435,8 @@ function WindowForm({ initial, objects, onDone }: { initial: Window; objects: { 
       />
       {w.kind === "once" && (
         <>
-          <TextField label={t("maintenance.starts_at")} type="datetime-local" value={toLocalInput(w.starts_at)} onChange={(v) => set({ starts_at: fromLocalInput(v) })} error={errors.starts_at} />
-          <TextField label={t("maintenance.ends_at")} type="datetime-local" value={toLocalInput(w.ends_at)} onChange={(v) => set({ ends_at: fromLocalInput(v) })} error={errors.ends_at} />
+          <TextField label={t("maintenance.starts_at")} type="datetime-local" value={toLocalInput(w.starts_at, tz)} onChange={(v) => set({ starts_at: fromLocalInput(v, tz) })} hint={t(tz === "UTC" ? "maintenance.zone_utc" : "maintenance.zone_browser")} error={errors.starts_at} />
+          <TextField label={t("maintenance.ends_at")} type="datetime-local" value={toLocalInput(w.ends_at, tz)} onChange={(v) => set({ ends_at: fromLocalInput(v, tz) })} hint={t(tz === "UTC" ? "maintenance.zone_utc" : "maintenance.zone_browser")} error={errors.ends_at} />
         </>
       )}
       {w.kind === "weekly" && (
@@ -453,7 +473,7 @@ function WindowForm({ initial, objects, onDone }: { initial: Window; objects: { 
         <TextField label={t("maintenance.cron")} hint={t("maintenance.cron_hint")} example="0 3 1 * *" value={w.cron ?? ""} onChange={(v) => set({ cron: v })} error={errors.cron} spellCheck={false} />
       )}
       {(w.kind === "weekly" || w.kind === "monthly") && (
-        <TextField label={t("maintenance.local_start")} type="time" value={w.local_start ?? ""} onChange={(v) => set({ local_start: v })} error={errors.local_start} />
+        <TextField label={t("maintenance.local_start")} hint={t("maintenance.local_start_hint")} type="time" value={w.local_start ?? ""} onChange={(v) => set({ local_start: v })} error={errors.local_start} />
       )}
       {(w.kind === "weekly" || w.kind === "monthly" || w.kind === "cron") && (
         <DurationField label={t("maintenance.duration")} value={w.duration_s ?? 0} onChange={(v) => set({ duration_s: v })} error={errors.duration_s} />

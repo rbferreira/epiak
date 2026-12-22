@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { ApiError, get, patch, post } from "../api/client";
+import { serverNow } from "../api/clock";
 import { refetchEvery, useLive } from "../api/live";
 import { can, useMe } from "../api/session";
 import { TextField } from "../forms/fields";
@@ -149,12 +150,12 @@ function PutDialog({ subject, onClose }: { subject: Subject; onClose: () => void
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const now = new Date();
+  const now = new Date(serverNow());
   const preview = request(subject.object, quick, now, tz === "UTC", custom || null, note);
   const ends = "body" in preview ? (preview.body.ends_at as string | undefined) : undefined;
 
   const send = async () => {
-    const r = request(subject.object, quick, new Date(), tz === "UTC", custom || null, note.trim());
+    const r = request(subject.object, quick, new Date(serverNow()), tz === "UTC", custom || null, note.trim());
     if ("problem" in r) {
       setError(t("maintenance.problem_" + r.problem));
       return;

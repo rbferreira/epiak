@@ -462,3 +462,54 @@ func TestProbableCauseHitRate(t *testing.T) {
 		t.Errorf("filtered rates %+v, want %+v", got, want)
 	}
 }
+
+// An incident that opened before the period and was resolved after it is down time all through it.
+func TestIncidentAcrossThePeriodCountsAsDown(t *testing.T) {
+	d := history(t)
+	err := d.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO incidents (root, root_name, severity, state, notified, opened_at, resolved_at, resolution)
+			VALUES ('host:web', 'web', 'high', 'resolved', 1, ?, ?, 'recovered')`, db.FormatTime(at("09-20 00:00")), db.FormatTime(at("10-22 00:00")))
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := Compute(ctx, d, Params{From: at("10-02 00:00"), To: at("10-03 00:00"), Now: at("10-24 12:00"), Loc: time.UTC})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.ByObject) != 1 || rep.ByObject[0].Object != "host:web" || rep.ByObject[0].DownS != 86400 {
+		t.Errorf("by object = %+v", rep.ByObject)
+	}
+}
+
+// The label filter reaches the objects that belong to a host without being it: its containers, by
+// the host in their key, and its limits on a series that is gone, by the host in their coded name.
+func TestLabelFilterReachesContainersAndCodedNames(t *testing.T) {
+	d := history(t)
+	err := d.Write(ctx, func(tx *sql.Tx) error {
+		for _, r := range [][2]string{{"container:db/cache", "db/cache"}, {"threshold:9", "@linux_port_exposed|db|tcp|22"}, {"container:ghost/x", "ghost/x"}} {
+			if _, err := tx.Exec(`INSERT INTO incidents (root, root_name, severity, state, notified, opened_at, resolved_at, resolution)
+				VALUES (?, ?, 'high', 'resolved', 1, ?, ?, 'recovered')`, r[0], r[1], db.FormatTime(at("10-22 00:00")), db.FormatTime(at("10-22 01:00"))); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := params()
+	p.Label = "role=db"
+	rep, err := Compute(ctx, d, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, o := range rep.ByObject {
+		got[o.Object] = true
+	}
+	if !got["container:db/cache"] || !got["threshold:9"] || got["container:ghost/x"] {
+		t.Errorf("objects of role=db: %v", got)
+	}
+}

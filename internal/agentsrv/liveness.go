@@ -75,7 +75,8 @@ func (s *Service) reportIfCurrent(host string, failing bool, reason string, at t
 
 // checkLiveness reports to the engine each agent whose state changed: failing after
 // LivenessTimeout without a heartbeat or a write, recovered at the next contact. An agent the
-// server has not heard from since it started counts from the start.
+// server has not heard from since it started counts from the start, and is not reported before
+// its minute has passed: nothing is known of it, and a pass would close its open incident (#641).
 func (s *Service) checkLiveness(ctx context.Context) {
 	if s.cfg.Report == nil {
 		return
@@ -95,11 +96,16 @@ func (s *Service) checkLiveness(ctx context.Context) {
 	s.mu.Lock()
 	for _, h := range hosts {
 		last := s.started
-		if l := s.contact[h]; l != nil && l.lastSeen.After(last) {
+		l := s.contact[h]
+		if l != nil && l.lastSeen.After(last) {
 			last = l.lastSeen
 		}
 		failing := now.Sub(last) >= agentproto.LivenessTimeout
-		if prev, ok := s.reported[h]; !ok || prev != failing {
+		prev, ok := s.reported[h]
+		if !ok && !failing && l == nil {
+			continue
+		}
+		if !ok || prev != failing {
 			s.reported[h] = failing
 			changes = append(changes, change{h, failing, last})
 		}

@@ -4,13 +4,17 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/prometheus/prometheus/model/labels"
+
+	"github.com/rbferreira/epiak/internal/clock"
 )
 
 var ctx = context.Background()
@@ -113,4 +117,41 @@ func TestOutOfOrderWindow(t *testing.T) {
 		t.Fatal("3 h out of order accepted")
 	}
 	_ = a.Rollback()
+}
+
+// TestClockBehindTheNewestSampleIsLogged: once the clock is more than the out-of-order window behind
+// the newest stored sample (it ran ahead, then was corrected), the library refuses every new sample
+// until the clock catches up; the start says so instead of staying silent (#682).
+func TestClockBehindTheNewestSampleIsLogged(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now().UTC()
+	l := labels.FromStrings("__name__", "node_load1", "job", "lab")
+	s, err := Open(Config{RawDir: dir, ArchiveDir: dir + "-rollups", Log: quiet(), Clock: clock.NewFake(now)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := s.Appender(ctx)
+	if _, err := a.Append(0, l, now.Add(3*time.Hour).UnixMilli(), 1); err != nil { // the clock ran ahead
+		t.Fatal(err)
+	}
+	if err := a.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	s, err = Open(Config{RawDir: dir, ArchiveDir: dir + "-rollups", Log: slog.New(slog.NewTextHandler(&log, nil)), Clock: clock.NewFake(now)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	a = s.Appender(ctx)
+	if _, err := a.Append(0, l, now.UnixMilli(), 2); err == nil {
+		t.Error("a sample from now was taken: the library no longer refuses it")
+	}
+	_ = a.Rollback()
+	if !strings.Contains(log.String(), "ahead of this machine's clock") {
+		t.Errorf("nothing said at the start:\n%s", log.String())
+	}
 }
