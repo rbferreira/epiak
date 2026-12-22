@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { get, post } from "../api/client";
@@ -21,16 +21,9 @@ export function PanelPicker({ panel, have, onClose }: { panel: PanelAccess; have
   const [typed, setTyped] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
   const mine = useQuery({ queryKey: ["mycharts"], queryFn: () => get<Pinned[]>("/me/charts") });
-  const hosts = useQuery({ queryKey: ["hosts"], queryFn: () => get<{ name: string }[]>("/hosts"), staleTime: 60_000 });
-  const names = (hosts.data ?? []).map((h) => h.name);
-  const details = useQueries({
-    queries: names.map((name) => ({
-      queryKey: ["host", name],
-      queryFn: () => get<{ charts?: PackageChart[] }>(`/hosts/${encodeURIComponent(name)}`),
-      staleTime: 60_000,
-    })),
-  });
-  const loading = mine.isPending || hosts.isPending || details.some((d) => d.isPending);
+  // One request for every host and its charts, not one per host.
+  const hosts = useQuery({ queryKey: ["hosts", "charts"], queryFn: () => get<{ name: string; charts?: PackageChart[] }[]>("/hosts?charts=1"), staleTime: 60_000 });
+  const loading = mine.isPending || hosts.isPending;
 
   const candidates = useMemo(() => {
     const out: Candidate[] = [];
@@ -42,19 +35,17 @@ export function PanelPicker({ panel, have, onClose }: { panel: PanelAccess; have
       seen.add(key);
       out.push({ key, group: "mine", title: x.title, sub: x.host ?? "", input });
     }
-    names.forEach((name, i) => {
-      for (const c of details[i]?.data?.charts ?? []) {
+    for (const { name, charts } of hosts.data ?? []) {
+      for (const c of charts ?? []) {
         const input = { title: `${name} · ${t("chart.host." + c.id)}`, kind: "host" as const, host: name, chart: c.id, period: "6h" };
         const key = chartKey(input);
         if (seen.has(key)) continue;
         seen.add(key);
         out.push({ key, group: "host", title: input.title, sub: name, input });
       }
-    });
+    }
     return out;
-    // details is a new array on every render; its data is what matters.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mine.data, hosts.data, details.map((d) => d.dataUpdatedAt).join(","), t]);
+  }, [mine.data, hosts.data, t]);
 
   const onBoard = useMemo(() => new Set(have.map(chartKey)), [have]);
   const room = BoardLimit - have.length;

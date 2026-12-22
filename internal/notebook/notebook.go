@@ -87,6 +87,8 @@ type Note struct {
 	UpdatedAt   time.Time  `json:"updated_at"`
 	Version     int64      `json:"version"`
 	Sources     []Source   `json:"sources"`
+
+	leftOut int // sources a read left out (Settled keeps the few a line shows)
 }
 
 // personal: a person wrote, edited or pinned it, and no night changes it.
@@ -126,6 +128,12 @@ type querier interface {
 
 // load reads the notes that where selects, with their sources, in order.
 func load(ctx context.Context, q querier, where, order string, args ...any) ([]Note, error) {
+	return loadSome(ctx, q, 0, where, order, args...)
+}
+
+// loadSome is load with only the latest keep sources of each note (all when keep is 0): a note
+// remembers how many it left out, which its line says.
+func loadSome(ctx context.Context, q querier, keep int, where, order string, args ...any) ([]Note, error) {
 	rows, err := q.QueryContext(ctx, `SELECT `+noteColumns+` FROM agent_notes `+where+` ORDER BY `+order, args...)
 	if err != nil {
 		return nil, fmt.Errorf("notebook: load: %w", err)
@@ -155,8 +163,11 @@ func load(ctx context.Context, q querier, where, order string, args ...any) ([]N
 	if len(out) == 0 {
 		return out, nil
 	}
-	rows, err = q.QueryContext(ctx, `SELECT note_id, kind, ref, day FROM agent_note_sources
-		WHERE note_id IN (SELECT id FROM agent_notes `+where+`) ORDER BY note_id, day, kind, ref`, args...)
+	rows, err = q.QueryContext(ctx, `SELECT note_id, kind, ref, day, total FROM (
+		SELECT note_id, kind, ref, day, COUNT(*) OVER (PARTITION BY note_id) AS total,
+			ROW_NUMBER() OVER (PARTITION BY note_id ORDER BY day DESC, kind DESC, ref DESC) AS newest
+		FROM agent_note_sources WHERE note_id IN (SELECT id FROM agent_notes `+where+`))
+		WHERE ? = 0 OR newest <= ? ORDER BY note_id, day, kind, ref`, append(args[:len(args):len(args)], keep, keep)...)
 	if err != nil {
 		return nil, fmt.Errorf("notebook: sources: %w", err)
 	}
@@ -164,10 +175,13 @@ func load(ctx context.Context, q querier, where, order string, args ...any) ([]N
 	for rows.Next() {
 		var id int64
 		var src Source
-		if err := rows.Scan(&id, &src.Kind, &src.Ref, &src.Day); err != nil {
+		var total int
+		if err := rows.Scan(&id, &src.Kind, &src.Ref, &src.Day, &total); err != nil {
 			return nil, fmt.Errorf("notebook: sources: %w", err)
 		}
-		out[at[id]].Sources = append(out[at[id]].Sources, src)
+		n := &out[at[id]]
+		n.Sources = append(n.Sources, src)
+		n.leftOut = total - len(n.Sources)
 	}
 	return out, rows.Err()
 }

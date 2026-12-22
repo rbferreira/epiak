@@ -138,7 +138,10 @@ MAC.
   field for its origin and labels are shown everywhere hosts are.
 - **A MAC that moves to a new address** is the same device that already was seen: no new entry. An
   address without a MAC that returns after expiring is new again. A MAC never seen before that
-  appears at an address already listed is new (the row is the same, its *new* time is renewed).
+  appears at an address already listed is new (the row is the same, its *new* time is renewed). This
+  is intended, and includes an address whose MAC was unknown and is read later: the address may now
+  belong to another machine, and a device the administrator takes for new is cheaper than one taken
+  for a known device that is not.
 - **Removing a range removes the rules that match only it** (the rules table cascades): a rule with
   no range left would otherwise match every range. The confirmation says so.
 - **A device is made a host once**: `adopted` remembers it, so a rule does not recreate a host the

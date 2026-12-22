@@ -129,6 +129,7 @@ describe("views, sources, dates and periods", () => {
 
   it("validates learning settings bounds and formats preview JSON", () => {
     expect(validateLearningDraft({ hour: 3, weekday: 0, max_tokens: 200_000, guidance: "" })).toEqual({});
+    expect(validateLearningDraft({ hour: 3, weekday: 0, max_tokens: null, guidance: "" })).toEqual({ max_tokens: "form.required" });
     expect(validateLearningDraft({ hour: 24, weekday: 7, max_tokens: 5_000, guidance: "a".repeat(2001) })).toEqual({
       hour: "learning.err_hour",
       weekday: "learning.err_weekday",

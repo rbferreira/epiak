@@ -32,11 +32,11 @@ beforeAll(async () => {
 });
 
 // A form that keeps the labels, as the real ones do, and shows what would be sent.
-function Harness({ start = {}, reserved }: { start?: Record<string, string>; reserved?: readonly string[] }) {
+function Harness({ start = {}, reserved, error }: { start?: Record<string, string>; reserved?: readonly string[]; error?: string }) {
   const [v, setV] = useState<Record<string, string>>(start);
   return (
     <>
-      <LabelsInput label="Labels" value={v} onChange={setV} reserved={reserved} />
+      <LabelsInput label="Labels" value={v} onChange={setV} reserved={reserved} error={error} />
       <output aria-label="sent">{JSON.stringify(v)}</output>
     </>
   );
@@ -95,6 +95,19 @@ describe("LabelsInput", () => {
     expect(key).toHaveAccessibleDescription(/not a valid key/);
   });
 
+  it("does not hang the key's problem on the value, which may be any text", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.click(screen.getByRole("button", { name: "Add label" }));
+    await user.type(screen.getByRole("combobox", { name: "Label key" }), "my-key");
+    expect(screen.getByRole("combobox", { name: "Label value" })).not.toHaveAccessibleDescription(/not a valid key/);
+  });
+
+  it("ties the error of the whole field to the group", () => {
+    render(<Harness error="Too many labels." />);
+    expect(screen.getByRole("group", { name: "Labels" })).toHaveAccessibleDescription("Too many labels.");
+  });
+
   it("refuses a reserved key, by kind of object", async () => {
     const user = userEvent.setup();
     const { unmount } = render(<Harness />);
@@ -115,7 +128,8 @@ describe("LabelsInput", () => {
     await user.type(screen.getAllByRole("combobox", { name: "Label key" })[1] as HTMLElement, "site");
     expect(sent()).toBe(JSON.stringify({ env: "prod" })); // no value yet
     expect(screen.getAllByRole("combobox", { name: "Label key" })).toHaveLength(2);
-    await user.click(screen.getAllByRole("button", { name: en["form.remove_row"] })[0] as HTMLElement);
+    await user.click(screen.getByRole("button", { name: "Remove env" }));
+    expect(screen.getByRole("button", { name: "Add label" })).toHaveFocus();
     expect(sent()).toBe(JSON.stringify({}));
     expect(screen.getAllByRole("combobox", { name: "Label key" })).toHaveLength(1);
   });

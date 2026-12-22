@@ -4,6 +4,7 @@
 package inventory
 
 import (
+	"maps"
 	"slices"
 	"testing"
 )
@@ -17,6 +18,7 @@ func landingNodes() []Node {
 		{Key: "check:2", Name: "web1/cert", Host: "web1", Parents: []string{"host:web1"}},
 		{Key: "check:2/notice", Name: "web1/cert", Host: "web1", Parents: []string{"host:web1"}},
 		{Key: "check:3", Name: "ping", Parents: nil},
+		{Key: "proxmox:lab", Name: "lab", Parents: nil},
 	}
 }
 
@@ -67,6 +69,10 @@ func TestWithLandings(t *testing.T) {
 		{name: "a cycle is not made", landings: map[string]string{"check:1": "192.0.2.20"}, hosts: landingHosts(),
 			mutate: func(ns []Node) { ns[1].Parents = []string{"check:1"} }, // web2 depends on the check
 			want:   map[string][]string{"check:1": {"host:web1"}}},
+		{name: "a reader depends on the host its URL names", landings: map[string]string{"proxmox:lab": "192.0.2.20"}, hosts: landingHosts(),
+			want: map[string][]string{"proxmox:lab": {"host:web2"}}, lands: map[string]string{"proxmox:lab": "web2"}},
+		{name: "a reader's URL by a name is not matched", landings: map[string]string{"proxmox:lab": "nas2.example.com"}, hosts: landingHosts(),
+			want: map[string][]string{"proxmox:lab": nil}},
 		{name: "already declared by hand: nothing added, still said", landings: map[string]string{"check:1": "192.0.2.20"}, hosts: landingHosts(),
 			mutate: func(ns []Node) { ns[3].Parents = []string{"host:web1", "host:web2"} },
 			want:   map[string][]string{"check:1": {"host:web1", "host:web2"}}, lands: map[string]string{"check:1": "web2"}},
@@ -105,5 +111,39 @@ func TestWithLandingsNothing(t *testing.T) {
 	got, lands := WithLandings(nodes, nil, landingHosts())
 	if len(lands) != 0 || len(got) != len(nodes) {
 		t.Fatalf("got %v, %v", got, lands)
+	}
+}
+
+// Where a check lands is kept in its row, without moving its version, and goes with it (#649).
+func TestLandingsAreKept(t *testing.T) {
+	s := newStore(t)
+	mustHost(t, s, "web1")
+	c, err := s.CreateCheck(ctx, Check{Host: "web1", Name: "site", Type: TypeHTTP, Enabled: true, Params: Params{URL: "https://web1.example.com/"}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetLanding(ctx, c.ID, "192.0.2.20"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Landings(ctx); err != nil || !maps.Equal(got, map[int64]string{c.ID: "192.0.2.20"}) {
+		t.Fatalf("landings %v %v", got, err)
+	}
+	if got, err := s.GetCheck(ctx, c.ID); err != nil || got.Version != c.Version {
+		t.Errorf("the version moved: %d, was %d (%v)", got.Version, c.Version, err)
+	}
+	if err := s.SetLanding(ctx, c.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Landings(ctx); len(got) != 0 {
+		t.Errorf("forgotten, still %v", got)
+	}
+	if err := s.SetLanding(ctx, c.ID, "192.0.2.20"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteCheck(ctx, c.ID, c.Version); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Landings(ctx); len(got) != 0 {
+		t.Errorf("its check is gone, still %v", got)
 	}
 }

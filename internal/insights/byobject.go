@@ -34,9 +34,11 @@ func (g *group) add(same []row, p period, now time.Time) {
 		}
 		if p.hasPtr(r.resolved) && recovered(r) {
 			g.recover = append(g.recover, r.resolved.Sub(r.opened).Seconds())
-			g.fixDone++
-			if refired(same, r) {
-				g.fixFailed++
+			if settled(r, p, now) {
+				g.fixDone++
+				if refired(same, r) {
+					g.fixFailed++
+				}
 			}
 		}
 	}

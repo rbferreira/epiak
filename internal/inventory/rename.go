@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/rbferreira/epiak/internal/db"
 	"github.com/rbferreira/epiak/internal/hostalias"
@@ -62,8 +63,16 @@ type dependent struct {
 	deps []string
 }
 
-func dependentsIn(ctx context.Context, q querier, table, name string) ([]dependent, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, name, depends_on FROM `+table+` WHERE depends_on LIKE ?`, `%"`+name+`"%`)
+func dependentsIn(ctx context.Context, q querier, table string, names ...string) ([]dependent, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	args := make([]any, len(names))
+	for i, n := range names {
+		args[i] = `%"` + n + `"%`
+	}
+	where := strings.Repeat(" OR depends_on LIKE ?", len(names))[len(" OR "):]
+	rows, err := q.QueryContext(ctx, `SELECT id, name, depends_on FROM `+table+` WHERE `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("inventory: dependents: %w", err)
 	}
@@ -76,7 +85,7 @@ func dependentsIn(ctx context.Context, q querier, table, name string) ([]depende
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(raw), &d.deps)
-		if slices.Contains(d.deps, name) {
+		if slices.ContainsFunc(d.deps, func(x string) bool { return slices.Contains(names, x) }) {
 			found = append(found, d)
 		}
 	}

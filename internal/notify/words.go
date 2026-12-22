@@ -42,7 +42,7 @@ func (r *Renderer) kind(s incident.Snapshot) (k, host string) {
 	case strings.HasPrefix(root, "proxmox:"), strings.HasPrefix(root, "coolify:"), strings.HasPrefix(root, "plugin:"):
 		k, _, _ := strings.Cut(root, ":")
 		return k, ""
-	case root == "epiak:backup", root == "epiak:rollups":
+	case root == "epiak:backup", root == "epiak:rollups", root == "epiak:clock":
 		return strings.TrimPrefix(root, "epiak:"), ""
 	case strings.HasPrefix(root, "epiak:channel/"):
 		return "channel", ""
@@ -132,7 +132,7 @@ func (r *Renderer) subject(lang string, s incident.Snapshot) string {
 			name = strings.TrimPrefix(s.Root, "epiak:channel/")
 		}
 		return msg(k, map[string]any{"name": name})
-	case "backup", "rollups":
+	case "backup", "rollups", "clock":
 		return msg(k, nil)
 	}
 	return s.RootName

@@ -139,9 +139,11 @@ were declared: every guest depends on its node. Four things failed, measured in 
   same single address, and that address belongs to exactly one other host (its configured
   address, or one a reader or its agent reports for it; never a loopback, link-local or bridge
   address, never one two hosts claim), the check **depends on that host too**: an automatic
-  dependency, shown as Epiak's. It is kept while the check fails and dropped only when three
-  connected runs in a row say otherwise. A dependency that would make a cycle is not added. The
-  check's own host stays its parent.
+  dependency, shown as Epiak's. It is kept while the check fails, and across a restart of Epiak,
+  and dropped only when three connected runs in a row say otherwise. A dependency that would make a cycle is not added. The
+  check's own host stays its parent. A Proxmox VE cluster's or a Coolify instance's reader depends,
+  by the same rule, on the host whose configured address is the IP its URL names, so that host's
+  restart window covers the reader too.
 - **FR-031** The check's page says where it lands ("This check tests an address of web2"), with a
   link to that host. Nothing moves by itself, and nothing is offered to move.
 

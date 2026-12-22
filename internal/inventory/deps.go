@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/rbferreira/epiak/internal/db"
 )
@@ -51,8 +52,13 @@ type depGraph struct {
 	label map[string]string
 }
 
+// depGraphLoads counts the loads of the graph, for a test: three scans of every host, check and
+// target, too many to make for each host a reader creates (#498).
+var depGraphLoads atomic.Int64
+
 // loadDepGraph reads the dependencies of every host, check and target inside q.
 func loadDepGraph(ctx context.Context, q querier) (*depGraph, error) {
+	depGraphLoads.Add(1)
 	g := &depGraph{edges: map[string][]string{}, hostCheck: map[string]string{}, label: map[string]string{}}
 	rows, err := q.QueryContext(ctx, `SELECT name, depends_on FROM hosts`)
 	if err != nil {
@@ -242,17 +248,17 @@ func (s *Store) DependencyCandidates(ctx context.Context, q, exclude string, lim
 	return out, nil
 }
 
-// dropRef removes ref from every depends_on that lists it, in the hosts and checks tables, and
+// dropRef removes refs from every depends_on that lists one, in the hosts and checks tables, and
 // returns the hosts and checks changed. The dependents' version moves, as for a removed host.
-func (s *Store) dropRef(ctx context.Context, tx *sql.Tx, ref, now string) (Removed, error) {
+func (s *Store) dropRef(ctx context.Context, tx *sql.Tx, now string, refs ...string) (Removed, error) {
 	var out Removed
 	for _, table := range []string{"hosts", "checks"} {
-		found, err := dependentsIn(ctx, tx, table, ref)
+		found, err := dependentsIn(ctx, tx, table, refs...)
 		if err != nil {
 			return out, err
 		}
 		for _, d := range found {
-			deps, _ := json.Marshal(slices.DeleteFunc(d.deps, func(x string) bool { return x == ref }))
+			deps, _ := json.Marshal(slices.DeleteFunc(d.deps, func(x string) bool { return slices.Contains(refs, x) }))
 			if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET depends_on = ?, version = version + 1, updated_at = ? WHERE id = ?`,
 				string(deps), now, d.id); err != nil {
 				return out, fmt.Errorf("inventory: dependents: %w", err)
@@ -269,7 +275,7 @@ func (s *Store) dropRef(ctx context.Context, tx *sql.Tx, ref, now string) (Remov
 
 // DropTargetRefsTx removes the references to the target called name from what depended on it.
 func (s *Store) DropTargetRefsTx(ctx context.Context, tx *sql.Tx, name string) (Removed, error) {
-	return s.dropRef(ctx, tx, TargetRefPrefix+name, db.FormatTime(s.clock.Now()))
+	return s.dropRef(ctx, tx, db.FormatTime(s.clock.Now()), TargetRefPrefix+name)
 }
 
 // DropTargetRefs is DropTargetRefsTx in a transaction of its own, for a target removed elsewhere.

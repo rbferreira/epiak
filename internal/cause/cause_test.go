@@ -478,7 +478,7 @@ func TestHostEventsAreCandidates(t *testing.T) {
 	w := Words{Catalog: cat}
 	for lang, want := range map[string][2]string{
 		"en":    {"web-01 restarted 6 min earlier, without a clean shutdown", "the kernel stopped java on web-01 for lack of memory, 20 min earlier"},
-		"pt-BR": {"web-01 reiniciou 6 min antes, sem um desligamento limpo", "o kernel encerrou java em web-01 por falta de memória, 20 min antes"},
+		"pt-BR": {"o host web-01 reiniciou 6 min antes, sem desligar direito", "o kernel encerrou java no host web-01 por falta de memória, 20 min antes"},
 	} {
 		for i, c := range got {
 			if text := w.Text(lang, c); text != want[i] {
@@ -508,25 +508,25 @@ func TestShutdownEventIsProbableCause(t *testing.T) {
 	}{
 		{"host reboot", "host:web-01", "web-01", `{"kind":"reboot"}`, 5 * time.Minute,
 			"web-01 was shut down by a command on the machine itself at 02:09 (restart)",
-			"web-01 foi desligado por um comando na própria máquina às 02:09 (reinício)", 0},
+			"o host web-01 foi desligado por um comando na própria máquina às 02:09 (reinício)", 0},
 		{"host poweroff", "host:web-01", "web-01", `{"kind":"poweroff"}`, 5 * time.Minute,
 			"web-01 was shut down by a command on the machine itself at 02:09 (power off)",
-			"web-01 foi desligado por um comando na própria máquina às 02:09 (desligamento)", 0},
+			"o host web-01 foi desligado por um comando na própria máquina às 02:09 (desligamento)", 0},
 		{"host halt", "host:web-01", "web-01", `{"kind":"halt"}`, 5 * time.Minute,
 			"web-01 was shut down by a command on the machine itself at 02:09 (halt)",
-			"web-01 foi desligado por um comando na própria máquina às 02:09 (parada)", 0},
+			"o host web-01 foi desligado por um comando na própria máquina às 02:09 (parada)", 0},
 		{"host kexec", "host:web-01", "web-01", `{"kind":"kexec"}`, 5 * time.Minute,
 			"web-01 was shut down by a command on the machine itself at 02:09 (kexec)",
-			"web-01 foi desligado por um comando na própria máquina às 02:09 (kexec)", 0},
+			"o host web-01 foi desligado por um comando na própria máquina às 02:09 (kexec)", 0},
 		{"host unknown kind has no parenthesis", "host:web-01", "web-01", `{"kind":"unknown"}`, 5 * time.Minute,
 			"web-01 was shut down by a command on the machine itself at 02:09",
-			"web-01 foi desligado por um comando na própria máquina às 02:09", 0},
+			"o host web-01 foi desligado por um comando na própria máquina às 02:09", 0},
 		{"empty detail is unknown", "host:web-01", "web-01", `{}`, 5 * time.Minute,
 			"web-01 was shut down by a command on the machine itself at 02:09",
-			"web-01 foi desligado por um comando na própria máquina às 02:09", 0},
+			"o host web-01 foi desligado por um comando na própria máquina às 02:09", 0},
 		{"check belonging to the host", "check:7", "web-01", `{"kind":"reboot"}`, 15 * time.Minute,
 			"web-01 was shut down by a command on the machine itself at 01:59 (restart)",
-			"web-01 foi desligado por um comando na própria máquina às 01:59 (reinício)", 0},
+			"o host web-01 foi desligado por um comando na própria máquina às 01:59 (reinício)", 0},
 		{"outside 15 minute window", "host:web-01", "web-01", `{"kind":"reboot"}`, 16 * time.Minute, "", "", 0},
 		{"the machine started again since: its shutdown is not why", "check:7", "web-01", `{"kind":"reboot"}`, 12 * time.Minute, "", "", 4 * time.Minute},
 		{"shutdown on another host", "host:web-01", "db-01", `{"kind":"reboot"}`, 5 * time.Minute, "", "", 0},
@@ -606,7 +606,7 @@ func TestShutdownEventIsProbableCause(t *testing.T) {
 	// Time is formatted in Words.Location when set.
 	if sp, err := time.LoadLocation("America/Sao_Paulo"); err == nil {
 		wLoc := Words{Catalog: cat, Location: func() *time.Location { return sp }}
-		if text := wLoc.Text("pt-BR", got[0]); text != "web-01 foi desligado por um comando na própria máquina às 23:10 (desligamento)" {
+		if text := wLoc.Text("pt-BR", got[0]); text != "o host web-01 foi desligado por um comando na própria máquina às 23:10 (desligamento)" {
 			t.Errorf("zone pt-BR: %q", text)
 		}
 	}

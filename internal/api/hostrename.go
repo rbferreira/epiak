@@ -59,12 +59,22 @@ func (a *API) applyRename(r *http.Request, p auth.Principal, from, to string, ve
 	if joined {
 		rename = a.renamer().RenameJoined
 	}
+	bg := context.WithoutCancel(ctx) // the change is committed: the rest follows even if the client leaves
+	// No apply reads the inventory between the commit and the engine's rekeying: it would close the
+	// host's incidents as removed and open them again (#493).
+	if a.Applying != nil {
+		a.Applying.Lock()
+	}
 	res, err := rename(ctx, from, to, version)
+	if err == nil {
+		a.Engine.HostRenamed(bg, from, to)
+	}
+	if a.Applying != nil {
+		a.Applying.Unlock()
+	}
 	if err != nil {
 		return res, err
 	}
-	bg := context.WithoutCancel(ctx) // the change is committed: the rest follows even if the client leaves
-	a.Engine.HostRenamed(bg, from, to)
 	if a.Agents != nil {
 		if err := a.Agents.HostRenamed(bg, from, to); err != nil {
 			a.Log.ErrorContext(ctx, "the agent service did not follow a rename", "from", from, "to", to, "err", err)

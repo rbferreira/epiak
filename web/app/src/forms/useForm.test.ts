@@ -110,6 +110,20 @@ describe("useForm", () => {
     expect(result.current.formError).toBe("Gone");
   });
 
+  it("shows the message of a failed conflict reload even when it names a field", async () => {
+    const { result } = renderHook(() =>
+      useForm(host, async () => {
+        throw new ApiError(400, "bad", "Not readable", { field: "address" });
+      }, "net"),
+    );
+    await act(async () => {
+      await result.current.submit(async () => {
+        throw new ApiError(409, "version_conflict", "Changed meanwhile");
+      });
+    });
+    expect(result.current.formError).toBe("Not readable");
+  });
+
   it("takes the saved object as the new starting point", async () => {
     const { result } = renderHook(() => useForm(host, async () => host, "net"));
     act(() => result.current.set("address", "192.0.2.8"));

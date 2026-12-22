@@ -5,6 +5,7 @@ package settings
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -345,5 +346,27 @@ func TestRemoteWriteSettings(t *testing.T) {
 		if _, err := st.Update(ctx, bad); !errors.As(err, &re) || re.Field != "remote_write_series_cap" {
 			t.Errorf("cap %d: err = %v", n, err)
 		}
+	}
+}
+
+// A change of the time zone runs the hook in the same transaction, and only that (#506).
+func TestZoneChangeRunsTheHook(t *testing.T) {
+	st := newStore(t)
+	var zones []string
+	st.OnZoneChange = func(ctx context.Context, tx *sql.Tx) error {
+		var z string
+		err := tx.QueryRowContext(ctx, `SELECT timezone FROM settings WHERE id = 1`).Scan(&z)
+		zones = append(zones, z)
+		return err
+	}
+	s, _ := st.Get(ctx)
+	s.PublicURL = "https://epiak.example.com"
+	got, err := st.Update(ctx, s)
+	if err != nil || len(zones) != 0 {
+		t.Fatalf("no zone change: %v %v", zones, err)
+	}
+	got.Timezone = "America/Sao_Paulo"
+	if _, err := st.Update(ctx, got); err != nil || len(zones) != 1 || zones[0] != "America/Sao_Paulo" {
+		t.Fatalf("zone change: %v %v", zones, err)
 	}
 }

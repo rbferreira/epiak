@@ -267,9 +267,8 @@ func (b *Builder) Report(ctx context.Context, s ReportSettings, from, to, now ti
 	return body, f.active(), nil
 }
 
-// awayIn is how long Epiak itself was away in (from, to) (spec 111).
-func awayIn(ctx context.Context, d *db.DB, from, to time.Time) (float64, error) {
-	as, err := absence.List(ctx, d, from, to, 100_000)
+// awayIn is how long Epiak itself was away in (from, to) (spec 111), by the absences of the period.
+func awayIn(as []absence.Absence, from, to time.Time) float64 {
 	var s float64
 	for _, a := range as {
 		start, end := a.Start, a.End
@@ -281,7 +280,7 @@ func awayIn(ctx context.Context, d *db.DB, from, to time.Time) (float64, error) 
 		}
 		s += max(end.Sub(start).Seconds(), 0)
 	}
-	return s, err
+	return s
 }
 
 // availability fills the hosts' availability: each host's own host check, maintenance left out.
@@ -310,21 +309,29 @@ func (b *Builder) availability(ctx context.Context, body *Body, f filter, from, 
 			b.logf("availability", err)
 		}
 	}
+	// One query for every host and one read of the absences, shared (#509).
+	absences, err := absence.List(ctx, b.DB, from, to, 100_000)
+	if err != nil {
+		b.logf("availability", err)
+		return
+	}
+	subjects := make([]sla.Subject, len(hosts))
+	for i, h := range hosts {
+		subjects[i] = sla.Subject{Host: h.host, Check: h.check, Key: "host:" + h.host, Own: own == h.host}
+	}
+	reports, err := sla.ComputeMany(ctx, b.Query, b.DB, subjects, absences, from, to)
+	if err != nil {
+		b.logf("availability", err)
+		return
+	}
 	var all []Availability
-	for _, h := range hosts {
-		rep, err := sla.Compute(ctx, b.Query, b.DB, sla.Subject{Host: h.host, Check: h.check, Key: "host:" + h.host, Own: own == h.host}, from, to, false)
-		if err != nil {
-			b.logf("availability", err)
-			return
-		}
+	for i, rep := range reports {
 		if rep.Percent != nil {
-			all = append(all, Availability{Host: h.host, Percent: *rep.Percent, DownS: rep.DownS})
+			all = append(all, Availability{Host: hosts[i].host, Percent: *rep.Percent, DownS: rep.DownS})
 		}
 	}
 	body.AvailabilityHosts = len(all)
-	if body.AwayS, err = awayIn(ctx, b.DB, from, to); err != nil {
-		b.logf("availability", err)
-	}
+	body.AwayS = awayIn(absences, from, to)
 	sort.SliceStable(all, func(i, j int) bool { return all[i].Percent < all[j].Percent })
 	for _, a := range all {
 		if math.Round(a.Percent*100) < 10000 && len(body.Availability) < topAvailability { // as it is printed, two digits

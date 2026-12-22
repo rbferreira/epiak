@@ -288,6 +288,27 @@ func (s *Store) PutTx(ctx context.Context, tx *sql.Tx, in Settings, version int6
 	return err
 }
 
+// RebaseTx moves the last slot handled by each schedule that is on to the latest one now, in the
+// zone the settings hold. A slot is an instant, and the same clock time in another zone is another
+// instant: left alone, a change of zone would shift or double one report (#506). The caller saves
+// the zone first, in the same transaction.
+func (s *Store) RebaseTx(ctx context.Context, tx *sql.Tx) error {
+	cur, err := s.read(ctx, tx)
+	if err != nil {
+		return err
+	}
+	now, loc := s.Clock.Now(), s.location(ctx, tx)
+	reportSlot, checkupSlot := nullTime(cur.reportSlot), nullTime(cur.checkupSlot)
+	if cur.Report.Enabled {
+		reportSlot = nullTime(LatestReport(now, cur.Report, loc))
+	}
+	if cur.Checkup.Enabled {
+		checkupSlot = nullTime(LatestCheckup(now, cur.Checkup.Time, loc))
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE health_report_settings SET report_last_slot = ?, checkup_last_slot = ? WHERE id = 1`, reportSlot, checkupSlot)
+	return err
+}
+
 func scheduleChanged(a, b ReportSettings) bool {
 	return a.Period != b.Period || a.Time != b.Time || a.Weekday != b.Weekday || a.MonthDay != b.MonthDay
 }

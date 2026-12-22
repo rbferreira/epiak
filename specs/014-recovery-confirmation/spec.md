@@ -81,7 +81,7 @@ If the check fails again inside the window the count starts over and nothing is 
   thresholds are left out: a target's `confirm_s` is a collection failure with a distinct path,
   and a threshold already has its own hold time (`for_s`) and hysteresis margin. Adding either
   later is the same field.
-- **Name**: `recover_s`, label "Up for" / "De volta por" (mirror of "Down for" / "Fora por").
+- **Name**: `recover_s`, label "Up for" / "Estável por" (mirror of "Down for" / "Fora do ar por").
 - **Range** 0 to 3600, as `confirm_s`.
 - **Display while recovering**: the object keeps showing as down, because the incident is open.
 - **No timeline event at window start or reset**: they would add noise on a flapping service;

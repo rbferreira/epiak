@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, get, post } from "../api/client";
 import { finished, readiness, runnable, validUnit, type AgentView, type DiagnosticName } from "./diagnose-data";
@@ -29,6 +29,7 @@ export function DiagnosePanel({ host, incident }: { host: string; incident: numb
   });
   const [name, setName] = useState<DiagnosticName>("disk");
   const [unit, setUnit] = useState("");
+  const badUnit = useId();
   const [runId, setRunId] = useState<number | null>(null);
   const offered = runnable(agent.data);
   const chosen = offered.find((d) => d.name === name) ?? offered[0];
@@ -54,8 +55,10 @@ export function DiagnosePanel({ host, incident }: { host: string; incident: numb
   }, [ended, incident, qc]);
 
   if (agent.isPending) return null;
-  const waiting = run.isPending || (runId !== null && !ended);
+  // A poll that fails is not "still running": Run is free again, and the failure is said.
+  const waiting = run.isPending || (runId !== null && !ended && !result.isError);
   const needsUnit = chosen?.unit === true;
+  const unitWrong = needsUnit && unit.trim() !== "" && !validUnit(unit.trim());
   return (
     <section className={s.panel} aria-labelledby="diagnose">
       <div className={s.head}>
@@ -80,18 +83,32 @@ export function DiagnosePanel({ host, incident }: { host: string; incident: numb
             {needsUnit && (
               <label>
                 {t("diagnose.unit")}
-                <input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder={t("diagnose.unit_placeholder")} spellCheck={false} autoCapitalize="off" />
+                <input value={unit} onChange={(e) => setUnit(e.target.value)} aria-invalid={unitWrong || undefined} aria-describedby={unitWrong ? badUnit : undefined} placeholder={t("diagnose.unit_placeholder")} spellCheck={false} autoCapitalize="off" />
               </label>
             )}
-            <button type="button" className={s.run} disabled={waiting || (needsUnit && !validUnit(unit.trim()))} onClick={() => run.mutate(chosen)}>
+            <button type="button" className={s.run} aria-busy={waiting} disabled={waiting || (needsUnit && !validUnit(unit.trim()))} onClick={() => run.mutate(chosen)}>
               {t("diagnose.run")}
             </button>
           </div>
         )}
-        {needsUnit && unit.trim() !== "" && !validUnit(unit.trim()) && <p className={s.error}>{t("diagnose.bad_unit")}</p>}
+        {unitWrong && (
+          <p id={badUnit} className={s.error} role="alert">
+            {t("diagnose.bad_unit")}
+          </p>
+        )}
         {run.error && (
           <p className={s.error} role="alert">
             {(run.error as Error).message}
+          </p>
+        )}
+        {result.isError && (
+          <p className={s.error} role="alert">
+            {(result.error as Error).message}
+          </p>
+        )}
+        {waiting && !result.data && (
+          <p className={s.calm} role="status">
+            {t("common.loading")}
           </p>
         )}
         {result.data && (

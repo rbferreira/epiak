@@ -187,8 +187,7 @@ export function alertOf(row: OverviewRow | undefined, incidents: IncidentSummary
   const worst = incidentOf(row, incidents)?.severity;
   if (worst) return worst;
   if (row.state === "impacted") return "medium";
-  if (row.state === "down") return "critical";
-  return undefined;
+  return undefined; // a host that is down with no open incident is not colored: the incident is what asks for someone
 }
 
 // pluginDevice is the network device type a plugin's object id names (the UniFi plugin's ap/…,
@@ -438,7 +437,7 @@ export function isPublic(address: string): boolean {
     const mask = c.bits === 0 ? 0 : (0xffffffff << (32 - c.bits)) >>> 0;
     return ((ip & mask) >>> 0) === c.base;
   };
-  return !["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "100.64.0.0/10", "0.0.0.0/8"].some(inside);
+  return !["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "100.64.0.0/10", "0.0.0.0/8", "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24"].some(inside);
 }
 
 // topologyTree is the whole network under one root: the gateway (the router with the lowest
@@ -719,13 +718,13 @@ export function clampZoom(scale: number): number {
 export function nextZoomStep(current: number, dir: 1 | -1): number {
   if (dir > 0) {
     for (const s of zoomSteps) if (s > current + 0.02) return s;
-    return zoomSteps[zoomSteps.length - 1] ?? 2;
+    return MAX_ZOOM;
   }
   for (let i = zoomSteps.length - 1; i >= 0; i--) {
     const s = zoomSteps[i] as number;
     if (s < current - 0.02) return s;
   }
-  return zoomSteps[0] ?? 0.35;
+  return MIN_ZOOM;
 }
 
 // HUD_RESERVE is the strip at the bottom of the canvas that the zoom controls and the hint cover

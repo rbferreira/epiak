@@ -50,7 +50,7 @@ func fleet(asked *[]string) fake {
 				// another check of the same host: not the host's
 				sample(0, "host", "web", "check", "port", "state", "up"),
 				sample(100, "host", "web", "check", "port", "state", "down"),
-				sample(500, "host", "nas", "check", "ping", "state", "up"),
+				sample(5000, "host", "nas", "check", "ping", "state", "up"),
 			}, nil
 		case strings.HasPrefix(expr, "count_over_time") && strings.HasSuffix(expr, "[1h:1m])"):
 			return []query.Sample{sample(60, "host", "web", "check", "ping"), sample(5, "host", "nas", "check", "ping")}, nil
@@ -314,5 +314,25 @@ func TestReadQuotesCheckNames(t *testing.T) {
 	_, _, _ = r.Read(context.Background(), []Subject{{"a", `ping "x" (1)`}}, t0)
 	if !strings.Contains(expr, `check=~"ping \"x\" \\(1\\)"`) {
 		t.Errorf("expr = %s", expr)
+	}
+}
+
+// A host observed for less than an hour has no availability: the first runs of a new host are not a
+// loss of 50 points (#511).
+func TestAvailabilityNeedsAnHourObserved(t *testing.T) {
+	short := fake(func(expr string) ([]query.Sample, error) {
+		if strings.HasPrefix(expr, "sum by") {
+			return []query.Sample{
+				sample(3000, "host", "web", "check", "ping", "state", "up"),
+				sample(500, "host", "web", "check", "ping", "state", "down"),
+				sample(3600, "host", "nas", "check", "ping", "state", "up"),
+			}, nil
+		}
+		return nil, nil
+	})
+	r := &Reader{Query: short, Log: quiet()}
+	got, _, err := r.Read(context.Background(), []Subject{{Host: "web", Check: "ping"}, {Host: "nas", Check: "ping"}}, t0)
+	if err != nil || got["web"].AvailabilityPct != nil || got["nas"].AvailabilityPct == nil || *got["nas"].AvailabilityPct != 100 {
+		t.Errorf("got %+v %+v, %v", got["web"], got["nas"], err)
 	}
 }

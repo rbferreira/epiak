@@ -3,10 +3,15 @@
 
 // Range queries for charts (research R8): the step follows the chart's width, so five years cost
 // no more points than an hour; the answer says which resolution drew each part (ADR-0003).
+import i18next from "i18next";
 import { get } from "../api/client";
 
 // Where the Prometheus-compatible API starts, beside the Epiak one.
 const PROM = "/prometheus/api/v1";
+
+// answerError is the error of a 200 answer that says it failed: a proxy or an older server may send
+// no `error`, and the chart's error line must not be empty.
+const answerError = (error?: string) => new Error(error || i18next.t("common.server_error", { status: 200 }));
 
 // "mbit": Mbit/s in whole numbers, the unit in the chart's title, so a speed legend keeps its names
 // and the range beside them fits (#277).
@@ -103,7 +108,7 @@ export async function queryRange(queries: SeriesQuery[], start: number, end: num
         step: String(step),
       });
       const body = await get<PromAnswer>("/query_range?" + params, { base: PROM, signal });
-      if (body.status !== "success") throw new Error(body.error);
+      if (body.status !== "success") throw answerError(body.error);
       return { q, body };
     }),
   );
@@ -133,7 +138,7 @@ export async function queryInstant(expr: string, signal?: AbortSignal): Promise<
     "/query?" + new URLSearchParams({ query: expr }),
     { base: PROM, signal },
   );
-  if (body.status !== "success") throw new Error(body.error);
+  if (body.status !== "success") throw answerError(body.error);
   const out: InstantSample[] = [];
   for (const r of body.data?.result ?? []) {
     const n = Number(r.value[1]);

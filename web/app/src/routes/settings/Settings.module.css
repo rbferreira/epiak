@@ -94,7 +94,7 @@ section.indexPage { max-width: none; gap: 8px; }
 .capBlock[data-state="warning"] .capValue { color: var(--med); }
 .capBlock[data-state="reached"] .capValue { color: var(--crit); }
 .meter { position: relative; height: 4px; max-width: 420px; background: var(--well); }
-.meter span { position: absolute; inset: 0 auto 0 0; background: var(--dim); }
+.meter span { position: absolute; inset: 0 auto 0 0; background: var(--muted); }
 .capBlock[data-state="warning"] .meter span { background: var(--med); }
 .capBlock[data-state="reached"] .meter span { background: var(--crit); }
 .meter i { position: absolute; top: -3px; bottom: -3px; width: 1.5px; background: var(--text); opacity: 0.4; }

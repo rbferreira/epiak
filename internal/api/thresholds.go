@@ -23,6 +23,7 @@ func (a *API) registerThresholds() {
 	a.handle("GET", "/thresholds/{id}", access{perm: auth.PermRead}, a.getThreshold)
 	a.handle("PATCH", "/thresholds/{id}", access{perm: auth.PermAdmin}, a.updateThreshold)
 	a.handle("GET", "/thresholds/{id}/hosts/{name}", access{perm: auth.PermRead}, a.getOverride)
+	a.handle("GET", "/hosts/{name}/thresholds", access{perm: auth.PermRead}, a.hostThresholds)
 	a.handle("PUT", "/thresholds/{id}/hosts/{name}", access{perm: auth.PermAdmin}, a.putOverride)
 	a.handle("DELETE", "/thresholds/{id}/hosts/{name}", access{perm: auth.PermAdmin}, a.deleteOverride)
 	a.handle("GET", "/thresholds/{id}/backtest", access{perm: auth.PermRead}, a.backtestThreshold)
@@ -215,12 +216,41 @@ func (a *API) override(r *http.Request) (thresholds.Threshold, overrideView, err
 	if err != nil {
 		return t, overrideView{}, err
 	}
+	return t, hostUses(t, name, o, own), nil
+}
+
+// hostUses is what a host uses for a threshold: its own values when it has some.
+func hostUses(t thresholds.Threshold, host string, o thresholds.Override, own bool) overrideView {
 	eff := t
 	if own {
 		eff = o.Apply(t)
 	}
-	return t, overrideView{ThresholdID: id, Host: name, Own: own, Value: eff.Value, ForS: eff.ForS, Margin: eff.Margin,
-		Severity: eff.Severity, Enabled: eff.Enabled, Version: o.Version}, nil
+	return overrideView{ThresholdID: t.ID, Host: host, Own: own, Value: eff.Value, ForS: eff.ForS, Margin: eff.Margin,
+		Severity: eff.Severity, Enabled: eff.Enabled, Version: o.Version}
+}
+
+// hostThresholds answers, in one request, what a host uses for every threshold: the host page
+// reads it instead of one request per threshold.
+func (a *API) hostThresholds(w http.ResponseWriter, r *http.Request, _ auth.Principal) error {
+	name := r.PathValue("name")
+	if _, err := a.Inventory.GetHost(r.Context(), name); err != nil {
+		return err
+	}
+	ts, err := a.Thresholds.List(r.Context())
+	if err != nil {
+		return err
+	}
+	all, err := a.Thresholds.Overrides(r.Context())
+	if err != nil {
+		return err
+	}
+	out := make([]overrideView, len(ts))
+	for i, t := range ts {
+		o, own := all[t.ID][name]
+		out[i] = hostUses(t, name, o, own)
+	}
+	server.WriteJSON(w, http.StatusOK, out)
+	return nil
 }
 
 func (a *API) getOverride(w http.ResponseWriter, r *http.Request, _ auth.Principal) error {

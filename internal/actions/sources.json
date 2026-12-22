@@ -1715,7 +1715,10 @@
  },
  {
   "method": "GET",
-  "path": "/hosts"
+  "path": "/hosts",
+  "query": [
+   "charts"
+  ]
  },
  {
   "method": "POST",
@@ -2914,7 +2917,8 @@
     "name": "schedules",
     "type": "[]Schedule"
    }
-  ]
+  ],
+  "if_match": true
  },
  {
   "method": "GET",
@@ -3440,6 +3444,10 @@
  {
   "method": "GET",
   "path": "/thresholds/{id}/hosts/{name}"
+ },
+ {
+  "method": "GET",
+  "path": "/hosts/{name}/thresholds"
  },
  {
   "method": "PUT",

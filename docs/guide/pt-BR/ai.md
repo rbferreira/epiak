@@ -94,7 +94,7 @@ correção](incidents.md#acompanhando-a-correção). Antes de alguém ver:
 A página do incidente mostra a causa pelas regras e a do modelo lado a lado. Embaixo de cada
 afirmação ficam os fatos em que ela se apoia, nas palavras do próprio Epiak a partir dos dados dele
 (nunca nas do modelo), cada um com link para o incidente, o gráfico, a entrada da auditoria, a
-entrada de conhecimento ou a linha da linha do tempo. O nome do modelo, a hora e quanta certeza ele
+registro de conhecimento ou a linha da linha do tempo. O nome do modelo, a hora e quanta certeza ele
 disse ter ficam no topo.
 
 O pedido usa saída estruturada (`response_format` com um esquema JSON). Um servidor que a recusa
@@ -194,7 +194,7 @@ API pública com esse token, então ela lê e faz exatamente o que o token pode:
 - **Um token de leitura** lê: o que está fora, a nota de saúde, incidentes e o pacote de contexto deles, hosts e
   checagens, consultas PromQL, Insights e a base de conhecimento. Os Insights vêm inteiros
   (`get_insights`) ou por parte, cada uma com a descrição de como seus números são medidos:
-  `insights_overview`, `insights_reliability` (tempo para recuperar e para assumir, tempo entre
+  `insights_overview`, `insights_reliability` (tempo para recuperar e para atuar, tempo entre
   falhas, correções que não seguraram), `insights_by_object` ("qual host mais me acordou este mês":
   ordenado por incidentes, tempo fora e outros, até 50 linhas), `insights_by_label` e
   `insights_noise`.

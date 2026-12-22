@@ -114,7 +114,7 @@ func (s *Store) SyncLocalChecksTx(ctx context.Context, tx *sql.Tx, host string, 
 		if _, err := tx.ExecContext(ctx, `UPDATE hosts SET host_check_id = NULL WHERE host_check_id = ?`, c.ID); err != nil {
 			return false, nil, err
 		}
-		if _, err := s.dropRef(ctx, tx, CheckDepRef(c.ID), now); err != nil { // what depended on it, as DeleteCheckTx does
+		if _, err := s.dropRef(ctx, tx, now, CheckDepRef(c.ID)); err != nil { // what depended on it, as DeleteCheckTx does
 			return false, nil, err
 		}
 		changed = true

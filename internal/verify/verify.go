@@ -21,8 +21,11 @@ import (
 	"github.com/rbferreira/epiak/internal/db"
 )
 
-// Timeout bounds a verification: every check has its own timeout inside it.
+// Timeout bounds the re-run of a verification: every check has its own timeout inside it. Writing
+// what it found has a time of its own, so a re-run that used all of Timeout does not lose it.
 const Timeout = 2 * time.Minute
+
+const recordTimeout = 30 * time.Second
 
 // Rechecker runs a host's failing checks again; *checks.Scheduler is one.
 type Rechecker interface {
@@ -41,13 +44,15 @@ type Verifier struct {
 // whether they pass now. action and runID name the run that came first and by is who asked for it.
 // A host with no failing check Epiak runs gets nothing written.
 func (v *Verifier) AfterAction(ctx context.Context, host string, runID int64, action, by string) {
-	ctx, cancel := context.WithTimeout(ctx, Timeout)
-	defer cancel()
+	rctx, stop := context.WithTimeout(ctx, Timeout)
 	start := v.Clock.Now()
-	results := v.Checks.Recheck(ctx, host)
+	results := v.Checks.Recheck(rctx, host)
+	stop()
 	if len(results) == 0 {
 		return
 	}
+	ctx, cancel := context.WithTimeout(ctx, recordTimeout)
+	defer cancel()
 	if err := v.record(ctx, results, start, runID, action, by); err != nil {
 		v.Log.ErrorContext(ctx, "recording the check after an action failed", "host", host, "run", runID, "err", err)
 	}

@@ -94,6 +94,16 @@ paths:
     delete:
       summary: Back to the package's values
       responses: { "204": { description: removed } }
+  /hosts/{name}/thresholds:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string } }
+    get:
+      summary: The values a host uses for every threshold, in one answer
+      description: >
+        One `Override` per threshold, as `GET /thresholds/{id}/hosts/{name}` says it, so the host
+        page needs one request, not one per threshold. 404 for an unknown host.
+      responses:
+        "200": { content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Override" } } } } }
   /proxmox/clusters:
     get:
       summary: Proxmox VE clusters and what their readers see

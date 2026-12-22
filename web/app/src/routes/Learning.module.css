@@ -368,7 +368,7 @@
 
 .error {
   margin: 0;
-  color: var(--crit);
+  color: color-mix(in srgb, var(--crit) 85%, var(--strong));
   font-size: 13px;
   max-width: 72ch;
 }

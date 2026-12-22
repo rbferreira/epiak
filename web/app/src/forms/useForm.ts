@@ -134,7 +134,8 @@ export function useForm<T extends object>(
         try {
           setConflict(await reload());
         } catch (again) {
-          setFormError(placeError(again, networkMessage).form);
+          const p = placeError(again, networkMessage);
+          setFormError(p.form ?? Object.values(p.fields)[0] ?? networkMessage); // never mute
         }
       }
       return false;

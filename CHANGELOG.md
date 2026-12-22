@@ -7,6 +7,74 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-22
+
+The second pass of the whole-code review (#482): once the first findings were fixed, other reviewers
+read the interface again, and the fixes themselves. The issues from #721 to #818 have each finding.
+It also holds what the first pass had left for being large, or for a decision.
+
+### Added
+
+- **Epiak says when its own clock is behind what it has stored.** A clock that steps back more than two
+  hours makes the storage refuse every new sample; it was only logged. It is an alert on Epiak itself
+  now, checked every minute. (#682)
+- **A host's own limits in one request**, `GET /hosts/{name}/thresholds`, and every host's charts in one
+  (`GET /hosts?charts=1`): the thresholds section and the chart picker no longer ask once per limit or
+  per host. (#600, #591)
+- **A plan's card shows its risk**, as a neutral mark beside the title. (#728)
+
+### Changed
+
+- **One name for each thing, in Portuguese.** A check is a "checagem", to answer an incident is "atuar", an
+  incident that ended is "encerrado", what is behind something down is "afetado", a knowledge item is a
+  "registro", what the AI does to a host is a "conserto", a user has a "perfil", to delete is "remover" and
+  a monitored machine is a "host", in every screen and message. About a hundred sentences that read as
+  translated English, or came out wrong in the singular ("1 nós", "1 incidentes"), are rewritten. (#735)
+- **Stop on a plan says what it does**: it stops after the item that is running, and the card says when
+  the stop came too late. (#721)
+
+### Fixed
+
+- **Fixes of 0.7.0 that went too far or not far enough.** A container's page was replaced by an error on a
+  failed refresh though it had the data (#736); the status of an action stopped being asked for at the
+  first error (#737); the Telegram panel still said "linked" after a new password unlinked it (#738); an
+  Ollama provider's stored key was removed at every save (#740); a routing draft could be replaced after a
+  save (#741).
+- **Forms.** While a secret is being replaced the second button is always Cancel: emptying the field no
+  longer turns it into Remove in the same place (#747). Adding a label row no longer marks the form as
+  changed (#750). A bulk change asks before the screen is left while it runs (#751). After the live
+  connection comes back the open host and check are read again (#748), and a storm of events no longer
+  holds every refresh back (#749).
+- **Network map.** A host that is down with no open incident is not painted critical (#754). The zoom
+  buttons reach both ends and no longer step the wrong way (#755). A collapsed branch of the radial view
+  keeps its button (#756). A drag released outside the map no longer pans it on hover (#757). A click on
+  the minimap keeps the selection (#758); a jump to an alert that a filter hides clears the filter (#759).
+- **The assistant's screens.** A secret a plan made is shown as soon as it exists and kept until copied,
+  whatever screen the person is on (#724). A decision on a proposal that is no longer waiting refreshes the
+  card, and its error shows on that card alone (#722). A plan that ended in the Proposals tab keeps its card
+  with what failed (#723). A failed read no longer hides the assistant for thirty seconds (#726).
+- **Keyboard, screen readers and phones.** Focus rings that were clipped, invisible or missing are drawn:
+  the alert button, the brand link and the go-to field, the row menus, the radial map's nodes (#763 to
+  #766, #787). Error text and "no data" marks reach the contrast the guide asks for (#772, #773), and a
+  page printed from the dark theme is legible (#768). Sections that drew nothing while loading or on an
+  error say so: sessions, two-factor, knowledge, saved filters, ports (#794 to #797, #807, #808). Errors
+  in dialogs are announced, and fields are tied to their hints and errors (#798 to #804). The period
+  picker closes when the keyboard leaves it (#793).
+- **Left from the first pass.** A reader no longer raises "cluster unreachable" when the node its address
+  names restarts: it depends on that host, as a check does on the host it lands on (#650). Where a check
+  lands is kept across a restart of Epiak (#649). A rename can no longer be caught half-way by a reload
+  (#493). A dependency set on a host's own check, which was accepted and ignored, is refused with where to
+  set it (#491). A change of the time zone no longer shifts or doubles a report (#506). The health score
+  gives no availability before an hour of it was observed (#511), and "the fix did not hold" counts only
+  recoveries that had a day to fail again (#515). Saving the routing takes the version the person read
+  (#661). A card of rewrites decided after its day is refused as expired (#695). An incident written late
+  is still drafted into knowledge (#562). One-time maintenance windows that ended leave with the history
+  (#661). A pinned fingerprint chosen after an authority takes effect (#540).
+- **Faster.** The report reads every host's availability with one query (#509); a reader creating many
+  hosts reads the dependency graph once (#498); a hover on the network map redraws only what changes
+  (#590); Availability keeps the rows it already has (#604).
+- And the smaller ones: each is in its issue.
+
 ## [0.7.0] - 2026-12-22
 
 The whole code was read again by independent reviewers, one slice each, after the flood of alerts of

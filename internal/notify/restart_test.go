@@ -35,33 +35,33 @@ func TestRestartSentences(t *testing.T) {
 		{"one host, en", "en", hosts(agentproto.LeaveReboot, base, base.Add(4*time.Minute)),
 			"🔄 pve1 restarted: away from 10:21 to 10:25 (4 min)."},
 		{"one host, pt-BR", "pt-BR", hosts(agentproto.LeaveReboot, base, base.Add(4*time.Minute)),
-			"🔄 pve1 reiniciou: ficou fora das 10:21 às 10:25 (4 min)."},
+			"🔄 O host pve1 reiniciou: ficou fora das 10:21 às 10:25 (4 min)."},
 		{"one host poweroff keeps the same sentence, en", "en", hosts(agentproto.LeavePoweroff, base, base.Add(4*time.Minute)),
 			"🔄 pve1 restarted: away from 10:21 to 10:25 (4 min)."},
 		{"within the minute, en", "en", hosts(agentproto.LeaveReboot, base.Add(5*time.Second), base.Add(25*time.Second)),
 			"🔄 pve1 restarted at 10:21 and was back in 20 s."},
 		{"within the minute, pt-BR", "pt-BR", hosts(agentproto.LeaveReboot, base.Add(5*time.Second), base.Add(25*time.Second)),
-			"🔄 pve1 reiniciou às 10:21 e voltou em 20 s."},
+			"🔄 O host pve1 reiniciou às 10:21 e voltou em 20 s."},
 		{"two hosts (singular in pt-BR), en", "en", hosts(agentproto.LeaveReboot, base, base.Add(4*time.Minute), "web1"),
 			"🔄 pve1 restarted: away from 10:21 to 10:25 (4 min). With it: web1."},
 		{"two hosts (singular in pt-BR), pt-BR", "pt-BR", hosts(agentproto.LeaveReboot, base, base.Add(4*time.Minute), "web1"),
-			"🔄 pve1 reiniciou: ficou fora das 10:21 às 10:25 (4 min). Com ele, reiniciou web1."},
+			"🔄 O host pve1 reiniciou: ficou fora das 10:21 às 10:25 (4 min). Com ele, reiniciou web1."},
 		{"three hosts, en", "en", hosts(agentproto.LeaveReboot, base, base.Add(4*time.Minute), "web1", "db1"),
 			"🔄 pve1 restarted: away from 10:21 to 10:25 (4 min). With it: web1 and db1."},
 		{"three hosts, pt-BR", "pt-BR", hosts(agentproto.LeaveReboot, base, base.Add(4*time.Minute), "web1", "db1"),
-			"🔄 pve1 reiniciou: ficou fora das 10:21 às 10:25 (4 min). Com ele, reiniciaram web1 e db1."},
+			"🔄 O host pve1 reiniciou: ficou fora das 10:21 às 10:25 (4 min). Com ele, reiniciaram web1 e db1."},
 		{"four hosts, en", "en", hosts(agentproto.LeaveReboot, base, base.Add(4*time.Minute), "web1", "db1", "cache1"),
 			"🔄 pve1 restarted: away from 10:21 to 10:25 (4 min). With it: web1, db1 and cache1."},
 		{"four hosts, pt-BR", "pt-BR", hosts(agentproto.LeaveReboot, base, base.Add(4*time.Minute), "web1", "db1", "cache1"),
-			"🔄 pve1 reiniciou: ficou fora das 10:21 às 10:25 (4 min). Com ele, reiniciaram web1, db1 e cache1."},
+			"🔄 O host pve1 reiniciou: ficou fora das 10:21 às 10:25 (4 min). Com ele, reiniciaram web1, db1 e cache1."},
 		{"eight hosts, en", "en", hosts(agentproto.LeaveReboot, base, base.Add(4*time.Minute), "web1", "db1", "cache1", "app1", "app2", "app3", "app4"),
 			"🔄 pve1 restarted: away from 10:21 to 10:25 (4 min). With it: web1, db1, cache1, app1, app2 and 2 more."},
 		{"eight hosts, pt-BR", "pt-BR", hosts(agentproto.LeaveReboot, base, base.Add(4*time.Minute), "web1", "db1", "cache1", "app1", "app2", "app3", "app4"),
-			"🔄 pve1 reiniciou: ficou fora das 10:21 às 10:25 (4 min). Com ele, reiniciaram web1, db1, cache1, app1, app2 e mais 2."},
+			"🔄 O host pve1 reiniciou: ficou fora das 10:21 às 10:25 (4 min). Com ele, reiniciaram web1, db1, cache1, app1, app2 e mais 2."},
 		{"nine hosts (three more), en", "en", hosts(agentproto.LeaveReboot, base, base.Add(4*time.Minute), "web1", "db1", "cache1", "app1", "app2", "app3", "app4", "app5"),
 			"🔄 pve1 restarted: away from 10:21 to 10:25 (4 min). With it: web1, db1, cache1, app1, app2 and 3 more."},
 		{"nine hosts (three more), pt-BR", "pt-BR", hosts(agentproto.LeaveReboot, base, base.Add(4*time.Minute), "web1", "db1", "cache1", "app1", "app2", "app3", "app4", "app5"),
-			"🔄 pve1 reiniciou: ficou fora das 10:21 às 10:25 (4 min). Com ele, reiniciaram web1, db1, cache1, app1, app2 e mais 3."},
+			"🔄 O host pve1 reiniciou: ficou fora das 10:21 às 10:25 (4 min). Com ele, reiniciaram web1, db1, cache1, app1, app2 e mais 3."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			vars := r.Vars(tc.lang, incident.Snapshot{}, base)
@@ -82,7 +82,7 @@ func TestRestartSentences(t *testing.T) {
 	pr := payloadRestart{Hosts: hosts(agentproto.LeaveReboot, utcLeft, utcLeft.Add(4*time.Minute))}
 	r.lifecycle(vars, "pt-BR", payload{Event: incident.EventHostRestarted, Restart: &pr})
 	if got, want := Render(r.Template(Channel{Language: "pt-BR"}, incident.EventHostRestarted), vars),
-		"🔄 pve1 reiniciou: ficou fora das 10:21 às 10:25 (4 min)."; got != want {
+		"🔄 O host pve1 reiniciou: ficou fora das 10:21 às 10:25 (4 min)."; got != want {
 		t.Errorf("zone pt-BR: got %q, want %q", got, want)
 	}
 
@@ -171,7 +171,7 @@ func TestEnqueueRestartOneDeliveryPerEnabledChannel(t *testing.T) {
 		}
 	}
 	wantEN := "🔄 pve1 restarted: away from 10:21 to 10:25 (4 min). With it: web1 and db1."
-	wantPT := "🔄 pve1 reiniciou: ficou fora das 10:21 às 10:25 (4 min). Com ele, reiniciaram web1 e db1."
+	wantPT := "🔄 O host pve1 reiniciou: ficou fora das 10:21 às 10:25 (4 min). Com ele, reiniciaram web1 e db1."
 	if bot.texts[0] != wantEN || bot.texts[1] != wantPT {
 		t.Errorf("texts:\n got  %q\n want %q", bot.texts, []string{wantEN, wantPT})
 	}

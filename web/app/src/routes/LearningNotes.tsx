@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { ApiError, get } from "../api/client";
@@ -78,6 +78,13 @@ export function LearningNotes({ modeOn, hasNights }: LearningNotesProps) {
   const [search, setSearch] = useState("");
   const [shownLimit, setShownLimit] = useState(PAGE);
   const [writing, setWriting] = useState(false);
+  // The button that opened the form goes while it is open: when it closes, the keyboard goes back to it.
+  const writeButton = useRef<HTMLButtonElement>(null);
+  const wasWriting = useRef(false);
+  useEffect(() => {
+    if (wasWriting.current && !writing) writeButton.current?.focus();
+    wasWriting.current = writing;
+  }, [writing]);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [menuId, setMenuId] = useState<number | null>(null);
   const [toDelete, setToDelete] = useState<Note | null>(null);
@@ -90,6 +97,11 @@ export function LearningNotes({ modeOn, hasNights }: LearningNotesProps) {
   });
 
   const invalidateNotes = () => qc.invalidateQueries({ queryKey: notesQueryKey });
+  // A note that changed since the list was read answers 409: read the list again, or the next press
+  // sends the same old version and gets the same answer.
+  const readAgainOnConflict = (e: unknown) => {
+    if (e instanceof ApiError && e.status === 409) void invalidateNotes();
+  };
 
   const confirmMut = useMutation({
     mutationFn: (note: Note) => confirmNote(note.id, note.version),
@@ -97,7 +109,10 @@ export function LearningNotes({ modeOn, hasNights }: LearningNotesProps) {
       setRowError(null);
       void invalidateNotes();
     },
-    onError: (e, note) => setRowError({ id: note.id, message: e instanceof ApiError ? e.message : t("common.network_error") }),
+    onError: (e, note) => {
+      setRowError({ id: note.id, message: e instanceof ApiError ? e.message : t("common.network_error") });
+      readAgainOnConflict(e);
+    },
   });
 
   const pinMut = useMutation({
@@ -106,7 +121,10 @@ export function LearningNotes({ modeOn, hasNights }: LearningNotesProps) {
       setRowError(null);
       void invalidateNotes();
     },
-    onError: (e, note) => setRowError({ id: note.id, message: e instanceof ApiError ? e.message : t("common.network_error") }),
+    onError: (e, note) => {
+      setRowError({ id: note.id, message: e instanceof ApiError ? e.message : t("common.network_error") });
+      readAgainOnConflict(e);
+    },
   });
 
   const deleteMut = useMutation({
@@ -166,7 +184,7 @@ export function LearningNotes({ modeOn, hasNights }: LearningNotesProps) {
           />
         </div>
         {operator && !writing && (
-          <button type="button" className={`${s.secondary} ${s.toolEnd}`} onClick={() => setWriting(true)}>
+          <button ref={writeButton} type="button" className={`${s.secondary} ${s.toolEnd}`} onClick={() => setWriting(true)}>
             {t("learning.write")}
           </button>
         )}
@@ -341,6 +359,13 @@ function NoteRow({
   onDelete: () => void;
 }) {
   const { t } = useTranslation();
+  // The editor takes the row's buttons' place while open: when it closes, the keyboard goes back to them.
+  const actions = useRef<HTMLDivElement>(null);
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (wasEditing.current && !editing) actions.current?.querySelector("button")?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
 
   if (editing) {
     return (
@@ -412,7 +437,7 @@ function NoteRow({
       </div>
 
       {operator && (
-        <div className={s.noteActions}>
+        <div ref={actions} className={s.noteActions}>
           {archived ? (
             <>
               <button type="button" className={s.actCompact} disabled={busy} aria-busy={busy} onClick={onConfirm}>
@@ -482,6 +507,7 @@ function SourcesFold({ sources, lang, tz, now }: { sources: NoteSource[]; lang: 
 
 function InlineEditForm({ note, onDone, onCancel }: { note: Note; onDone: () => void; onCancel: () => void }) {
   const { t } = useTranslation();
+  const qc = useQueryClient();
   const id = useId();
   const [text, setText] = useState(note.text);
   const [error, setError] = useState<string | null>(null);
@@ -491,7 +517,11 @@ function InlineEditForm({ note, onDone, onCancel }: { note: Note; onDone: () => 
   const saveMut = useMutation({
     mutationFn: () => updateNote(note.id, { text: trimmed }, note.version),
     onSuccess: () => onDone(),
-    onError: (e) => setError(e instanceof ApiError ? e.message : t("common.network_error")),
+    onError: (e) => {
+      setError(e instanceof ApiError ? e.message : t("common.network_error"));
+      // Changed since it was read: the note takes the new version, the text typed stays.
+      if (e instanceof ApiError && e.status === 409) void qc.invalidateQueries({ queryKey: notesQueryKey });
+    },
   });
 
   const submit = (e: FormEvent) => {
@@ -605,6 +635,7 @@ function WriteNoteForm({ onDone, onCancel }: { onDone: () => void; onCancel: () 
           className={s.textarea}
           value={text}
           rows={3}
+          autoFocus
           placeholder={t("learning.note_placeholder")}
           aria-invalid={over || undefined}
           aria-describedby={id + "-count"}

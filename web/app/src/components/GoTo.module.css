@@ -33,6 +33,8 @@
   font-size: 16px;
   outline: none;
 }
+/* The field has no box of its own, so the ring is a line under it, as the input ring is 2 px --strong. */
+.field:has(input:focus-visible) { box-shadow: inset 0 -2px 0 var(--strong); }
 .esc { font: 500 10.5px/1 var(--mono); border: 1px solid var(--line-2); padding: 4px 6px; color: var(--muted); border-radius: var(--r-small); }
 .list { position: relative; list-style: none; margin: 0; padding: 4px; max-height: min(60vh, 520px); overflow-y: auto; }
 .option {

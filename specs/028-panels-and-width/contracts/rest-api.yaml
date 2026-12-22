@@ -27,3 +27,14 @@ paths:
         "400": { description: "validation: ids is not the board's charts, each once" }
         "403": { description: forbidden }
         "404": { description: not_found (unknown or revoked panel) }
+  /hosts:
+    get:
+      summary: List the hosts, with their charts when asked
+      description: >
+        With `?charts=1` each host carries `charts`, as `GET /hosts/{name}` does, so the chart
+        picker of a panel reads every host's charts in one request. Without it the list is
+        unchanged.
+      parameters:
+        - { name: charts, in: query, required: false, schema: { type: string, enum: ["1"] } }
+      responses:
+        "200": { description: The hosts }

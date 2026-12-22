@@ -49,7 +49,11 @@ export function Confirm({ open, title, body, consequences, action, danger, busy,
             </Dialog.Description>
           )}
           {extra}
-          {error && <p className={f.error}>{error}</p>}
+          {error && (
+            <p className={f.error} role="alert">
+              {error}
+            </p>
+          )}
           <div className={s.buttons}>
             <Dialog.Close className={f.secondary}>{t("common.cancel")}</Dialog.Close>
             <button type="button" className={danger ? `${f.secondary} ${s.danger}` : f.primary} aria-busy={busy} disabled={busy} onClick={onConfirm}>

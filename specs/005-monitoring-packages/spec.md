@@ -138,6 +138,9 @@ most users never need it.
   the host page leaves the chart out.
 - The Proxmox API is unreachable but the nodes answer ping: the cluster's state is marked "no data",
   and the dependencies already known stay as they were until it returns.
+- A guest renamed in Proxmox keeps its host and its host's name: the name of a host is its identity
+  in Epiak (its checks, history and dependencies hang from it), the guest is found again by its
+  `proxmox.vmid`, and a person renames the host with the rename tool (spec 036). This is intended.
 - A guest is removed in Proxmox: its host leaves Epiak with its history kept, as when a host is
   removed by hand.
 - A guest also runs the agent: one host, with both the agent's series and the hypervisor's view.

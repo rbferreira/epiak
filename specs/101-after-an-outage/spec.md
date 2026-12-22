@@ -66,7 +66,7 @@ out). After 10 min the real alerts."
 > ⚡ Epiak came back at 16:06 after 6 min away, without a clean shutdown. It waits up to 10 min for
 > everything to come up before opening alerts.
 
-> ⚡ O Epiak voltou às 16:06 depois de 6 min parado, sem ter sido desligado direito. Ele espera até
+> ⚡ O Epiak voltou às 16:06 depois de 6 min parado, sem ter sido desligado direito. O Epiak espera até
 > 10 min para tudo subir antes de abrir alertas.
 
 A start that does not settle keeps today's sentence.
@@ -94,7 +94,7 @@ A start that does not settle keeps today's sentence.
 > • The host nas2 does not answer the ping.
 > Everything else is back. Left off because they do not start at boot: lab1, notes.
 
-> Depois da parada das 15:59: 6 máquinas reiniciaram sem desligar direito (pve1, pve2, pve3, web1,
+> Depois da parada das 15:59: 6 hosts reiniciaram sem desligar direito (pve1, pve2, pve3, web1,
 > git1, nas1), o que indica queda de energia. 1 coisa não voltou:
 > • O host nas2 não responde ao ping.
 > Todo o resto voltou. Ficaram desligados por não iniciarem no boot: lab1, notes.

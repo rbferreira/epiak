@@ -20,7 +20,8 @@ func (a *API) registerRouting() {
 
 type routingView struct {
 	notify.Routing
-	OnCall []notify.OnCallNow `json:"on_call"`
+	Version int64              `json:"version"` // what a save is based on: see Routing.Revision
+	OnCall  []notify.OnCallNow `json:"on_call"`
 }
 
 func (a *API) routingView(r *http.Request, rt notify.Routing) (routingView, error) {
@@ -28,7 +29,7 @@ func (a *API) routingView(r *http.Request, rt notify.Routing) (routingView, erro
 	if err != nil {
 		return routingView{}, err
 	}
-	return routingView{Routing: rt, OnCall: on}, nil
+	return routingView{Routing: rt, Version: rt.Revision(), OnCall: on}, nil
 }
 
 // getRouting is the rules, the schedules, and who is on call now and next (spec 060).
@@ -45,8 +46,12 @@ func (a *API) getRouting(w http.ResponseWriter, r *http.Request, _ auth.Principa
 	return nil
 }
 
-// putRouting replaces the rules and the schedules together.
+// putRouting replaces the rules and the schedules together, if they are still as the caller read them.
 func (a *API) putRouting(w http.ResponseWriter, r *http.Request, p auth.Principal) error {
+	version, err := ifMatch(r)
+	if err != nil {
+		return err
+	}
 	var in notify.Routing
 	if err := decode(r, &in); err != nil {
 		return err
@@ -55,7 +60,7 @@ func (a *API) putRouting(w http.ResponseWriter, r *http.Request, p auth.Principa
 	if err != nil {
 		return err
 	}
-	rt, err := a.Channels.SetRouting(r.Context(), in)
+	rt, err := a.Channels.SetRoutingIf(r.Context(), in, version)
 	if err != nil {
 		return err
 	}

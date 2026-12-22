@@ -233,7 +233,10 @@ export function prettyMaterial(raw: string): string {
   }
 }
 
-export function toLearningDraft(s: Partial<LearningSettings> | undefined): LearningSettings {
+// What the form holds: the night's token limit is null while its field is empty.
+export type LearningDraft = Omit<LearningSettings, "max_tokens"> & { max_tokens: number | null };
+
+export function toLearningDraft(s: Partial<LearningSettings> | undefined): LearningDraft {
   return {
     enabled: Boolean(s?.enabled),
     hour: typeof s?.hour === "number" && Number.isInteger(s.hour) ? s.hour : 3,
@@ -244,21 +247,22 @@ export function toLearningDraft(s: Partial<LearningSettings> | undefined): Learn
   };
 }
 
-export function learningBody(d: LearningSettings): LearningSettingsBody {
+export function learningBody(d: LearningDraft): LearningSettingsBody {
   return {
     enabled: d.enabled,
     hour: d.hour,
     weekday: d.weekday,
-    max_tokens: d.max_tokens,
+    max_tokens: d.max_tokens as number, // a null is refused by validateLearningDraft before anything is sent
     guidance: d.guidance,
   };
 }
 
-export function validateLearningDraft(d: Pick<LearningSettings, "hour" | "weekday" | "max_tokens" | "guidance">): Record<string, string> {
+export function validateLearningDraft(d: Pick<LearningDraft, "hour" | "weekday" | "max_tokens" | "guidance">): Record<string, string> {
   const errors: Record<string, string> = {};
   if (!Number.isInteger(d.hour) || d.hour < 0 || d.hour > 23) errors.hour = "learning.err_hour";
   if (!Number.isInteger(d.weekday) || d.weekday < 0 || d.weekday > 6) errors.weekday = "learning.err_weekday";
-  if (!Number.isInteger(d.max_tokens) || d.max_tokens < MIN_NIGHT_TOKENS || d.max_tokens > MAX_NIGHT_TOKENS) {
+  if (d.max_tokens === null) errors.max_tokens = "form.required";
+  else if (!Number.isInteger(d.max_tokens) || d.max_tokens < MIN_NIGHT_TOKENS || d.max_tokens > MAX_NIGHT_TOKENS) {
     errors.max_tokens = "learning.err_max_tokens";
   }
   if (d.guidance.length > GUIDANCE_MAX_CHARS) errors.guidance = "learning.err_guidance";

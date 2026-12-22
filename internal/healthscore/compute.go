@@ -275,7 +275,7 @@ func (r *Reader) readFast(ctx context.Context, subjects []Subject, now time.Time
 			}
 		}
 		for h := range checkOf {
-			if t := up[h] + down[h]; t > 0 {
+			if t := up[h] + down[h]; t >= AvailMinObservedS {
 				p := up[h] / t * 100
 				set(h, func(m *Measures) { m.AvailabilityPct = &p })
 			}

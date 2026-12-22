@@ -11,7 +11,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Plan, PlanItem } from "../api/plans";
 import en from "../locales/en.json";
 import ptBR from "../locales/pt-BR.json";
-import { PlanCard } from "./PlanCard";
+import { forgetKeptMade, PlanCard } from "./PlanCard";
 
 const i18n = i18next.createInstance();
 
@@ -30,6 +30,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   cleanup();
+  forgetKeptMade();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -144,6 +145,27 @@ describe("PlanCard", () => {
     });
   });
 
+  it("keeps focus on the card when Approve goes away, and says how the plan ended", async () => {
+    const user = userEvent.setup();
+    let current = makePlan({ items: [item(1, { name: "http-web1", args: { id: 1, interval_s: 30 }, changes: [{ field: "interval_s", before: 60, after: 30 }] })] });
+    stubApi((method, path) => {
+      if (method === "GET" && path === "/plans/10") return { json: current };
+      if (method === "POST" && path === "/plans/10/decide") {
+        current = makePlan({ state: "done", items: [item(1, { name: "http-web1", state: "failed", detail: { code: "refused" } })] });
+        return { status: 202 };
+      }
+      return { status: 404 };
+    });
+
+    mount(10);
+    await user.click(await screen.findByRole("button", { name: "Aprovar" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Aprovar" })).toBeNull());
+    expect(screen.getByRole("heading", { level: 3 })).toHaveFocus();
+    // The live region is the one the card keeps: it does not go with the running block.
+    const live = screen.getByText("Concluído com falhas · 1 falhou", { selector: "[role=status]" });
+    expect(live).toHaveAttribute("aria-live", "polite");
+  });
+
   it("shows every argument in args that is not among changes, and opens a single-object plan with no checkbox", async () => {
     const pl = makePlan({
       items: [
@@ -191,6 +213,9 @@ describe("PlanCard", () => {
     const { qc } = mount(10);
     expect(await screen.findByText("Só você vê isto: não vai para o Epibot nem fica guardado.")).toBeInTheDocument();
     expect(screen.getByText("Obrigatório para aprovar.")).toBeInTheDocument();
+
+    // The risk is a neutral mark beside the title, in words.
+    expect(screen.getByText("Só se aprova aqui")).toBeInTheDocument();
 
     // Risk is alone: button label says the act ("Criar 1 usuário").
     const approve = screen.getByRole("button", { name: "Criar 1 usuário" });
@@ -261,9 +286,10 @@ describe("PlanCard", () => {
     const bar = await screen.findByRole("progressbar");
     expect(bar).toHaveAttribute("aria-valuenow", "1");
     expect(bar).toHaveAttribute("aria-valuemax", "3");
+    expect((bar.firstElementChild as HTMLElement).style.transform).toBe("scaleX(0.33)"); // the bar is scaled, not resized
     expect(screen.getByText("Agora: Draft B")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Parar" }));
+    await user.click(screen.getByRole("button", { name: "Parar depois do item atual" }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/plans/10/stop")).toBe(true));
 
     // Plan finishes with 1 done (with a made secret), 1 skipped, 1 failed.
@@ -291,6 +317,34 @@ describe("PlanCard", () => {
     // One-time secret copy box is shown with its warning.
     expect(screen.getByText("epk_once_token")).toBeInTheDocument();
     expect(screen.getByText("Mostrado só uma vez. Copie agora: não vai aparecer de novo.")).toBeInTheDocument();
+    // Stop was asked and the plan still ended done: it says the stop came too late.
+    expect(screen.getByText("Não deu para parar a tempo: o último item já estava em andamento e foi até o fim.")).toBeInTheDocument();
+  });
+
+  it("shows a made secret while the plan still runs, and keeps it when the card is mounted again, until it was copied", async () => {
+    const user = userEvent.setup();
+    let made = true; // the server gives it to the first read only
+    stubApi((method, path) => {
+      if (method === "GET" && path === "/plans/10") {
+        const pl = makePlan({
+          action: "POST /tokens",
+          state: "running",
+          items: [item(1, { name: "Token A", state: "done", ...(made ? { made: "epk_once_token" } : {}) }), item(2, { name: "Token B", state: "running" })],
+        });
+        made = false;
+        return { json: pl };
+      }
+      return { status: 404 };
+    });
+
+    const first = mount(10);
+    expect(await screen.findByText("epk_once_token")).toBeInTheDocument();
+    first.unmount();
+    mount(10); // the person went away and came back; the answer has no secret now
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    expect(screen.getByText("epk_once_token")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Já copiei" }));
+    expect(screen.queryByText("epk_once_token")).toBeNull();
   });
 
   it("renders an unknown action with its address in monospace and an unknown field in monospace", async () => {
@@ -394,6 +448,31 @@ describe("PlanCard", () => {
     expect(within(list).getAllByRole("listitem")).toHaveLength(8);
     expect(screen.getByRole("searchbox", { name: "Filtrar lista" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mostrar os outros 492" })).toBeInTheDocument();
+  });
+
+  it("moves the focus to the first line Show the other reveals, and says why Approve waits when nothing is ticked", async () => {
+    const user = userEvent.setup();
+    const items10 = Array.from({ length: 10 }, (_, i) => item(i + 1, { name: `host-${i + 1}` }));
+    stubApi(() => ({ json: makePlan({ action: "PATCH /hosts/{name}", items: items10 }) }));
+
+    mount(10);
+    await user.click(await screen.findByRole("button", { name: "Mostrar os outros 2" }));
+    expect(screen.getByLabelText("host-9")).toHaveFocus();
+
+    for (let i = 1; i <= 10; i++) await user.click(screen.getByLabelText(`host-${i}`));
+    const approve = screen.getByRole("button", { name: "Aprovar 0" });
+    expect(approve).toBeDisabled();
+    expect(approve).toHaveAccessibleDescription(ptBR["plan.tick_one"]);
+  });
+
+  it("keeps a polite status for the outcome after the running block is gone", async () => {
+    let current = makePlan({ state: "running", items: [item(1, { state: "running" })] });
+    stubApi(() => ({ json: current }));
+    const { qc } = mount(10);
+    await screen.findByRole("progressbar");
+    current = makePlan({ state: "done", items: [item(1, { state: "done" })] });
+    await qc.invalidateQueries({ queryKey: ["plan", 10] });
+    await waitFor(() => expect(screen.getAllByRole("status").some((el) => el.textContent === ptBR["plan.state.done"])).toBe(true));
   });
 
   it("refetches on 409 conflict and says where it was decided", async () => {

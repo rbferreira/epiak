@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../api/client";
 import { notesQueryKey, proposalsQueryKey, type Proposal, type ProposalsResponse } from "../api/learning";
@@ -16,10 +17,16 @@ import c from "./settings/Lists.module.css";
 const open = (p: Proposal) => p.state === "waiting" || p.state === "running";
 
 // LearningProposals are the cards of the weekly study (spec 115): what waits, whole, to approve or
-// decline, and one line for each decided before.
+// decline, and one line for each decided before. A card that was open on this screen stays whole
+// when it settles: what failed, the Undo and "decided elsewhere" are told there, not in a line.
 export function LearningProposals({ data, isPending, error, onRetry }: { data: ProposalsResponse | undefined; isPending: boolean; error: unknown; onRetry: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
+  const [seen, setSeen] = useState<ReadonlySet<number>>(() => new Set());
+  useEffect(() => {
+    const ids = (data?.proposals ?? []).filter(open).map((p) => p.id);
+    setSeen((prev) => (ids.every((id) => prev.has(id)) ? prev : new Set([...prev, ...ids])));
+  }, [data]);
   if (isPending)
     return (
       <p className={c.empty} role="status" data-motion="wait">
@@ -38,8 +45,8 @@ export function LearningProposals({ data, isPending, error, onRetry }: { data: P
       </div>
     );
   const list = data?.proposals ?? [];
-  const waiting = list.filter(open);
-  const past = list.filter((p) => !open(p));
+  const waiting = list.filter((p) => open(p) || seen.has(p.id));
+  const past = list.filter((p) => !waiting.includes(p));
   const settled = () => {
     void qc.invalidateQueries({ queryKey: proposalsQueryKey });
     void qc.invalidateQueries({ queryKey: notesQueryKey });

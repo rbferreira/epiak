@@ -54,7 +54,7 @@
 /* One sentence under rows, saying why some of them do not apply now. */
 .rowNote { margin: 0; padding: 12px 16px 14px; border-top: 1px solid var(--line); max-width: 72ch; font-size: 13.5px; color: var(--muted); }
 .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
-.error { color: var(--crit); margin: 0; }
+.error { color: color-mix(in srgb, var(--crit) 85%, var(--strong)); margin: 0; }
 .ok { margin: 0; padding: 10px 12px; border-left: 3px solid var(--up); background: var(--surface-ground); border-radius: var(--r-small); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 .bad { margin: 0; padding: 10px 12px; border-left: 3px solid var(--crit); background: var(--surface-ground); border-radius: var(--r-small); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
 /* A line that quotes what a server answered: a long unbroken value wraps instead of widening the page. */

@@ -362,3 +362,26 @@ func TestDraftSaysTheFixHeld(t *testing.T) {
 		t.Errorf("an incident without a draft: %v", err)
 	}
 }
+
+// An incident written late, with a resolution time before one already drafted, is drafted too: the
+// cursor is an event time (#562).
+func TestDrafterTakesAnIncidentWrittenLate(t *testing.T) {
+	d, s := newDrafter(t)
+	put(t, s, incRow{id: 1, root: "host:nas", name: "nas", opened: t0, down: time.Hour, notified: true})
+	if n, err := d.Step(ctx); err != nil || n != 1 {
+		t.Fatalf("first: %d %v", n, err)
+	}
+	// A buffered result: it resolved at 03:30, and is written after the cursor went on to 04:00.
+	put(t, s, incRow{id: 2, root: "host:web", name: "web", opened: t0, down: 30 * time.Minute, notified: true})
+	if n, err := d.Step(ctx); err != nil || n != 1 {
+		t.Fatalf("late: %d %v", n, err)
+	}
+	if n, err := d.Step(ctx); err != nil || n != 0 || len(drafts(t, s)) != 2 {
+		t.Errorf("again: %d %v %d drafts", n, err, len(drafts(t, s)))
+	}
+	// And the cursor did not go back: one far behind the window stays undrafted.
+	put(t, s, incRow{id: 3, root: "host:old", name: "old", opened: t0.Add(-10 * time.Hour), down: time.Hour, notified: true})
+	if n, err := d.Step(ctx); err != nil || n != 0 {
+		t.Errorf("beyond the window: %d %v", n, err)
+	}
+}

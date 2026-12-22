@@ -294,28 +294,42 @@ export function LabelsField({ label, hint, error, value, onChange, words }: Labe
   const fresh = (labels: Record<string, string>) => Object.entries(labels).map(([k, v]) => ({ id: labelRowIds++, k, v }));
   const [rows, setRows] = useState(() => fresh(value));
   // The form took the labels back (a conflict was reloaded, or Discard): start the rows again from them.
-  if (!sameLabels(Object.fromEntries(rows.map((r) => [r.k, r.v])), value)) setRows(fresh(value));
+  // A row with no key yet is not a label: it stays out of the value, so adding one is not a change.
+  const toMap = (rs: typeof rows) => Object.fromEntries(rs.filter((r) => r.k !== "").map((r) => [r.k, r.v]));
+  if (!sameLabels(toMap(rows), value)) setRows(fresh(value));
   const write = (next: typeof rows) => {
     setRows(next);
-    onChange(Object.fromEntries(next.map((r) => [r.k, r.v])));
+    onChange(toMap(next));
   };
+  const box = useRef<HTMLFieldSetElement>(null);
+  const add = useRef<HTMLButtonElement>(null);
+  // The button that had the focus goes with its row: the focus stays in the field.
+  const keepFocus = () => (add.current && !add.current.disabled ? add.current : box.current?.querySelector("input"))?.focus();
   return (
-    <fieldset className={f.choices}>
+    <fieldset ref={box} className={f.choices}>
       <legend className={f.legend}>{label}</legend>
       {hint && <p className={f.hint}>{hint}</p>}
       <div className={s.labels}>
-        {rows.map((r) => (
+        {rows.map((r, i) => (
           <div key={r.id} className={s.labelRow}>
             <input aria-label={t(w.key)} value={r.k} onChange={(e) => write(rows.map((x) => (x.id === r.id ? { ...x, k: e.target.value } : x)))} />
             <input aria-label={t(w.value)} value={r.v} onChange={(e) => write(rows.map((x) => (x.id === r.id ? { ...x, v: e.target.value } : x)))} />
-            <button type="button" className={f.secondary} onClick={() => write(rows.filter((x) => x.id !== r.id))}>
+            <button
+              type="button"
+              className={f.secondary}
+              aria-label={r.k.trim() ? t("form.remove_row_named", { name: r.k.trim() }) : t("form.remove_row_numbered", { n: i + 1 })}
+              onClick={() => {
+                write(rows.filter((x) => x.id !== r.id));
+                keepFocus();
+              }}
+            >
               {t("form.remove_row")}
             </button>
           </div>
         ))}
       </div>
       <span>
-        <button type="button" className={f.secondary} disabled={rows.some((r) => r.k === "")} onClick={() => write([...rows, { id: labelRowIds++, k: "", v: "" }])}>
+        <button ref={add} type="button" className={f.secondary} disabled={rows.some((r) => r.k === "")} onClick={() => setRows([...rows, { id: labelRowIds++, k: "", v: "" }])}>
           {t(w.add)}
         </button>
       </span>

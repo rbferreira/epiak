@@ -11,6 +11,7 @@ import { ApiError, del, get, post } from "../api/client";
 import { BackLink } from "../components/BackLink";
 import { Empty } from "../components/Empty";
 import { Icon } from "../components/Icon";
+import { LoadFailed } from "../components/LoadFailed";
 import { lastPage } from "../components/lastPage";
 import { useTimeZone } from "../components/Time";
 import { useNow } from "../components/useNow";
@@ -31,6 +32,16 @@ export default function Agent() {
   const info = useAgent();
   const { id } = useParams();
   if (info.isPending) return <p role="status">{t("common.loading")}</p>;
+  // Not "no such place": the answer did not come.
+  if (info.isError && info.data === undefined)
+    return (
+      <section>
+        <LoadFailed query={info} />
+        <button type="button" className={s.secondary} onClick={() => void info.refetch()}>
+          {t("common.retry")}
+        </button>
+      </section>
+    );
   if (!info.data?.on) return <NotFound />;
   const n = id === undefined ? null : Number(id);
   if (n !== null && !(Number.isInteger(n) && n > 0)) return <NotFound />;
@@ -66,12 +77,15 @@ function Chat({ info, id }: { info: AgentInfo; id: number | null }) {
   const turns = useMemo(() => turnsOf(entries), [entries]);
   const working = conv?.state === "working";
 
-  // A step that has just ended: the list (titles, order) and the field take it from here.
+  // A step that has just ended: the list (titles, order) and the field take it from here. The field
+  // takes the keyboard only from where it was left (the page, or the field itself, now disabled), not
+  // from a card or a button the person is on.
   const was = useRef(false);
   useEffect(() => {
     if (was.current && !working) {
       void qc.invalidateQueries({ queryKey: listKey });
-      field.current?.focus();
+      const on = document.activeElement;
+      if (!on || on === document.body || field.current?.form?.contains(on)) field.current?.focus();
     }
     was.current = working;
   }, [working, qc]);
@@ -116,6 +130,10 @@ function Chat({ info, id }: { info: AgentInfo; id: number | null }) {
   const decide = useMutation({
     mutationFn: ({ seq, what }: { seq: number; what: "approve" | "reject" }) => post(`/conversations/${id}/proposals/${seq}/${what}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["conversation", id] }),
+    // The card was decided, or expired, since the screen read it: read it again, so it says so.
+    onError: (e) => {
+      if (e instanceof ApiError && e.status === 409) void qc.invalidateQueries({ queryKey: ["conversation", id] });
+    },
   });
   const remove = useMutation({
     mutationFn: (c: Conversation) => del(`/conversations/${c.id}`),
@@ -204,7 +222,7 @@ function Chat({ info, id }: { info: AgentInfo; id: number | null }) {
           <div className={s.msgs} role="log" aria-label={t("agent.log")} aria-relevant="additions">
             {!fresh && view.isPending && <p role="status">{t("common.loading")}</p>}
             {view.isError && <p className={s.error}>{t("agent.load_error")}</p>}
-            {empty && !view.isPending && (
+            {empty && (fresh || !view.isPending) && (
               <Empty inPanel className={s.empty}>
                 {t("agent.empty_talk", { name: agentName })}
               </Empty>
@@ -214,7 +232,7 @@ function Chat({ info, id }: { info: AgentInfo; id: number | null }) {
               name={agentName}
               canRun={!!info.can_run}
               onDecide={(seq, what) => decide.mutate({ seq, what })}
-              deciding={{ pending: decide.isPending, error: decide.error ? decide.error.message : null }}
+              deciding={{ seq: decide.variables?.seq ?? null, pending: decide.isPending, error: decide.error ? decide.error.message : null }}
               onChoose={choose}
               busy={working || send.isPending}
             />
@@ -268,16 +286,12 @@ function Chat({ info, id }: { info: AgentInfo; id: number | null }) {
               </p>
             )}
             <p className={s.foot}>
-              {[
-                tokens > 0 ? t("agent.tokens", { count: tokens, n: fmt.format(tokens) }) : "",
-                t("agent.limit", { where: `${t("nav.settings")} › ${t("settings.area.ai.title")}` }),
-                (() => {
-                  const m = mayText(info);
-                  return t(m.key, { ...m.values, name: agentName });
-                })(),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
+              {tokens > 0 && `${t("agent.tokens", { count: tokens, n: fmt.format(tokens) })}. `}
+              {t("agent.limit_set", { where: `${t("nav.settings")} › ${t("settings.area.ai.title")}` })}{" "}
+              {(() => {
+                const m = mayText(info);
+                return t(m.key, { ...m.values, name: agentName });
+              })()}
             </p>
           </form>
         </section>
@@ -291,7 +305,10 @@ function Chat({ info, id }: { info: AgentInfo; id: number | null }) {
         busy={remove.isPending}
         error={remove.error ? remove.error.message : null}
         onConfirm={() => toDelete && remove.mutate(toDelete)}
-        onCancel={() => setToDelete(null)}
+        onCancel={() => {
+          remove.reset();
+          setToDelete(null);
+        }}
       />
     </div>
   );

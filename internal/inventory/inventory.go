@@ -308,11 +308,11 @@ func (s *Store) createHostTx(ctx context.Context, tx *sql.Tx, h Host, ping, rele
 	if err := validateHost(&h); err != nil {
 		return err
 	}
-	graph, err := loadDepGraph(ctx, tx)
-	if err != nil {
-		return err
+	var taken int // a valid name has no ":": only a host can hold it, never a check or a target
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM hosts WHERE name = ?`, h.Name).Scan(&taken); err != nil {
+		return fmt.Errorf("inventory: host name: %w", err)
 	}
-	if _, exists := graph.edges[h.Name]; exists {
+	if taken > 0 {
 		return ErrNameTaken
 	}
 	var aliased int
@@ -327,8 +327,16 @@ func (s *Store) createHostTx(ctx context.Context, tx *sql.Tx, h Host, ping, rele
 			return fmt.Errorf("inventory: release alias: %w", err)
 		}
 	}
-	if h.DependsOn, err = graph.resolve(h.Name, "", h.DependsOn); err != nil {
-		return err
+	// A new host that depends on nothing closes no cycle: no graph to read. Every host a reader
+	// creates is one, hundreds in a cluster's first read (#498).
+	if len(h.DependsOn) > 0 {
+		graph, err := loadDepGraph(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if h.DependsOn, err = graph.resolve(h.Name, "", h.DependsOn); err != nil {
+			return err
+		}
 	}
 	labels, _ := json.Marshal(h.Labels)
 	deps, _ := json.Marshal(h.DependsOn)
@@ -546,25 +554,9 @@ func (s *Store) DeleteHostTx(ctx context.Context, tx *sql.Tx, name string, versi
 			return out, fmt.Errorf("inventory: delete host %s: %w", table, err)
 		}
 	}
-	now := db.FormatTime(s.clock.Now())
-	// The host's name and the references to its checks, which went with it.
-	for _, ref := range append([]string{name}, checkRefs...) {
-		r, err := s.dropRef(ctx, tx, ref, now)
-		if err != nil {
-			return out, err
-		}
-		for _, n := range r.Hosts {
-			if !slices.Contains(out.Hosts, n) {
-				out.Hosts = append(out.Hosts, n)
-			}
-		}
-		for _, id := range r.Checks {
-			if !slices.Contains(out.Checks, id) {
-				out.Checks = append(out.Checks, id)
-			}
-		}
-	}
-	return out, nil
+	// The host's name and the references to its checks, which went with it: one scan of each table
+	// for all of them (#498).
+	return s.dropRef(ctx, tx, db.FormatTime(s.clock.Now()), append([]string{name}, checkRefs...)...)
 }
 
 const hostColumns = `id, name, address, labels, depends_on,

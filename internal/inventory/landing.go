@@ -4,6 +4,9 @@
 package inventory
 
 import (
+	"context"
+	"database/sql"
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -25,7 +28,8 @@ func HostAddresses(hosts []Host) []HostAddress {
 }
 
 // WithLandings makes a check depend on the host whose address its runs connect to (spec 116,
-// FR-030). landings maps a check's node key to the IP its last runs agreed on. A landing counts
+// FR-030), and a reader on the host its URL names (#650). landings maps a check's node key to the
+// IP its last runs agreed on, a reader's to the host part of its URL. A landing counts
 // only when it is, as an IP, the configured address of exactly one host; is no loopback,
 // link-local or unspecified address; is not the check's own host (its parent already); and does not
 // make a cycle. The host is then added to the check's Parents (never to Vantage), and to the
@@ -60,7 +64,7 @@ func WithLandings(nodes []Node, landings map[string]string, hosts []HostAddress)
 	for _, key := range keys {
 		ip := landings[key]
 		i, ok := index[key]
-		if !ok || !strings.HasPrefix(key, CheckRefPrefix) {
+		if !ok {
 			continue
 		}
 		a, err := netip.ParseAddr(ip)
@@ -97,4 +101,34 @@ func WithLandings(nodes []Node, landings map[string]string, hosts []HostAddress)
 		out[key] = host
 	}
 	return nodes, out
+}
+
+// Landings reads where each check lands, as the check scheduler kept it (#649).
+func (s *Store) Landings(ctx context.Context) (map[int64]string, error) {
+	rows, err := s.db.Read().QueryContext(ctx, `SELECT id, landing FROM checks WHERE landing != ''`)
+	if err != nil {
+		return nil, fmt.Errorf("inventory: landings: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var addr string
+		if err := rows.Scan(&id, &addr); err != nil {
+			return nil, fmt.Errorf("inventory: landings: %w", err)
+		}
+		out[id] = addr
+	}
+	return out, rows.Err()
+}
+
+// SetLanding keeps where check id lands; "" forgets it. It is no change of the check's
+// configuration: its version stays.
+func (s *Store) SetLanding(ctx context.Context, id int64, addr string) error {
+	return s.db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE checks SET landing = ? WHERE id = ?`, addr, id); err != nil {
+			return fmt.Errorf("inventory: landing of check %d: %w", id, err)
+		}
+		return nil
+	})
 }

@@ -34,7 +34,11 @@ export function Reauth() {
           setOpen(true);
         }),
     );
-    return () => onReauthRequired(null);
+    return () => {
+      settle.current?.(false); // gone while it asks: the request that waits gives up instead of hanging
+      settle.current = null;
+      onReauthRequired(null);
+    };
   }, []);
 
   const close = (ok: boolean) => {

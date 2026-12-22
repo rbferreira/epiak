@@ -54,7 +54,9 @@ host entered; a screen and a weekly message, with the approvals possible in Tele
   it. Split by subject so that each request fits the model.
 - **FR-004** Contract: place `study`, its answer a list of operations (`add`, `join`, `correct`,
   `archive`, `propose`), each with sources. Epiak validates each; a night that would archive over 25%
-  of the notebook is refused.
+  of the notebook is refused. The 25% counts what a join archives as well (the notes it folds into
+  one), by design: a night that rewrites a quarter of the notebook in any way is one nobody read, and
+  a refused night writes nothing, so it can be run again after the person looks.
 - **FR-005** Tentative until its evidence falls on three days, past ones counted, or a person confirms
   it. Facts are checked again on Sunday; a pattern is archived when due twice and absent, never before
   60 days; a note a person wrote or confirmed only when its subject has been gone on three nights in a
@@ -66,6 +68,8 @@ host entered; a screen and a weekly message, with the approvals possible in Tele
   question, then the rest while they fit.
 - **FR-007** After a general study, the scheduled or one asked for, what would tidy the knowledge base
   becomes plans of spec 114, one kind each, with no owner; while one waits, no other of its kind is made.
+  Plans wait a week, except the card of rewritten drafts, which waits a day, as long as the rewrites
+  do: decided later, it would confirm the model's text with no model named, so it expires instead.
   Epiak chooses the entries, not the model: drafts that could be confirmed, rewritten by the review
   queue's own feature, and confirmed entries whose every subject is gone. The weekly message and the cards
   go to each linked operator's own chat, never to a channel.

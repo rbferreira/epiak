@@ -32,10 +32,11 @@ export function Heartbeat({ beats, name }: { beats: Beats | undefined; name?: st
   const count = tally(bars);
   const seen = bars.length;
   const parts = beatStates.filter((x) => x !== "unknown" && count[x] > 0).map((x) => t("beats.part_" + x, { n: count[x] }));
-  const label =
-    seen === 0
-      ? t("beats.none", { name: name ?? "" })
-      : `${t("beats.label", { name: name ?? "", n: seen })}: ${parts.join(", ")}`;
+  // The list and the milliseconds are written as the language writes them; the colon is the catalog's.
+  const list = new Intl.ListFormat(i18n.language, { style: "short", type: "unit" });
+  const ms = new Intl.NumberFormat(i18n.language, { style: "unit", unit: "millisecond" });
+  const head = t("beats.label", { name: name ?? "", n: seen });
+  const label = seen === 0 ? t("beats.none", { name: name ?? "" }) : parts.length === 0 ? head : t("beats.summary", { label: head, parts: list.format(parts) });
   return (
     <span className={s.strip} role="img" aria-label={label} data-empty={seen === 0 ? "" : undefined}>
       {seen === 0 && <span className={s.none} aria-hidden="true">—</span>}
@@ -47,7 +48,7 @@ export function Heartbeat({ beats, name }: { beats: Beats | undefined; name?: st
           title={
             b.at === null
               ? t("beats.state_unknown")
-              : [shortTime(new Date(b.at * 1000).toISOString(), i18n.language, tz), t("beats.state_" + b.state), b.ms !== null ? `${b.ms} ms` : ""]
+              : [shortTime(new Date(b.at * 1000).toISOString(), i18n.language, tz), t("beats.state_" + b.state), b.ms !== null ? ms.format(b.ms) : ""]
                   .filter(Boolean)
                   .join(" · ")
           }

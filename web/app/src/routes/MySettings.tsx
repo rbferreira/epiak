@@ -112,6 +112,8 @@ export default function MySettings() {
       await changePassword(String(d.get("current")), String(d.get("next")), revokeTokens);
       // The change raised the user's version: the next save of the language or the zone sends it.
       await qc.invalidateQueries({ queryKey: meKey });
+      // A new password unlinks Telegram on the server: the panel must not go on saying it is linked.
+      await qc.invalidateQueries({ queryKey: telegramKey });
       form.reset();
       setRevokeTokens(false);
       setPwMsg({ ok: true, text: t("settings.password_changed") });

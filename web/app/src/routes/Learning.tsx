@@ -3,8 +3,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Trans, useTranslation } from "react-i18next";
+import { Link, Navigate } from "react-router";
 import { useAgent } from "../api/agent";
 import { ApiError } from "../api/client";
 import { listNights, listProposals, nightsQueryKey, notesQueryKey, proposalsQueryKey, studyNow, type NightsResponse } from "../api/learning";
@@ -99,7 +99,10 @@ export default function Learning({ tab }: { tab: LearningTab }) {
         </p>
       )}
 
-      {tab === "proposals" && operator ? (
+      {tab === "proposals" && me && !operator ? (
+        // Not theirs to see: the address of a tab that is not in their strip goes to the notes.
+        <Navigate to="/conversations/notes" replace />
+      ) : tab === "proposals" && operator ? (
         <LearningProposals data={proposals.data} isPending={proposals.isPending} error={proposals.error} onRetry={() => void proposals.refetch()} />
       ) : tab === "notes" || tab === "proposals" ? (
         <LearningNotes modeOn={modeOn} hasNights={(data?.nights.length ?? 0) > 0} />
@@ -161,9 +164,7 @@ function StatusLine({
   const where = `${t("nav.settings")} › ${t("settings.area.ai.title")}`;
   return (
     <p className={s.statusLine}>
-      {t("learning.status_off_prefix")}{" "}
-      {admin ? <Link to="/settings/ai">{where}</Link> : where}
-      {t("learning.status_off_suffix")}
+      <Trans i18nKey="learning.status_off" values={{ where }} components={{ where: admin ? <Link to="/settings/ai" /> : <span /> }} />
     </p>
   );
 }

@@ -61,12 +61,11 @@ function yearOf(d: Date, timeZone?: string): string {
 // year only when `now` is given and the instant falls in a different calendar year.
 export function dayTime(iso: string, lang: string, timeZone?: string, now?: number): string {
   const d = new Date(iso);
-  if (now !== undefined && yearOf(d, timeZone) !== yearOf(new Date(now), timeZone)) {
-    const day = new Intl.DateTimeFormat(lang, { day: "2-digit", month: "2-digit", year: "numeric", timeZone }).format(d);
-    const time = new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(d);
-    return `${day} ${time}`;
-  }
-  return shortTime(iso, lang, timeZone).replace(/:\d\d$/, "");
+  const withYear = now !== undefined && yearOf(d, timeZone) !== yearOf(new Date(now), timeZone);
+  // Built from the minute up, not by cutting the seconds off a longer text: the separator is the language's.
+  const day = new Intl.DateTimeFormat(lang, { day: "2-digit", month: "2-digit", ...(withYear ? { year: "numeric" as const } : {}), timeZone }).format(d);
+  const time = new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(d);
+  return `${day} ${time}`;
 }
 
 // ago is a short relative time: "3 min", "2 h", "5 d".

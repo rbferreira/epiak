@@ -6,6 +6,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { del, get, patch, post } from "../api/client";
 import { Confirm } from "../forms/Confirm";
+import { LoadFailed } from "./LoadFailed";
 import {
   filterOf,
   hasFilter,
@@ -36,6 +37,7 @@ export function SavedViews({ filter, onApply }: { filter: ViewFilter; onApply: (
   const [err, setErr] = useState<string | null>(null);
   const [removing, setRemoving] = useState<SavedView | null>(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  const backTo = useRef<number | null>(null); // the row whose Rename takes the focus back when its form goes
   const reload = () => qc.invalidateQueries({ queryKey: KEY });
 
   const create = useMutation({
@@ -50,6 +52,7 @@ export function SavedViews({ filter, onApply }: { filter: ViewFilter; onApply: (
   const rename = useMutation({
     mutationFn: (v: SavedView) => patch<SavedView>(`/me/views/${v.id}`, { name: editName.trim() }, { ifMatch: v.version }),
     onSuccess: () => {
+      backTo.current = editing;
       setEditing(null);
       setErr(null);
       void reload();
@@ -75,7 +78,9 @@ export function SavedViews({ filter, onApply }: { filter: ViewFilter; onApply: (
     },
   });
 
-  if (!showMenu(filter, views.length)) return null;
+  // A list that cannot be read still shows the menu, to say so: a missing menu would pass for "no views".
+  const unread = list.isError && list.data === undefined;
+  if (!showMenu(filter, views.length) && !unread) return null;
 
   const taken = views.map((v) => v.name);
   const problem = name.trim() === "" ? null : nameProblem(name, taken);
@@ -83,6 +88,13 @@ export function SavedViews({ filter, onApply }: { filter: ViewFilter; onApply: (
   const current = views.find((v) => isCurrent(v, filter));
   const close = (e: KeyboardEvent) => {
     if (e.key !== "Escape") return;
+    if (editing !== null) {
+      // Escape leaves the rename, not the panel.
+      e.stopPropagation();
+      backTo.current = editing;
+      setEditing(null);
+      return;
+    }
     setOpen(false);
     toggle.current?.focus(); // the panel and the button in it are gone: keep the place in the page
   };
@@ -94,7 +106,13 @@ export function SavedViews({ filter, onApply }: { filter: ViewFilter; onApply: (
       </button>
       {open && (
         <div id="saved-views-panel" className={s.panel} data-float role="region" aria-label={t("views.button")} onKeyDown={close}>
-          {views.length === 0 ? (
+          {list.isPending ? (
+            <p className={s.muted} role="status" data-motion="wait">
+              {t("common.loading")}
+            </p>
+          ) : unread ? (
+            <LoadFailed query={list} />
+          ) : views.length === 0 ? (
             <p className={s.muted}>{t("views.none")}</p>
           ) : (
             <ul className={s.list}>
@@ -115,13 +133,22 @@ export function SavedViews({ filter, onApply }: { filter: ViewFilter; onApply: (
                         value={editName}
                         maxLength={NAME_MAX}
                         aria-label={t("views.new_name")}
+                        aria-invalid={err ? true : undefined}
+                        aria-describedby={err ? "saved-views-err" : undefined}
                         onChange={(e) => setEditName(e.target.value)}
                         autoFocus
                       />
                       <button type="submit" className={s.small} disabled={rename.isPending}>
                         {t("views.save_name")}
                       </button>
-                      <button type="button" className={s.small} onClick={() => setEditing(null)}>
+                      <button
+                        type="button"
+                        className={s.small}
+                        onClick={() => {
+                          backTo.current = v.id;
+                          setEditing(null);
+                        }}
+                      >
                         {t("views.cancel")}
                       </button>
                     </form>
@@ -140,6 +167,13 @@ export function SavedViews({ filter, onApply }: { filter: ViewFilter; onApply: (
                       <button
                         type="button"
                         className={s.small}
+                        ref={(el) => {
+                          if (el && backTo.current === v.id) {
+                            backTo.current = null;
+                            el.focus();
+                          }
+                        }}
+                        aria-label={t("views.rename_view", { name: v.name })}
                         onClick={() => {
                           setEditing(v.id);
                           setEditName(v.name);
@@ -152,6 +186,7 @@ export function SavedViews({ filter, onApply }: { filter: ViewFilter; onApply: (
                         type="button"
                         className={s.small}
                         disabled={remove.isPending}
+                        aria-label={t("views.delete_view", { name: v.name })}
                         onClick={() => setRemoving(v)}
                       >
                         {t("views.delete")}
@@ -190,7 +225,7 @@ export function SavedViews({ filter, onApply }: { filter: ViewFilter; onApply: (
             </form>
           )}
           {err && (
-            <p className={s.error} role="alert">
+            <p id="saved-views-err" className={s.error} role="alert">
               {err}
             </p>
           )}

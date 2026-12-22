@@ -98,7 +98,7 @@ func (a *API) changed(ctx context.Context) {
 type hostView struct {
 	inventory.Host
 	State  string           `json:"state"`
-	Charts []packages.Chart `json:"charts,omitempty"` // GET /hosts/{name} only
+	Charts []packages.Chart `json:"charts,omitempty"` // GET /hosts/{name}, and GET /hosts?charts=1
 	// GET /hosts/{name} only (spec 005): the known services its agent found running, and what the
 	// host page suggests: add_proxmox_cluster on a Proxmox VE node no cluster reads, update_agent
 	// when its agent is behind the server.
@@ -162,9 +162,13 @@ func (a *API) listHosts(w http.ResponseWriter, r *http.Request, _ auth.Principal
 	if err != nil {
 		return err
 	}
+	withCharts := r.URL.Query().Get("charts") == "1" // the chart picker reads every host's charts in one answer (spec 028)
 	out := make([]hostView, len(hs))
 	for i, h := range hs {
 		out[i] = a.hostView(h)
+		if withCharts {
+			out[i].Charts = a.hostCharts(h)
+		}
 	}
 	server.WriteJSON(w, http.StatusOK, out)
 	return nil

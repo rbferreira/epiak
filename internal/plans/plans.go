@@ -33,6 +33,10 @@ const MaxItems = 500
 const (
 	ConversationLife = time.Hour
 	LearningLife     = 7 * 24 * time.Hour
+	// RewriteLife is how long the card of rewritten drafts waits: as long as the rewrites do (the
+	// assistant keeps a proposal for a day). Decided later, it would confirm the card's text with
+	// the model's name gone (#695).
+	RewriteLife = 24 * time.Hour
 )
 
 // Where a plan is decided (FR-006).

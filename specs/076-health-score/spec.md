@@ -29,6 +29,9 @@ score is 100 minus their sum, so what the screen lists always adds up to what th
 
 - A figure that is not known costs nothing: no host check, no run in the window, no sensor. A score
   never invents a loss. The same for what there is too little of (below).
+- **Availability needs an hour observed.** With less than 3,600 s of the host check up or down in
+  the 24 h, there is no availability figure and it costs nothing: a host seen for 20 minutes whose
+  first runs failed is not 50 points down.
 - **Latency needs enough to be "now" and "usual".** "Now" needs at least 20 of the last 60 minutes
   with a successful run; "usual" needs at least 72 hours (three days) with a successful run in the
   last 7 days. Both count successful runs only. Median, not mean, for both: one slow ping does not

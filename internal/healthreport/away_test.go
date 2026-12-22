@@ -26,7 +26,7 @@ func TestReportSaysTimeNotMeasured(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	allUp := fakeQuery{answers: map[string][]query.Sample{"sum_over_time": {sample(3600, "state", "up", "maintenance", "false")}}}
+	allUp := fakeQuery{answers: map[string][]query.Sample{"sum_over_time": {sample(3600, "host", "web", "check", "ping", "state", "up", "maintenance", "false")}}}
 	svc, _ := newService(t, e, allUp)
 	c, err := svc.Builder.Build(ctx, KindReport, Default(), utc("2026-11-16 08:00"), utc("2026-11-23 08:00"), utc("2026-11-23 08:00"), time.UTC)
 	if err != nil {
@@ -36,7 +36,7 @@ func TestReportSaysTimeNotMeasured(t *testing.T) {
 		t.Fatalf("away: %v", c.Report.AwayS)
 	}
 	en := svc.Writer.Text(c, "en", 0, "", time.UTC)
-	if !strings.Contains(en, "all 1 hosts were at 100%.\nEpiak was away for") || !strings.Contains(en, "that time is not measured.") {
+	if !strings.Contains(en, "100% on all hosts (1).\nEpiak was away for") || !strings.Contains(en, "that time is not measured.") {
 		t.Errorf("en:\n%s", en)
 	}
 	if pt := svc.Writer.Text(c, "pt-BR", 0, "", time.UTC); !strings.Contains(pt, "O Epiak ficou fora por") {
@@ -59,7 +59,7 @@ func TestReportCountsTheOwnHostsUncleanAbsenceAsDown(t *testing.T) {
 	if err := absence.Record(ctx, e.db, absence.Absence{Start: utc("2026-11-18 00:00"), End: utc("2026-11-18 03:00"), How: absence.Unclean}); err != nil {
 		t.Fatal(err)
 	}
-	allUp := fakeQuery{answers: map[string][]query.Sample{"sum_over_time": {sample(3600, "state", "up", "maintenance", "false")}}}
+	allUp := fakeQuery{answers: map[string][]query.Sample{"sum_over_time": {sample(3600, "host", "web", "check", "ping", "state", "up", "maintenance", "false")}}}
 	svc, _ := newService(t, e, allUp)
 	svc.Builder.OwnHost = func(context.Context) (string, error) { return "web", nil }
 	c, err := svc.Builder.Build(ctx, KindReport, Default(), utc("2026-11-16 08:00"), utc("2026-11-23 08:00"), utc("2026-11-23 08:00"), time.UTC)

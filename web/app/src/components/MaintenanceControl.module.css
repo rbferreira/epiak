@@ -11,4 +11,4 @@
 .row { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font: 400 12.5px/1.3 var(--mono); color: var(--muted); }
 .link { padding: 0; border: 0; background: none; font: 600 12.5px/1.3 var(--mono); color: var(--strong); text-decoration: underline; cursor: pointer; }
 .link:disabled { opacity: 0.6; cursor: progress; }
-@media (pointer: coarse) { .link { min-height: 44px; } }
+@media (pointer: coarse) { .link { min-height: var(--control-h); } }

@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useAgent } from "../api/agent";
 import { get, post } from "../api/client";
 import { Empty } from "./Empty";
+import { LoadFailed } from "./LoadFailed";
 import { Mark, type MarkTone } from "./Mark";
 import { useNow } from "./useNow";
 import { When } from "./When";
@@ -39,6 +40,7 @@ export function InvestigatePanel({ incident, operator, resolved }: { incident: n
     mutationFn: () => post<Session>(`/incidents/${incident}/investigations`),
     onSuccess: () => qc.invalidateQueries({ queryKey: key }),
   });
+  if (agent.data?.on && !list.data) return <LoadFailed query={list} />; // nothing while it loads; a failed read says so
   if (!agent.data?.on || !list.data || (!list.data.available && list.data.sessions.length === 0)) return null;
   const sessions = list.data.sessions;
   return (
@@ -73,7 +75,7 @@ function SessionView({ session, operator, listKey }: { session: Session; operato
   const who = session.trigger === "auto" ? t("investigate.by_itself") : session.trigger;
   return (
     <article aria-label={t("investigate.session", { id: session.id })}>
-      <p className={s.line} role={session.state === "running" ? "status" : undefined}>
+      <p className={s.line} role="status">
         {t("investigate.started", { who, host: session.host })} · <When at={session.started_at} inline /> · {t(endKey(session))}
         {session.model ? " · " + session.model : ""}
       </p>
@@ -118,13 +120,20 @@ function Rating({ session, listKey }: { session: Session; listKey: string[] }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: listKey }),
   });
   return (
-    <div className={s.buttons} role="group" aria-label={t("investigate.rate")}>
-      {(["up", "down"] as const).map((v) => (
-        <button key={v} type="button" className={s.secondary} aria-pressed={session.rating === v} disabled={rate.isPending} onClick={() => rate.mutate(v)}>
-          {t("investigate.rate_" + v)}
-        </button>
-      ))}
-    </div>
+    <>
+      <div className={s.buttons} role="group" aria-label={t("investigate.rate")}>
+        {(["up", "down"] as const).map((v) => (
+          <button key={v} type="button" className={s.secondary} aria-pressed={session.rating === v} disabled={rate.isPending} onClick={() => rate.mutate(v)}>
+            {t("investigate.rate_" + v)}
+          </button>
+        ))}
+      </div>
+      {rate.error && (
+        <p className={s.error} role="alert">
+          {(rate.error as Error).message}
+        </p>
+      )}
+    </>
   );
 }
 

@@ -76,3 +76,17 @@ describe("Settings › Maintenance, a version conflict", () => {
     await waitFor(() => expect(patchMock).toHaveBeenLastCalledWith("/maintenance/5", expect.objectContaining({ note: "mine" }), { ifMatch: 2 }));
   });
 });
+
+describe("Settings › Maintenance, a monthly window", () => {
+  it("keeps an emptied day of the month empty and says it needs a value, never 0", async () => {
+    const monthly = { id: 6, object: "host:web1", kind: "monthly", month_day: 15, local_start: "02:00", duration_s: 3600, note: "", version: 1, next_start: "2099-01-15T02:00:00Z" };
+    getMock.mockImplementation((path: string) => Promise.resolve(path === "/maintenance" ? [monthly] : path === "/maintenance/preview" ? { runs: [] } : []));
+    const user = userEvent.setup();
+    mount();
+    await user.click(await screen.findByRole("button", { name: "checkform.edit" }));
+    const day = screen.getByLabelText("maintenance.month_day_field");
+    await user.clear(day);
+    expect(day).toHaveValue(null);
+    expect(screen.getByText("form.required")).toBeInTheDocument();
+  });
+});

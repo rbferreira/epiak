@@ -190,7 +190,7 @@ func (n Note) Line() string {
 		}
 		fmt.Fprintf(&w, " %s %s on %s", s.Kind, s.Ref, s.Day)
 	}
-	if more := len(n.Sources) - len(srcs); more > 0 {
+	if more := len(n.Sources) - len(srcs) + n.leftOut; more > 0 {
 		fmt.Fprintf(&w, "; %d more", more)
 	}
 	w.WriteString(")")
@@ -203,7 +203,9 @@ func (n Note) Line() string {
 // (#463). Between equals: the team's, pinned, about the installation, the most seen and the most
 // recent. One that does not fit is passed over for the next.
 func (s *Store) Settled(ctx context.Context, subjects []string, question string, limit int) ([]Note, error) {
-	notes, err := load(ctx, s.db.Read(), `WHERE state = 'settled'`,
+	// Only the sources a line shows are read: the day counts are in the note already, and a
+	// note that keeps being cited would otherwise bring its whole history into every step (#559).
+	notes, err := loadSome(ctx, s.db.Read(), ShownSources, `WHERE state = 'settled'`,
 		`(written_by = 'person' OR confirmed_by IS NOT NULL) DESC, pinned DESC, subject = 'installation' DESC, seen DESC, last_seen DESC, id`)
 	if err != nil {
 		return nil, err

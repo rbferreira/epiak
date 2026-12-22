@@ -22,6 +22,8 @@
   --bar-hi: rgba(255, 255, 255, 0.09);
   --on-crit: #ffffff;
   --crit-fill: #bd2631;
+  /* The text on a --crit or --high fill that is not the alert button: white on the light pair (6.0 and 5.2:1). */
+  --on-sev: #ffffff;
 
   --crit: #bd2631;
   --high: #b84a00;
@@ -304,6 +306,8 @@
     --surface-edge: var(--line);
     --surface-filter: none;
   }
+  /* Glass A's heading row is a translucent ground of its own; the others are solid or clear already. */
+  [data-look="glass-a"][data-look] { --surface-head: var(--raised); }
 }
 @media (prefers-reduced-transparency: reduce) {
   :root:root:root, [data-look][data-look] {
@@ -313,6 +317,8 @@
     --surface-edge: var(--line);
     --surface-filter: none;
   }
+  /* Glass A's heading row is a translucent ground of its own; the others are solid or clear already. */
+  [data-look="glass-a"][data-look] { --surface-head: var(--raised); }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -332,6 +338,7 @@
     --bar-muted: #8f9297;
     --bar-hi: rgba(255, 255, 255, 0.08);
     --crit-fill: #cf3f46;
+    --on-sev: #131416;
     --crit: #f87b7e;
     --high: #f58a38;
     --med: #f2c230;
@@ -397,6 +404,7 @@
   --bar-muted: #8f9297;
   --bar-hi: rgba(255, 255, 255, 0.08);
   --crit-fill: #cf3f46;
+  --on-sev: #131416;
   --crit: #f87b7e;
   --high: #f58a38;
   --med: #f2c230;
@@ -566,5 +574,38 @@ code, kbd, samp, pre { font-family: var(--mono); }
     --muted: #565a5e;
     --text: #222426;
     --strong: #0e0f10;
+    /* Severity, state and series in their light values: the dark ones are 1.7 to 2.6:1 on paper. */
+    --crit: #bd2631;
+    --crit-fill: #bd2631;
+    --on-sev: #ffffff;
+    --high: #b84a00;
+    --med: #876400;
+    --low: #3b65a8;
+    --up: #276d45;
+    --maint: #5a45c8;
+    --s1: #3475c4;
+    --s2: #af4d80;
+    --s3: #428731;
+    --s4: #825eb9;
+    --s5: #976b03;
+    --s6: #00896c;
+    /* No glow on paper, and the panels are solid whatever the look: a glass ground is dark and
+       translucent in the dark theme, behind dark text. */
+    --glow-crit: 0 0 0 0 transparent;
+    --glow-high: 0 0 0 0 transparent;
+    --glow-crit-edge: 0 0 0 0 transparent;
+    --glow-high-edge: 0 0 0 0 transparent;
+    --glow-r: 0px;
+    --glow-a: 0%;
+    --rim: transparent;
+    --lift: 0 1px 2px rgba(20, 22, 25, 0.08);
+    --surface-ground: var(--panel);
+    --surface-head: var(--raised);
+    --surface-edge: var(--line);
+    --surface-shadow: var(--lift);
+    --surface-filter: none;
+    --surface-cell: var(--panel);
+    --surface-seam: var(--line);
+    --canvas-image: none;
   }
 }

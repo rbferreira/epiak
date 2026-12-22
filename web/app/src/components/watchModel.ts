@@ -82,6 +82,23 @@ export function formatValue(v: number | null, unit: string): string {
   return round(v) + " " + unit;
 }
 
+// unitLabel is the unit alone, as formatValue writes it after a number: "%", "s", "GiB"; nothing for a count.
+export function unitLabel(unit: string): string {
+  switch (unit) {
+    case "percent":
+    case "ratio":
+      return "%";
+    case "seconds":
+      return "s";
+    case "bytes":
+      return "B";
+    case "":
+    case "count":
+      return "";
+  }
+  return unit;
+}
+
 export const isMetric = (c: Condition) => c.kind === "metric_below" || c.kind === "metric_above";
 
 type T = (key: string, opts?: Record<string, unknown>) => string;

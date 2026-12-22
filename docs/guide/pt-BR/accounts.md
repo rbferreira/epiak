@@ -6,7 +6,7 @@ decisão por trás está no [ADR-0020](../../decisions/0020-require-a-second-fac
 ## Papéis
 
 Três papéis, definidos em **Configurações → Usuários**: *observadores* olham; *operadores* também
-assumem incidentes e põem coisas em manutenção; *administradores* mudam tudo. Tokens de API agem
+atuam em incidentes e põem coisas em manutenção; *administradores* mudam tudo. Tokens de API agem
 como o dono, nunca além do papel do dono (*Configurações → Tokens de API*).
 
 ## Login em duas etapas

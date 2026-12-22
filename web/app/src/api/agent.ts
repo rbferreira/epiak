@@ -133,18 +133,12 @@ export interface ConversationView {
 
 export const agentKey = ["agent"] as const;
 
-// useAgent says whether an agent plugin is on, and its name. An answer that is not `on` (or no
-// answer) means there is no such place, no route, nothing.
+// useAgent says whether an agent plugin is on, and its name. An answer that is not `on` means there
+// is no such place, no route, nothing. A failed read is not that answer: it is an error, asked again.
 export function useAgent() {
   return useQuery({
     queryKey: agentKey,
-    queryFn: async (): Promise<AgentInfo> => {
-      try {
-        return await get<AgentInfo>("/agent");
-      } catch {
-        return { on: false };
-      }
-    },
+    queryFn: () => get<AgentInfo>("/agent"),
     staleTime: 30_000,
   });
 }

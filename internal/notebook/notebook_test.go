@@ -414,3 +414,29 @@ func TestSettled(t *testing.T) {
 		t.Errorf("one that does not fit is passed over: %s", g)
 	}
 }
+
+// Settled reads only the sources a line shows, and the line says how many it left out (#559).
+func TestSettledReadsTheLatestSourcesOnly(t *testing.T) {
+	f := newFixture(t)
+	three := []Source{inc(1, 1), inc(2, 2), inc(3, 3)}
+	f.night(t, mat(three...), add("host:web1", "web1 runs nginx", three...), add("host:nas1", "nas1 runs samba", inc(1, 1)))
+	for i := 4; i <= 9; i++ {
+		f.exec(t, `INSERT INTO agent_note_sources (note_id, kind, ref, day) VALUES (1, 'incident', ?, ?)`, strconv.Itoa(i), "2026-12-0"+strconv.Itoa(i))
+	}
+	ns, err := f.s.Settled(ctx, nil, "", 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var web Note
+	for _, n := range ns {
+		if n.ID == 1 {
+			web = n
+		}
+	}
+	if len(web.Sources) != ShownSources || web.Sources[ShownSources-1].Day != "2026-12-09" || web.Sources[0].Day != "2026-12-05" {
+		t.Fatalf("sources read: %+v", web.Sources)
+	}
+	if want := f.note(t, 1).Line(); web.Line() != want || !strings.Contains(want, "; 4 more)") {
+		t.Errorf("line:\n%s\nwant:\n%s", web.Line(), want)
+	}
+}

@@ -28,6 +28,7 @@ export function HostMatches({ host }: { host?: string }) {
   const [keep, setKeep] = useState<"host" | "with">("host");
   const startJoin = (g: Suggestion) => {
     setKeep("host");
+    confirm.reset(); // a refusal of an earlier try is not about this one
     setJoining(g);
   };
   const [splitting, setSplitting] = useState<Link | null>(null);
@@ -98,7 +99,10 @@ export function HostMatches({ host }: { host?: string }) {
           <p className={s.text}>{t("matches.linked", { host: l.host, object: l.object, plugin: l.plugin, absorbed: l.absorbed })}</p>
           <p className={s.reasons}>{l.auto ? t("matches.linked_auto") : t("matches.linked_confirmed")}</p>
           <div className={s.actions}>
-            <button type="button" className={f.secondary} disabled={undo.isPending} onClick={() => setSplitting(l)}>
+            <button type="button" className={f.secondary} disabled={undo.isPending} onClick={() => {
+                undo.reset();
+                setSplitting(l);
+              }}>
               {t("matches.undo")}
             </button>
           </div>

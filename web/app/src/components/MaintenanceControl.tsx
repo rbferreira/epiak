@@ -3,7 +3,7 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { ApiError, get, patch, post } from "../api/client";
@@ -70,6 +70,17 @@ export function MaintenanceControl(subject: Subject) {
   const st = useStanding(subject);
   const { end, busy, error } = useEnd(st);
   const [open, setOpen] = useState(false);
+  // Starting or ending a window swaps one button for the other: a focus that was on it follows.
+  const inWindow = st.why === "window";
+  const wasIn = useRef(inWindow);
+  const endBtn = useRef<HTMLButtonElement>(null);
+  const putBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (inWindow === wasIn.current) return;
+    wasIn.current = inWindow;
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    if (lost) (inWindow ? endBtn : putBtn).current?.focus();
+  }, [inWindow]);
   if (!can(me, "operator")) return null;
 
   if (st.why === "window") {
@@ -78,7 +89,7 @@ export function MaintenanceControl(subject: Subject) {
         <span className={m.status} role="status">
           {st.until ? t("maintenance.until", { time: when(st.until, i18n.language, tz) }) : t("maintenance.until_open")}
         </span>
-        <button type="button" className={f.secondary} aria-busy={busy} disabled={busy} onClick={() => void end()}>
+        <button ref={endBtn} type="button" className={f.secondary} aria-busy={busy} disabled={busy} onClick={() => void end()}>
           {t("maintenance.end")}
         </button>
         {error && (
@@ -91,7 +102,7 @@ export function MaintenanceControl(subject: Subject) {
   }
   return (
     <>
-      <button type="button" className={f.secondary} onClick={() => setOpen(true)}>
+      <button ref={putBtn} type="button" className={f.secondary} onClick={() => setOpen(true)}>
         {t("maintenance.put")}
       </button>
       {open && <PutDialog subject={subject} onClose={() => setOpen(false)} />}
@@ -150,6 +161,7 @@ function PutDialog({ subject, onClose }: { subject: Subject; onClose: () => void
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null); // what is wrong with the end typed: said at that field
   const now = new Date(serverNow());
   const preview = request(subject.object, quick, now, tz === "UTC", custom || null, note);
   const ends = "body" in preview ? (preview.body.ends_at as string | undefined) : undefined;
@@ -157,7 +169,7 @@ function PutDialog({ subject, onClose }: { subject: Subject; onClose: () => void
   const send = async () => {
     const r = request(subject.object, quick, new Date(serverNow()), tz === "UTC", custom || null, note.trim());
     if ("problem" in r) {
-      setError(t("maintenance.problem_" + r.problem));
+      setProblem(t("maintenance.problem_" + r.problem));
       return;
     }
     setBusy(true);
@@ -181,6 +193,14 @@ function PutDialog({ subject, onClose }: { subject: Subject; onClose: () => void
           <Dialog.Title asChild>
             <h2>{t("maintenance.put_title", { name: subject.name })}</h2>
           </Dialog.Title>
+          {/* Enter in a field sends it; the form leaves the dialog's own layout alone. */}
+          <form
+            style={{ display: "contents" }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void send();
+            }}
+          >
           <p>{t("maintenance.put_explain")}</p>
           <Segmented<Quick>
             dense
@@ -190,19 +210,33 @@ function PutDialog({ subject, onClose }: { subject: Subject; onClose: () => void
             options={quicks.map((q) => ({ value: q, label: t("maintenance.quick_" + q) }))}
           />
           {quick === "custom" && (
-            <TextField label={t("maintenance.ends_at")} type="datetime-local" value={custom} onChange={setCustom} />
+            <TextField
+              label={t("maintenance.ends_at")}
+              type="datetime-local"
+              value={custom}
+              error={problem ?? undefined}
+              onChange={(v) => {
+                setCustom(v);
+                setProblem(null);
+              }}
+            />
           )}
           <p className={m.ends} aria-live="polite">
             {quick === "open" ? t("maintenance.ends_open") : ends ? t("maintenance.ends_at_time", { time: when(ends, i18n.language, tz) }) : " "}
           </p>
           <TextField label={t("maintenance.note")} hint={t("maintenance.note_hint")} value={note} onChange={setNote} maxLength={500} />
-          {error && <p className={f.error}>{error}</p>}
+          {error && (
+            <p className={f.error} role="alert">
+              {error}
+            </p>
+          )}
           <div className={s.buttons} style={{ gridTemplateColumns: "auto 1fr" }}>
             <Dialog.Close className={f.secondary}>{t("common.cancel")}</Dialog.Close>
-            <button type="button" className={f.primary} aria-busy={busy} disabled={busy} onClick={() => void send()}>
+            <button type="submit" className={f.primary} aria-busy={busy} disabled={busy}>
               {t("maintenance.put")}
             </button>
           </div>
+          </form>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

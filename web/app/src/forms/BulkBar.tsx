@@ -4,7 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { get, patch, post } from "../api/client";
+import { ApiError, get, patch, post } from "../api/client";
 import { useLabels } from "../api/labels";
 import { can, useMe } from "../api/session";
 import f from "../routes/Form.module.css";
@@ -13,6 +13,7 @@ import { maintenanceBody, runBulk, type Outcome } from "./bulk";
 import { BulkConfirm } from "./BulkConfirm";
 import { LabelPairInput, LabelProblem, LabelRule } from "./LabelsInput";
 import { keyProblem } from "./labels";
+import { useUnsaved } from "./useUnsaved";
 import type { BulkPlan } from "./bulk-plan";
 import s from "./Forms.module.css";
 
@@ -51,6 +52,8 @@ export function BulkBar({ selected, onDone }: Props) {
   const [applied, setApplied] = useState<BulkPlan | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
   const hosts = selected.filter((x) => x.key.startsWith("host:"));
+  // A run goes on after the screen is left and its failures would be lost: ask before leaving.
+  const leave = useUnsaved(progress !== null, { title: t("bulk.leave_title"), body: t("bulk.leave_body") });
   const targets = action === "maintenance" || action === "end_maintenance" ? selected : hosts;
 
   const serverAction = action ? planned[action] : undefined;
@@ -70,6 +73,7 @@ export function BulkBar({ selected, onDone }: Props) {
 
   const confirm = async () => {
     setProgress(0);
+    setPlanError(null);
     try {
       setApplied(await send(false));
       setPlan(null);
@@ -88,11 +92,15 @@ export function BulkBar({ selected, onDone }: Props) {
     const value = labelValue.trim();
     setProgress(0);
     // Ending maintenance ends the one-off windows and switches running on each object (spec 032).
-    const windows = action === "end_maintenance" ? await get<MaintWindow[]>("/maintenance").catch(() => null) : [];
-    if (windows === null) {
-      setPlanError(t("common.network_error"));
-      setProgress(null);
-      return;
+    let windows: MaintWindow[] = [];
+    if (action === "end_maintenance") {
+      try {
+        windows = await get<MaintWindow[]>("/maintenance");
+      } catch (e) {
+        setPlanError(e instanceof ApiError ? e.message : t("common.network_error"));
+        setProgress(null);
+        return;
+      }
     }
     const out = await runBulk(
       targets,
@@ -127,6 +135,7 @@ export function BulkBar({ selected, onDone }: Props) {
   return (
     <div className={s.bulk} role="region" aria-label={t("bulk.title", { count: selected.length })}>
       <strong>{t("bulk.title", { count: selected.length })}</strong>
+      {leave}
       {plan && <BulkConfirm plan={plan} busy={progress !== null} error={planError} onConfirm={confirm} onCancel={() => setPlan(null)} />}
       {applied ? (
         <>
@@ -161,7 +170,11 @@ export function BulkBar({ selected, onDone }: Props) {
         </>
       ) : (
         <form className={s.inline} onSubmit={apply}>
-          <select aria-label={t("bulk.action")} value={action ?? ""} onChange={(e) => setAction((e.target.value || null) as Action | null)}>
+          <select aria-label={t("bulk.action")} value={action ?? ""} onChange={(e) => {
+              setAction((e.target.value || null) as Action | null);
+              setPlanError(null); // what failed for the last action is not about this one
+            }}
+          >
             <option value="">{t("bulk.choose")}</option>
             {can(me, "admin") && hosts.length > 0 && <option value="add">{t("bulk.add_label")}</option>}
             {can(me, "admin") && hosts.length > 0 && <option value="remove">{t("bulk.remove_label")}</option>}
@@ -195,7 +208,7 @@ export function BulkBar({ selected, onDone }: Props) {
             </>
           )}
           {action && (
-            <button className={f.primary} disabled={progress !== null || (labeling && !labelReady)}>
+            <button className={f.primary} aria-busy={progress !== null} disabled={progress !== null || (labeling && !labelReady)}>
               {serverAction
                 ? t("bulk.review", { count: selected.length })
                 : progress !== null
@@ -209,7 +222,11 @@ export function BulkBar({ selected, onDone }: Props) {
               <LabelProblem id={`${id}-problem`} name={labelKey.trim()} />
             </>
           )}
-          {planError && !plan && <span className={f.error}>{planError}</span>}
+          {planError && !plan && (
+            <span className={f.error} role="alert">
+              {planError}
+            </span>
+          )}
           <button type="button" className={f.secondary} onClick={onDone}>
             {t("common.cancel")}
           </button>

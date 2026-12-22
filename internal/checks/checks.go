@@ -105,7 +105,8 @@ type Scheduler struct {
 
 	lag func(time.Duration) // told how late each scheduled run started; nil: not told
 
-	landingChanged func() // told when a check's landing is set, changes or is dropped; nil: not told
+	landingChanged func()       // told when a check's landing is set, changes or is dropped; nil: not told
+	landingStore   LandingStore // keeps the landings across a restart; nil: memory only
 
 	probes ProbeSender  // sends runs to agents (spec 092); nil: every agent vantage is unknown
 	jobs   atomic.Int64 // the last run number sent to an agent
@@ -145,17 +146,31 @@ func (s *Scheduler) SetStartOffset(f func(c inventory.Check, interval time.Durat
 	s.startAt = f
 }
 
-// Start runs the loops until ctx ends.
+// Start runs the loops until ctx ends. Each check starts from where it landed before the server's
+// restart, kept by the landing store (#649).
 func (s *Scheduler) Start(ctx context.Context) error {
 	s.mu.Lock()
 	s.base = ctx
 	s.mu.Unlock()
-	return s.Reload(ctx)
+	var stored map[int64]string
+	if s.landingStore != nil {
+		var err error
+		if stored, err = s.landingStore.Landings(ctx); err != nil {
+			s.log.Error("reading where the checks land failed", "err", err)
+		}
+	}
+	return s.reload(ctx, stored)
 }
 
 // Reload reads the enabled checks and starts, restarts or stops loops to match.
-func (s *Scheduler) Reload(ctx context.Context) error {
-	dropped := false // a stopped check had a landing: it is forgotten with the check (spec 116)
+func (s *Scheduler) Reload(ctx context.Context) error { return s.reload(ctx, nil) }
+
+// reload is Reload; stored gives, by check id, where each check landed before a restart.
+func (s *Scheduler) reload(ctx context.Context, stored map[int64]string) error {
+	// dropped: a stopped check had a landing, forgotten with the check (spec 116); or the start
+	// brought stored ones, which the engine learns at its next apply.
+	dropped := len(stored) > 0
+	var forget []int64 // the landings dropped, forgotten in the store too
 	defer func() {
 		if dropped && s.landingChanged != nil {
 			s.landingChanged() // registered first: it runs once the locks below are released
@@ -207,18 +222,25 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 	// changed in what it does not test (its name, its interval) keeps where it lands: its new loop
 	// starts from it, as FR-030 keeps it while the check fails (#649).
 	kept := map[int64]landing{}
+	for id, addr := range stored {
+		kept[id] = landing{addr: addr}
+	}
 	for id, l := range stopping {
 		l.stop()
 		l.mu.Lock()
 		if c, ok := want[id]; ok && reflect.DeepEqual(c.Params, l.c.Params) {
 			kept[id] = l.land
-		} else {
-			dropped = dropped || l.land.addr != ""
+		} else if l.land.addr != "" {
+			dropped, forget = true, append(forget, id)
 		}
 		l.mu.Unlock()
 	}
+	for id := range stored {
+		if _, ok := want[id]; !ok {
+			dropped, forget = true, append(forget, id)
+		}
+	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	for id, c := range want {
 		if _, running := s.loops[id]; running {
 			continue
@@ -226,7 +248,9 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 		p, err := s.prober(c.Check, c.Secret, s.clock.Now)
 		if err != nil {
 			s.log.Error("check cannot run", "check", c.DisplayName(), "err", err)
-			dropped = dropped || kept[id].addr != ""
+			if kept[id].addr != "" {
+				dropped, forget = true, append(forget, id)
+			}
 			continue
 		}
 		l := &loop{c: c, key: fingerprint(c), s: s, prober: p, trigger: make(chan struct{}, 1), recheck: make(chan chan Recheck), done: make(chan struct{}),
@@ -240,6 +264,14 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 		l.cancel = cancel
 		s.loops[id] = l
 		go l.run(loopCtx)
+	}
+	s.mu.Unlock()
+	if s.landingStore != nil {
+		for _, id := range forget {
+			if err := s.landingStore.SetLanding(ctx, id, ""); err != nil {
+				s.log.Error("forgetting where a check lands failed", "check", id, "err", err)
+			}
+		}
 	}
 	return nil
 }
@@ -509,7 +541,7 @@ func (l *loop) runOnce(ctx context.Context, scheduled bool) bool {
 	if ctx.Err() != nil {
 		return false
 	}
-	l.noteLanding(r.Remote)
+	l.noteLanding(ctx, r.Remote)
 	return l.apply(ctx, r, scheduled)
 }
 

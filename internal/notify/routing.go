@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"slices"
 	"strings"
 	"time"
@@ -191,8 +192,18 @@ func loadRules(ctx context.Context, q rowQuerier) ([]storedRule, error) {
 
 // Routing returns the rules and the schedules, with channels and schedules by name. A channel that
 // has been deleted drops out.
-func (s *Store) Routing(ctx context.Context) (Routing, error) {
-	q := s.db.Read()
+func (s *Store) Routing(ctx context.Context) (Routing, error) { return routing(ctx, s.db.Read()) }
+
+// Revision is what a save is based on: a number that changes whenever the rules or the schedules do,
+// kept nowhere (the routing has no version of its own). It stays under 2^52, so a browser holds it.
+func (r Routing) Revision() int64 {
+	raw, _ := json.Marshal(r)
+	h := fnv.New64a()
+	_, _ = h.Write(raw)
+	return int64(h.Sum64() >> 12)
+}
+
+func routing(ctx context.Context, q rowQuerier) (Routing, error) {
 	_, byID, err := channelNames(ctx, q)
 	if err != nil {
 		return Routing{}, err
@@ -271,6 +282,25 @@ func (s *Store) OnCall(ctx context.Context) ([]OnCallNow, error) {
 // schedule filled in).
 func (s *Store) SetRouting(ctx context.Context, in Routing) (Routing, error) {
 	err := s.db.Write(ctx, func(tx *sql.Tx) error { return s.SetRoutingTx(ctx, tx, in) })
+	if err != nil {
+		return Routing{}, err
+	}
+	return s.Routing(ctx)
+}
+
+// SetRoutingIf is SetRouting when the routing still has the revision the caller read, and
+// ErrVersionConflict when someone saved in between.
+func (s *Store) SetRoutingIf(ctx context.Context, in Routing, revision int64) (Routing, error) {
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
+		cur, err := routing(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if cur.Revision() != revision {
+			return ErrVersionConflict
+		}
+		return s.SetRoutingTx(ctx, tx, in)
+	})
 	if err != nil {
 		return Routing{}, err
 	}

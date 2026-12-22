@@ -598,7 +598,7 @@ func TestStartSaysHowLongEpiakWasAway(t *testing.T) {
 		want        string
 	}{
 		{"pt-BR", "started", 9, "🟢 Epiak 0.1.0 iniciado\nFicou 9 s parado."},
-		{"pt-BR", "restarted", 150, "🟠 Epiak 0.1.0 reiniciou inesperadamente\nFicou fora cerca de 2 min."},
+		{"pt-BR", "restarted", 150, "🟠 Epiak 0.1.0 reiniciou inesperadamente\nFicou fora do ar por cerca de 2 min."},
 		{"en", "started", 0, "🟢 Epiak 0.1.0 started"},
 	} {
 		vars := r.Vars(tc.lang, incident.Snapshot{}, time.Now())

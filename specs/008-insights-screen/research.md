@@ -34,7 +34,7 @@ against SC-005, and a cache to keep right when an incident is merged or resolved
 | time to take | `acknowledged_at - opened_at`, for counted incidents opened in the period with `notified = 1` and `acknowledged_at` set |
 | share taken | of counted incidents opened in the period with `notified = 1`, those with `acknowledged_at` set |
 | time between failures | gaps between consecutive `opened_at` of the same `root`, both inside the period |
-| fix did not hold | of counted incidents resolved in the period with `resolution = 'recovered'`, those whose `root` has another counted incident with `opened_at` in (`resolved_at`, `resolved_at` + 24 h] |
+| fix did not hold | of counted incidents resolved in the period with `resolution = 'recovered'` **and `resolved_at` at least 24 h before the smaller of the period's end and now** (a younger recovery has had no time to fail again, so it is in neither side of the ratio), those whose `root` has another counted incident with `opened_at` in (`resolved_at`, `resolved_at` + 24 h] |
 | total time down (per object) | sum over the object's counted incidents of their overlap with the period, open ones up to now |
 
 `resolution` values `removed` and `no_data` are left out of recovery, between-failure and "fix did

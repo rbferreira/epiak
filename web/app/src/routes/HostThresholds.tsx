@@ -1,7 +1,7 @@
 // Copyright The Epiak Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { del, get, put } from "../api/client";
@@ -61,9 +61,8 @@ export function HostThresholds({ host, pkg, admin }: { host: string; pkg: string
   const enc = encodeURIComponent(host);
   const all = useQuery({ queryKey: ["thresholds"], queryFn: () => get<Threshold[]>("/thresholds") });
   const mine = (all.data ?? []).filter((th) => th.package === pkg);
-  const overrides = useQueries({
-    queries: mine.map((th) => ({ queryKey: ["host", host, "threshold", th.id], queryFn: () => get<Override>(`/thresholds/${th.id}/hosts/${enc}`) })),
-  });
+  // What the host uses for every threshold, in one request.
+  const overrides = useQuery({ queryKey: ["host", host, "thresholds"], queryFn: () => get<Override[]>(`/hosts/${enc}/thresholds`) });
   const [editing, setEditing] = useState<number | null>(null);
   if (mine.length === 0) return null;
   return (
@@ -73,9 +72,8 @@ export function HostThresholds({ host, pkg, admin }: { host: string; pkg: string
       </h2>
       <p className={s.muted}>{t("hostthresholds.explain")}</p>
       <ul className={s.list}>
-        {mine.map((th, i) => {
-          const ov = overrides[i];
-          const o = ov?.data;
+        {mine.map((th) => {
+          const o = overrides.data?.find((x) => x.threshold_id === th.id);
           return (
             <li key={th.id}>
               <strong>{name(th)}</strong>
@@ -84,7 +82,7 @@ export function HostThresholds({ host, pkg, admin }: { host: string; pkg: string
                   <span className={s.mono}>{o.enabled ? withUnit(`${th.op} ${o.value}`, th.unit) : t("hostthresholds.off")}</span>
                   <span className={s.muted}>{o.own ? t("hostthresholds.own") : t("hostthresholds.package")}</span>
                 </>
-              ) : ov?.isError ? (
+              ) : overrides.isError ? (
                 // The package's value is not shown in its place: it would be a guess, labelled as fact.
                 <span className={s.error} role="alert">
                   {t("common.load_failed")}
@@ -133,7 +131,7 @@ function OverrideForm({ host, threshold, current, onDone }: { host: string; thre
   const form = useForm(toOverrideDraft(current), reload, t("common.network_error"));
   const d = form.draft;
   const done = async () => {
-    await qc.invalidateQueries({ queryKey: ["host", host, "threshold", threshold.id] });
+    await qc.invalidateQueries({ queryKey: ["host", host, "thresholds"] });
     onDone();
   };
   const save = async (ev: FormEvent) => {

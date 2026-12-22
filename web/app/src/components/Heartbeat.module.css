@@ -7,7 +7,7 @@
    are in the label of the strip, so no state is told by colour alone. */
 .strip { display: inline-flex; align-items: flex-end; gap: 2px; height: 20px; vertical-align: middle; }
 .bar { flex: none; width: 6px; height: 100%; background: var(--muted); }
-.none { align-self: center; line-height: 1; font-family: var(--mono); font-size: 13px; color: var(--dim); }
+.none { align-self: center; line-height: 1; font-family: var(--mono); font-size: 13px; color: var(--muted); }
 .bar[data-state="slow"] { height: 60%; }
 .bar[data-state="down"] { background: var(--crit); }
 .bar[data-state="maintenance"] { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); }

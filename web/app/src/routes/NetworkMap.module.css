@@ -43,12 +43,12 @@
 .chipBtn:disabled { opacity: 0.5; cursor: default; }
 .chipDot { width: 6px; height: 6px; background: var(--dim); }
 .chipDot[data-open] { background: var(--crit); box-shadow: var(--glow-crit-edge); }
-.chipBtn[aria-pressed="true"] .chipDot[data-open] { background: var(--on-crit); box-shadow: none; }
+.chipBtn[aria-pressed="true"] .chipDot[data-open] { background: var(--bg); box-shadow: none; }
 .chipCount { font: 500 11.5px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); }
 
 .hint, .empty { margin: 0; font-size: 13.5px; color: var(--muted); }
 .empty { padding: 18px; background: var(--surface-ground); border: 1px solid var(--surface-edge); border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
-.error { margin: 0; color: var(--crit); }
+.error { margin: 0; color: color-mix(in srgb, var(--crit) 85%, var(--strong)); }
 
 /* Master-Detail Workspace: Left map panel(s), Right collapsible side column (Option B). */
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 336px; gap: 14px; align-items: start; min-width: 0; }
@@ -280,7 +280,7 @@
 .secondaryLink, .actionBtn { background: var(--raised); border: 1px solid var(--line-2); color: var(--strong); border-radius: var(--r-small); }
 .secondaryLink:hover, .actionBtn:hover { border-color: var(--strong); background: var(--wash); }
 .secondaryLink[data-alert="critical"] { border-color: var(--sev-critical); color: var(--sev-critical); }
-.secondaryLink[data-alert="critical"]:hover { background: var(--sev-critical); color: var(--on-crit); }
+.secondaryLink[data-alert="critical"]:hover { background: var(--crit-fill); color: var(--on-crit); }
 
 /* Topology & Impact Chain Tree inside Side Panel. */
 .chainList { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
@@ -319,6 +319,10 @@
 .node[data-dim], .plain[data-dim] { opacity: 0.2; }
 .node[data-context], .plain[data-context] { opacity: 0.4; }
 .node:focus-visible .card, .node:focus-visible .innerTag { stroke: var(--strong); stroke-width: 2; }
+/* The radial view's hub and leaves have neither a card nor a tag: a ring around the hub, and around the
+   leaf's hit area. */
+.node:focus-visible .hub { stroke: var(--strong); stroke-width: 3; }
+.node:focus-visible:not(:has(.innerTag)) .hit { stroke: var(--strong); stroke-width: 2; }
 
 /* Cards: untinted --raised surface (DESIGN.md), 1px hairline, square corners, colour strictly on rule/mark. */
 .stackBack { fill: var(--panel); stroke: var(--line-2); stroke-width: 1; }
@@ -350,9 +354,10 @@
 .branchBtn[data-alert="medium"] .branchPill { stroke: var(--sev-medium); stroke-width: 1.5; }
 .branchText { font: 600 10px var(--mono); font-variant-numeric: tabular-nums; fill: var(--muted); }
 .branchBtn:hover .branchText { fill: var(--strong); }
-.branchBtn[data-collapsed] .branchText,
+.branchBtn[data-collapsed] .branchText { fill: var(--bg); }
+/* On the --crit and --high pill the text is the theme's --on-sev: --bg is 4.2:1 and 3.6:1 on them in the light theme. */
 .branchBtn[data-alert="critical"] .branchText,
-.branchBtn[data-alert="high"] .branchText { fill: var(--bg); }
+.branchBtn[data-alert="high"] .branchText { fill: var(--on-sev); }
 
 /* Radial view: centre hub, inner tags, outer leaf band and alert rings. */
 .hub { fill: var(--bar); stroke: var(--bar); }

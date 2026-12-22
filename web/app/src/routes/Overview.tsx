@@ -21,7 +21,7 @@ import { activeAlerts, type IncidentSummary, type Overview as Data, type Overvie
 import { Timeline } from "./Timeline";
 import { NetworkScore } from "./HealthScore";
 import { SettlingLine } from "./Settling";
-import { restartCounterKey } from "./settlingModel";
+import { hourMinute, restartCounterKey } from "./settlingModel";
 import { useSummary } from "../api/knowledge";
 import s from "./Overview.module.css";
 
@@ -242,8 +242,7 @@ export function AlertCard({ incident: i, rows = [] }: { incident: IncidentSummar
     onSuccess: () => qc.invalidateQueries({ queryKey: ["overview"] }),
   });
   const action = alertAction(i, rows);
-  const hm = (iso: string) =>
-    new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: tz }).format(new Date(iso));
+  const hm = (iso: string) => hourMinute(iso, i18n.language, tz);
   // An info incident is seen, not taken (spec 117): its words differ, nothing else of the row.
   const info = i.severity === "info";
   const ownerTitle = i.acknowledged_by

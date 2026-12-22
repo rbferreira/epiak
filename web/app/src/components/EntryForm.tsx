@@ -30,6 +30,8 @@ export function EntryForm({ initial, offered, confirming, submitLabel, busy, err
   const [tried, setTried] = useState(false);
   const all = [...offered, ...input.subjects.filter((x) => !offered.includes(x))];
   const lacking = missing(input, confirming);
+  // What the summary of what is missing names, the control says too: invalid, and described by it.
+  const flag = (k: string) => (tried && lacking.includes(k) ? { "aria-invalid": true as const, "aria-describedby": id + "missing" } : {});
 
   const setField = (k: string, v: string) => setInput((p) => ({ ...p, fields: { ...p.fields, [k]: v } }));
   const toggle = (subject: string, on: boolean) =>
@@ -55,25 +57,26 @@ export function EntryForm({ initial, offered, confirming, submitLabel, busy, err
       </div>
       <div className={s.field}>
         <label htmlFor={id + "title"}>{t("knowledge.form.title")}</label>
-        <input id={id + "title"} type="text" maxLength={200} value={input.title} onChange={(e) => setInput((p) => ({ ...p, title: e.target.value }))} />
+        <input id={id + "title"} type="text" maxLength={200} {...flag("title")} value={input.title} onChange={(e) => setInput((p) => ({ ...p, title: e.target.value }))} />
       </div>
       {fieldsOf[input.type].map((k) => (
         <div className={s.field} key={k}>
           <label htmlFor={id + k}>{t("knowledge.field." + k)}</label>
           {longFields.has(k) ? (
-            <textarea id={id + k} maxLength={4000} value={input.fields[k] ?? ""} onChange={(e) => setField(k, e.target.value)} />
+            <textarea id={id + k} maxLength={4000} {...flag(k)} value={input.fields[k] ?? ""} onChange={(e) => setField(k, e.target.value)} />
           ) : (
             <input
               id={id + k}
               type={k === "url" ? "url" : k === "until" ? "date" : "text"}
               maxLength={k === "url" ? 2000 : 4000}
+              {...flag(k)}
               value={input.fields[k] ?? ""}
               onChange={(e) => setField(k, e.target.value)}
             />
           )}
         </div>
       ))}
-      <fieldset className={s.subjects}>
+      <fieldset className={s.subjects} {...flag("subjects")}>
         <legend className={s.legend}>{t("knowledge.form.subjects")}</legend>
         {all.map((subject) => (
           <label key={subject}>
@@ -109,7 +112,7 @@ export function EntryForm({ initial, offered, confirming, submitLabel, busy, err
         <textarea id={id + "body"} maxLength={20000} value={input.body} onChange={(e) => setInput((p) => ({ ...p, body: e.target.value }))} />
       </div>
       {tried && lacking.length > 0 && (
-        <p className={s.error} role="alert">
+        <p id={id + "missing"} className={s.error} role="alert">
           {t("knowledge.form.missing", { fields: lacking.map((k) => t(k === "title" ? "knowledge.form.title" : k === "subjects" ? "knowledge.form.subjects" : "knowledge.field." + k)).join(", ") })}
         </p>
       )}

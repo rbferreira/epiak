@@ -29,9 +29,10 @@
 }
 /* The rule, placed by the look (ProblemRule.module.css says how). */
 .head::after { content: ""; position: absolute; z-index: -1; left: var(--rule-off); top: var(--rule-end); bottom: var(--rule-end); width: 4px; border-radius: var(--r-pill); background: var(--edge, var(--c)); pointer-events: none; }
-/* An incident still open glows softly in its severity (critical and high only); once resolved it does not. */
-.page[data-severity="critical"]:not([data-state="resolved"]) .head { box-shadow: var(--glow-crit-edge); }
-.page[data-severity="high"]:not([data-state="resolved"]) .head { box-shadow: var(--glow-high-edge); }
+/* An incident still open glows softly in its severity (critical and high only); once resolved it does not.
+   The glow is added to the panel's shadow, not put in its place, so the lift or the glass light stays. */
+.page[data-severity="critical"]:not([data-state="resolved"]) .head { box-shadow: var(--surface-shadow), var(--glow-crit-edge); }
+.page[data-severity="high"]:not([data-state="resolved"]) .head { box-shadow: var(--surface-shadow), var(--glow-high-edge); }
 .headMain { display: grid; gap: 8px; min-width: 0; }
 .badges { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .title { margin: 0; font: 600 28px/1.15 var(--font); color: var(--strong); overflow-wrap: anywhere; }
@@ -66,7 +67,7 @@
 .page[data-state="resolved"] .facts dd[data-nobody] { color: var(--muted); }
 
 .notice { margin: 0; max-width: 72ch; padding: 10px 14px; border-left: 3px solid var(--maint); background: var(--surface-ground); border-radius: var(--r-small); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
-.error { margin: 0; color: var(--crit); }
+.error { margin: 0; color: color-mix(in srgb, var(--crit) 85%, var(--strong)); }
 
 /* ---- Body: what happened, beside the pings and the dependents ---- */
 .body { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; align-items: start; }
@@ -117,7 +118,7 @@
 .list li[data-recovered] { color: var(--muted); }
 .impName { font: 600 14.5px/1.3 var(--font); color: var(--strong); }
 
-.overlay { position: fixed; inset: 0; background: rgb(0 0 0 / 0.45); }
+.overlay { position: fixed; inset: 0; background: var(--scrim); }
 .dialog {
   position: fixed;
   left: 50%;

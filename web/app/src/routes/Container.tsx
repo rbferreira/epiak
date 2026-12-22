@@ -40,8 +40,8 @@ export default function Container() {
   });
   const k = list.data?.containers.find((x) => x.name === container);
   if (list.isPending || charts.isPending) return <p role="status">{t("common.loading")}</p>;
-  // Only a 404 means there is no such container; any other failure of the list is said as one.
-  if (list.isError && !(list.error instanceof ApiError && list.error.status === 404)) {
+  // Only a 404 means there is no such container; any other failure of the list, with nothing to show, is said as one.
+  if (list.isError && !list.data && !(list.error instanceof ApiError && list.error.status === 404)) {
     return (
       <section>
         <p className={h.error} role="alert">

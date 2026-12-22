@@ -50,7 +50,10 @@ export function AgentUninstall({ host, agent }: { host: string; agent: AgentStat
 
   return (
     <>
-      <button type="button" className={`${f.secondary} ${s.danger}`} onClick={() => setOpen(true)}>
+      <button type="button" className={`${f.secondary} ${s.danger}`} onClick={() => {
+          setError(null); // a refusal of an earlier try is not about this one
+          setOpen(true);
+        }}>
         {t("agentremove.button")}
       </button>
       <Confirm

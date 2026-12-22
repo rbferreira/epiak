@@ -37,7 +37,7 @@ distinguida de uma saída que ninguém pediu.
 - **A página do host** tem uma seção **Contêineres** quando o host tem Docker ou Podman (e nenhuma
   quando não tem). O cabeçalho diz o motor e a versão, quantos contêineres estão em execução e
   quantos parados, e quantos mais o agente deixou de fora ("3 a mais não mostrados"). Uma linha é o
-  nome do contêiner, uma etiqueta só quando algo precisa de alguém (*Incidente*, *Não saudável*,
+  nome do contêiner, uma etiqueta só quando algo precisa de alguém (*Incidente*, *Healthcheck falhando*,
   *Reiniciando*, *Saiu*, *Sem memória*, *Sumiu*) e o estado em palavras: "em execução há 3 d", "saiu
   há 2 h com código 137", "parado há 5 h". Uma segunda linha só aparece quando há o que dizer: a
   imagem como `repositório:tag`, o projeto Compose, a saúde, os reinícios das últimas 24 horas e o
@@ -70,7 +70,7 @@ contêineres e os gráficos e nada para apertar.
 | Saiu | um contêiner para sozinho com erro (uma saída que ninguém pediu) e fica parado por um minuto | ele roda de novo | alta |
 | Reinícios repetidos | sai sem ser pedido pelo menos quatro vezes em 30 minutos | fica 30 minutos quieto | alta |
 | Sem memória | o kernel matou um processo dele por falta de memória (nos últimos 15 minutos) | 15 minutos quieto | média |
-| Não saudável | o teste de saúde falha por dois minutos | fica saudável, ou some (*Saiu* assume) | alta |
+| Healthcheck falhando | o teste de saúde falha por dois minutos | fica saudável, ou some (*Saiu* assume) | alta |
 | Imagem trocada | a imagem atrás de um nome mudou (na última hora) | uma hora depois | info |
 | Docker inacessível | o motor não responde | volta a responder | alta |
 | Sumiu | um contêiner que você **espera** some da lista do motor | volta, ou você o esquece | alta |

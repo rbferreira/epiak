@@ -275,6 +275,9 @@ type Store struct {
 	clock     clock.Clock
 	sealer    *secrets.Sealer
 	defaultBk string // default backup directory, <data>/backups
+	// OnZoneChange, when set, runs in the transaction that saves a different time zone, after it
+	// is saved: what keeps a slot of a schedule must follow the zone.
+	OnZoneChange func(ctx context.Context, tx *sql.Tx) error
 }
 
 // New returns a Store. defaultBackupDir is used while backup_dir is unset.
@@ -350,6 +353,8 @@ func (st *Store) UpdateTx(ctx context.Context, tx *sql.Tx, next Settings) error 
 	if err != nil {
 		return err
 	}
+	var zone string
+	_ = tx.QueryRowContext(ctx, `SELECT timezone FROM settings WHERE id = 1`).Scan(&zone)
 	res, err := tx.ExecContext(ctx, `UPDATE settings SET raw_retention_days = ?, total_retention_days = ?,
 		history_retention_days = ?, default_series_limit = ?, query_timeout_s = ?, query_max_samples = ?,
 		query_concurrency = ?, backup_enabled = ?, backup_frequency = ?, backup_keep = ?, backup_dir = ?,
@@ -369,6 +374,9 @@ func (st *Store) UpdateTx(ctx context.Context, tx *sql.Tx, next Settings) error 
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrVersionConflict
+	}
+	if zone != next.Timezone && st.OnZoneChange != nil {
+		return st.OnZoneChange(ctx, tx)
 	}
 	return nil
 }

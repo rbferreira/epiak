@@ -11,6 +11,7 @@ import { refetchEvery, useLive } from "../api/live";
 import { can, useMe } from "../api/session";
 import { ago, useTimeZone } from "../components/Time";
 import { useNow } from "../components/useNow";
+import { hourMinute } from "./settlingModel";
 import { containerLines, type ContainerEvent, type ContainerLine } from "./containersModel";
 import { afterName, lineName, titleOf, duration, groupEvents, lastDay, noted, withNewDevices, type IncidentSnapshot, type NewDeviceEntry, type TimelineGroup } from "./timeline-data";
 import s from "./Overview.module.css";
@@ -61,8 +62,7 @@ export function Timeline() {
   const eventCount = events.length + lines.filter((l) => l.device || l.containers).length;
   const [all, setAll] = useState(false);
   const openCount = q.data?.filter((i) => !i.resolved_at).length ?? 0;
-  const hm = (d: Date) =>
-    new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: tz }).format(d);
+  const hm = (d: Date) => hourMinute(d.toISOString(), i18n.language, tz);
   const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
   const today = day(new Date(now));
 

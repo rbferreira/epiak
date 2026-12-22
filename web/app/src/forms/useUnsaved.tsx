@@ -9,7 +9,8 @@ import { Confirm } from "./Confirm";
 // useUnsaved holds a navigation away from a form with unsaved changes and asks first (spec 006
 // edge case, R4); closing or reloading the tab gets the browser's own question. It returns the
 // dialog to render.
-export function useUnsaved(dirty: boolean) {
+// words changes the dialog's sentences, for a block that is not about unsaved edits.
+export function useUnsaved(dirty: boolean, words?: { title: string; body: string }) {
   const { t } = useTranslation();
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
   useEffect(() => {
@@ -21,8 +22,8 @@ export function useUnsaved(dirty: boolean) {
   return (
     <Confirm
       open={blocker.state === "blocked"}
-      title={t("form.leave_title")}
-      body={t("form.leave_body")}
+      title={words?.title ?? t("form.leave_title")}
+      body={words?.body ?? t("form.leave_body")}
       action={t("form.leave")}
       danger
       onConfirm={() => blocker.proceed?.()}

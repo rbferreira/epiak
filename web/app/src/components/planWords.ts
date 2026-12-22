@@ -585,8 +585,7 @@ export function detailText(detail: PlanDetail | null | undefined, t: Translate =
       return t("plan.detail.gone");
     case "refused": {
       if (p.message) return t("plan.detail.refused_says", { message: p.message }); // Epiak's own sentence
-      const info = [p.code, p.status ? `HTTP ${p.status}` : ""].filter(Boolean).join(" · ");
-      return info ? t("plan.detail.refused_with", { detail: info }) : t("plan.detail.refused");
+      return t("plan.detail.refused"); // the code and the status are for the log, not for the person
     }
     case "call_failed":
       return p.error ? t("plan.detail.call_failed_with", { error: p.error }) : t("plan.detail.call_failed");
@@ -613,7 +612,7 @@ export function detailText(detail: PlanDetail | null | undefined, t: Translate =
     case "restarted":
       return t("plan.detail.restarted");
     default:
-      return detail.code;
+      return ""; // a code this screen does not know yet is not shown: the item's mark already says how it ended
   }
 }
 

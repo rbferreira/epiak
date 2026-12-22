@@ -29,7 +29,7 @@
   .tabs { max-width: none; padding-right: 28px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
   .tabs > [role="radiogroup"] { width: max-content; }
 }
-.error { margin: 0; color: var(--crit); }
+.error { margin: 0; color: color-mix(in srgb, var(--crit) 85%, var(--strong)); }
 
 /* Figures, as the overview's counters. */
 .counters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: linear-gradient(var(--surface-seam), var(--surface-seam)), var(--surface-ground); overflow: var(--surface-clip); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
@@ -93,5 +93,5 @@ a.name:hover { text-decoration: underline; }
 }
 
 @media (pointer: coarse) {
-  .toolbar input[type="search"], .toolbar select, .select, .secondary { height: auto; min-height: 44px; }
+  .toolbar input[type="search"], .toolbar select, .select, .secondary { height: auto; min-height: var(--control-h); }
 }

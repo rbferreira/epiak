@@ -513,3 +513,31 @@ func TestLabelFilterReachesContainersAndCodedNames(t *testing.T) {
 		t.Errorf("objects of role=db: %v", got)
 	}
 }
+
+// A recovery that ended less than 24 h before the end of the period, or before now, is not counted
+// for "did the fix hold": it has had no time to fail again (#515).
+func TestFixHeldCountsOnlySettledRecoveries(t *testing.T) {
+	to := at("10-24 12:00")
+	res := func(opened string, resolved time.Time) row {
+		return row{root: "host:web", opened: at(opened), resolved: &resolved, resolution: "recovered", state: "resolved"}
+	}
+	old, young := res("10-20 08:00", at("10-20 09:00")), res("10-24 10:00", to.Add(-time.Hour))
+	refire := row{root: "host:web", opened: at("10-20 12:00"), state: "open"}
+	same := []row{old, refire, young}
+	byRoot := map[string][]row{"host:web": same}
+	p := period{at("09-24 12:00"), to}
+	got := count(same, byRoot, nil, p, to)
+	if got.fixResolved != 1 || got.fixFailed != 1 {
+		t.Errorf("period end: resolved %d failed %d, want 1 and 1", got.fixResolved, got.fixFailed)
+	}
+	// Seen a day later, the period's end still bounds it; seen earlier than its end, now does.
+	if got = count(same, byRoot, nil, p, to.Add(24*time.Hour)); got.fixResolved != 1 {
+		t.Errorf("a day later: resolved %d, want 1", got.fixResolved)
+	}
+	if got = count(same, byRoot, nil, p, at("10-21 12:00")); got.fixResolved != 1 {
+		t.Errorf("now before the end: resolved %d, want 1", got.fixResolved)
+	}
+	if got = count(same, byRoot, nil, p, at("10-20 20:00")); got.fixResolved != 0 {
+		t.Errorf("now too early: resolved %d, want 0", got.fixResolved)
+	}
+}

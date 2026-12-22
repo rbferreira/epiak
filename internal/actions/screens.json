@@ -79,7 +79,7 @@
   "pt": "Insights",
   "about": "insights.lead",
   "about_en": "How incidents behaved over the period, against the period before it: how many, when, how fast they were taken and resolved, what keeps failing, and the noise Epiak kept away.",
-  "about_pt": "Como os incidentes se comportaram no período, comparado ao período anterior: quantos, quando, quão rápido foram assumidos e resolvidos, o que vive falhando e o ruído que o Epiak segurou."
+  "about_pt": "Como os incidentes se comportaram no período, comparado ao período anterior: quantos, quando, em quanto tempo alguém atuou e em quanto foram resolvidos, o que vive falhando e o ruído que o Epiak segurou."
  },
  {
   "path": "/availability",

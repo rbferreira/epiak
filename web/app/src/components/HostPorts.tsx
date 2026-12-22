@@ -11,6 +11,7 @@ import { refetchEvery, useLive } from "../api/live";
 import f from "../routes/Form.module.css";
 import { firewallText, portRows, summary, type PortsAnswer } from "../routes/hostPortsModel";
 import s from "../routes/HostPorts.module.css";
+import { LoadFailed } from "./LoadFailed";
 import { Mark } from "./Mark";
 import { useNow } from "./useNow";
 
@@ -36,6 +37,8 @@ export function HostPorts({ host, operator }: { host: string; operator: boolean 
     },
   });
   const a = q.data;
+  // A read that failed is said, so it is not taken for a host that never reported.
+  if (!a && q.isError) return <LoadFailed query={q} />;
   // A host whose agent never reported its ports or its firewall: no block, not an empty one.
   if (!a || (!a.has_report && !a.firewall)) return null;
   const rows = portRows(a, t, now);

@@ -90,7 +90,9 @@
 .alertGlow { display: inline-flex; filter: drop-shadow(0 0 var(--glow-r) color-mix(in srgb, var(--crit-fill) var(--glow-a), transparent)); }
 .alerts:hover { filter: brightness(1.08); }
 .alerts:active { translate: 0 var(--press); }
-.alerts:focus-visible { outline: 2px solid var(--bar-fg); outline-offset: 2px; }
+/* The button is clipped to its cut, which would cut away a ring drawn outside it: with the cut the
+   ring sits inside, without it (a floating look, where the clip is widened) it stays outside. */
+.alerts:focus-visible { outline: 2px solid var(--bar-fg); outline-offset: calc(2px - 6px * var(--frame-cut)); }
 .alerts.calm {
   background: var(--bar-hi);
   color: var(--bar-fg);
@@ -140,6 +142,10 @@
   border-radius: var(--r-pill);
 }
 .search:hover { color: var(--bar-fg); background: color-mix(in srgb, var(--bar-fg) 13%, transparent); }
+/* The default ring is --strong, dark on the light theme's dark frame (1.4:1): on the bar it is --bar-fg.
+   The corner fills the bar's height, so its ring sits inside, as the rail's places do. */
+.search:focus-visible { outline: 2px solid var(--bar-fg); }
+.corner:focus-visible { outline: 2px solid var(--bar-fg); outline-offset: -2px; }
 .searchText { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .kbd { font: 500 10.5px/1 var(--mono); border: 1px solid color-mix(in srgb, var(--bar-fg) 20%, transparent); padding: 4px 6px; border-radius: var(--r-pill); }
 

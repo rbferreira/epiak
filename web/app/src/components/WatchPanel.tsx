@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { del, post, put } from "../api/client";
 import { formatTime, useTimeZone } from "./Time";
-import { body, formErrors, formFor, formTarget, formatValue, isMetric, MAX_NOTE, progress, what, type Condition, type Form, type Watch, type WatchView } from "./watchModel";
+import { body, formErrors, formFor, formTarget, formatValue, isMetric, MAX_NOTE, progress, unitLabel, what, type Condition, type Form, type Watch, type WatchView } from "./watchModel";
 import s from "./WatchPanel.module.css";
 
 // WatchPanel is spec 090's "watching the fix" on the incident page: the condition in words, how
@@ -25,6 +25,16 @@ export function WatchPanel({ incident, view, canEdit }: { incident: number; view
   const start = useMutation({ mutationFn: (b: Record<string, unknown>) => put<Watch>(`/incidents/${incident}/watch`, b), onSuccess: done });
   const stop = useMutation({ mutationFn: () => del(`/incidents/${incident}/watch`), onSuccess: done });
   const accept = useMutation({ mutationFn: () => post<Watch>(`/incidents/${incident}/watch/accept`), onSuccess: done });
+  // The form opening takes the focus from the button that opened it; closing gives it back.
+  const formBox = useRef<HTMLFormElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  const isOpen = form !== null;
+  useEffect(() => {
+    if (isOpen && !wasOpen.current) formBox.current?.querySelector<HTMLElement>("select, input, textarea")?.focus();
+    if (!isOpen && wasOpen.current) opener.current?.focus();
+    wasOpen.current = isOpen;
+  }, [isOpen]);
   const cur = view.current;
   if (!cur && view.targets.length === 0 && !view.proposal) return null;
   const watching = cur?.state === "watching";
@@ -44,7 +54,7 @@ export function WatchPanel({ incident, view, canEdit }: { incident: number; view
         <h2 id={id + "-title"}>{t("watch.title")}</h2>
         {canEdit && view.allowed && !target && first && (
           <div className={s.actions}>
-            <button type="button" className={s.secondary} onClick={() => open(first)}>
+            <button ref={opener} type="button" className={s.secondary} onClick={() => open(first)}>
               {watching ? t("watch.change") : t("watch.start")}
             </button>
             {watching && (
@@ -70,6 +80,7 @@ export function WatchPanel({ incident, view, canEdit }: { incident: number; view
         )}
         {form && target && (
           <form
+            ref={formBox}
             className={s.form}
             aria-label={t("watch.start")}
             onSubmit={(ev) => {
@@ -91,33 +102,35 @@ export function WatchPanel({ incident, view, canEdit }: { incident: number; view
             )}
             {isMetric(target) ? (
               <div className={s.row}>
-                <label className={s.field}>
-                  <span>{t(target.kind === "metric_above" ? "watch.form.value_above" : "watch.form.value_below")}</span>
-                  <span className={s.with}>
-                    <input inputMode="decimal" value={form.value} aria-invalid={!!errors.value} onChange={(e) => setForm({ ...form, value: e.target.value })} />
-                    <span className={s.unit}>{formatValue(1, target.unit).replace(/^1\s?/, "")}</span>
-                  </span>
-                  {errors.value && <em className={s.error}>{t(errors.value)}</em>}
-                </label>
-                <label className={s.field}>
-                  <span>{t("watch.form.minutes")}</span>
-                  <input inputMode="numeric" value={form.minutes} aria-invalid={!!errors.minutes} onChange={(e) => setForm({ ...form, minutes: e.target.value })} />
-                  {errors.minutes && <em className={s.error}>{t(errors.minutes)}</em>}
-                </label>
+                <Field
+                  label={t(target.kind === "metric_above" ? "watch.form.value_above" : "watch.form.value_below")}
+                  error={errors.value}
+                  input={(p) => (
+                    <span className={s.with}>
+                      <input {...p} inputMode="decimal" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} />
+                      <span className={s.unit}>{unitLabel(target.unit)}</span>
+                    </span>
+                  )}
+                />
+                <Field
+                  label={t("watch.form.minutes")}
+                  error={errors.minutes}
+                  input={(p) => <input {...p} inputMode="numeric" value={form.minutes} onChange={(e) => setForm({ ...form, minutes: e.target.value })} />}
+                />
               </div>
             ) : (
-              <label className={s.field}>
-                <span>{t("watch.form.times", { seconds: target.interval_s ?? 0 })}</span>
-                <input inputMode="numeric" value={form.times} aria-invalid={!!errors.times} onChange={(e) => setForm({ ...form, times: e.target.value })} />
-                {errors.times && <em className={s.error}>{t(errors.times)}</em>}
-              </label>
+              <Field
+                label={t("watch.form.times", { seconds: target.interval_s ?? 0 })}
+                error={errors.times}
+                input={(p) => <input {...p} inputMode="numeric" value={form.times} onChange={(e) => setForm({ ...form, times: e.target.value })} />}
+              />
             )}
-            <label className={s.field}>
-              <span>{t("watch.form.note")}</span>
-              <textarea rows={2} maxLength={MAX_NOTE + 1} value={form.note} aria-invalid={!!errors.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-              <small className={s.muted}>{t("watch.form.note_hint")}</small>
-              {errors.note && <em className={s.error}>{t(errors.note)}</em>}
-            </label>
+            <Field
+              label={t("watch.form.note")}
+              hint={t("watch.form.note_hint")}
+              error={errors.note}
+              input={(p) => <textarea {...p} rows={2} maxLength={MAX_NOTE + 1} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />}
+            />
             <div className={s.actions}>
               <button type="submit" className={s.primary} aria-busy={start.isPending} disabled={start.isPending || Object.keys(errors).length > 0}>
                 {t("watch.form.save")}
@@ -136,6 +149,38 @@ export function WatchPanel({ incident, view, canEdit }: { incident: number; view
         <p className={s.muted}>{t("watch.records")}</p>
       </div>
     </section>
+  );
+}
+
+interface InputProps {
+  id: string;
+  "aria-invalid": boolean;
+  "aria-describedby": string | undefined;
+}
+
+// Field is a labelled input of the form: the hint and the error sit beside the label, not in it,
+// so they describe the input instead of renaming it, and the error is announced when it appears.
+function Field({ label, hint, error, input }: { label: string; hint?: string; error?: string; input: (p: InputProps) => ReactNode }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const described = [hint && id + "-hint", error && id + "-error"].filter(Boolean).join(" ") || undefined;
+  return (
+    <div className={s.field}>
+      <span>
+        <label htmlFor={id}>{label}</label>
+      </span>
+      {input({ id, "aria-invalid": !!error, "aria-describedby": described })}
+      {hint && (
+        <small id={id + "-hint"} className={s.muted}>
+          {hint}
+        </small>
+      )}
+      {error && (
+        <em id={id + "-error"} className={s.error} role="alert">
+          {t(error)}
+        </em>
+      )}
+    </div>
   );
 }
 

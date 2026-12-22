@@ -83,7 +83,7 @@ test("ask, see what it is doing, then the answer with its links and the folded s
   await expect(page.getByText("up 3 days")).toBeVisible();
 
   // The foot says what this conversation counts for and what the agent may do for this person.
-  await expect(page.getByText(/counts for the monthly limit in Settings › AI/)).toBeVisible();
+  await expect(page.getByText(/The monthly token limit is set in Settings › AI/)).toBeVisible();
   await expect(page.getByText(/can look inside 2 hosts and proposes repairs and changes to Epiak/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeDisabled(); // nothing typed
   expect(await overflow(page)).toBeLessThanOrEqual(0);

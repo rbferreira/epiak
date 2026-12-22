@@ -158,7 +158,7 @@ func Open(cfg Config) (*Store, error) {
 	}
 	// The library refuses any sample older than its newest one minus the out-of-order window: after
 	// the clock stepped back that far, nothing new is stored until the clock catches up (#682).
-	if ahead := time.UnixMilli(s.raw.Head().MaxTime()).Sub(s.clock.Now()); ahead > outOfOrderWindow {
+	if ahead := s.ClockBehind(); ahead > 0 {
 		cfg.Log.Error("the newest stored sample is ahead of this machine's clock: new samples are refused until the clock reaches it",
 			"ahead", ahead.Round(time.Second))
 	}
@@ -374,6 +374,16 @@ func (s *Store) settleFailures(pending map[windowKey]bool) error {
 	f := list[0]
 	return fmt.Errorf("store: rollup windows failing: %d, the others are built; first: level %d window %s: %s",
 		len(list), f.Level, f.WindowStart.Format(time.RFC3339), f.Error)
+}
+
+// ClockBehind is how far this machine's clock is behind the newest stored sample, when that is more
+// than the out-of-order window: the library then refuses every new sample until the clock reaches
+// it (#682). 0: new samples are taken.
+func (s *Store) ClockBehind() time.Duration {
+	if ahead := time.UnixMilli(s.raw.Head().MaxTime()).Sub(s.clock.Now()); ahead > outOfOrderWindow {
+		return ahead
+	}
+	return 0
 }
 
 // Status returns the rollup state.

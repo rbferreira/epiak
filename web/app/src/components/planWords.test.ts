@@ -43,7 +43,7 @@ describe("planTitle", () => {
     expect(enOne).toEqual({ text: "Delete 1 host", address: null, known: true });
 
     const ptMany = planTitle("DELETE /hosts/{name}", 3, (k, o) => i18nPt.t(k, o));
-    expect(ptMany).toEqual({ text: "Excluir 3 hosts", address: null, known: true });
+    expect(ptMany).toEqual({ text: "Remover 3 hosts", address: null, known: true });
   });
 
   it("has catalog keys for every listed action in both languages", () => {
@@ -60,7 +60,7 @@ describe("planTitle", () => {
     expect(patch).toEqual({ text: "Alterar 3 objetos", address: "/custom/{id}", known: false });
 
     const del = planTitle("DELETE /custom/{id}", 1, (k, o) => i18nPt.t(k, o));
-    expect(del).toEqual({ text: "Excluir 1 objeto", address: "/custom/{id}", known: false });
+    expect(del).toEqual({ text: "Remover 1 objeto", address: "/custom/{id}", known: false });
 
     const enPost = planTitle("POST /plugins/rescan", 2, (k, o) => i18nEn.t(k, o));
     expect(enPost.known).toBe(false);
@@ -175,6 +175,14 @@ describe("extraArgs, detailText, itemLink and madeEntries", () => {
     }
     expect(detailText({ code: "missing_field", params: { field: "fix" } }, tPt)).toContain("Correção");
     expect(detailText({ code: "stopped_by", params: { person: "alex" } }, tPt)).toContain("alex");
+  });
+
+  it("never shows a machine code: a refusal says it was refused, and a code not known says nothing", () => {
+    const tEn = (k: string, o?: Record<string, unknown>) => i18nEn.t(k, o);
+    const refused = detailText({ code: "refused", params: { status: "409", code: "name_taken" } }, tEn);
+    expect(refused).not.toMatch(/name_taken|409|HTTP/);
+    expect(refused).not.toBe("");
+    expect(detailText({ code: "something_new" }, tEn)).toBe("");
   });
 
   it("builds a link to a knowledge note and extracts made secrets", () => {

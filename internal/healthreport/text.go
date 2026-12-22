@@ -188,7 +188,11 @@ func (w *Writer) checkupLines(k *Checkup, now time.Time, loc *time.Location, m f
 	for _, x := range k.Disks {
 		line := m("hr_disk_item", map[string]any{"name": join(x.Host, x.Mount), "percent": strconv.FormatFloat(x.Percent, 'f', 1, 64)})
 		if x.FullInDays > 0 {
-			line += " · " + m("hr_disk_forecast", map[string]any{"days": x.FullInDays})
+			code := "hr_disk_forecast"
+			if x.FullInDays == 1 {
+				code += "_one"
+			}
+			line += " · " + m(code, map[string]any{"days": x.FullInDays})
 		}
 		items = append(items, line)
 	}

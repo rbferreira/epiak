@@ -460,6 +460,19 @@ O `harness.Run` devolve o mesmo como um `Report` (`Problems`, `Objects`, as requ
 saída do módulo) quando você quer olhar por conta própria. O `TestContract` do modelo compila o módulo
 e roda o harness em um único `go test`.
 
+**Onde o harness e o Epiak diferem.** O harness é uma cópia própria das checagens do Epiak: ele vem no
+kit, um módulo à parte que o autor do plugin importa, e as checagens do Epiak são internas a ele, então
+o harness não consegue chamá-las. As listas de limites (endereços, rótulos, identificadores, o tamanho
+de `metrics`, o comprimento do rótulo de uma configuração) são as mesmas e são testadas com os mesmos
+arquivos. Estas diferem, e um plugin pode esbarrar nelas:
+- Um `parent` que não está na resposta reprova no harness; o Epiak só registra um aviso e lê a resposta.
+- O harness fixa o certificado da única configuração chamada `fingerprint`; o Epiak fixa todas as
+  configurações do tipo `fingerprint`.
+- Os redirecionamentos, os métodos do `epiak.http` e o que acontece com o cabeçalho `Authorization` são
+  cópias do harness das regras do Epiak, e a checagem do turno de um agente repete o leitor do Epiak.
+  Se os dois divergirem, quem está certo é o Epiak: o botão **Testar** de Configurações › Plugins é a
+  última checagem.
+
 **Instalar**: envie em **Configurações › Plugins**, ou copie para `<diretório-de-dados>/plugins/` e
 aperte *Reler a pasta*. Ele é instalado **desligado**. O administrador vê o nome, a versão, os hosts
 que ele vai acessar e as credenciais de que precisa, preenche as configurações, aprova os hosts,

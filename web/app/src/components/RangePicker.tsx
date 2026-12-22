@@ -99,17 +99,19 @@ export function RangePicker({ value, onChange, presets = lengths }: { value: Ran
     const away = (e: MouseEvent) => {
       if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
     };
+    // Escape closes this panel only: caught on the way down, before a dialog around the picker sees it.
     const esc = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.stopPropagation();
         setOpen(false);
         toggle.current?.focus();
       }
     };
     document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc);
+    window.addEventListener("keydown", esc, true);
     return () => {
       document.removeEventListener("mousedown", away);
-      document.removeEventListener("keydown", esc);
+      window.removeEventListener("keydown", esc, true);
     };
   }, [open]);
 
@@ -127,7 +129,14 @@ export function RangePicker({ value, onChange, presets = lengths }: { value: Ran
   };
 
   return (
-    <div className={s.picker} ref={box}>
+    <div
+      className={s.picker}
+      ref={box}
+      // Tab out of the panel to the page behind it closes it; a click on its own text (no new focus) does not.
+      onBlur={(e) => {
+        if (open && e.relatedTarget instanceof Node && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
       <button type="button" ref={toggle} className={s.button} aria-expanded={open} aria-controls={ids.panel} onClick={() => {
           const r = box.current?.getBoundingClientRect();
           setSide(r && r.left + 400 < window.innerWidth - 16 ? "start" : "end");
@@ -166,7 +175,15 @@ export function RangePicker({ value, onChange, presets = lengths }: { value: Ran
               </button>
               ))}
           </div>
-          <div className={s.custom}>
+          <div
+            className={s.custom}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
+                e.preventDefault();
+                apply();
+              }
+            }}
+          >
             <label htmlFor={ids.from}>{t("range.from")}</label>
             <input id={ids.from} type="datetime-local" value={draft.from} onChange={(e) => {
                 setDraft({ ...draft, from: e.target.value });
