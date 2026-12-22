@@ -7,6 +7,19 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-22
+
+### Fixed
+
+- **A tab left open across a release opens every screen again.** Each screen loads its code from a file
+  named after the build; a tab older than the release asked for the old names, got nothing, and showed
+  "Something went wrong showing this screen" on the first click to a screen it had not opened yet.
+  Opening the address directly worked, which is why no test saw it. The tab now asks the server for
+  its page when a screen's code does not come: if the page is of another build, it loads the page
+  again and the screen opens; if the server does not answer, or the build is the same, it shows the
+  failure as before and does not reload. A tab opened before this version still fails once: reload it.
+  (#821)
+
 ## [0.7.1] - 2026-12-22
 
 The second pass of the whole-code review (#482): once the first findings were fixed, other reviewers
