@@ -263,6 +263,8 @@ from another browser: the same charts in the same order.
   limited, and the screen reflects it without a reload.
 - A chart of five years on a slow phone: it stays interactive, at a coarser resolution, and says so.
 - Two browser tabs open: both stay live; logging out in one logs out the other.
+- A tab is left open across a release: the first click on a screen it had not opened yet loads
+  the new build and opens that screen (FR-032a).
 - A Go build without the UI: the server serves a page saying the UI was not built (ADR-0009).
 - A restore replaces the configuration under open sessions: those sessions end, and users log in
   again. Panel accesses not in the restored backup stop working.
@@ -372,6 +374,10 @@ from another browser: the same charts in the same order.
 
 - **FR-032**: The first load MUST be at most 250 KB of JavaScript, compressed; screens other than the
   overview MUST load their code on demand (ADR-0009).
+- **FR-032a**: A tab opened before a release MUST still open every screen. When a screen's code
+  cannot be loaded and the server's page is of another build than the one running in the tab, the
+  tab MUST load the page again, at the address of the screen asked for. When the server does not
+  answer, or its page is of the same build, the tab MUST show the failure and MUST NOT reload.
 - **FR-033**: With three users browsing the overview, host pages and the availability report, Epiak
   MUST stay within the limits of ADR-0011 and ADR-0013, including the overview's and the host page's
   latency limits.

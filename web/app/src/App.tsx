@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
+import { lazy as lazyScreen, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   createBrowserRouter,
@@ -21,6 +21,7 @@ import { languages, pickLanguage, setLanguage } from "./i18n";
 import { Crashed, ErrorBoundary } from "./components/ErrorBoundary";
 import { Layout } from "./components/Layout";
 import { rememberPage } from "./components/lastPage";
+import { onNewBuild } from "./components/newBuild";
 import { PerPage } from "./components/PerPage";
 import { Reauth } from "./components/Reauth";
 import { LiveBadge } from "./components/Status";
@@ -30,6 +31,8 @@ import { containersAddress, statusPagesAddress } from "./routes/movedPlaces";
 import Overview from "./routes/Overview";
 
 // Every screen but the overview and login loads its code when first opened (FR-032).
+// A tab older than the running release loads the new build instead of failing (FR-032a).
+const lazy: typeof lazyScreen = (load) => lazyScreen(onNewBuild(load));
 const Password = lazy(() => import("./routes/Password"));
 const TwoFactorRequired = lazy(() => import("./routes/TwoFactorRequired"));
 const NotFound = lazy(() => import("./routes/NotFound"));
