@@ -199,4 +199,16 @@ describe("NetworkMap hybrid screen", () => {
     const expectedX = 400 - ((400 - (panned?.x ?? 0)) / s0) * s1;
     expect(zoomed?.x).toBeCloseTo(expectedX, 1);
   });
+
+  it("collapses a branch of the radial map from the keyboard, as the tree's button does", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+    await waitFor(() => expect(container.querySelector('a[href="/hosts/vm1"]')).not.toBeNull());
+    await user.click(screen.getByRole("radio", { name: "netmap.view_radial" }));
+    expect(container.querySelector('a[href="/hosts/vm1"]')).not.toBeNull();
+    const button = container.querySelector('g[role="button"][aria-label="netmap.branch_collapse"]') as SVGGElement;
+    expect(button).not.toBeNull();
+    fireEvent.keyDown(button, { key: "Enter" });
+    expect(container.querySelector('a[href="/hosts/vm1"]')).toBeNull();
+  });
 });

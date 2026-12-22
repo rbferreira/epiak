@@ -7,14 +7,17 @@ import { useTranslation } from "react-i18next";
 import { get, patch } from "../../api/client";
 import { Mark } from "../../components/Mark";
 import { SettingsFrame } from "../../components/SettingsFrame";
+import { LoadFailed } from "../../components/LoadFailed";
 import { severityTone } from "../../components/Status";
 import { ChoiceRow } from "../../forms/ChoiceRow";
+import { Conflict } from "../../forms/Conflict";
 import { DurationField, NumberField, Select } from "../../forms/fields";
 import { useForm } from "../../forms/useForm";
+import { useUnsaved } from "../../forms/useUnsaved";
 import f from "../Form.module.css";
 import { unitText, useThresholdName, withUnit, type Threshold } from "../HostThresholds";
 import { Rules } from "./Rules";
-import { useDebounced } from "./Templates";
+import { useDebounced } from "../../components/useDebounced";
 import s from "./Thresholds.module.css";
 
 interface Full extends Threshold {
@@ -28,7 +31,7 @@ interface Backtest {
   series_truncated: boolean;
 }
 
-type Draft = Pick<Full, "value" | "for_s" | "severity" | "enabled" | "version">;
+type Draft = Omit<Pick<Full, "value" | "for_s" | "severity" | "enabled" | "version">, "value"> & { value: number | null }; // null while the field is empty
 const toDraft = (t: Full): Draft => ({ value: t.value, for_s: t.for_s, severity: t.severity, enabled: t.enabled, version: t.version });
 
 // Thresholds is where the packages' thresholds are changed for every host at once (spec 006
@@ -40,6 +43,7 @@ export default function Thresholds() {
   const packages = [...new Set((list.data ?? []).map((x) => x.package))].sort();
   return (
     <SettingsFrame area="thresholds" wide>
+      <LoadFailed query={list} />
       <div className={f.sections}>
         {packages.map((p) => (
           <section key={p} className={f.section} aria-labelledby={"pkg-" + p}>
@@ -59,6 +63,12 @@ export default function Thresholds() {
       </div>
     </SettingsFrame>
   );
+}
+
+// Unsaved holds a navigation away while its form has edits; it is mounted only while a row's form is
+// open, so a closed row never takes part in blocking.
+function Unsaved({ dirty }: { dirty: boolean }) {
+  return useUnsaved(dirty);
 }
 
 function ThresholdRow({ threshold: th }: { threshold: Full }) {
@@ -123,8 +133,8 @@ function ThresholdRow({ threshold: th }: { threshold: Full }) {
             hint={t("hostthresholds.package_value", { value: th.defaults.value, unit: unitText(th.unit) })}
             unit={unitText(th.unit)}
             value={d.value}
-            onChange={(v) => form.set("value", v ?? 0)}
-            error={form.errors.value}
+            onChange={(v) => form.set("value", v)}
+            error={form.errors.value ?? (d.value === null ? t("form.required") : undefined)}
           />
           <DurationField label={t("thresholds.for")} hint={t("thresholds.for_hint")} value={d.for_s} onChange={(v) => form.set("for_s", v)} error={form.errors.for_s} />
           <Select
@@ -152,12 +162,16 @@ function ThresholdRow({ threshold: th }: { threshold: Full }) {
             </p>
           )}
           {form.conflict && (
-            <p className={f.error} role="alert">
-              {t("form.conflict_title")}
-            </p>
+            <Conflict
+              mine={d}
+              theirs={form.conflict}
+              label={(k) => t(({ value: "thresholds.value", for_s: "thresholds.for", severity: "checkform.severity", enabled: "thresholds.enabled" } as Record<string, string>)[k] ?? "thresholds.value")}
+              onReload={form.takeTheirs}
+              onOverwrite={form.keepMine}
+            />
           )}
           <div className={f.buttons}>
-            <button className={f.primary} aria-busy={form.saving} disabled={form.saving || !form.dirty}>
+            <button className={f.primary} aria-busy={form.saving} disabled={form.saving || !form.dirty || d.value === null}>
               {t("form.save")}
             </button>
             <button type="button" className={f.secondary} onClick={discard}>
@@ -169,6 +183,7 @@ function ThresholdRow({ threshold: th }: { threshold: Full }) {
               </button>
             )}
           </div>
+          <Unsaved dirty={form.dirty} />
         </form>
       )}
     </li>

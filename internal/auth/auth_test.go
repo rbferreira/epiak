@@ -252,6 +252,27 @@ func TestSessionExpiry(t *testing.T) {
 	}
 }
 
+// TestTimesAheadOfTheClock (#668): a session or a re-authentication opened while the clock was a
+// day ahead is over once the clock is set back, instead of lasting a day more.
+func TestTimesAheadOfTheClock(t *testing.T) {
+	s, clk := newService(t)
+	if _, err := s.Bootstrap(ctx, goodPassword); err != nil {
+		t.Fatal(err)
+	}
+	cookie, _, err := s.Login(ctx, DefaultAdminName, goodPassword, "192.0.2.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	back := clk.Now().Add(-24 * time.Hour)
+	s.clock = clock.NewFake(back)
+	if _, err := s.Session(ctx, cookie); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("a session from a day ahead: %v", err)
+	}
+	if (Principal{ReauthUntil: clk.Now().Add(ReauthWindow)}).Reauthenticated(back) {
+		t.Error("a re-authentication from a day ahead is open")
+	}
+}
+
 func TestLoginThrottling(t *testing.T) {
 	s, clk := newService(t)
 	if _, err := s.Bootstrap(ctx, goodPassword); err != nil {

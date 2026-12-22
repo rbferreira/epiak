@@ -18,7 +18,7 @@ import (
 	"github.com/rbferreira/epiak/internal/db"
 )
 
-// States of a night this package writes; running and missed are the clock's (step 2).
+// States of a night this package writes. A night that is cancelled writes nothing, so none is "running"; missed is nights.go's.
 const (
 	Done    = "done"
 	Partial = "partial" // stopped at its ceiling of tokens, keeping what was checked

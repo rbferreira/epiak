@@ -27,7 +27,7 @@ func main() {}
 func describe() pluginkit.Description {
 	return pluginkit.Description{
 		Name:    "proxmox",
-		Version: "0.1.0",
+		Version: "0.1.1",
 		Title:   "Proxmox VE",
 		Settings: []pluginkit.Setting{
 			{Key: "url", Type: pluginkit.TypeURL, Label: "Address of the cluster (https://192.0.2.10:8006)", Required: true},

@@ -303,3 +303,27 @@ func TestExcusedWhileAReaderVouchesForAShuttingDownHost(t *testing.T) {
 		t.Error("a failure past its confirmation is still excused")
 	}
 }
+
+// #651: who disabled a host is kept until the reload that applies it: one that came first for
+// another reason (a check's landing, a change elsewhere) does not lose the name.
+func TestDisabledByOutlivesAnotherReload(t *testing.T) {
+	e := newEnv(t, diskHost(false)...)
+	e.report(false, "host:web1", "agent:web1")
+	e.advance(90*time.Second, 10*time.Second, true, "check:1")
+	e.eng.DisabledBy("web1", "alexander")
+	e.reload(diskHost(false)...) // another change, applied before the host's
+	e.reload(diskHost(true)...)
+	var detail string
+	if err := e.db.Read().QueryRow(`SELECT detail FROM incident_events WHERE kind = 'resolved' ORDER BY id DESC LIMIT 1`).Scan(&detail); err != nil {
+		t.Fatal(err)
+	}
+	if detail != `{"by":"alexander","resolution":"disabled"}` {
+		t.Errorf("closing line: %s", detail)
+	}
+	e.eng.mu.Lock()
+	left := len(e.eng.disabledBy)
+	e.eng.mu.Unlock()
+	if left != 0 {
+		t.Errorf("disabledBy kept %d entries", left)
+	}
+}

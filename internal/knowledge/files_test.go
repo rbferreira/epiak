@@ -134,6 +134,8 @@ func TestImportChangesAndRefusals(t *testing.T) {
 		"knowledge/note/9-x.md":  "---\nid: 9\ntype: note\ntitle: x\nsubjects: [host:nas]\ncolour: red\n---\n",
 		"knowledge/note/10-x.md": "---\ntype: runbook\ntitle: x\nsubjects: [host:nas]\n---\n",
 		"knowledge/note/11-x.md": "no front matter",
+		// A member over a megabyte is refused before it is read: a sparse one declares more than it holds.
+		"knowledge/note/12-x.md": "---\ntype: note\ntitle: x\nsubjects: [host:nas]\n---\n" + strings.Repeat("a", maxImportFile),
 	} {
 		bad := archive(t, map[string]string{"knowledge/note/8-ok.md": "---\ntype: note\ntitle: fine\nsubjects: [host:nas]\n---\n", name: content})
 		_, err := s.Preview(ctx, bad)

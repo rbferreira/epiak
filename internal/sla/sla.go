@@ -11,7 +11,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/rbferreira/epiak/internal/absence"
@@ -65,11 +64,6 @@ type Report struct {
 	EpiakHost bool      `json:"epiak_host"`
 }
 
-// quote makes a label value safe inside a PromQL string.
-func quote(s string) string {
-	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(s) + `"`
-}
-
 // Compute builds the report of s over (from, to]. With includeMaintenance, time in maintenance
 // counts like any other; by default it is left out of the percentage and reported apart
 // (clarification of 2026-10-14).
@@ -78,7 +72,7 @@ func Compute(ctx context.Context, q Querier, d *db.DB, s Subject, from, to time.
 	if !to.After(from) {
 		return r, fmt.Errorf("sla: the period ends before it starts")
 	}
-	sel := fmt.Sprintf(`%s{check=%s,host=%s}`, checks.MetricSeconds, quote(s.Check), quote(s.Host))
+	sel := fmt.Sprintf(`%s{check=%s,host=%s}`, checks.MetricSeconds, query.Quote(s.Check), query.Quote(s.Host))
 	expr := fmt.Sprintf(`sum by (state, maintenance) (sum_over_time(%s[%ds]))`, sel, int64(to.Sub(from).Seconds()))
 	samples, err := q.Vector(ctx, expr, to)
 	if err != nil {

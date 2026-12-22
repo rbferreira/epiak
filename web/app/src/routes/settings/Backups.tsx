@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, ensureReauth, get, patch, post, PREFIX, put } from "../../api/client";
 import { Empty } from "../../components/Empty";
 import { SettingsFrame } from "../../components/SettingsFrame";
+import { LoadFailed } from "../../components/LoadFailed";
 import { formatTime, useTimeZone } from "../../components/Time";
 import { ChoiceRow } from "../../forms/ChoiceRow";
 import { Confirm } from "../../forms/Confirm";
@@ -93,6 +94,7 @@ export default function Backups() {
             <p>{t("backups.list_explain")}</p>
           </div>
           <div className={f.box}>
+            <LoadFailed query={list} />
             {list.isSuccess && (list.data?.length ?? 0) === 0 ? (
               <Empty inPanel className={f.full}>
                 {t("backups.none")}
@@ -134,7 +136,7 @@ export default function Backups() {
           </div>
         </section>
       </div>
-      {restoring && <RestoreDialog from={restoring} onClose={() => setRestoring(null)} />}
+      {restoring && <RestoreDialog key={restoring === "upload" ? "upload" : restoring.id} from={restoring} onClose={() => setRestoring(null)} />}
     </SettingsFrame>
   );
 }
@@ -376,8 +378,15 @@ function BackUpNow() {
 // RestoreDialog replaces everything with a backup (story 5, AS2): it says so, says a backup of now
 // is taken first and that sessions end, and needs the backup's password.
 function RestoreDialog({ from, onClose }: { from: Job | "upload"; onClose: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const tz = useTimeZone();
   const id = useId();
+  const region = useRef<HTMLDivElement>(null);
+  // It opens below the list, out of sight on a long page: bring it into view and put focus in it.
+  useEffect(() => {
+    region.current?.scrollIntoView?.({ block: "nearest" });
+    region.current?.focus();
+  }, []);
   const [file, setFile] = useState<File | null>(null);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -385,6 +394,13 @@ function RestoreDialog({ from, onClose }: { from: Job | "upload"; onClose: () =>
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [done, setDone] = useState(false);
+  // Which backup replaces everything, said at both steps so a wrong row is caught at the last one.
+  const which =
+    from === "upload"
+      ? file
+        ? t("backups.restore_which_file", { name: file.name })
+        : undefined
+      : t("backups.restore_which", { when: formatTime(from.started_at, i18n.language, tz), size: size(from.size_bytes, i18n.language) });
   const restore = async () => {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -408,8 +424,9 @@ function RestoreDialog({ from, onClose }: { from: Job | "upload"; onClose: () =>
     }
   };
   return (
-    <div className={f.box} role="region" aria-labelledby={id}>
+    <div className={f.box} role="region" aria-labelledby={id} ref={region} tabIndex={-1}>
       <h2 id={id}>{t("backups.restore_title")}</h2>
+      {which && <p>{which}</p>}
       {done ? (
         <p className={f.ok} role="status">
           {t("restore.done")}
@@ -444,6 +461,7 @@ function RestoreDialog({ from, onClose }: { from: Job | "upload"; onClose: () =>
       <Confirm
         open={asking}
         title={t("backups.restore_title")}
+        body={which}
         consequences={[t("backups.restore_replaces"), t("backups.restore_first"), t("tls.sessions_end")]}
         action={t("backups.restore")}
         danger

@@ -126,6 +126,12 @@ describe("summary and firewallText", () => {
     expect(summary(answer([]), t)).toBe("No ports open to other machines");
   });
 
+  it("leaves a port that stopped listening out of the counts, though the list still shows it", () => {
+    const a = answer([l({ port: 22 }), l({ port: 7000, new: true, gone_at: "2026-11-29T09:00:00Z" })]);
+    expect(summary(a, t)).toBe("1 port open to other machines");
+    expect(portRows(a, t, now).map((r) => r.name)).toContain("tcp/7000");
+  });
+
   it("words the firewall and why it is reduced", () => {
     const fw = { report: { services: [{ name: "ufw", state: "inactive" }], files: [{ path: "/etc/ufw/user.rules", hash: "x", rules: 2 }] }, received_at: "", active: false, protected_once: true, changed_at: "2026-11-29T11:00:00Z", reduced: ["service_stopped"] };
     expect(firewallText(fw, t, now)).toEqual({

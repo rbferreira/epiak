@@ -420,7 +420,7 @@ func (s *Service) Of(ctx context.Context, id int64, lang string) (View, error) {
 	}
 	for k := range ws {
 		w := ws[k]
-		s.complete(ctx, &w, i, lang)
+		s.completeFrom(ctx, &w, v.Targets, lang)
 		w.Text = s.Words(lang, w)
 		switch {
 		case w.State == Proposed && v.Proposal == nil:
@@ -500,7 +500,13 @@ func str(n sql.NullString) *string {
 // complete fills what a stored watch does not keep: its target's name, unit and interval, from
 // the incident's context now, and its words in lang.
 func (s *Service) complete(ctx context.Context, w *Watch, i inc, lang string) {
-	for _, c := range s.targets(ctx, i, lang) {
+	s.completeFrom(ctx, w, s.targets(ctx, i, lang), lang)
+}
+
+// completeFrom is complete with the incident's targets already listed: listing them opens every
+// check, so a view of many watches lists them once.
+func (s *Service) completeFrom(ctx context.Context, w *Watch, targets []Condition, lang string) {
+	for _, c := range targets {
 		if c.Target != w.Target {
 			continue
 		}

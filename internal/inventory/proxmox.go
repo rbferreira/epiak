@@ -101,6 +101,7 @@ type pveHost struct {
 	parent    sql.NullString
 	ran       bool // the reader has seen its guest running
 	stoppedOK bool // spec 020: stopped is normal for it
+	otherLink bool // a Coolify instance or a plugin reads it too
 }
 
 // SyncProxmox brings the hosts in step with one read of a cluster (R10): a node or guest becomes a
@@ -109,10 +110,23 @@ type pveHost struct {
 // created leaves with its guest, an adopted one only loses the link. Call it only with a read that
 // succeeded: while the API does not answer, nothing changes.
 func (s *Store) SyncProxmox(ctx context.Context, cluster string, members []ProxmoxMember) (ProxmoxChanges, error) {
+	return s.SyncProxmoxHolding(ctx, cluster, members, nil)
+}
+
+// SyncProxmoxHolding is SyncProxmox, except that the linked members in hold, which the read lacks,
+// stay as they are: the caller waits for more reads before it lets one go.
+func (s *Store) SyncProxmoxHolding(ctx context.Context, cluster string, members []ProxmoxMember, hold map[string]bool) (ProxmoxChanges, error) {
 	var ch ProxmoxChanges
 	err := s.db.Write(ctx, func(tx *sql.Tx) error {
-		var err error
-		ch, err = s.SyncProxmoxTx(ctx, tx, cluster, members)
+		var clusterID int64
+		err := tx.QueryRowContext(ctx, `SELECT id FROM proxmox_clusters WHERE name = ?`, cluster).Scan(&clusterID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("inventory: proxmox cluster %s: %w", cluster, err)
+		}
+		ch, err = s.syncProxmoxTx(ctx, tx, clusterID, members, hold)
 		return err
 	})
 	return ch, err
@@ -129,7 +143,7 @@ func (s *Store) SyncProxmoxTx(ctx context.Context, tx *sql.Tx, cluster string, m
 	if err != nil {
 		return ProxmoxChanges{}, fmt.Errorf("inventory: proxmox cluster %s: %w", cluster, err)
 	}
-	return s.syncProxmoxTx(ctx, tx, clusterID, members)
+	return s.syncProxmoxTx(ctx, tx, clusterID, members, nil)
 }
 
 // ProxmoxLeftOff records that the guest behind the named host stopped with its node and stays off
@@ -161,7 +175,7 @@ func (s *Store) PreviewProxmox(ctx context.Context, cluster string, members []Pr
 		if err != nil {
 			return fmt.Errorf("inventory: proxmox cluster %s: %w", cluster, err)
 		}
-		if ch, err = s.syncProxmoxTx(ctx, tx, clusterID, members); err != nil {
+		if ch, err = s.syncProxmoxTx(ctx, tx, clusterID, members, nil); err != nil {
 			return err
 		}
 		return errPreview
@@ -172,7 +186,7 @@ func (s *Store) PreviewProxmox(ctx context.Context, cluster string, members []Pr
 	return ch, err
 }
 
-func (s *Store) syncProxmoxTx(ctx context.Context, tx *sql.Tx, clusterID int64, members []ProxmoxMember) (ProxmoxChanges, error) {
+func (s *Store) syncProxmoxTx(ctx context.Context, tx *sql.Tx, clusterID int64, members []ProxmoxMember, hold map[string]bool) (ProxmoxChanges, error) {
 	ch := ProxmoxChanges{}
 	err := func() error {
 		hosts, err := loadPveHosts(ctx, tx)
@@ -295,10 +309,10 @@ func (s *Store) syncProxmoxTx(ctx context.Context, tx *sql.Tx, clusterID int64, 
 			present[m.ID] = true
 		}
 		for id, h := range linked {
-			if present[id] {
+			if present[id] || hold[id] {
 				continue
 			}
-			if h.created {
+			if h.created && !h.otherLink {
 				var version int64
 				if err := tx.QueryRowContext(ctx, `SELECT version FROM hosts WHERE id = ?`, h.id).Scan(&version); err != nil {
 					return fmt.Errorf("inventory: %s: %w", h.name, err)
@@ -401,7 +415,8 @@ func (s *Store) readdress(ctx context.Context, tx *sql.Tx, h *pveHost, m Proxmox
 
 func loadPveHosts(ctx context.Context, tx *sql.Tx) ([]*pveHost, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id, name, address, depends_on, host_check_id IS NOT NULL,
-		proxmox_cluster_id, proxmox_id, proxmox_created, proxmox_parent, proxmox_ran, stopped_normal FROM hosts ORDER BY name`)
+		proxmox_cluster_id, proxmox_id, proxmox_created, proxmox_parent, proxmox_ran, stopped_normal,
+		coolify_instance_id IS NOT NULL OR plugin_id IS NOT NULL FROM hosts ORDER BY name`)
 	if err != nil {
 		return nil, fmt.Errorf("inventory: hosts: %w", err)
 	}
@@ -410,7 +425,7 @@ func loadPveHosts(ctx context.Context, tx *sql.Tx) ([]*pveHost, error) {
 	for rows.Next() {
 		h := &pveHost{}
 		var deps string
-		if err := rows.Scan(&h.id, &h.name, &h.address, &deps, &h.hostCheck, &h.clusterID, &h.pveID, &h.created, &h.parent, &h.ran, &h.stoppedOK); err != nil {
+		if err := rows.Scan(&h.id, &h.name, &h.address, &deps, &h.hostCheck, &h.clusterID, &h.pveID, &h.created, &h.parent, &h.ran, &h.stoppedOK, &h.otherLink); err != nil {
 			return nil, fmt.Errorf("inventory: hosts: %w", err)
 		}
 		if err := json.Unmarshal([]byte(deps), &h.deps); err != nil {

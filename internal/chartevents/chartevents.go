@@ -85,7 +85,7 @@ func (c *Collector) Collect(ctx context.Context, object string, from, to time.Ti
 	var out []Event
 	steps := []func() ([]Event, error){
 		func() ([]Event, error) { return c.incidents(ctx, keys, from, to) },
-		func() ([]Event, error) { return c.maintenance(keys, from, to), nil },
+		func() ([]Event, error) { return c.maintenance(ctx, keys, from, to) },
 	}
 	if host != "" {
 		steps = append(steps,
@@ -141,7 +141,7 @@ func (c *Collector) incidents(ctx context.Context, keys []string, from, to time.
 	rows, err := c.DB.Read().QueryContext(ctx, `SELECT id, severity, opened_at, resolved_at, IFNULL(resolution, '') FROM incidents
 		WHERE (root IN (`+in(len(keys))+`) OR id IN (SELECT incident_id FROM incident_impacts WHERE object IN (`+in(len(keys))+`)))
 		AND ((opened_at >= ? AND opened_at < ?) OR (resolved_at >= ? AND resolved_at < ?))
-		ORDER BY id LIMIT ?`, append(args, Most)...)
+		ORDER BY id DESC LIMIT ?`, append(args, Most)...)
 	if err != nil {
 		return nil, fmt.Errorf("chartevents: incidents: %w", err)
 	}
@@ -170,13 +170,13 @@ func (c *Collector) incidents(ctx context.Context, keys []string, from, to time.
 	return out, rows.Err()
 }
 
-func (c *Collector) maintenance(keys []string, from, to time.Time) []Event {
+func (c *Collector) maintenance(ctx context.Context, keys []string, from, to time.Time) ([]Event, error) {
 	if c.Windows == nil {
-		return nil
+		return nil, nil
 	}
-	ws, err := c.Windows.List(context.Background())
+	ws, err := c.Windows.List(ctx)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("chartevents: maintenance: %w", err)
 	}
 	loc := c.Windows.Location()
 	var out []Event
@@ -192,12 +192,12 @@ func (c *Collector) maintenance(keys []string, from, to time.Time) []Event {
 			out = append(out, e)
 		}
 	}
-	return out
+	return out, nil
 }
 
 func (c *Collector) actions(ctx context.Context, host string, from, to time.Time) ([]Event, error) {
 	rows, err := c.DB.Read().QueryContext(ctx, `SELECT action, requested_by, requested_at, state FROM action_runs
-		WHERE host = ? AND requested_at >= ? AND requested_at < ? ORDER BY id LIMIT ?`,
+		WHERE host = ? AND requested_at >= ? AND requested_at < ? ORDER BY id DESC LIMIT ?`,
 		host, db.FormatTime(from), db.FormatTime(to), Most)
 	if err != nil {
 		return nil, fmt.Errorf("chartevents: actions: %w", err)
@@ -220,7 +220,7 @@ func (c *Collector) actions(ctx context.Context, host string, from, to time.Time
 
 func (c *Collector) updates(ctx context.Context, host string, from, to time.Time) ([]Event, error) {
 	rows, err := c.DB.Read().QueryContext(ctx, `SELECT from_version, to_version, state, started_at FROM agent_updates
-		WHERE host = ? AND started_at IS NOT NULL AND started_at >= ? AND started_at < ? ORDER BY id LIMIT ?`,
+		WHERE host = ? AND started_at IS NOT NULL AND started_at >= ? AND started_at < ? ORDER BY id DESC LIMIT ?`,
 		host, db.FormatTime(from), db.FormatTime(to), Most)
 	if err != nil {
 		return nil, fmt.Errorf("chartevents: updates: %w", err)
@@ -262,7 +262,7 @@ func (c *Collector) hostEventsOf(ctx context.Context, host string, kinds []strin
 	}
 	args = append(args, db.FormatTime(from), db.FormatTime(to), Most)
 	rows, err := c.DB.Read().QueryContext(ctx, `SELECT e.at, e.kind, e.detail FROM host_events e JOIN hosts h ON h.id = e.host_id
-		WHERE h.name = ? AND e.kind IN (`+in(len(kinds))+`) AND e.at >= ? AND e.at < ? ORDER BY e.id LIMIT ?`, args...)
+		WHERE h.name = ? AND e.kind IN (`+in(len(kinds))+`) AND e.at >= ? AND e.at < ? ORDER BY e.id DESC LIMIT ?`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("chartevents: host events: %w", err)
 	}
@@ -292,9 +292,12 @@ func (c *Collector) audit(ctx context.Context, keys []string, host string, from,
 	args = append(args, anys(keys)...)
 	args = append(args, anys(configActions)...)
 	if host != "" {
-		q += ` OR action IN ('threshold.override', 'threshold.override_removed')`
+		// The host is in the detail: filtered here, not after the limit cut other hosts' rows in.
+		q += ` OR (action IN ('threshold.override', 'threshold.override_removed')
+			AND CASE WHEN json_valid(detail) THEN json_extract(detail, '$.host') END = ?)`
+		args = append(args, host)
 	}
-	q += `) ORDER BY id LIMIT ?`
+	q += `) ORDER BY id DESC LIMIT ?`
 	rows, err := c.DB.Read().QueryContext(ctx, q, append(args, Most*2)...)
 	if err != nil {
 		return nil, fmt.Errorf("chartevents: audit: %w", err)

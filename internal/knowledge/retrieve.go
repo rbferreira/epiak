@@ -306,9 +306,11 @@ func (s *Store) bySubjects(ctx context.Context, subjects []string, limit int, sk
 		args = append(args, sub)
 	}
 	args = append(args, s.today(), limit*4)
-	rows, err := s.DB.Read().QueryContext(ctx, `SELECT e.id, ks.subject FROM knowledge_subjects ks
+	// One row an entry, whatever number of the subjects it has: two entries tied to twenty hosts each
+	// would otherwise fill the limit and leave out the one that is about the host asked for.
+	rows, err := s.DB.Read().QueryContext(ctx, `SELECT e.id, MIN(ks.subject) FROM knowledge_subjects ks
 		JOIN knowledge_entries e ON e.id = ks.entry_id
-		WHERE ks.subject IN (`+placeholders(len(subjects))+`) AND `+live+rankOrder+` LIMIT ?`, args...)
+		WHERE ks.subject IN (`+placeholders(len(subjects))+`) AND `+live+` GROUP BY e.id`+rankOrder+` LIMIT ?`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("knowledge: retrieve: %w", err)
 	}

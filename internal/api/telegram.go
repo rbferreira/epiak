@@ -17,7 +17,7 @@ import (
 
 func (a *API) registerTelegram() {
 	a.handle("GET", "/me/telegram", access{perm: auth.PermRead}, a.telegramLink)
-	a.handle("POST", "/me/telegram/link", access{perm: auth.PermRead, sessionOnly: true}, a.telegramLinkStart)
+	a.handle("POST", "/me/telegram/link", access{perm: auth.PermRead, sessionOnly: true, reauth: reauthAlways}, a.telegramLinkStart)
 	a.handle("DELETE", "/me/telegram", access{perm: auth.PermRead, sessionOnly: true}, a.telegramUnlink)
 }
 

@@ -186,7 +186,7 @@ func TestEveryEditChangesOnlyWhatItSays(t *testing.T) {
 			if c.field != "" && (len(pl.Items[0].Changes) != 1 || pl.Items[0].Changes[0].Field != c.field) {
 				t.Errorf("the card says %+v", pl.Items[0].Changes)
 			}
-			ctx := withRunOrigin(context.Background(), runOrigin{reauthUntil: e.clock.Now().Add(time.Hour)})
+			ctx := withRunOrigin(context.Background(), runOrigin{reauthUntil: e.clock.Now().Add(5 * time.Minute)})
 			if act.Risk == actions.Own {
 				err = e.api.Plans.Start(ctx, me, pl.ID)
 			} else {
@@ -255,6 +255,11 @@ func TestUndoPutsBackAPersonsOwnThings(t *testing.T) {
 	e.expect(undo(made), 204, "")
 	if got := views(); got != "" {
 		t.Errorf("created and undone: %q", got)
+	}
+	// The person's Undo is audited, and the change it makes is theirs, not the agent's.
+	trail := a.do("GET", "/audit?limit=2", nil).list
+	if len(trail) != 2 || trail[0].(map[string]any)["action"] != "plan.undone" || strings.Contains(trail[1].(map[string]any)["actor_name"].(string), "(") {
+		t.Errorf("the audit trail of an undo: %v", trail)
 	}
 	e.expect(undo(made), 409, "plan_not_undoable") // once
 	if r := a.do("GET", fmt.Sprintf("/plans/%d", made), nil); r.body["undo"] != nil || r.body["detail"].(map[string]any)["code"] != "undone" {

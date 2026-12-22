@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -214,6 +215,38 @@ func auditActions(t *testing.T, d *db.DB) map[string]int {
 		out[a] = n
 	}
 	return out
+}
+
+// Past the cap no session starts by itself: no login, no timeline line, and the incident keeps its
+// one automatic session for the next month.
+func TestNoAutomaticSessionPastTheCap(t *testing.T) {
+	f := newFixture(t, hostaccess.RepairAuto, true)
+	f.svc.CapReached = func(context.Context) bool { return true }
+	exec(t, f.db, `UPDATE incidents SET notified = 1`)
+	f.svc.AutoStep(context.Background(), nil)
+	f.svc.Wait()
+	var n int
+	if err := f.db.Read().QueryRow(`SELECT COUNT(*) FROM investigations`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d sessions started past the cap, %v", n, err)
+	}
+}
+
+// A cap crossed inside a move ends the session as the cap, not as a model that failed.
+func TestCapCrossedInAMoveEndsAsTheCap(t *testing.T) {
+	f := newFixture(t, hostaccess.Diagnose, false)
+	var capped atomic.Bool
+	f.svc.CapReached = func(context.Context) bool { return capped.Load() }
+	f.svc.Thinker = failing{after: func() { capped.Store(true) }}
+	if x := f.session(t, 1, "alex"); x.EndReason != EndCap {
+		t.Errorf("end %s, want %s", x.EndReason, EndCap)
+	}
+}
+
+type failing struct{ after func() }
+
+func (f failing) Next(context.Context, Brief, []Step) (Move, Usage, error) {
+	f.after()
+	return Move{}, Usage{}, errors.New("the monthly token cap is reached")
 }
 
 func TestBoundOfCommands(t *testing.T) {

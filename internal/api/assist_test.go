@@ -88,6 +88,23 @@ func TestSummaryDraft(t *testing.T) {
 	}
 }
 
+// An answer that is JSON but has no "body" keeps the draft's body: accepting it must not empty the draft.
+func TestRewriteWithoutABodyKeepsTheDraft(t *testing.T) {
+	e := newEnv(t, newPassword)
+	a := adminClient(e)
+	r := a.do("POST", "/knowledge", map[string]any{"type": "resolution", "title": "nas down", "status": "draft", "body": "The NIC hung twice.",
+		"subjects": []string{"host:nas"}, "fields": map[string]string{"symptom": "no ping", "fix": "reboot nic"}})
+	e.expect(r, 201, "")
+	path := fmt.Sprintf("/knowledge/%v", r.body["id"])
+	enableAI(t, e, a, "draft_rewrite")
+	e.ai.Answer(`{"title": "NAS drops off the network", "content": "The NIC hangs after a firmware update."}`)
+	p := a.do("POST", path+"/rewrite", nil, "If-Match", fmt.Sprint(r.body["version"]))
+	e.expect(p, 200, "")
+	if p.body["body"] != "The NIC hung twice." {
+		t.Errorf("the proposal's body: %q", p.body["body"])
+	}
+}
+
 // TestRewrite is spec 010's story 4, scenarios 3 to 5.
 func TestRewrite(t *testing.T) {
 	e := newEnv(t, newPassword)

@@ -18,7 +18,6 @@ import (
 	"github.com/rbferreira/epiak/internal/backup"
 	"github.com/rbferreira/epiak/internal/clock"
 	"github.com/rbferreira/epiak/internal/db"
-	"github.com/rbferreira/epiak/internal/secrets"
 )
 
 // resetTwoFactorMain is `epiak reset-two-factor <username>` (spec 089, US6): run on the server, by
@@ -57,7 +56,7 @@ func resetTwoFactor(ctx context.Context, dataDir, username string, clk clock.Clo
 	if _, err := os.Stat(path); err != nil {
 		return "", fmt.Errorf("no Epiak database at %s (pass --data-dir, and run it as the user Epiak runs as): %w", path, err)
 	}
-	sealer, err := secrets.LoadOrCreate(filepath.Join(dataDir, "secret.key"))
+	sealer, err := loadSealer(dataDir)
 	if err != nil {
 		return "", err
 	}

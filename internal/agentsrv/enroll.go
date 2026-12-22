@@ -131,25 +131,12 @@ func (s *Service) enroll(w http.ResponseWriter, r *http.Request) {
 	now := s.cfg.Clock.Now()
 	var host string
 	var issued agentca.Issued
-	err := s.cfg.DB.Write(ctx, func(tx *sql.Tx) error {
-		var hostID int64
-		var expires string
-		var used sql.NullString
-		err := tx.QueryRowContext(ctx, `SELECT t.host_id, t.expires_at, t.used_at, h.name FROM enrollment_tokens t
-			JOIN hosts h ON h.id = t.host_id WHERE t.hash = ?`, hashToken(req.Token)).Scan(&hostID, &expires, &used, &host)
-		if errors.Is(err, sql.ErrNoRows) {
-			return errRefused
-		}
+	spend := func(tx *sql.Tx) error {
+		hostID, name, err := usableToken(ctx, tx, req.Token, now)
 		if err != nil {
 			return err
 		}
-		exp, err := db.ParseTime(expires)
-		if err != nil {
-			return err
-		}
-		if used.Valid || !now.Before(exp) {
-			return errRefused
-		}
+		host = name
 		if issued, err = s.cfg.CA.Sign([]byte(req.CSR), host); err != nil {
 			return err
 		}
@@ -169,7 +156,13 @@ func (s *Service) enroll(w http.ResponseWriter, r *http.Request) {
 				prev_cert_serial = NULL`,
 			hostID, issued.Serial, db.FormatTime(issued.NotAfter), req.Version, req.Arch, db.FormatTime(now))
 		return err
-	})
+	}
+	// An unknown, used or expired token is refused on a read: guesses do not take the one write
+	// connection from the incident engine (#704). spend checks it again, for two uses at once.
+	_, _, err := usableToken(ctx, s.cfg.DB.Read(), req.Token, now)
+	if err == nil {
+		err = s.cfg.DB.Write(ctx, spend)
+	}
 	switch {
 	case errors.Is(err, errRefused):
 		if s.refused.allow(sourceOf(r.RemoteAddr), now) {
@@ -197,6 +190,28 @@ func (s *Service) enroll(w http.ResponseWriter, r *http.Request) {
 	}
 	s.record(ctx, r, host, "agent.enroll", map[string]any{"version": req.Version, "arch": req.Arch})
 	writeJSON(w, http.StatusOK, s.answer(host, issued))
+}
+
+// usableToken is the host of a token neither used nor expired, or errRefused.
+func usableToken(ctx context.Context, q querier, token string, now time.Time) (hostID int64, host string, err error) {
+	var expires string
+	var used sql.NullString
+	err = q.QueryRowContext(ctx, `SELECT t.host_id, t.expires_at, t.used_at, h.name FROM enrollment_tokens t
+		JOIN hosts h ON h.id = t.host_id WHERE t.hash = ?`, hashToken(token)).Scan(&hostID, &expires, &used, &host)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", errRefused
+	}
+	if err != nil {
+		return 0, "", err
+	}
+	exp, err := db.ParseTime(expires)
+	if err != nil {
+		return 0, "", err
+	}
+	if used.Valid || !now.Before(exp) {
+		return 0, "", errRefused
+	}
+	return hostID, host, nil
 }
 
 // renew issues a new certificate for the host of the current one (research R3). The certificate

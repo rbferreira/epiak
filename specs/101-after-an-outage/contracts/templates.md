@@ -24,6 +24,7 @@ channel.
 | `{still_out}` | one line per thing still out: "• O host nas2 está fora do ar.", at most 10, then "• e mais 3" | settling |
 | `{still_out_count}` | 4 | settling |
 | `{settling_head}` | 5 min depois da volta do Epiak, 4 coisas ainda estão fora: | settling |
+| `{settle_rest}` | 5 min (what is left of the wait: the end of the settling minus its partial) | settling |
 | `{not_back}` | one line per incident that opened, with its link when Epiak's public address is set | settled |
 | `{not_back_count}` | 1 | settled |
 | `{left_off}` | lab1, notes | settled |
@@ -39,5 +40,5 @@ removed when a variable is empty.
 |---|---|---|
 | `started` | 🟢 Epiak {epiak_version} started⏎{downtime}⏎{settle_wait} | 🟢 Epiak {epiak_version} iniciado⏎{downtime}⏎{settle_wait} |
 | `restarted` | 🟠 Epiak {epiak_version} restarted unexpectedly⏎{downtime}⏎{settle_wait} | 🟠 Epiak {epiak_version} reiniciou inesperadamente⏎{downtime}⏎{settle_wait} |
-| `settling` | {settling_head}⏎{still_out}⏎Epiak waits 5 more minutes before opening alerts. | {settling_head}⏎{still_out}⏎O Epiak espera mais 5 min antes de abrir alertas. |
+| `settling` | {settling_head}⏎{still_out}⏎Epiak waits another {settle_rest} before opening alerts. | {settling_head}⏎{still_out}⏎O Epiak espera mais {settle_rest} antes de abrir alertas. |
 | `settled` | {settled_head}⏎{not_back}⏎{settled_tail} | {settled_head}⏎{not_back}⏎{settled_tail} |

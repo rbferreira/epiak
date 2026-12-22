@@ -4,7 +4,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
+import { useGoBack } from "../components/useGoBack";
 import { ApiError, post } from "../api/client";
 import { Fingerprint } from "../components/Fingerprint";
 import { SettingsFrame } from "../components/SettingsFrame";
@@ -65,13 +66,8 @@ export function NewReader<TTest>({
 }: NewReaderProps<TTest>) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const ids = { name: useId(), url: useId(), token: useId(), secret: useId() };
-  const cancel = () => {
-    const st = window.history.state as { idx?: number } | null;
-    if (typeof st?.idx === "number" && st.idx > 0) navigate(-1);
-    else navigate(parent.to);
-  };
+  const cancel = useGoBack(parent.to);
   const [input, setInput] = useState<Input>({
     name: "",
     url: "",

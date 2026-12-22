@@ -45,58 +45,61 @@ func agentEvents(evs []agentproto.HostEvent) []agentproto.HostEvent {
 	return out
 }
 
-// RecordEvents stores events the server raised about a host (a port opened, the firewall changed)
-// with the caps of an agent's: once each, at most sixty an hour.
-func (s *Service) RecordEvents(ctx context.Context, host string, evs []agentproto.HostEvent) error {
-	return s.saveEvents(ctx, host, evs)
+// RecordEventsTx stores events the server raised about a host (a port opened, the firewall changed)
+// with the caps of an agent's: once each, at most sixty an hour. It writes in the caller's
+// transaction.
+func (s *Service) RecordEventsTx(ctx context.Context, tx *sql.Tx, host string, evs []agentproto.HostEvent) error {
+	return s.saveEventsTx(ctx, tx, host, evs)
 }
 
 // saveEvents stores an agent's events: each once whatever the times it is sent, with its detail cut
 // to short plain strings, at most maxEventsPerHour an hour.
 func (s *Service) saveEvents(ctx context.Context, host string, evs []agentproto.HostEvent) error {
+	return s.cfg.DB.Write(ctx, func(tx *sql.Tx) error { return s.saveEventsTx(ctx, tx, host, evs) })
+}
+
+func (s *Service) saveEventsTx(ctx context.Context, tx *sql.Tx, host string, evs []agentproto.HostEvent) error {
 	if len(evs) > agentproto.MaxEvents {
 		evs = evs[:agentproto.MaxEvents]
 	}
 	now := s.cfg.Clock.Now()
-	return s.cfg.DB.Write(ctx, func(tx *sql.Tx) error {
-		id, err := hostID(ctx, tx, host)
+	id, err := hostID(ctx, tx, host)
+	if err != nil {
+		return err
+	}
+	var inHour int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM host_events WHERE host_id = ? AND kind != ? AND recorded_at >= ?`,
+		id, EventsDropped, db.FormatTime(now.Add(-time.Hour))).Scan(&inHour); err != nil {
+		return err
+	}
+	for _, e := range evs {
+		if !validEventName(e.Key, maxEventKey) || !validEventName(e.Kind, maxEventKind) {
+			continue
+		}
+		at := e.At
+		if at.IsZero() || at.Before(now.Add(-eventPast)) || at.After(now.Add(eventFuture)) {
+			at = now
+		}
+		detail, _ := json.Marshal(cleanDetail(e.Detail))
+		if inHour >= maxEventsPerHour {
+			if err := s.countDropped(ctx, tx, id, now); err != nil {
+				return err
+			}
+			continue
+		}
+		res, err := tx.ExecContext(ctx, `INSERT INTO host_events (host_id, at, kind, dedupe, detail, recorded_at)
+			VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (host_id, dedupe) DO NOTHING`,
+			id, db.FormatTime(at), e.Kind, e.Key, string(detail), db.FormatTime(now))
 		if err != nil {
 			return err
 		}
-		var inHour int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM host_events WHERE host_id = ? AND kind != ? AND recorded_at >= ?`,
-			id, EventsDropped, db.FormatTime(now.Add(-time.Hour))).Scan(&inHour); err != nil {
-			return err
+		if n, _ := res.RowsAffected(); n > 0 {
+			inHour++
 		}
-		for _, e := range evs {
-			if !validEventName(e.Key, maxEventKey) || !validEventName(e.Kind, maxEventKind) {
-				continue
-			}
-			at := e.At
-			if at.IsZero() || at.Before(now.Add(-eventPast)) || at.After(now.Add(eventFuture)) {
-				at = now
-			}
-			detail, _ := json.Marshal(cleanDetail(e.Detail))
-			if inHour >= maxEventsPerHour {
-				if err := s.countDropped(ctx, tx, id, now); err != nil {
-					return err
-				}
-				continue
-			}
-			res, err := tx.ExecContext(ctx, `INSERT INTO host_events (host_id, at, kind, dedupe, detail, recorded_at)
-				VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (host_id, dedupe) DO NOTHING`,
-				id, db.FormatTime(at), e.Kind, e.Key, string(detail), db.FormatTime(now))
-			if err != nil {
-				return err
-			}
-			if n, _ := res.RowsAffected(); n > 0 {
-				inHour++
-			}
-		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM host_events WHERE host_id = ? AND id NOT IN
-			(SELECT id FROM host_events WHERE host_id = ? ORDER BY id DESC LIMIT ?)`, id, id, maxEventsKept)
-		return err
-	})
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM host_events WHERE host_id = ? AND id NOT IN
+		(SELECT id FROM host_events WHERE host_id = ? ORDER BY id DESC LIMIT ?)`, id, id, maxEventsKept)
+	return err
 }
 
 // countDropped adds one to the hour's events_dropped row.

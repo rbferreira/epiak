@@ -227,23 +227,24 @@ func (l *Log) Prune(ctx context.Context, retention time.Duration) (int64, error)
 	return n, nil
 }
 
-// RunPruner prunes once a day until ctx ends. retention is read at each run, so a changed setting
-// applies from the next run.
+// RunPruner prunes at once, then once a day until ctx ends: a server restarted more often than
+// daily prunes too (#666). retention is read at each run, so a changed setting applies from the
+// next run.
 func (l *Log) RunPruner(ctx context.Context, retention func(context.Context) (time.Duration, error), onErr func(error)) {
 	t := l.clock.NewTicker(24 * time.Hour)
 	defer t.Stop()
 	for {
+		r, err := retention(ctx)
+		if err == nil {
+			_, err = l.Prune(ctx, r)
+		}
+		if err != nil && ctx.Err() == nil {
+			onErr(err)
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C():
-			r, err := retention(ctx)
-			if err == nil {
-				_, err = l.Prune(ctx, r)
-			}
-			if err != nil {
-				onErr(err)
-			}
 		}
 	}
 }

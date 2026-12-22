@@ -187,6 +187,24 @@ func TestHeartbeatLeavingRepeatedIsTakenOnce(t *testing.T) {
 	}
 }
 
+// A machine rebooted again within the minute is a second shutdown once its agent came back in
+// between: the minute only stops repeats of one notice (#699).
+func TestHeartbeatLeavingAfterAReturnIsTakenAgain(t *testing.T) {
+	e := newEnv(t)
+	spy := e.leaveSpy()
+	a, _, _ := e.enroll(e.token("web1"))
+	e.heartbeat(t, a, agentproto.Heartbeat{Version: "0.3.0", Time: e.clock.Now(), Leaving: &agentproto.Leaving{Kind: agentproto.LeaveReboot}})
+	e.clock.Advance(20 * time.Second)
+	_, _, closeStream := openStream(t, e, a, "0.3.0")
+	defer closeStream()
+	waitFor(t, "returned", func() bool { return len(spy.Returns()) == 1 })
+	e.clock.Advance(20 * time.Second)
+	e.heartbeat(t, a, agentproto.Heartbeat{Version: "0.3.0", Time: e.clock.Now(), Leaving: &agentproto.Leaving{Kind: agentproto.LeaveReboot}})
+	if l := spy.Leaves(); len(l) != 2 || len(e.events(t)) != 2 {
+		t.Errorf("calls %+v, events %+v", l, e.events(t))
+	}
+}
+
 func TestHeartbeatWithoutLeavingCallsNothing(t *testing.T) {
 	e := newEnv(t)
 	spy := e.leaveSpy()
@@ -227,5 +245,23 @@ func TestHostEventsArePrunedWithTheHistory(t *testing.T) {
 	}
 	if got := e.events(t); len(got) != 1 || got[0].dedupe != "new" {
 		t.Errorf("%+v", got)
+	}
+}
+
+// #643: a heartbeat says the agent is there, so it tells the engine as a connection does. An agent
+// back within 10 s of its notice (a container reboots in 8 s) has its connection taken as the old one
+// being replaced; its next heartbeat ends the window. The notice itself is no return.
+func TestHeartbeatCallsReturned(t *testing.T) {
+	e := newEnv(t)
+	spy := e.leaveSpy()
+	a, _, _ := e.enroll(e.token("web1"))
+	e.heartbeat(t, a, agentproto.Heartbeat{Version: "0.3.0", Time: e.clock.Now(), Leaving: &agentproto.Leaving{Kind: agentproto.LeaveReboot}})
+	if r := spy.Returns(); len(r) != 0 {
+		t.Fatalf("the notice was taken as a return: %v", r)
+	}
+	e.clock.Advance(agentproto.HeartbeatInterval)
+	e.heartbeat(t, a, agentproto.Heartbeat{Version: "0.3.0", Time: e.clock.Now()})
+	if r := spy.Returns(); len(r) != 1 || r[0] != "web1" {
+		t.Errorf("Returned calls %v", r)
 	}
 }

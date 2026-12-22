@@ -82,7 +82,7 @@ function NewPanel({ onClose }: { onClose: () => void }) {
                 <p className={p.hint}>{t("panels.content_hint." + content)}</p>
               </div>
               {content !== "overview" && <p className={p.hint}>{t("panels.new_charts_later")}</p>}
-              {create.error && <p className={f.error}>{create.error instanceof ApiError ? create.error.message : String(create.error)}</p>}
+              {create.error && <p className={f.error} role="alert">{create.error instanceof ApiError ? create.error.message : String(create.error)}</p>}
               <div className={p.dialogButtons}>
                 <Dialog.Close className={f.secondary}>{t("common.cancel")}</Dialog.Close>
                 <button className={f.primary} disabled={create.isPending || name.trim() === ""}>

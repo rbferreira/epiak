@@ -251,6 +251,8 @@ func (s *Service) run(ctx context.Context, id, incidentID int64, by string, t ho
 			reason := EndModel
 			if ctx.Err() != nil {
 				reason = EndTime
+			} else if s.CapReached != nil && s.CapReached(ctx) {
+				reason = EndCap // the move itself took the month over the cap
 			}
 			s.end(ctx, id, incidentID, by, "failed", reason, nil, usage)
 			return

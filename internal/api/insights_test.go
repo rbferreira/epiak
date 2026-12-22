@@ -55,6 +55,11 @@ func TestInsights(t *testing.T) {
 	e.expect(admin.do("GET", period("&label=nodelimiter"), nil), 400, "invalid_input")
 	q := url.Values{"from": {to.Format(time.RFC3339)}, "to": {to.Add(-time.Hour).Format(time.RFC3339)}}
 	e.expect(admin.do("GET", "/insights?"+q.Encode(), nil), 400, "invalid_period")
+	// A range that ends in the far future, or spans centuries, would build millions of buckets.
+	q = url.Values{"from": {to.Add(-time.Hour).Format(time.RFC3339)}, "to": {to.AddDate(100, 0, 0).Format(time.RFC3339)}}
+	e.expect(admin.do("GET", "/insights?"+q.Encode(), nil), 400, "invalid_period")
+	q = url.Values{"from": {"0001-01-01T00:00:00Z"}, "to": {to.Format(time.RFC3339)}}
+	e.expect(admin.do("GET", "/insights?"+q.Encode(), nil), 400, "invalid_period")
 
 	// Every role reads it, and so does a read token.
 	e.expect(admin.do("POST", "/users", map[string]any{"username": "ana", "password": newPassword, "role": "viewer"}), 201, "")

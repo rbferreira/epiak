@@ -18,6 +18,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/rbferreira/epiak/internal/actions"
 )
 
 var threeChecks = Ask{Action: "PATCH /checks/{id}", Args: map[string]any{"interval_s": 60}, Agent: "Epibot",
@@ -34,7 +36,7 @@ func TestDecidedOnce(t *testing.T) {
 		wg.Go(func() { errs[i] = f.s.Decide(ctx, carla, where, pl.ID, Decision{Approve: true}) })
 	}
 	wg.Wait()
-	f.s.wait()
+	f.s.Wait()
 	if (errs[0] == nil) == (errs[1] == nil) || !errors.Is(errors.Join(errs...), ErrDecided) {
 		t.Fatalf("decisions: %v", errs)
 	}
@@ -339,7 +341,7 @@ func TestStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	close(release)
-	f.s.wait()
+	f.s.Wait()
 	got := f.get(t, carla, pl.ID)
 	if got.State != Stopped || states(got) != "done done left left" || got.Detail.Params["person"] != "carla" {
 		t.Errorf("plan %s %+v, items %s", got.State, got.Detail, states(got))
@@ -349,6 +351,71 @@ func TestStop(t *testing.T) {
 	}
 	if len(f.evts.done) != 1 || f.evts.items != 4 {
 		t.Errorf("events: %d done, %d items", len(f.evts.done), f.evts.items)
+	}
+}
+
+// A plan that vanishes while it runs (its conversation was deleted) ends its run: the items after
+// the one that was running are not called.
+func TestARunWhoseHandIsGoneStops(t *testing.T) {
+	f := newFixture(t)
+	pl := f.build(t, carla, 1, threeChecks)
+	started, release := make(chan struct{}), make(chan struct{})
+	f.api.when(func(c call) (int, any, bool) {
+		if c.Method == http.MethodPatch && c.Path == "/checks/1" {
+			close(started)
+			<-release
+		}
+		return 0, nil, false
+	})
+	if err := f.s.Decide(ctx, carla, Interface, pl.ID, Decision{Approve: true}); err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	exec(t, f.db, `DELETE FROM plans WHERE id = ?`, pl.ID)
+	close(release)
+	f.s.Wait()
+	if n := len(f.api.writes()); n != 1 {
+		t.Errorf("%d writes after the plan was gone, want the one that was running", n)
+	}
+}
+
+// The agent changes one thing of an access: what it leaves out is filled from the object, and its
+// hosts, shown as objects, go back as the names the route takes.
+func TestCompleteTakesBackWhatTheObjectShows(t *testing.T) {
+	a, ok := actions.Get("PUT /ai/host-accesses/{id}")
+	if !ok {
+		t.Fatal("no such action")
+	}
+	obj := map[string]any{"name": "prod", "user": "epiak", "port": float64(22), "mode": "repair_ask", "version": float64(3),
+		"hosts": []any{map[string]any{"name": "web1", "host_key": "SHA256:x"}, map[string]any{"name": "web2"}}}
+	body := map[string]any{"mode": "diagnose"}
+	complete(a, body, obj)
+	hosts, _ := body["hosts"].([]any)
+	if body["mode"] != "diagnose" || body["user"] != "epiak" || len(hosts) != 2 || hosts[0] != "web1" || hosts[1] != "web2" {
+		t.Errorf("body: %v", body)
+	}
+	if _, has := body["version"]; has {
+		t.Errorf("a field the route does not take: %v", body)
+	}
+}
+
+// A lowered role approving a pair is forbidden, as it is for any other action: a 403, not a refusal.
+func TestAPairForALoweredRoleIsForbidden(t *testing.T) {
+	f := newFixture(t)
+	if err := f.s.allowed(Person{ID: 9, Name: "vic", Role: "viewer"}, AcceptRewrites); !errors.Is(err, ErrForbidden) {
+		t.Errorf("a viewer and a pair: %v", err)
+	}
+}
+
+// A pair's risk is the one written in the catalogue, where its tests keep it.
+func TestPairRiskIsTheWrittenOne(t *testing.T) {
+	for _, p := range actions.Pairs() {
+		if _, ok := pairs[p.Name]; ok && pairRisk(p.Name) != p.Risk {
+			t.Errorf("%s: %q, written %q", p.Name, pairRisk(p.Name), p.Risk)
+		}
+	}
+	if pairRisk("nothing") != actions.Alone {
+		t.Error("a pair that is not written does not ask for the most")
 	}
 }
 
@@ -364,7 +431,7 @@ func TestRecover(t *testing.T) {
 	if err := f.s.Recover(ctx); err != nil {
 		t.Fatal(err)
 	}
-	f.s.wait()
+	f.s.Wait()
 	got := f.get(t, carla, running.ID)
 	if got.State != Interrupted || states(got) != "done unknown left" || got.Detail.Code != "restarted" {
 		t.Errorf("plan %s %+v, items %s", got.State, got.Detail, states(got))
@@ -451,7 +518,7 @@ func TestAcceptRewrites(t *testing.T) {
 			if err := f.s.Start(ctx, ana, rw.ID); err != nil {
 				t.Fatal(err)
 			}
-			f.s.wait()
+			f.s.Wait()
 			pl := f.build(t, ana, 2, Ask{Action: "accept_rewrites", Args: map[string]any{"plan": rw.ID}})
 			third := pl.Items[2]
 			if third.Chosen || third.State != Left || third.Detail == nil || third.Detail.Code != "missing_field" || third.Detail.Params["field"] != "fix" {
@@ -705,7 +772,7 @@ func TestAcceptRewritesAfterARestart(t *testing.T) {
 	if err := f.s.Start(ctx, ana, rw.ID); err != nil {
 		t.Fatal(err)
 	}
-	f.s.wait()
+	f.s.Wait()
 	got := f.approve(t, ana, f.build(t, ana, 2, Ask{Action: "accept_rewrites", Args: map[string]any{"plan": rw.ID}}).ID, Decision{})
 	if states(got) != "done" {
 		t.Fatalf("%s %+v", states(got), got.Items[0].Detail)

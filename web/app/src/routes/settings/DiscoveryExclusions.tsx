@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, del, get, patch, post } from "../../api/client";
 import { Empty } from "../../components/Empty";
+import { LoadFailed } from "../../components/LoadFailed";
 import { Mark } from "../../components/Mark";
 import { When } from "../../components/When";
 import { Confirm } from "../../forms/Confirm";
@@ -36,6 +37,7 @@ export function DiscoveryExclusions() {
         <p>{t("discovery.exclusions_explain")}</p>
       </div>
       <div className={f.form}>
+        <LoadFailed query={list} />
         {list.isSuccess && entries.length === 0 && !adding ? (
           <Empty
             action={

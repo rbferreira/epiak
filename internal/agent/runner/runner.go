@@ -10,8 +10,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -34,10 +37,15 @@ func Run(ctx context.Context, command string, timeout time.Duration) Result {
 	return execute(ctx, exec.Command("/bin/sh", "-c", command), timeout)
 }
 
-// RunArgs runs the program name with exactly args, no shell, and waits at most timeout. It is how
-// the shipped diagnostics run (spec 045): nothing is parsed, so nothing in args can add a command.
+// RunArgs runs the program name, found in BinDirs, with exactly args, no shell, and waits at most
+// timeout. It is how the shipped diagnostics run (spec 045): nothing is parsed, so nothing in args
+// can add a command.
 func RunArgs(ctx context.Context, timeout time.Duration, name string, args ...string) Result {
-	return execute(ctx, exec.Command(name, args...), timeout)
+	path, err := ResolveBinary(BinDirs, name, 0)
+	if err != nil {
+		return Result{ExitCode: -1, Err: err}
+	}
+	return execute(ctx, exec.Command(path, args...), timeout)
 }
 
 func execute(ctx context.Context, cmd *exec.Cmd, timeout time.Duration) Result {
@@ -80,6 +88,33 @@ func execute(ctx context.Context, cmd *exec.Cmd, timeout time.Duration) Result {
 		return Result{ExitCode: cmd.ProcessState.ExitCode(), Output: out.String(), Duration: time.Since(start)}
 	}
 	return Result{ExitCode: -1, Output: out.String(), Duration: time.Since(start), Err: err}
+}
+
+// BinDirs are the only places a program root runs by name is looked for (a package manager, a
+// diagnostic), never the agent's own PATH: the agent runs as root, and a PATH set by whoever
+// started it must not choose what root executes.
+var BinDirs = []string{"/usr/sbin", "/usr/bin", "/sbin", "/bin"}
+
+// ResolveBinary is the path of name in the first of dirs that has it, as long as the program is
+// owned by owner (root) and writable by nobody else. A program that is there but is not safe to
+// run as root is refused, not skipped for one further on.
+func ResolveBinary(dirs []string, name string, owner uint32) (string, error) {
+	if name == "" || strings.Contains(name, "/") {
+		return "", fmt.Errorf("runner: %q is not a program name", name)
+	}
+	for _, d := range dirs {
+		p := filepath.Join(d, name)
+		fi, err := os.Stat(p)
+		if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm()&0o111 == 0 {
+			continue
+		}
+		st, ok := fi.Sys().(*syscall.Stat_t)
+		if !ok || st.Uid != owner || fi.Mode().Perm()&0o022 != 0 {
+			return "", fmt.Errorf("runner: %s is not owned by root or can be written by others", p)
+		}
+		return p, nil
+	}
+	return "", fmt.Errorf("runner: %s: %w", name, exec.ErrNotFound)
 }
 
 // environment is a minimal, predictable environment: systemd gives the agent little, and a

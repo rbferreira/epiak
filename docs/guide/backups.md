@@ -71,7 +71,7 @@ a signed-in session's cookie and CSRF token:
 
 ```sh
 curl -X POST https://new.example.com:8443/api/v1/restore -b cookies -H "X-Epiak-CSRF: $CSRF" \
-  -F password='the backup password' -F confirm=true -F file=@epiak-manual-20261014T053010Z.epiak-backup
+  -F password='the backup password' -F confirm=true -F file=@epiak-manual-20261014T053010Z-12.epiak-backup
 ```
 
 Epiak checks the password, every file's checksum and the version before changing anything, then
@@ -87,7 +87,7 @@ A backup from a newer version of Epiak is refused: upgrade first.
 ## Opening a backup without Epiak
 
 ```sh
-age -d -o backup.tar epiak-manual-20261014T053010Z.epiak-backup   # asks for the password
+age -d -o backup.tar epiak-manual-20261014T053010Z-12.epiak-backup   # asks for the password
 tar -tf backup.tar
 ```
 

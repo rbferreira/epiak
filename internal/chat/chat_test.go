@@ -285,6 +285,34 @@ func TestDeleteTakesTheEntries(t *testing.T) {
 	}
 }
 
+// A conversation whose plan runs is kept: deleting it would take the plan, and the run could no
+// longer be stopped or recorded.
+func TestDeleteRefusedWhileItsPlanRuns(t *testing.T) {
+	s, _, d := newStore(t)
+	conv, err := s.Create(ctx, 1, "q", Subject{}, "Epibot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = d.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO plans (user_id, conversation_id, agent, action, risk, state, created_at, expires_at)
+			VALUES (1, ?, 'Epibot', 'PATCH /checks/{id}', 'change', 'running', 'x', 'x')`, conv.ID)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(ctx, 1, conv.ID); !errors.Is(err, ErrPlanRuns) {
+		t.Fatalf("deleting under a running plan: %v", err)
+	}
+	if _, _, err := s.Get(ctx, 1, conv.ID); err != nil {
+		t.Errorf("the conversation went: %v", err)
+	}
+	_ = d.Write(ctx, func(tx *sql.Tx) error { _, err := tx.Exec(`UPDATE plans SET state = 'done'`); return err })
+	if err := s.Delete(ctx, 1, conv.ID); err != nil {
+		t.Errorf("deleting once the plan ended: %v", err)
+	}
+}
+
 // TestPruneKeepsTheRecent: a conversation goes 30 days after its last entry, so one that was
 // answered yesterday stays however old its first question is (spec 109, US4).
 func TestPruneKeepsTheRecent(t *testing.T) {

@@ -135,6 +135,46 @@ func TestRunServesHTTPSAndStopsCleanly(t *testing.T) {
 	}
 }
 
+// TestRunRefusesABusyPort (#662): a port already taken ends the start before anything starts or is
+// queued: no database, and no crash marker that would make the next start "restarted unexpectedly".
+func TestRunRefusesABusyPort(t *testing.T) {
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = busy.Close() }()
+	dir := t.TempDir()
+	err = run(context.Background(), config{dataDir: dir, listen: busy.Addr().String()}, slog.New(slog.NewTextHandler(io.Discard, nil)), clock.Real())
+	if err == nil || !strings.Contains(err.Error(), "listen") {
+		t.Fatalf("run on a busy port: %v", err)
+	}
+	for _, name := range []string{"running", "epiak.db"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			t.Errorf("%s left behind: %v", name, err)
+		}
+	}
+}
+
+// TestRunStoppedDuringStart (#665): a stop asked for while Epiak is still starting is an ordered,
+// clean stop once the start is done, not a failure that leaves the crash marker.
+func TestRunStoppedDuringStart(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	_ = ln.Close()
+	cfg := config{dataDir: t.TempDir(), listen: addr}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // asked for before the first step
+	if err := run(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), clock.Real()); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(cfg.dataDir, "running")); !os.IsNotExist(err) {
+		t.Errorf("clean-stop marker still present: %v", err)
+	}
+}
+
 func TestParseReauthWindow(t *testing.T) {
 	for v, ok := range map[string]bool{"10s": true, "5m": true, "10m": true, "9s": false, "11m": false, "soon": false} {
 		_, err := parseConfig([]string{"--reauth-window", v}, func(string) string { return "" })

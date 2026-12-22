@@ -277,6 +277,14 @@ func (m *Manager) Reload(ctx context.Context) error {
 	}
 	want := map[string]Resolved{}
 	for _, c := range cs {
+		if c.Unrunnable != nil {
+			// Active in the database but not runnable (its file was replaced, or is gone): the source
+			// must not just fall silent. The Plugins screen's scan deactivates it with its notice.
+			if rep := m.hooks.Report; rep != nil {
+				rep(Key(c.Name), true, i18n.Coded("plugin_module_changed"), m.clock.Now())
+			}
+			continue
+		}
 		want[c.Name] = c
 	}
 	// Readers that no longer match, or whose run ended, are taken out under the lock and stopped

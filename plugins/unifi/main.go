@@ -27,7 +27,7 @@ func main() {}
 func describe() pluginkit.Description {
 	return pluginkit.Description{
 		Name:    "unifi",
-		Version: "0.1.0",
+		Version: "0.1.1",
 		Title:   "UniFi",
 		Settings: []pluginkit.Setting{
 			{Key: "url", Type: pluginkit.TypeURL, Label: "Address of the console (https://192.0.2.1)", Required: true},

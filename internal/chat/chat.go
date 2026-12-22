@@ -43,6 +43,7 @@ var (
 	ErrTooLarge = errors.New("chat: entry too large")
 	ErrFull     = errors.New("chat: conversation is full")
 	ErrBusy     = errors.New("chat: already working")
+	ErrPlanRuns = errors.New("chat: a plan of this conversation is running")
 	ErrTooMany  = errors.New("chat: too many conversations")
 )
 
@@ -325,9 +326,18 @@ func (s *Store) Replace(ctx context.Context, userID, id int64, seq int, role str
 	})
 }
 
-// Delete removes one of userID's conversations and its entries. Another person's is not found.
+// Delete removes one of userID's conversations and its entries. Another person's is not found; one
+// whose plan is running is kept, as the plan goes with it and its run could not be stopped.
 func (s *Store) Delete(ctx context.Context, userID, id int64) error {
 	return s.db.Write(ctx, func(tx *sql.Tx) error {
+		var running bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM plans p JOIN conversations c ON c.id = p.conversation_id
+			WHERE c.id = ? AND c.user_id = ? AND p.state = 'running')`, id, userID).Scan(&running); err != nil {
+			return err
+		}
+		if running {
+			return ErrPlanRuns
+		}
 		res, err := tx.ExecContext(ctx, `DELETE FROM conversations WHERE id = ? AND user_id = ?`, id, userID)
 		if err != nil {
 			return err

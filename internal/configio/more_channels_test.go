@@ -35,7 +35,7 @@ func TestMoreChannelsRoundTrip(t *testing.T) {
 		}
 	}
 	// An ntfy channel with no token has no placeholder to ask for.
-	if _, _, err := s.Channels.Create(ctx, notify.Channel{Name: "open", Kind: notify.Ntfy, Topic: "public", Enabled: true}, ""); err != nil {
+	if _, _, err := s.Channels.Create(ctx, notify.Channel{Name: "open", Kind: notify.Ntfy, Topic: "public-alerts", Enabled: true}, ""); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := s.Export(ctx)

@@ -3,6 +3,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { serverNow } from "../api/clock";
 import { useTimeZone } from "./Time";
 import { useGlide } from "./useGlide";
 import g from "./Glide.module.css";
@@ -79,7 +80,7 @@ export function RangePicker({ value, onChange, presets = lengths }: { value: Ran
   const tz = useTimeZone();
   // The preset in force and the one under the pointer or the arrow keys slide between the lines (DESIGN.md §10).
   const glide = useGlide<HTMLDivElement>({ items: "button", current: '[aria-pressed="true"]', follow: true });
-  const [from, to] = bounds(value, Date.now(), tz);
+  const [from, to] = bounds(value, serverNow(), tz);
   const seed = () => ({ from: localInput(from, tz), to: "preset" in value ? "" : localInput(to, tz) });
   const [draft, setDraft] = useState(seed);
   const [error, setError] = useState(false);

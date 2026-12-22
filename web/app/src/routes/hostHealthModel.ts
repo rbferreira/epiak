@@ -68,18 +68,12 @@ function oomNote(v: Record<string, unknown>, t: TFunction): string {
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
-// verdictOf counts what the list says on top: the items that need someone, and the ones not known.
-export function verdictOf(h: Health): { attention: number; unknown: number } {
-  return { attention: h.attention, unknown: h.unknown };
-}
-
 // verdictText is the line on top: "2 to look at" or "All passing". What is not known is said
 // beside it, never folded into "passing".
 export function verdictText(h: Health, t: TFunction): { main: string; extra: string } {
-  const v = verdictOf(h);
   return {
-    main: v.attention > 0 ? t("health.verdict_attention", { count: v.attention }) : t("health.verdict_ok"),
-    extra: v.unknown > 0 ? t("health.verdict_unknown", { count: v.unknown }) : "",
+    main: h.attention > 0 ? t("health.verdict_attention", { count: h.attention }) : t("health.verdict_ok"),
+    extra: h.unknown > 0 ? t("health.verdict_unknown", { count: h.unknown }) : "",
   };
 }
 

@@ -30,6 +30,16 @@ export const comesBack = (kind: string | undefined): boolean => kind === undefin
 // the kind (a screen that has only the state) it is "Restarting".
 export const restartStateKey = (kind?: string): string => (comesBack(kind) ? "state.restarting" : "state.shut_down");
 
+// stateKeyOf is the catalog key of an object's state: a restarting one by the kind of its window.
+export const stateKeyOf = (state: string, kind?: string): string => (state === "restarting" ? restartStateKey(kind) : "state." + state);
+
+// restartCounterKey names the overview's one counter of machines that left: "Restarting" while all of
+// them come back, "Shut down" while none does, and both words when it is a mix.
+export function restartCounterKey(kinds: (string | undefined)[]): string {
+  const back = kinds.filter(comesBack).length;
+  return back === kinds.length ? "counters.restarting" : back === 0 ? "counters.shut_down" : "counters.restarting_or_shut_down";
+}
+
 // restartKindOf is the kind of the window that covers host, or undefined when there is none.
 export function restartKindOf(v: Settling | undefined, host: string | undefined): string | undefined {
   return host === undefined ? undefined : v?.restarting?.find((r) => r.host === host)?.kind;

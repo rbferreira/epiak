@@ -145,7 +145,13 @@ func (s *Service) Generate(ctx context.Context, kind string, send bool) (Page, e
 func (s *Service) generate(ctx context.Context, kind string, r row, from, to, now time.Time, loc *time.Location, manual, send bool) (int64, error) {
 	c, err := s.Builder.Build(ctx, kind, r.Settings, from, to, now, loc)
 	if err != nil {
-		return 0, err
+		if manual {
+			return 0, err
+		}
+		// The slot is marked already, so nothing builds this period again: keep a page that says so
+		// and let the channel know, instead of a period that goes by in silence.
+		s.Log.Error("health report: the figures could not be gathered", "kind", kind, "err", err)
+		c = Content{Kind: kind, From: from, To: to, TZ: c.TZ, Failed: true}
 	}
 	id, err := s.Store.Save(ctx, c, manual)
 	if err != nil {
@@ -159,7 +165,7 @@ func (s *Service) generate(ctx context.Context, kind string, r row, from, to, no
 		return id, nil
 	}
 	deliver := func(ctx context.Context, summary string) { s.send(ctx, channel, kind, id, c, summary, loc) }
-	if kind != KindReport || !s.modelOn(ctx) {
+	if kind != KindReport || c.Failed || !s.modelOn(ctx) {
 		deliver(ctx, "")
 		return id, nil
 	}

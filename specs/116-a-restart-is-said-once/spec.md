@@ -89,11 +89,12 @@ were declared: every guest depends on its node. Four things failed, measured in 
   or within 30 seconds before it, are held: what was failing earlier is not explained by the
   shutdown. What was open before stays as it is. Informative records (spec 099) are recorded as on
   any day.
-- **FR-015** The window ends when the host is back: its agent connects again, 10 seconds or more
-  after the notice, or the host's own check passes again after failing inside the window (a host
-  that is back with a dead agent is not "restarting"). From that moment, and for the return time,
-  FR-001 applies to everything the window covered, whether it was already failing or begins to
-  fail: each thing has its return time, level by level.
+- **FR-015** The window ends when the host is back: its agent connects again or sends a heartbeat,
+  10 seconds or more after the notice, or the host's own check passes again after failing inside
+  the window for more than 10 seconds (a host that is back with a dead agent is not "restarting";
+  one answer lost while the machine stops its services is not a return). From that moment, and for
+  the return time, FR-001 applies to everything the window covered, whether it was already failing
+  or begins to fail: each thing has its return time, level by level.
 - **FR-015a** A window under another's (a guest stopped by its restarting node says so too, and its
   own window is the shorter) does not end by time while the other is open: it has the return time
   from the other's return, so the guest is named in the message when its agent is back, and is an
@@ -124,7 +125,9 @@ were declared: every guest depends on its node. Four things failed, measured in 
 - **FR-020** While a window is open, the screens say **Restarting** (or **Shut down by command**,
   by kind) for the host and for what the window covers and is failing, in place of "down", with
   since when and until when Epiak waits; the overview says it in one line, where the settling says
-  its own. The host's timeline shows the shutdown and the return.
+  its own. The host's timeline shows the shutdown and the return. Each row of the overview that
+  is restarting carries `restart_kind` (the window's kind), so no screen needs a second request to
+  say which of the two it is.
 - **FR-021** The time away counts as time away: availability and SLA do not change. A maintenance
   window is still how a planned restart is excused.
 - **FR-022** Every sentence in `en` and `pt-BR`; the guide (`incidents.md`, `agent.md`) says it.

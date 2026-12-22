@@ -282,29 +282,40 @@ type LabelsProps = {
   words?: { key: string; value: string; add: string };
 };
 
-// LabelsField edits key=value pairs, one row each; an empty key is dropped when saved.
+let labelRowIds = 0; // row identity for React; never shown
+const sameLabels = (a: Record<string, string>, b: Record<string, string>) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+
+// LabelsField edits key=value pairs, one row each; an empty key is dropped when saved. The rows are
+// kept here, not rebuilt from the object at each keystroke: while a key is typed it may equal
+// another row's for a moment, and an object would merge the two rows.
 export function LabelsField({ label, hint, error, value, onChange, words }: LabelsProps) {
   const { t } = useTranslation();
   const w = words ?? { key: "form.label_key", value: "form.label_value", add: "form.add_label" };
-  const rows = Object.entries(value);
-  const write = (next: [string, string][]) => onChange(Object.fromEntries(next));
+  const fresh = (labels: Record<string, string>) => Object.entries(labels).map(([k, v]) => ({ id: labelRowIds++, k, v }));
+  const [rows, setRows] = useState(() => fresh(value));
+  // The form took the labels back (a conflict was reloaded, or Discard): start the rows again from them.
+  if (!sameLabels(Object.fromEntries(rows.map((r) => [r.k, r.v])), value)) setRows(fresh(value));
+  const write = (next: typeof rows) => {
+    setRows(next);
+    onChange(Object.fromEntries(next.map((r) => [r.k, r.v])));
+  };
   return (
     <fieldset className={f.choices}>
       <legend className={f.legend}>{label}</legend>
       {hint && <p className={f.hint}>{hint}</p>}
       <div className={s.labels}>
-        {rows.map(([k, v], i) => (
-          <div key={i} className={s.labelRow}>
-            <input aria-label={t(w.key)} value={k} onChange={(e) => write(rows.map((r, j) => (j === i ? [e.target.value, r[1]] : r)))} />
-            <input aria-label={t(w.value)} value={v} onChange={(e) => write(rows.map((r, j) => (j === i ? [r[0], e.target.value] : r)))} />
-            <button type="button" className={f.secondary} onClick={() => write(rows.filter((_, j) => j !== i))}>
+        {rows.map((r) => (
+          <div key={r.id} className={s.labelRow}>
+            <input aria-label={t(w.key)} value={r.k} onChange={(e) => write(rows.map((x) => (x.id === r.id ? { ...x, k: e.target.value } : x)))} />
+            <input aria-label={t(w.value)} value={r.v} onChange={(e) => write(rows.map((x) => (x.id === r.id ? { ...x, v: e.target.value } : x)))} />
+            <button type="button" className={f.secondary} onClick={() => write(rows.filter((x) => x.id !== r.id))}>
               {t("form.remove_row")}
             </button>
           </div>
         ))}
       </div>
       <span>
-        <button type="button" className={f.secondary} disabled={"" in value} onClick={() => onChange({ ...value, "": "" })}>
+        <button type="button" className={f.secondary} disabled={rows.some((r) => r.k === "")} onClick={() => write([...rows, { id: labelRowIds++, k: "", v: "" }])}>
           {t(w.add)}
         </button>
       </span>

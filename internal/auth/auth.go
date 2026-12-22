@@ -127,9 +127,14 @@ type Principal struct {
 	Agent string
 }
 
-// Reauthenticated reports whether a session's re-authentication window is open at now.
+// clockSlack is how far a stored time may be ahead of now before it is read as written before the
+// clock stepped back: the small corrections a synchronized clock makes are not a step.
+const clockSlack = time.Minute
+
+// Reauthenticated reports whether a session's re-authentication window is open at now. One ending
+// further away than the longest window was opened before the clock stepped back (#668).
 func (p Principal) Reauthenticated(now time.Time) bool {
-	return p.TokenID == 0 && p.Panel == 0 && now.Before(p.ReauthUntil)
+	return p.TokenID == 0 && p.Panel == 0 && now.Before(p.ReauthUntil) && p.ReauthUntil.Sub(now) <= ReauthWindow+clockSlack
 }
 
 // Allows reports whether the caller may perform an operation needing p. A user who must change

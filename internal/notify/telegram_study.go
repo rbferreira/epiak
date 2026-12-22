@@ -39,7 +39,7 @@ func (s *Service) SendStudySummary(ctx context.Context, sum StudySummary) error 
 	}
 	for chat, p := range people {
 		text, rows := s.studyView(p.Language, sum)
-		if _, err := s.bot(ch.Secret).sendKeyboard(ctx, chat, text, rows, true); err != nil {
+		if _, err := s.bot(ch.Secret).sendRows(ctx, chat, text, 0, rows, true); err != nil {
 			s.Log.Warn("notify: sending the week's study to Telegram", "user", p.Name, "err", err)
 		}
 	}

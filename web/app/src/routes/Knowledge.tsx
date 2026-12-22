@@ -85,6 +85,7 @@ export default function Knowledge() {
   const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [asking, setAsking] = useState<Entry[] | null>(null);
+  const [left, setLeft] = useState(0); // drafts the last discard did not take: someone changed them first
   const set = (next: Record<string, string>) => {
     setParams(
       (p) => {
@@ -100,6 +101,7 @@ export default function Knowledge() {
     );
     setMore(null);
     setPicked(new Set());
+    setLeft(0);
   };
 
   const limit = more ?? (view === "drafts" ? MAX : PAGE);
@@ -122,7 +124,8 @@ export default function Knowledge() {
   });
   const discard = useMutation({
     mutationFn: (ids: number[]) => post<{ discarded: number[]; skipped: { id: number; reason: string }[] }>("/knowledge/discard", { ids }),
-    onSuccess: () => {
+    onSuccess: (done) => {
+      setLeft(done.skipped?.length ?? 0);
       setAsking(null);
       setPicked(new Set());
       void qc.invalidateQueries({ queryKey: ["knowledge"] });
@@ -163,7 +166,7 @@ export default function Knowledge() {
       />
 
       <div className={c.tools}>
-        <Search key={words} words={words} onSearch={(q) => set({ q })} />
+        <Search words={words} onSearch={(q) => set({ q })} />
         <div className={`${s.field} ${s.toolField}`}>
           <label htmlFor={id + "type"}>{t("knowledge.form.type")}</label>
           <select id={id + "type"} value={type} onChange={(e) => set({ type: e.target.value })}>
@@ -209,6 +212,11 @@ export default function Knowledge() {
             {t("found.clear_selection")}
           </button>
         </div>
+      )}
+      {left > 0 && (
+        <p className={c.notice} role="status">
+          {t("knowledge.discard_skipped", { count: left })}
+        </p>
       )}
       {failure && (
         <p className={s.error} role="alert">
@@ -424,6 +432,13 @@ function Search({ words, onSearch }: { words: string; onSearch: (q: string) => v
   const { t } = useTranslation();
   const id = useId();
   const [typed, setTyped] = useState(words);
+  // The words change from outside (the back button): what is typed follows. Not a new input, so a
+  // keyboard user keeps the focus after Enter.
+  const [seen, setSeen] = useState(words);
+  if (seen !== words) {
+    setSeen(words);
+    setTyped(words);
+  }
   return (
     <form
       className={c.search}

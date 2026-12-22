@@ -56,9 +56,6 @@ func (a *API) listCharts(w http.ResponseWriter, r *http.Request, p auth.Principa
 }
 
 func (a *API) createChart(w http.ResponseWriter, r *http.Request, p auth.Principal) error {
-	if err := writable(p); err != nil {
-		return err
-	}
 	var in charts.Chart
 	if err := decode(r, &in); err != nil {
 		return err
@@ -73,9 +70,6 @@ func (a *API) createChart(w http.ResponseWriter, r *http.Request, p auth.Princip
 }
 
 func (a *API) orderCharts(w http.ResponseWriter, r *http.Request, p auth.Principal) error {
-	if err := writable(p); err != nil {
-		return err
-	}
 	var in struct {
 		IDs []int64 `json:"ids"`
 	}
@@ -90,9 +84,6 @@ func (a *API) orderCharts(w http.ResponseWriter, r *http.Request, p auth.Princip
 }
 
 func (a *API) updateChart(w http.ResponseWriter, r *http.Request, p auth.Principal) error {
-	if err := writable(p); err != nil {
-		return err
-	}
 	id, err := pathID(r)
 	if err != nil {
 		return err
@@ -118,9 +109,6 @@ func (a *API) updateChart(w http.ResponseWriter, r *http.Request, p auth.Princip
 }
 
 func (a *API) deleteChart(w http.ResponseWriter, r *http.Request, p auth.Principal) error {
-	if err := writable(p); err != nil {
-		return err
-	}
 	id, err := pathID(r)
 	if err != nil {
 		return err

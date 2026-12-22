@@ -15,6 +15,7 @@ import (
 
 	"github.com/rbferreira/epiak/internal/inventory"
 	"github.com/rbferreira/epiak/internal/notify"
+	"github.com/rbferreira/epiak/internal/secrets"
 	"github.com/rbferreira/epiak/internal/thresholds"
 )
 
@@ -469,7 +470,9 @@ func (s *Service) planMonitoring(ctx context.Context, in, cur *File, p *plan, re
 		old, exists := checkByName[display]
 		secret := fc.Secret.Value
 		needsSecret := c.Type == inventory.TypeHTTP && (c.Params.AuthKind == "basic" || c.Params.AuthKind == "bearer")
-		if needsSecret && secret == "" && (!exists || !old.HasSecret) {
+		// The stored secret goes only to the endpoint it was typed for (spec 082, E3): a check that
+		// moves elsewhere needs it again (#683).
+		if needsSecret && secret == "" && (!exists || !old.HasSecret || !secrets.SameEndpoint(old.Params.URL, c.Params.URL)) {
 			p.diff.MissingSecrets = append(p.diff.MissingSecrets, checkPlaceholder(host, name))
 			return nil
 		}
@@ -786,7 +789,7 @@ func (s *Service) planMonitoring(ctx context.Context, in, cur *File, p *plan, re
 		return nil
 	}
 	for _, left := range have {
-		for _, w := range ws {
+		for i, w := range ws {
 			if sameWindow(left, FileWindow{Object: windowObject(w.Object, namesOf(storedChecks)), Kind: w.Kind, StartsAt: utc(w.StartsAt),
 				EndsAt: utc(w.EndsAt), Weekdays: w.Weekdays, MonthDay: w.MonthDay, MonthWeek: w.MonthWeek, MonthWday: w.MonthWday,
 				Cron: w.Cron, LocalStart: w.LocalStart, DurationS: w.DurationS, Note: w.Note}) {
@@ -796,6 +799,7 @@ func (s *Service) planMonitoring(ctx context.Context, in, cur *File, p *plan, re
 					_, err := tx.ExecContext(ctx, `DELETE FROM maintenance WHERE id = ? AND version = ?`, id, version)
 					return err
 				})
+				ws = slices.Delete(ws, i, i+1) // matched once: an equal window left over is another one (#684)
 				break
 			}
 		}
@@ -878,7 +882,7 @@ func (s *Service) objectKey(ctx context.Context, tx *sql.Tx, object string) (str
 		err = tx.QueryRowContext(ctx, `SELECT id FROM checks WHERE host_id IS NULL AND name = ?`, name).Scan(&id)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("%w: maintenance on unknown check %s", ErrValidation, name)
+		return "", fmt.Errorf("%w: unknown check %s", ErrValidation, name)
 	}
 	return fmt.Sprintf("check:%d", id), err
 }

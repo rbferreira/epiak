@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { restartKindOf, restartStateKey, restartingLine, settlingWords } from "./settlingModel";
+import { restartCounterKey, restartKindOf, restartStateKey, restartingLine, settlingWords, stateKeyOf } from "./settlingModel";
 
 describe("settlingWords", () => {
   const v = { settling: true, since: "2026-12-02T16:06:00Z", until: "2026-12-02T16:16:00Z", out: 4 };
@@ -71,5 +71,20 @@ describe("the state of a restart", () => {
     expect(restartKindOf(v, "web1")).toBeUndefined();
     expect(restartKindOf(undefined, "pve1")).toBeUndefined();
     expect(restartKindOf(v, undefined)).toBeUndefined();
+  });
+});
+
+describe("the state of a row that is restarting", () => {
+  it("is worded by the kind the row carries, and only a restarting state is", () => {
+    expect(stateKeyOf("restarting", "poweroff")).toBe("state.shut_down");
+    expect(stateKeyOf("restarting", "reboot")).toBe("state.restarting");
+    expect(stateKeyOf("restarting")).toBe("state.restarting");
+    expect(stateKeyOf("down", "poweroff")).toBe("state.down");
+  });
+
+  it("names the one counter by what is in it", () => {
+    expect(restartCounterKey(["reboot", undefined])).toBe("counters.restarting");
+    expect(restartCounterKey(["poweroff", "halt"])).toBe("counters.shut_down");
+    expect(restartCounterKey(["reboot", "poweroff"])).toBe("counters.restarting_or_shut_down");
   });
 });

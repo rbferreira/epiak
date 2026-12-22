@@ -17,6 +17,7 @@ import {
 } from "../../api/learning";
 import { Empty } from "../../components/Empty";
 import { SettingsFrame } from "../../components/SettingsFrame";
+import { LoadFailed } from "../../components/LoadFailed";
 import { dayTime, stamp, useTimeZone } from "../../components/Time";
 import { useNow } from "../../components/useNow";
 import { ChoiceRow } from "../../forms/ChoiceRow";
@@ -111,6 +112,14 @@ export default function Ai() {
   });
 
   if (provider.isPending) return <p role="status" data-motion="wait">{t("common.loading")}</p>;
+  // A failed read is not "no provider": the form would offer to create one over the real one.
+  if (provider.isError && provider.data === undefined) {
+    return (
+      <SettingsFrame area="ai" description={t("ai.intro")}>
+        <LoadFailed query={provider} />
+      </SettingsFrame>
+    );
+  }
   return (
     <SettingsFrame area="ai" description={t("ai.intro")}>
       <AiForm
@@ -152,7 +161,7 @@ function AiForm({
     qc.setQueryData<Provider | null>(["ai", "provider"], fresh);
     return toProviderDraft(fresh);
   };
-  const provForm = useForm(toProviderDraft(provider), reloadProvider, t("common.network_error"));
+  const provForm = useForm(toProviderDraft(provider), reloadProvider, t("common.network_error"), (field, d) => field !== "key" || d.kind === "openai");
   const { dirty: provDirty, conflict: provConflict, reset: resetProv } = provForm;
   useEffect(() => {
     if (!provDirty && !provConflict) resetProv(toProviderDraft(provider));
@@ -449,7 +458,7 @@ function AiForm({
               spellCheck={false}
             />
             {pd.kind === "openai" && (
-              <SecretField label={t("ai.key")} hint={t("ai.key_hint")} hasSecret={!!provider?.key_set} value={pd.key} onChange={(v) => editProv("key", v)} error={provForm.errors.key} />
+              <SecretField label={t("ai.key")} hint={t("ai.key_hint")} hasSecret={!!provider?.key_set} value={pd.key} onChange={(v) => editProv("key", v)} error={provForm.errors.key} removable={false} />
             )}
             {(provForm.formError || provActionError) && (
               <p className={f.error} role="alert">
@@ -647,7 +656,10 @@ function FeatureRow({
   const { t } = useTranslation();
   const [shown, setShown] = useState<unknown>(null);
   const [example, setExample] = useState(false);
-  const [previewed, setPreviewed] = useState(false);
+  // What the raw-metrics switch said when the request was shown: the request holds those metrics or
+  // not, so a preview covers only the setting it was made with.
+  const [previewedRaw, setPreviewedRaw] = useState<boolean | null>(null);
+  const previewed = previewedRaw === draft.raw_metrics;
   const [previewError, setPreviewError] = useState<string | null>(null);
   const state = switchState(provider, feature, previewed);
   const name = t("ai.feature." + feature.feature);
@@ -658,7 +670,7 @@ function FeatureRow({
       const p = await get<{ example: boolean; request: unknown }>(`/ai/features/${feature.feature}/preview?raw_metrics=${draft.raw_metrics}`);
       setShown(p.request);
       setExample(p.example);
-      setPreviewed(true);
+      setPreviewedRaw(draft.raw_metrics);
     } catch (e) {
       setPreviewError(e instanceof ApiError ? e.message : t("common.network_error"));
     }
@@ -677,7 +689,12 @@ function FeatureRow({
       <TextField label={t("ai.feature_model", { feature: name })} value={draft.model} onChange={(v) => onChange({ model: v })} example={provider?.model || undefined} spellCheck={false} />
       {/* a question or a conversation is not an incident: no raw metrics (specs 072, 109) */}
       {feature.feature !== "promql_assist" && feature.feature !== "agent" && (
-        <ChoiceRow label={t("ai.raw_metrics")} checked={draft.raw_metrics} onChange={(v) => onChange({ raw_metrics: v })} />
+        <ChoiceRow
+          label={t("ai.raw_metrics")}
+          checked={draft.raw_metrics}
+          // A feature about to be switched on goes back off: its request changed since it was shown.
+          onChange={(v) => onChange(draft.enabled && !feature.enabled ? { raw_metrics: v, enabled: false } : { raw_metrics: v })}
+        />
       )}
       {(error || previewError) && (
         <p className={f.error} role="alert">
@@ -689,7 +706,7 @@ function FeatureRow({
           {t("ai.preview")}
         </button>
       </div>
-      {shown !== null && (
+      {shown !== null && previewed && (
         <>
           <p className={f.hint}>{example ? t("ai.preview_example") : t("ai.preview_real")}</p>
           <pre className={`${c.calendarWrap} ${c.request}`} tabIndex={0} role="region" aria-label={t("ai.preview_of", { feature: name })}>

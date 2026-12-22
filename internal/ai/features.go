@@ -456,6 +456,9 @@ func (a *Assist) Rewrite(ctx context.Context, who string, e knowledge.Entry) (Pr
 			p.Fields[k] = v
 		}
 	}
+	if strings.TrimSpace(p.Body) == "" { // an answer without a body must never wipe the draft's
+		p.Body = e.Body
+	}
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	p.ID = hex.EncodeToString(b)

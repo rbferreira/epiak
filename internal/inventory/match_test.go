@@ -271,3 +271,23 @@ func TestUndoneLinksAreNotJoinedByThemselves(t *testing.T) {
 		t.Fatalf("web: %+v", w)
 	}
 }
+
+// When a plugin's object is joined into a host, what depended on the host made for it depends on
+// the kept host: it does not go without its dependency until the next discovery.
+func TestJoinMovesTheChildrenToTheKeptHost(t *testing.T) {
+	s := newStore(t)
+	addPlugin(t, s, "lab")
+	mkHost(t, s, "web", "192.0.2.60")
+	guest := PluginMember{ID: "g1", Kind: "guest", Name: "Web", Up: true, Addresses: []string{"192.0.2.60"}, Address: "192.0.2.60"}
+	app := PluginMember{ID: "a1", Kind: "application", Name: "shop", Parent: "g1"}
+	if ch := syncPlug(t, s, guest, app); len(ch.Linked) != 1 {
+		t.Fatalf("the guest was not joined: %+v", ch)
+	}
+	if h := host(t, s, "shop"); !slices.Equal(h.DependsOn, []string{"web"}) {
+		t.Fatalf("shop depends on %v, want the kept host", h.DependsOn)
+	}
+	// The next discovery has nothing to move.
+	if ch := syncPlug(t, s, guest, app); len(ch.Moved) != 0 || !ch.Empty() {
+		t.Fatalf("a second discovery changed %+v", ch)
+	}
+}

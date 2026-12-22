@@ -4,8 +4,10 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -140,6 +142,9 @@ func (a *API) putFeature(w http.ResponseWriter, r *http.Request, p auth.Principa
 		return err
 	}
 	name := r.PathValue("feature")
+	if !slices.Contains(ai.Features, name) { // host_investigation has its own, re-authenticated route
+		return ai.ErrUnknownFeature
+	}
 	f, err := a.AI.SetFeature(r.Context(), name, in, version, p.User.Username)
 	if err != nil {
 		return err
@@ -267,7 +272,7 @@ func (a *API) rewriteKnowledge(w http.ResponseWriter, r *http.Request, p auth.Pr
 	if e.Version != version {
 		return server.Errorf(http.StatusConflict, "version_conflict", nil)
 	}
-	prop, err := a.Assist.Rewrite(r.Context(), p.User.Username, e)
+	prop, err := a.Assist.Rewrite(forAgentIf(r.Context(), p), p.User.Username, e)
 	if err != nil {
 		return err
 	}
@@ -298,6 +303,14 @@ func (a *API) acceptRewrite(w http.ResponseWriter, r *http.Request, p auth.Princ
 	w.Header().Set("ETag", strconv.FormatInt(e.Version, 10))
 	server.WriteJSON(w, http.StatusOK, e)
 	return nil
+}
+
+// forAgentIf marks the call as an agent's when the request is a plan's item: the monthly cap stops it.
+func forAgentIf(ctx context.Context, p auth.Principal) context.Context {
+	if p.Agent != "" {
+		return ai.ForAgent(ctx)
+	}
+	return ctx
 }
 
 // aiError maps the ai package's errors (mapError calls it first).

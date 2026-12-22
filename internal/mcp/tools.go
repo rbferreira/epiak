@@ -284,7 +284,7 @@ var Tools = []Tool{
 		Args: []Arg{{Name: "from", Type: "string", Description: "RFC 3339 start"}, {Name: "to", Type: "string", Description: "RFC 3339 end"},
 			{Name: "label", Type: "string", Description: "key=value to narrow to hosts with that label"}},
 		Run: func(ctx context.Context, c *caller, a map[string]any) ([]byte, error) {
-			q, err := insightsQuery(a)
+			q, err := insightsQuery(c, a)
 			if err != nil {
 				return nil, err
 			}
@@ -382,7 +382,7 @@ var Tools = []Tool{
 			if obj == "" || !ok || m < 1 || m > 10080 {
 				return nil, errors.New("object and minutes (1 to 10080) are required")
 			}
-			now := time.Now().UTC()
+			now := c.s.now().UTC()
 			body := map[string]any{"object": obj, "kind": "once", "starts_at": now.Format(time.RFC3339),
 				"ends_at": now.Add(time.Duration(m) * time.Minute).Format(time.RFC3339)}
 			if r := str(a, "reason"); r != "" {

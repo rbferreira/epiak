@@ -71,8 +71,10 @@ which channels receive them.
   An incident with no stored route and no rule gets the "everyone" route: today's behaviour,
   including a channel created afterwards.
 - **FR-005** Lifecycle messages (started, restarted, stopping) always go to every enabled channel.
-- **FR-006** Labels come from the root's host (a host, agent or check root) or from the target (a
-  target root). A root with no labels matches only rules without labels.
+- **FR-006** Labels come from the root's host or from the target (a target root). Everything that
+  belongs to a host carries the host's labels: its host, agent and check roots (micro-outages and
+  certificate notices included), its containers and Docker engine, and the limits of a package on it.
+  A root with no labels matches only rules without labels.
 - **FR-007** With no rules and no schedules, behaviour and stored rows are identical to today
   except for the one `incident_routes` row per notified incident.
 
@@ -83,7 +85,7 @@ which channels receive them.
   spec).
 - Overrides for one week ("swap shifts") and rotations other than weekly.
 - Per-user personal channels linked to accounts (#73): a member lists channels by hand until then.
-- Labels of threshold-series roots (their key carries no host).
+- Labels of a threshold or alert-rule series that no package names (nothing says which host it is on).
 
 ## Assumptions
 

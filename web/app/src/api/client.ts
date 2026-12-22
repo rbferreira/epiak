@@ -56,6 +56,15 @@ export interface CallOptions {
   quiet401?: boolean;
   // noReauth: a reauth_required answer is thrown, not asked about (the retry after the dialog).
   noReauth?: boolean;
+  // base: where the path starts, for the Prometheus-compatible API that sits beside the Epiak one.
+  base?: string;
+}
+
+// failure is the error of an answer that is not a success. The message is the server's, else the
+// HTTP status text (HTTP/2 has none), else a sentence of ours: never an empty one.
+function failure(res: Response, d: { code?: string; message?: string; error?: string; params?: Record<string, unknown> }): ApiError {
+  const message = d.message || d.error || res.statusText || i18next.t("common.server_error", { status: res.status });
+  return new ApiError(res.status, d.code ?? "http_" + res.status, message, d.params);
 }
 
 export async function call<T>(method: string, path: string, body?: unknown, opts: CallOptions = {}): Promise<T> {
@@ -72,20 +81,29 @@ export async function call<T>(method: string, path: string, body?: unknown, opts
   }
   if (method !== "GET" && csrf) headers["X-Epiak-CSRF"] = csrf;
   if (opts.ifMatch !== undefined) headers["If-Match"] = String(opts.ifMatch);
-  const res = await fetch(PREFIX + path, { method, headers, body: payload, credentials: "same-origin", signal: opts.signal });
-  noteServerDate(res.headers.get("Date"));
+  const sent = performance.now();
+  let res: Response;
+  try {
+    res = await fetch((opts.base ?? PREFIX) + path, { method, headers, body: payload, credentials: "same-origin", signal: opts.signal });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    throw new ApiError(0, "network", i18next.t("common.network_error")); // the browser's own text is English
+  }
+  noteServerDate(res.headers.get("Date"), Date.now(), performance.now() - sent, res.headers.has("Age"));
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   let data: unknown;
+  let readable = true;
   try {
     data = text ? JSON.parse(text) : undefined;
   } catch {
-    data = undefined;
+    readable = false;
   }
+  // A proxy's or a captive portal's page is not an answer: say so, instead of handing a screen nothing.
+  if (res.ok && !readable) throw new ApiError(res.status, "bad_response", i18next.t("common.bad_response"));
   if (!res.ok) {
     // The server names an error's values "params" (contracts/rest-api.yaml, Error).
-    const d = (data ?? {}) as { code?: string; message?: string; params?: Record<string, unknown> };
-    const err = new ApiError(res.status, d.code ?? "http_" + res.status, d.message ?? res.statusText, d.params);
+    const err = failure(res, (readable && data && typeof data === "object" ? data : {}) as Parameters<typeof failure>[1]);
     if (res.status === 401 && !opts.quiet401 && unauthorized) unauthorized();
     if (res.status === 403 && err.code === "reauth_required" && reauth && !opts.noReauth && (await reauth())) {
       return call<T>(method, path, body, { ...opts, noReauth: true });
@@ -106,14 +124,14 @@ export async function getText(path: string): Promise<string> {
   const res = await fetch(PREFIX + path, { headers: { "Accept-Language": i18next.language || "en" }, credentials: "same-origin" });
   const text = await res.text();
   if (!res.ok) {
-    let d: { code?: string; message?: string } = {};
+    let d: Parameters<typeof failure>[1] = {};
     try {
-      d = JSON.parse(text);
+      d = JSON.parse(text) ?? {};
     } catch {
       // not JSON: keep the status
     }
     if (res.status === 401 && unauthorized) unauthorized();
-    throw new ApiError(res.status, d.code ?? "http_" + res.status, d.message ?? res.statusText);
+    throw failure(res, d);
   }
   return text;
 }

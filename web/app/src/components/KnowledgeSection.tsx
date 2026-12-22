@@ -115,7 +115,7 @@ export function KnowledgeSection({ object, incident, offered }: Props) {
           {(copy.error as Error).message}
         </p>
       )}
-      {r?.draft && <Draft draft={r.draft} operator={operator} offered={offered} onDone={done} />}
+      {r?.draft && <Draft key={r.draft.id} draft={r.draft} operator={operator} offered={offered} onDone={done} />}
       {featured && (
         <div className={s.last}>
           <div className={s.lastHead}>
@@ -217,13 +217,17 @@ export function KnowledgeSection({ object, incident, offered }: Props) {
 
 // Draft is the entry waiting for this incident: for an operator, the form to say what fixed it and
 // confirm it, or to discard it (SC-004: under a minute).
-function Draft({ draft, operator, offered, onDone }: { draft: Entry; operator: boolean; offered: string[]; onDone: () => void }) {
+export function Draft({ draft, operator, offered, onDone }: { draft: Entry; operator: boolean; offered: string[]; onDone: () => void }) {
   const { t } = useTranslation();
+  // The form shows the draft as it was when it opened, so the version sent is that one: if someone
+  // saved the draft meanwhile, the server answers that it changed, instead of taking what is on
+  // the screen over their work.
+  const [version] = useState(draft.version);
   const confirm = useMutation({
-    mutationFn: (input: EntryInput) => post<Entry>(`/knowledge/${draft.id}/confirm`, input, { ifMatch: draft.version }),
+    mutationFn: (input: EntryInput) => post<Entry>(`/knowledge/${draft.id}/confirm`, input, { ifMatch: version }),
     onSuccess: onDone,
   });
-  const discard = useMutation({ mutationFn: () => del(`/knowledge/${draft.id}`, { ifMatch: draft.version }), onSuccess: onDone });
+  const discard = useMutation({ mutationFn: () => del(`/knowledge/${draft.id}`, { ifMatch: version }), onSuccess: onDone });
   if (!operator) {
     return <p className={s.status}>{t("knowledge.draft_waiting_viewer")}</p>;
   }

@@ -7,7 +7,10 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -135,6 +138,31 @@ func TestLimiter(t *testing.T) {
 	}
 }
 
+// Many addresses in one window do not grow the table past its bound, and the addresses of one IPv6
+// /64 share a budget.
+func TestLimiterIsBounded(t *testing.T) {
+	clk := clock.NewFake(time.Now())
+	l := &Limiter{Clock: clk}
+	for i := range 2 * maxTracked {
+		l.Allow("203.0." + strconv.Itoa(i/250) + "." + strconv.Itoa(i%250))
+	}
+	if len(l.seen) > maxTracked {
+		t.Errorf("%d addresses tracked, the bound is %d", len(l.seen), maxTracked)
+	}
+	l = &Limiter{Clock: clk}
+	for i := range Limit {
+		if ok, _ := l.Allow("2001:db8::" + strconv.Itoa(i+1)); !ok {
+			t.Fatalf("request %d refused", i)
+		}
+	}
+	if ok, _ := l.Allow("2001:db8::ffff"); ok {
+		t.Error("another address of the same /64 had a budget of its own")
+	}
+	if ok, _ := l.Allow("2001:db8:0:1::1"); !ok {
+		t.Error("another /64 shares the budget")
+	}
+}
+
 func TestCombine(t *testing.T) {
 	for _, c := range []struct {
 		in   []string
@@ -218,5 +246,39 @@ func TestBuildLeaksNothing(t *testing.T) {
 	}
 	if got[0].UptimePercent == nil || got[2].UptimePercent != nil {
 		t.Errorf("uptime: %v %v", got[0].UptimePercent, got[2].UptimePercent)
+	}
+}
+
+// countingStates counts how many times the page is computed: each computation reads the states once.
+type countingStates struct{ n *atomic.Int32 }
+
+func (c countingStates) Objects(time.Time) map[string]incident.ObjectState {
+	c.n.Add(1)
+	time.Sleep(50 * time.Millisecond) // long enough for the others to arrive
+	return map[string]incident.ObjectState{}
+}
+
+// Requests that arrive together on a cold cache share one computation.
+func TestConcurrentBuildsComputeOnce(t *testing.T) {
+	s, d, clk := newStore(t)
+	var n atomic.Int32
+	b := &Builder{DB: d, Clock: clk, Inventory: fakeInv{}, Series: fakeSeries{}, States: countingStates{&n}}
+	p, _, err := s.Create(ctx, Input{Name: "Public", Entries: []Entry{{Kind: KindHost, Ref: "gone", DisplayName: "Gone"}}}, "admin", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := b.Build(ctx, p); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if got := n.Load(); got != 1 {
+		t.Errorf("the page was computed %d times", got)
 	}
 }

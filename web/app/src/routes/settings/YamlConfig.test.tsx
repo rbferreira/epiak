@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getTextMock = vi.fn();
@@ -27,11 +27,10 @@ beforeEach(() => {
 
 function mount() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const router = createMemoryRouter([{ path: "/settings/yaml", element: <YamlConfig /> }], { initialEntries: ["/settings/yaml"] });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={["/settings/yaml"]}>
-        <YamlConfig />
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   );
 }
@@ -72,5 +71,29 @@ describe("YamlConfig Apply double submit", () => {
 
     finishApply();
     await waitFor(() => expect(screen.getByText("config.applied")).toBeInTheDocument());
+  });
+});
+
+describe("YamlConfig unsaved edits", () => {
+  it("asks before Reload throws the edited text away", async () => {
+    const user = userEvent.setup();
+    mount();
+    const text = await screen.findByRole("textbox");
+    await waitFor(() => expect(text).toBeEnabled());
+    await user.type(text, "x");
+    await user.click(screen.getByRole("button", { name: "config.yaml_reload" }));
+    expect(screen.getByText("config.yaml_reload_title")).toBeInTheDocument();
+    expect(getTextMock).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "config.yaml_reload_confirm" }));
+    await waitFor(() => expect(getTextMock).toHaveBeenCalledTimes(2));
+  });
+
+  it("reloads at once when nothing was edited", async () => {
+    const user = userEvent.setup();
+    mount();
+    await waitFor(() => expect(screen.getByRole("textbox")).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "config.yaml_reload" }));
+    expect(screen.queryByText("config.yaml_reload_title")).toBeNull();
+    await waitFor(() => expect(getTextMock).toHaveBeenCalledTimes(2));
   });
 });

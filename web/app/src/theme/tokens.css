@@ -69,6 +69,7 @@
   --graticule: rgba(0, 0, 0, 0.05);
   --well: rgba(0, 0, 0, 0.05);
   --float-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  --scrim: rgb(0 0 0 / 0.45); /* what an open dialog or panel lays over the page */
   /* The lift of a panel: a hairline under its 1px border, not a cast shadow (DESIGN.md §6). */
   --lift: 0 1px 2px rgba(20, 22, 25, 0.08);
   /* The outer edge of a panel: in the light theme it is the border's own gray (no ring); in the dark

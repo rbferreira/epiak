@@ -52,6 +52,9 @@ func (w *Writer) Text(c Content, lang string, id int64, summary string, loc *tim
 		}
 		out = append(out, w.checkupLines(c.Checkup, c.To, loc, m)...)
 	}
+	if c.Failed {
+		out = append(out, "", m("hr_failed", nil))
+	}
 	if c.Excluded {
 		out = append(out, "", m("hr_excluded", nil))
 	}
@@ -103,10 +106,14 @@ func (w *Writer) reportLines(b *Body, c Content, lang string, m func(string, map
 		out = append(out, line)
 	}
 	if len(b.Open) > 0 {
-		out = append(out, "", m("hr_open_title", map[string]any{"n": len(b.Open)}))
+		title := m("hr_open_title", map[string]any{"n": len(b.Open)})
+		if b.OpenTotal > len(b.Open) {
+			title = m("hr_open_title_cut", map[string]any{"n": len(b.Open), "total": b.OpenTotal})
+		}
+		out = append(out, "", title)
 		for _, o := range b.Open {
 			out = append(out, "- "+m("hr_open_item", map[string]any{"severity": m("notify_severity_"+o.Severity, nil), "name": o.Name,
-				"age": notify.Duration(c.To.Sub(o.Since))}))
+				"age": notify.Duration(c.openAge(o.Since))}))
 		}
 	} else {
 		out = append(out, m("hr_open_none", nil))
@@ -236,9 +243,9 @@ func Markdown(c Content, loc *time.Location) string {
 			fmt.Fprintf(&w, "- severity %s: %d\n", s.Severity, s.Count)
 		}
 		fmt.Fprintf(&w, "- incidents taken by someone: %d, not taken: %d\n", takenTotal(b), b.NotTaken)
-		fmt.Fprintf(&w, "- still open now: %d\n", len(b.Open))
+		fmt.Fprintf(&w, "- still open now: %d\n", max(b.OpenTotal, len(b.Open)))
 		for _, o := range b.Open {
-			fmt.Fprintf(&data, "open (%s): %s, for %s\n", o.Severity, o.Name, notify.Duration(c.To.Sub(o.Since)))
+			fmt.Fprintf(&data, "open (%s): %s, for %s\n", o.Severity, o.Name, notify.Duration(c.openAge(o.Since)))
 		}
 		for _, o := range b.Objects {
 			fmt.Fprintf(&data, "failed: %s, %d incidents, %s down\n", o.Name, o.Incidents, dur(o.DownS))

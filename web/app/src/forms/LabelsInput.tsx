@@ -105,7 +105,9 @@ export function LabelsInput({ label, hint, error, value, onChange, reserved = re
   const [rows, setRows] = useState<Row[]>(() => fresh(value));
   const sent = labelsOf(rows.map((r) => [r.k, r.v]));
   // The form took the labels back (a conflict was reloaded): start the rows again from them.
-  if (!same(sent, value)) setRows(fresh(value));
+  // What the form holds is compared as it would be sent: a label with an empty or padded value (the
+  // API takes one) would otherwise never match and start the rows again at every render.
+  if (!same(sent, labelsOf(rowsOf(value)))) setRows(fresh(value));
 
   const write = (r: Row[]) => {
     setRows(r);

@@ -80,6 +80,61 @@ func TestRestartInALaterRound(t *testing.T) {
 	}
 }
 
+// A Coolify rolling update runs the new container beside the old one until it is healthy: the name
+// goes to the new one, and its start is no exit, since the old one never exited. A replacement
+// whose predecessor is gone and no event told how it ended is still one exit at least.
+func TestRollingUpdateIsNoExit(t *testing.T) {
+	oldID, newID := strings.Repeat("4", 64), strings.Repeat("5", 64)
+	oldName, newName := "k4c8s0w4o-20261129T080000", "k4c8s0w4o-20261129T100030"
+	ctr := func(id, name string, created int64) string {
+		return fmt.Sprintf(`{"Id":%q,"Names":["/%s"],"Image":"web:1","ImageID":"sha256:01","Created":%d,"State":"running","Status":"Up","Labels":{"coolify.managed":"true"}}`,
+			id, name, created)
+	}
+	insp := func(id, started string) string {
+		return fmt.Sprintf(`{"Id":%q,"Image":"sha256:01","State":{"Status":"running","Running":true,"Pid":0,"StartedAt":%q,"FinishedAt":"0001-01-01T00:00:00Z"},"HostConfig":{"NetworkMode":"host"}}`,
+			id, started)
+	}
+	for _, tc := range []struct {
+		name      string
+		oldListed bool
+		want      float64
+	}{
+		{"side by side", true, 0},
+		{"the old one gone, no event says how", false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEngine(t)
+			ck := &clock{now: time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)}
+			c := newCollector(e, "testdata/root/cgroup", ck, "")
+			e.set("/containers/json", "["+ctr(oldID, oldName, 1764403200)+"]")
+			e.set("/containers/"+oldID+"/json", insp(oldID, "2026-11-29T08:00:00Z"))
+			series(t, c)
+
+			ck.now = ck.now.Add(time.Minute)
+			list := ctr(newID, newName, 1764410430)
+			if tc.oldListed {
+				list = ctr(oldID, oldName, 1764403200) + "," + list
+			}
+			e.set("/containers/json", "["+list+"]")
+			e.set("/containers/"+newID+"/json", insp(newID, "2026-11-29T10:00:30Z"))
+			e.set("/events", events("start "+newID+" "+newName))
+			if g := series(t, c)["epiak_container_exits_total{container=k4c8s0w4o}"]; g != tc.want {
+				t.Fatalf("exits %v, want %v", g, tc.want)
+			}
+			if !tc.oldListed {
+				return
+			}
+			// Coolify then stops and removes the old one: asked for, so still no exit.
+			ck.now = ck.now.Add(time.Minute)
+			e.set("/containers/json", "["+ctr(newID, newName, 1764410430)+"]")
+			e.set("/events", events("kill "+oldID+" "+oldName, "die "+oldID+" "+oldName, "stop "+oldID+" "+oldName))
+			if g := series(t, c)["epiak_container_exits_total{container=k4c8s0w4o}"]; g != 0 {
+				t.Errorf("after the old one stopped: exits %v, want 0", g)
+			}
+		})
+	}
+}
+
 // The engine's since and until are both inclusive: each round starts a nanosecond after the end of
 // the one before, so an event exactly on the boundary is in one round only.
 func TestEventsRangesDoNotOverlap(t *testing.T) {

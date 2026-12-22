@@ -747,10 +747,18 @@ func (s *Store) GetDevice(ctx context.Context, id int64) (Device, error) {
 	return d, nil
 }
 
-// SetState marks a device known, ignored, or new again.
-func (s *Store) SetState(ctx context.Context, id int64, state string) error {
+// CheckState refuses a state a device cannot be marked with.
+func CheckState(state string) error {
 	if state != StateNew && state != StateKnown && state != StateIgnored {
 		return &FieldError{Field: "state", Code: "invalid_choice", Params: map[string]any{"field": "state", "allowed": "new, known, ignored"}}
+	}
+	return nil
+}
+
+// SetState marks a device known, ignored, or new again.
+func (s *Store) SetState(ctx context.Context, id int64, state string) error {
+	if err := CheckState(state); err != nil {
+		return err
 	}
 	return s.DB.Write(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE discovery_devices SET state = ?, fresh = 0 WHERE id = ?`, state, id)

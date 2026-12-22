@@ -217,7 +217,9 @@ Epiak.
 - The administrator lowers the raw retention: data already older than the new value is rolled up
   and the raw copy is deleted only after its rollup exists.
 - The configured certificate is invalid, expired or does not match its key: Epiak keeps serving
-  with the last valid one, or refuses to start if there is none, and says why.
+  with the last valid one, and says why. At a start, a stored one that is out of date is served all
+  the same and the log says so, since refusing it would stop all monitoring; the self-signed one is
+  made again. One that cannot be read or does not match its key stops the start, and says why.
 - Two administrators change the same object at the same time: the second change is refused with a
   conflict message, never silently overwriting the first.
 

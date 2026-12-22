@@ -176,8 +176,8 @@ most users never need it.
   migration MUST move the dependency within one read of the cluster.
 - **FR-010**: The Proxmox package MUST cover node state, guest state, storage pool usage and the age
   of each guest's last successful backup, with thresholds for each.
-- **FR-011**: Guests removed from the cluster MUST leave Epiak as removed hosts do; guests added
-  MUST appear with no action.
+- **FR-011**: Guests removed from the cluster MUST leave Epiak as removed hosts do, once three reads
+  in a row lack them; guests added MUST appear with no action.
 
 **Budget**
 

@@ -5,6 +5,7 @@ package discovery
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 	"time"
 )
@@ -21,6 +22,8 @@ const (
 	maxPassiveQueue = 256
 	// ipv6Refresh is how often IPv6 notifications may re-read the neighbor table.
 	ipv6Refresh = time.Minute
+	// watchRetry is the pause before a listener that failed is started again.
+	watchRetry = 5 * time.Minute
 )
 
 type passiveProbe struct {
@@ -54,7 +57,7 @@ func (m *Manager) syncWatcher(ctx context.Context) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	switch {
-	case set.PassiveEnabled && m.stopWatch == nil && !m.watchFailed && ctx.Err() == nil:
+	case set.PassiveEnabled && m.stopWatch == nil && !m.watchFailed && !m.Clock.Now().Before(m.watchRetryAt) && ctx.Err() == nil:
 		watch := m.Watch
 		if watch == nil {
 			watch = WatchNeighbors
@@ -66,7 +69,11 @@ func (m *Manager) syncWatcher(ctx context.Context) {
 			m.mu.Lock()
 			defer m.mu.Unlock()
 			if err != nil && wctx.Err() == nil {
-				m.watchFailed = true // not tried again until the switch is turned off and on
+				if errors.Is(err, ErrPassiveUnsupported) {
+					m.watchFailed = true // it cannot run here: not tried again until the switch is turned off and on
+				} else {
+					m.watchRetryAt = m.Clock.Now().Add(watchRetry)
+				}
 				m.stopWatch = nil
 				m.Log.Warn("discovery: passive discovery stopped", "error", err)
 			}
@@ -112,6 +119,15 @@ func lastAddr(p netip.Prefix) netip.Addr {
 // for a probe. An IPv6 neighbor is attached to the device with the same MAC, if there is one. An
 // IPv4 neighbor in no registered range, or already probed lately, is ignored.
 func (m *Manager) HandleNeighbor(ctx context.Context, nb Neighbor) bool {
+	now := m.Clock.Now()
+	if nb.IP.Is4() { // before any query: the kernel announces a neighbor at every change of its state
+		m.mu.Lock()
+		last, ok := m.lastPassive[nb.IP]
+		m.mu.Unlock()
+		if ok && now.Sub(last) < passiveCooldown {
+			return false
+		}
+	}
 	set, err := m.Store.GetSettings(ctx)
 	if err != nil || !set.PassiveEnabled {
 		return false
@@ -129,7 +145,7 @@ func (m *Manager) HandleNeighbor(ctx context.Context, nb Neighbor) bool {
 	}
 	var owner int64
 	for _, r := range ranges {
-		if p, err := ParseCIDR(r.CIDR); err == nil && inRange(p, nb.IP) {
+		if p, err := ParseCIDR(r.CIDR); err == nil && r.ScanFrom != ScanFromAgent && inRange(p, nb.IP) { // an agent's range is its own
 			owner = r.ID
 			break
 		}
@@ -141,7 +157,6 @@ func (m *Manager) HandleNeighbor(ctx context.Context, nb Neighbor) bool {
 	if err != nil || skip.Contains(nb.IP) {
 		return false // never probed, never recorded (spec 106)
 	}
-	now := m.Clock.Now()
 	// Every address a scan touches makes the kernel announce a neighbor: one a probe saw lately
 	// needs no probe of its own.
 	if m.Store.SeenSince(ctx, nb.IP, now.Add(-passiveCooldown)) {
@@ -159,6 +174,11 @@ func (m *Manager) HandleNeighbor(ctx context.Context, nb Neighbor) bool {
 	for _, q := range m.passive {
 		if q.ip == nb.IP {
 			return false
+		}
+	}
+	for ip, at := range m.lastPassive { // what the cooldown is over with is forgotten
+		if now.Sub(at) >= passiveCooldown {
+			delete(m.lastPassive, ip)
 		}
 	}
 	m.lastPassive[nb.IP] = now

@@ -5,7 +5,6 @@
 // looks like in miniature, how a chart on a board is told from one on offer, and the reorder.
 
 export type Content = "overview" | "charts" | "charts_alerts";
-export const contents: Content[] = ["overview", "charts", "charts_alerts"];
 export const BoardLimit = 24; // the server's limit of charts on one board
 
 export interface BoardRow {

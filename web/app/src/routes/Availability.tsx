@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, get } from "../api/client";
+import { serverNow } from "../api/clock";
 import { Empty } from "../components/Empty";
 import fold from "../components/FoldRun.module.css";
 import { Heartbeat, useHeartbeats } from "../components/Heartbeat";
@@ -132,12 +133,13 @@ export default function Availability() {
     const g = gate.current;
     return () => g.cancel();
   }, []);
-  // Hosts the API said have no host check: not asked again while the page is open.
+  // Hosts the API refused for lacking a host check: not asked again while the page is open, unless
+  // the overview now says they have one.
   const noHostCheck = useRef(new Set<string>());
 
   const run = async () => {
     const job = gate.current.begin();
-    const [from, to] = bounds(range, Date.now(), tz);
+    const [from, to] = bounds(range, serverNow(), tz);
     const list = all.filter((o) => picked.has(o.key));
     if (list.length === 0) {
       setRows(null);
@@ -149,7 +151,7 @@ export default function Availability() {
       const result = await pool(list, 4, async (o): Promise<AvailabilityRow> => {
         const row = { key: o.key, name: o.name, kind: o.kind };
         // The overview already says which hosts have no host check (spec 038): no call to be refused.
-        if (o.has_host_check === false || noHostCheck.current.has(o.key)) return { ...row, noHostCheck: true };
+        if (o.has_host_check === false || (o.has_host_check !== true && noHostCheck.current.has(o.key))) return { ...row, noHostCheck: true };
         const q = new URLSearchParams({ from: from.toISOString(), to: to.toISOString(), include_maintenance: String(withMaintenance) });
         if (o.kind === "host") q.set("host", o.name);
         else q.set("check", o.key.slice("check:".length));
@@ -324,7 +326,15 @@ export default function Availability() {
         <span className={s.hint}>{labels.length > 0 ? t("availability.labels_hint") : keys.length > 0 ? t("availability.labels_none") : ""}</span>
       </div>
 
-      {picked.size === 0 ? (
+      {objects.isPending ? (
+        <p className={s.hint} role="status">
+          {t("common.loading")}
+        </p>
+      ) : objects.isError && !objects.data ? (
+        <p className={s.error} role="alert">
+          {t("common.load_failed")}
+        </p>
+      ) : picked.size === 0 ? (
         <Empty>{t("availability.none_chosen")}</Empty>
       ) : (
         rows &&
@@ -698,7 +708,7 @@ function NotMeasured({ report, from, to }: { report: Report; from: Date; to: Dat
   );
 }
 
-// Strip is the period as a bar with each outage placed on it in red, each a link to its incident.
+// Strip is the period as a bar with each outage placed on it (red only while it is open), each a link to its incident.
 // On Epiak's own host, the times its machine went off are outages too, with no incident to open.
 function Strip({ from, to, incidents, wentOff, lang, tz }: { from: Date; to: Date; incidents: Report["incidents"]; wentOff: Absence[]; lang: string; tz?: string }) {
   const { t } = useTranslation();
@@ -730,6 +740,7 @@ function Strip({ from, to, incidents, wentOff, lang, tz }: { from: Date; to: Dat
             key={i.id}
             to={`/incidents/${i.id}`}
             className={s.outage}
+            data-open={i.resolved_at ? undefined : ""}
             style={{ left: `${((start - a) / span) * 100}%`, width: `${Math.max(0, ((end - start) / span) * 100)}%` }}
             title={what}
             aria-label={what}

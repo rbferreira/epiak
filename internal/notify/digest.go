@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -148,7 +149,28 @@ func (s *Service) digest(ctx context.Context, tx *sql.Tx, ch Resolved) (held, in
 	var open, resolved []digestItem
 	for _, id := range order {
 		it := latest[id]
-		switch it.event {
+		kind := it.event
+		if kind != incident.EventMerged && kind != incident.EventResolved {
+			// The channel may have missed the closing (it was off, or routed elsewhere): the incident's
+			// own state says whether it is still open.
+			var state string
+			var at sql.NullString
+			var merged bool
+			err := tx.QueryRowContext(ctx, `SELECT state, resolved_at, merged_into IS NOT NULL FROM incidents WHERE id = ?`, id).Scan(&state, &at, &merged)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return 0, 0, err
+			}
+			if err == nil && state == "resolved" {
+				if t, perr := db.ParseTime(at.String); perr == nil {
+					it.snap.ResolvedAt = &t
+				}
+				kind = incident.EventMerged
+				if !merged {
+					kind = incident.EventResolved
+				}
+			}
+		}
+		switch kind {
 		case incident.EventMerged: // its target carries the story
 		case incident.EventResolved:
 			resolved = append(resolved, *it)

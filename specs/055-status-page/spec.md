@@ -93,7 +93,9 @@ minute however many people look.
   no cookie, and a panel or user session MUST NOT change what they answer.
 - **FR-008**: The pages and their entries MUST round-trip through the configuration file
   (`status_pages`); the link secret is not in the file: a page created by an import has no link
-  until an administrator presses "New link"; an import that changes a page keeps its link.
+  until an administrator presses "New link"; an import that changes a page keeps its link. A check
+  entry is written `check:<host>/<name>`, since ids differ between installations; a file with a
+  check's id, as older versions wrote it, is still read.
 - **FR-009**: A screen, Settings > Status pages, covers every write; and a public screen at
   `/status/<secret>` and `/status`, readable on a phone, in the design system, in `en` and `pt-BR`.
 

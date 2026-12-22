@@ -17,7 +17,10 @@ func (a *API) registerForecasts() {
 
 // forecasts lists the imminent predictions of spec 056, nearest first. Read-only: a prediction
 // opens and notifies nothing.
-func (a *API) forecasts(w http.ResponseWriter, r *http.Request, _ auth.Principal) error {
+func (a *API) forecasts(w http.ResponseWriter, r *http.Request, p auth.Principal) error {
+	if err := panelShows(p); err != nil {
+		return err
+	}
 	out := []forecast.Forecast{}
 	if a.Forecasts != nil {
 		out = a.Forecasts.List(r.URL.Query().Get("host"))

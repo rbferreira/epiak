@@ -56,7 +56,8 @@ func TestQuietHoursMigrationKeepsDeliveries(t *testing.T) {
 			VALUES (?, ?, 'opened', '{"n":1}', ?, ?, 'n', 'e', 'c', 's')`, ch, inc, state, i)
 	}
 	run(t, conn, `INSERT INTO deliveries (channel_id, event, payload, state, next_at, created_at) VALUES (?, 'x', '{}', 'pending', 'n', 'c')`, ch)
-	if err := applyMigrations(context.Background(), conn, ms, nil); err != nil {
+	// Through 0043 only: a later migration may add an index of its own.
+	if err := applyMigrations(context.Background(), conn, ms[:43], nil); err != nil {
 		t.Fatal(err)
 	}
 

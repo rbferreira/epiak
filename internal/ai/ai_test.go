@@ -290,6 +290,62 @@ func TestRunnerTwoAtATime(t *testing.T) {
 	}
 }
 
+// A call whose caller has gone is not made, and one already on its way is cut short: the answer
+// would be thrown away, and the worker is needed.
+func TestRunnerForgetsAGoneCaller(t *testing.T) {
+	fake := aitest.New()
+	r, _, stop := newRunner(t, fake)
+	defer stop()
+	gone, cancel := context.WithCancel(ctx)
+	waited := make(chan Result, 1)
+	go func() { waited <- r.Do(gone, Call{Feature: DraftRewrite, Trigger: "alex"}) }()
+	for r.Queued() != 1 {
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	<-waited
+	runCtx, stopRun := context.WithCancel(ctx)
+	defer stopRun()
+	go r.Run(runCtx)
+	for r.Queued() != 0 {
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if n := fake.Count(); n != 0 {
+		t.Errorf("%d requests for a caller that had gone", n)
+	}
+}
+
+func TestRunnerCutsShortACallWhoseCallerGoes(t *testing.T) {
+	fake := aitest.New().Hang()
+	r, _, stop := newRunner(t, fake)
+	defer stop()
+	runCtx, stopRun := context.WithCancel(ctx)
+	defer stopRun()
+	go r.Run(runCtx)
+	gone, cancel := context.WithCancel(ctx)
+	go r.Do(gone, Call{Feature: DraftRewrite, Trigger: "alex"})
+	for fake.Count() < 1 {
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		r.mu.Lock()
+		n := r.inFlight
+		r.mu.Unlock()
+		if n == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			fake.Release()
+			t.Fatal("the worker is still held by a call nobody waits for")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	fake.Release()
+}
+
 func TestRunnerQueueFull(t *testing.T) {
 	fake := aitest.New()
 	r, s, stop := newRunner(t, fake)
@@ -339,6 +395,26 @@ func TestRunnerFeatureOffAndFailure(t *testing.T) {
 	u, err := Usage(ctx, s.DB, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
 	if err != nil || u[0].Feature != ProbableCause || u[0].Calls != 1 || u[0].Failed != 1 {
 		t.Errorf("usage: %+v %v", u, err)
+	}
+}
+
+// The cap counts the host investigations, so the usage shows them: the figures add up.
+func TestUsageShowsHostInvestigations(t *testing.T) {
+	r, s, stop := newRunner(t, aitest.New())
+	defer stop()
+	r.write(ctx, Call{Feature: HostInvestigation, Trigger: "alex"}, "fake-1", 100, 20, 0, "done", "")
+	u, err := Usage(ctx, s.DB, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var in int64
+	for _, f := range u {
+		if f.Feature == HostInvestigation {
+			in = f.TokensIn
+		}
+	}
+	if in != 100 {
+		t.Errorf("usage: %+v", u)
 	}
 }
 

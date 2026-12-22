@@ -28,7 +28,7 @@ func main() {}
 func describe() pluginkit.Description {
 	return pluginkit.Description{
 		Name:    "coolify",
-		Version: "0.1.0",
+		Version: "0.1.1",
 		Title:   "Coolify",
 		Settings: []pluginkit.Setting{
 			{Key: "url", Type: pluginkit.TypeURL, Label: "Address of Coolify (https://coolify.example.com or http://192.0.2.10:8000)", Required: true},

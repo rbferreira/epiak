@@ -104,3 +104,14 @@ func TestGetJSONNative(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+// In the module every number arrives as a float64; a plugin's own native test writes an int. Both
+// read the same.
+func TestSettingsReadIntsAndFloatsAlike(t *testing.T) {
+	for _, v := range []any{8080, float64(8080), "8080"} {
+		s := Settings{"port": v}
+		if s.Int("port") != 8080 || s.String("port") != "8080" {
+			t.Errorf("%T: Int %d, String %q", v, s.Int("port"), s.String("port"))
+		}
+	}
+}

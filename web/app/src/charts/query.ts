@@ -3,7 +3,10 @@
 
 // Range queries for charts (research R8): the step follows the chart's width, so five years cost
 // no more points than an hour; the answer says which resolution drew each part (ADR-0003).
-import i18next from "i18next";
+import { get } from "../api/client";
+
+// Where the Prometheus-compatible API starts, beside the Epiak one.
+const PROM = "/prometheus/api/v1";
 
 // "mbit": Mbit/s in whole numbers, the unit in the chart's title, so a speed legend keeps its names
 // and the range beside them fits (#277).
@@ -99,13 +102,8 @@ export async function queryRange(queries: SeriesQuery[], start: number, end: num
         end: String(end),
         step: String(step),
       });
-      const res = await fetch("/prometheus/api/v1/query_range?" + params, {
-        credentials: "same-origin",
-        headers: { Accept: "application/json", "Accept-Language": i18next.language || "en" },
-        signal,
-      });
-      const body = (await res.json()) as PromAnswer;
-      if (!res.ok || body.status !== "success") throw new Error(body.error ?? res.statusText);
+      const body = await get<PromAnswer>("/query_range?" + params, { base: PROM, signal });
+      if (body.status !== "success") throw new Error(body.error);
       return { q, body };
     }),
   );
@@ -131,13 +129,11 @@ export interface InstantSample {
 // queryInstant asks for one value per series, now (ADR-0010). Values that are not numbers are left
 // out.
 export async function queryInstant(expr: string, signal?: AbortSignal): Promise<InstantSample[]> {
-  const res = await fetch("/prometheus/api/v1/query?" + new URLSearchParams({ query: expr }), {
-    credentials: "same-origin",
-    headers: { Accept: "application/json", "Accept-Language": i18next.language || "en" },
-    signal,
-  });
-  const body = (await res.json()) as { status: string; error?: string; data?: { result: { metric: Record<string, string>; value: [number, string] }[] } };
-  if (!res.ok || body.status !== "success") throw new Error(body.error ?? res.statusText);
+  const body = await get<{ status: string; error?: string; data?: { result: { metric: Record<string, string>; value: [number, string] }[] } }>(
+    "/query?" + new URLSearchParams({ query: expr }),
+    { base: PROM, signal },
+  );
+  if (body.status !== "success") throw new Error(body.error);
   const out: InstantSample[] = [];
   for (const r of body.data?.result ?? []) {
     const n = Number(r.value[1]);

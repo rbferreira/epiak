@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -105,5 +106,23 @@ func TestResetTwoFactorSucceedsWithoutTheAuditEntry(t *testing.T) {
 	msg, err := resetTwoFactor(ctx, dir, "admin", clk)
 	if err != nil || !strings.Contains(msg, "two-factor sign-in removed") || !strings.Contains(msg, "audit log entry could not be written") {
 		t.Errorf("reset: %q %v", msg, err)
+	}
+}
+
+// TestMissingKeyBesideADatabase (#670): a database whose key file was left behind is refused with a
+// sentence naming the file, and no new key takes the place where the old one must go back.
+func TestMissingKeyBesideADatabase(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	d, err := db.Open(ctx, filepath.Join(dir, "epiak.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = d.Close()
+	if _, err := resetTwoFactor(ctx, dir, "admin", clock.Real()); err == nil || !strings.Contains(err.Error(), "secret.key is missing") {
+		t.Errorf("reset without the key: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "secret.key")); !os.IsNotExist(err) {
+		t.Errorf("a new key was made: %v", err)
 	}
 }

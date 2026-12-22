@@ -180,6 +180,59 @@ func TestOnDemandPluginMachineIsMuted(t *testing.T) {
 	}
 }
 
+// A read that cannot tell the state of an object (unknown: a device mid-upgrade, a guest read late)
+// does not clear a failure: the report of the last read that could tell stands.
+func TestUnknownPluginObjectKeepsItsFailure(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	database, err := db.Open(ctx, filepath.Join(dir, "epiak.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	sealer, err := secrets.LoadOrCreate(filepath.Join(dir, "secret.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	clk := clock.NewFake(at)
+	inv := inventory.New(database, clk, sealer)
+	if err := database.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO plugins (name, module_version, sha256, describe, created_at, updated_at)
+			VALUES ('unifi', '1', '', '{}', '', '')`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reports := map[string]string{}
+	report := func(key string, failing bool, reason string, _ time.Time) {
+		if failing {
+			reports[key] = reason
+		} else {
+			reports[key] = "ok"
+		}
+	}
+	sync := pluginSync(inv, &pveStopped{}, audit.New(database, clk), report, func() {},
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	snap := &plugin.Snapshot{At: at, Objects: []plugin.Object{{ID: "ap/1", Kind: plugin.KindDevice, Name: "plain", State: plugin.StateDown}}}
+	for _, state := range []string{plugin.StateDown, plugin.StateUnknown} {
+		snap.Objects[0].State = state
+		if _, err := sync(ctx, "unifi", snap); err != nil {
+			t.Fatal(err)
+		}
+		if reports["host:plain"] != "@plugin_object_down" {
+			t.Fatalf("after %s: report %q, want the failure to stand", state, reports["host:plain"])
+		}
+	}
+	snap.Objects[0].State = plugin.StateUp
+	if _, err := sync(ctx, "unifi", snap); err != nil {
+		t.Fatal(err)
+	}
+	if reports["host:plain"] != "ok" {
+		t.Fatalf("up: report %q", reports["host:plain"])
+	}
+}
+
 // #259: a read vouches that a machine runs for a few minutes only; a reader that went silent says
 // nothing, so an on-demand host that stops answering is taken as off.
 func TestReadVouchesForARunningMachineBriefly(t *testing.T) {
@@ -191,5 +244,43 @@ func TestReadVouchesForARunningMachineBriefly(t *testing.T) {
 	}
 	if stopped.Running("host:demand", at.Add(runningFor)) {
 		t.Fatal("an old read vouched for a machine")
+	}
+}
+
+// #364 for plugins: a discovery without a single object, while the inventory still follows some,
+// changes nothing; the hosts the plugin made stay.
+func TestEmptyPluginDiscoveryDeletesNothing(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	database, err := db.Open(ctx, filepath.Join(dir, "epiak.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	sealer, err := secrets.LoadOrCreate(filepath.Join(dir, "secret.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+	clk := clock.NewFake(at)
+	inv := inventory.New(database, clk, sealer)
+	if err := database.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO plugins (name, module_version, sha256, describe, created_at, updated_at)
+			VALUES ('unifi', '1', '', '{}', '', '')`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sync := pluginSync(inv, &pveStopped{}, audit.New(database, clk), func(string, bool, string, time.Time) {}, func() {},
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	snap := &plugin.Snapshot{At: at, Objects: []plugin.Object{{ID: "ap/1", Kind: plugin.KindDevice, Name: "ap1", State: plugin.StateUp}}}
+	if _, err := sync(ctx, "unifi", snap); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sync(ctx, "unifi", &plugin.Snapshot{At: at}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inv.GetHost(ctx, "ap1"); err != nil {
+		t.Fatalf("an empty discovery deleted the host: %v", err)
 	}
 }

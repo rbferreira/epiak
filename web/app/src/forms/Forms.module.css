@@ -3,7 +3,7 @@
 
 /* The pieces every configuration form shares (spec 006): dialogs, the conflict panel, field
    errors, secrets and label rows. Square, tokens only (DESIGN.md §4 Buttons and inputs). */
-.overlay { position: fixed; inset: 0; z-index: 60; background: rgb(0 0 0 / 0.45); }
+.overlay { position: fixed; inset: 0; z-index: 60; background: var(--scrim); }
 .dialog {
   position: fixed;
   z-index: 61;

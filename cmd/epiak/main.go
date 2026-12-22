@@ -213,9 +213,20 @@ var errRestart = errors.New("restart requested")
 
 // run starts every part, serves until ctx is cancelled, and stops in reverse order.
 func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) error {
+	// A stop asked for during the start is taken once the start is done, as an ordered stop: a step
+	// failing on the cancelled context would leave the crash marker (#665).
+	stopAsked := ctx.Done()
+	ctx = context.WithoutCancel(ctx)
 	if err := checkDataDir(cfg.dataDir); err != nil {
 		return err
 	}
+	// The port is taken first: one that is busy ends the start before anything starts, is queued or
+	// marks the run, so a retried start is no "restarted unexpectedly" (#662). Served at the end.
+	ln, err := net.Listen("tcp", cfg.listen)
+	if err != nil {
+		return fmt.Errorf("listen %s: %w", cfg.listen, err)
+	}
+	defer func() { _ = ln.Close() }()
 	previous, err := lifecycle.Start(cfg.dataDir, clk.Now())
 	if err != nil {
 		return err
@@ -232,7 +243,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	} else if restored {
 		log.Info("started from a restored backup")
 	}
-	sealer, err := secrets.LoadOrCreate(filepath.Join(cfg.dataDir, "secret.key"))
+	sealer, err := loadSealer(cfg.dataDir)
 	if err != nil {
 		return err
 	}
@@ -291,6 +302,9 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	if err != nil {
 		return err
 	}
+	if err := certs.Valid(clk.Now()); err != nil { // served all the same: monitoring goes on (#645)
+		log.Warn("the TLS certificate is out of date; install a new one", "err", err)
+	}
 	auditLog := audit.New(database, clk)
 	goBackground(func(ctx context.Context) {
 		auditLog.RunPruner(ctx, historyRetention(store), func(err error) { log.Error("audit pruning failed", "err", err) })
@@ -344,9 +358,6 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	collector.AddBuiltin(metrics.Registry, time.Minute)
 	collectCtx, stopCollect := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopCollect()
-	if err := collector.Start(collectCtx); err != nil {
-		return err
-	}
 	rollupsDone := make(chan struct{})
 	go func() { series.RunRollups(collectCtx, 10*time.Minute); close(rollupsDone) }()
 	offsiteStore := &offsite.Store{DB: database, Clock: clk, Sealer: sealer}
@@ -418,7 +429,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		stopped.knownSince = clk.Now()
 	}
 	// #471: the machine restarted between the two runs when its kernel's boot id changed.
-	rebooted := machineRestarted(cfg.dataDir)
+	rebooted := machineRestarted(cfg.dataDir, log)
 	if incident.Settles(previous.Clean, away, rebooted) {
 		log.Info("settling", "previous_stop_clean", previous.Clean, "away", away.Round(time.Second).String(), "machine_restarted", rebooted)
 		incidents.Settle(stopped.knownSince, !previous.Clean) // when the stop is not known, now: the messages name a time
@@ -465,13 +476,17 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	}
 	dist := agentdist.New(agentsDir, log)
 	if cfg.demo == nil { // a demo makes no network calls
-		go func() { _ = dist.Fetch(ctx, version.Version) }() // release builds: the agents of this version
+		go func() { _ = dist.Fetch(bgCtx, version.Version) }() // release builds: the agents of this version
 	}
 	pkgs, err := packages.Load(query.Parse)
 	if err != nil {
 		return err
 	}
 	collector.SetKeepFor(keepFor(pkgs, inv))
+	// Started once its package filter and OnResult are set: its first Reload applies both (#664, #667).
+	if err := collector.Start(collectCtx); err != nil {
+		return err
+	}
 	// Spec 010: an incident's probable cause, found by rules when it opens; messages wait for it.
 	causeStore := &cause.Store{DB: database, Clock: clk}
 	causeFinder := &cause.Finder{DB: database, Graph: incidents.Graph, Query: engine, Log: log,
@@ -573,6 +588,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 
 	ports.Events = agents
 	portWatcher := portwatch.NewWatcher(ports, series, clk, log, func(context.Context) bool { return current().PortsProbe })
+	portWatcher.HostDown = func(host string) bool { return incidents.State("host:"+host, clk.Now()) == "down" }
 	if cfg.demo != nil {
 		portWatcher.Dial = cfg.demo.Dial // a demo connects to nothing
 	}
@@ -682,12 +698,12 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		},
 		// Spec 099: a series missing because its host stopped answering, or its agent sending, is
 		// not a recovery; its incident stays open.
+		// A host restarting or in maintenance that does not answer is down for this too (#644).
 		SourceQuiet: func(host string) string {
-			now := clk.Now()
 			switch {
-			case incidents.State("host:"+host, now) == "down":
+			case incidents.Failing("host:" + host):
 				return "host_down"
-			case incidents.State("agent:"+host, now) == "down":
+			case incidents.Failing("agent:" + host):
 				return "agent_silent"
 			}
 			return ""
@@ -788,7 +804,9 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	// Spec 066: vendor registry, rules and what they need to make hosts. Wired here, before the
 	// loops start: the manager's loop reads these from its first pass. The API does not exist yet,
 	// so the hosts a rule makes reach it through a pointer set once it does.
-	discoveries.OUI = &discovery.OUIUpdater{Store: discoveryStore, Dir: cfg.dataDir, Clock: clk, Log: log, Client: &http.Client{Timeout: 3 * time.Minute}}
+	if cfg.demo == nil { // a demo makes no network calls: no registry to download
+		discoveries.OUI = &discovery.OUIUpdater{Store: discoveryStore, Dir: cfg.dataDir, Clock: clk, Log: log, Client: &http.Client{Timeout: 3 * time.Minute}}
+	}
 	discoveries.Inventory = inv
 	discoveries.Agents = agents // spec 070: ranges an agent scans
 	discoveries.PackageOK = func(id string) bool { p := pkgs.Get(id); return p != nil && p.Source == packages.SourceHost }
@@ -801,7 +819,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 			}
 		}
 	}
-	for _, run := range []func(context.Context){incidents.Run, heartbeats.Run, notifier.Run, evaluator.Run, portWatcher.Run, forecaster.Run, agents.Run, mon.runApplies, discoveries.Run,
+	for _, run := range []func(context.Context){heartbeats.Run, evaluator.Run, portWatcher.Run, forecaster.Run, agents.Run, mon.runApplies, discoveries.Run,
 		containerMonitor.Run,
 		func(ctx context.Context) { watch(ctx, clk, incidents, backups, offsiteStore, series) },
 		func(ctx context.Context) { // an exporter's series show only after its first collection
@@ -840,7 +858,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	if err := notifier.EnqueueStart(ctx, lifecycleEvent, away, settleUntil); err != nil {
 		log.Error("queueing the start message failed", "err", err)
 	}
-	go func() { // after a crash, the next start knows how long Epiak was away, to the half minute
+	goBackground(func(ctx context.Context) { // after a crash, the next start knows how long Epiak was away, to the half minute
 		t := clk.NewTicker(30 * time.Second)
 		defer t.Stop()
 		for {
@@ -853,7 +871,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 				}
 			}
 		}
-	}()
+	})
 	if cfg.demo == nil { // spec 111: once, the absences of before this version, from the check series
 		started := clk.Now()
 		goBackground(func(ctx context.Context) {
@@ -1032,8 +1050,9 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	healthStore := &healthreport.Store{DB: database, Clock: clk}
 	healthReports := &healthreport.Service{Store: healthStore, Clock: clk, Log: log, AI: aiStore, Runner: aiRunner, Notify: notifier,
 		Builder: &healthreport.Builder{DB: database, Query: engine, Log: log,
-			Name:   func(name string) string { return renderer.Name(knowledge.InstallationLanguage(ctx, database), name) },
-			Agents: agentsBehind(agents)},
+			OwnHost: func(ctx context.Context) (string, error) { return inv.OwnHost(ctx, agentproto.MachineID()) },
+			Name:    func(name string) string { return renderer.Name(knowledge.InstallationLanguage(ctx, database), name) },
+			Agents:  agentsBehind(agents)},
 		Writer: &healthreport.Writer{Catalog: catalog, BaseURL: func() string { return current().PublicURL }},
 		Retention: func(ctx context.Context) time.Duration {
 			keep, _ := historyRetention(store)(ctx)
@@ -1046,7 +1065,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		defer t.Stop()
 		for {
 			if keep, err := historyRetention(store)(ctx); err == nil {
-				if err := ai.Prune(ctx, database, clk.Now().Add(-keep)); err != nil && ctx.Err() == nil {
+				if err := aiStore.Prune(ctx, clk.Now().Add(-keep)); err != nil && ctx.Err() == nil {
 					log.Error("pruning AI call records failed", "err", err)
 				}
 				if _, err := incident.Prune(ctx, database, clk.Now().Add(-keep)); err != nil && ctx.Err() == nil {
@@ -1146,6 +1165,12 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	if err := planService.Recover(ctx); err != nil {
 		log.Error("closing the plans a restart left running failed", "err", err)
 	}
+	// The engine and the notifier start once what they call is set: an incident of the first moments
+	// reaches the probable cause and the watches, a Telegram press held over a restart its plan (#667).
+	for _, run := range []func(context.Context){incidents.Run, notifier.Run} {
+		monitors.Add(1)
+		go func() { defer monitors.Done(); run(monCtx) }()
+	}
 	// Spec 115: after a general study, what Epiak proposes for the team's knowledge and, once a week,
 	// a message about it. The nights start here, once there is where to put what they propose.
 	agentName := func(ctx context.Context) string {
@@ -1216,10 +1241,8 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	srv.Wrap(metrics.Instrument)
 	srv.Wrap(server.HSTS(func() bool { return !certs.Info().SelfSigned })) // spec 082: only on TLS
 
-	ln, err := listen(cfg, certs, agents, log)
-	if err != nil {
-		return err
-	}
+	ln = secured(ln, cfg, certs, agents, log)
+	agents.Listening(clk.Now()) // agents are answered from here
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(ln) }()
 
@@ -1227,12 +1250,14 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	select {
 	case err := <-serveErr:
 		return err
-	case <-ctx.Done():
+	case <-stopAsked:
 	case <-restart:
 		result = errRestart
 	}
 	log.Info("stopping")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// The HTTP server and the stop message have a deadline each, both within a container's 30-second
+	// grace: a long request that uses up the server's cannot take the message's (#669).
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	// A failed HTTP shutdown does not skip the ordered stop below; the error is returned at the end.
 	var shutdownErr error
@@ -1241,10 +1266,12 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		shutdownErr = err
 	}
 	// An intentional stop is announced, and the shutdown waits a little for it (FR-029).
-	if err := notifier.EnqueueLifecycle(shutdownCtx, "stopping", 0); err != nil {
+	stopCtx, cancelStop := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelStop()
+	if err := notifier.EnqueueLifecycle(stopCtx, "stopping", 0); err != nil {
 		log.Error("queueing the stop message failed", "err", err)
 	}
-	notifier.Flush(shutdownCtx, 10*time.Second)
+	notifier.Flush(stopCtx, 10*time.Second)
 	scheduler.Stop()
 	stopMonitoring()
 	monitors.Wait()
@@ -1332,22 +1359,18 @@ func queryLimits(store *settings.Store, cached *atomic.Pointer[settings.Settings
 	}
 }
 
-// listen opens the HTTPS listener, or plain HTTP when explicitly asked (FR-001a, FR-001b).
-func listen(cfg config, certs *tlscert.Store, agents *agentsrv.Service, log *slog.Logger) (net.Listener, error) {
-	ln, err := net.Listen("tcp", cfg.listen)
-	if err != nil {
-		return nil, fmt.Errorf("listen %s: %w", cfg.listen, err)
-	}
+// secured makes the open listener serve HTTPS, or plain HTTP when explicitly asked (FR-001a, FR-001b).
+func secured(ln net.Listener, cfg config, certs *tlscert.Store, agents *agentsrv.Service, log *slog.Logger) net.Listener {
 	if cfg.insecureHTTP {
 		log.Warn("serving plain HTTP without TLS; use this only behind a reverse proxy that terminates TLS",
 			"listen", cfg.listen)
 		log.Warn("agents connect with mutual TLS and cannot pass a proxy that terminates TLS; they need Epiak's own TLS port")
-		return ln, nil
+		return ln
 	}
 	info := certs.Info()
 	log.Info("serving HTTPS", "listen", cfg.listen, "self_signed", info.SelfSigned,
 		"fingerprint_sha256", info.Fingerprint, "public_key_pin", info.PublicKeyPin, "not_after", info.NotAfter)
-	return tls.NewListener(ln, agents.TLSConfig(&tls.Config{MinVersion: tls.VersionTLS12}, certs.GetCertificate)), nil
+	return tls.NewListener(ln, agents.TLSConfig(&tls.Config{MinVersion: tls.VersionTLS12}, certs.GetCertificate))
 }
 
 // checkDataDir creates the data directory and refuses to start when it is not writable, instead
@@ -1366,6 +1389,20 @@ func checkDataDir(dir string) error {
 		return fmt.Errorf("data directory %s: %w", dir, err)
 	}
 	return nil
+}
+
+// loadSealer opens the key that seals the database's secrets, and makes one only beside no database:
+// a database opens its secrets with its own key alone, and a new key would take the place where
+// that one must go back (#670).
+func loadSealer(dataDir string) (*secrets.Sealer, error) {
+	key, database := filepath.Join(dataDir, "secret.key"), filepath.Join(dataDir, "epiak.db")
+	if _, err := os.Stat(database); err == nil {
+		if _, err := os.Stat(key); errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("%s is missing beside the database %s: the database's secrets open only with the key made with it; "+
+				"copy that file back from where the database came from, or restore a backup", key, database)
+		}
+	}
+	return secrets.LoadOrCreate(key)
 }
 
 // incidentHost is the host an incident is about, by its root (spec 104).

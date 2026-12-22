@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { get } from "../api/client";
+import { serverNow } from "../api/clock";
 import { refetchEvery, useLive } from "../api/live";
 import { can, useMe } from "../api/session";
 import { rememberList } from "../components/BackLink";
@@ -27,7 +28,7 @@ import { BulkBar } from "../forms/BulkBar";
 import { Select, TextField } from "../forms/fields";
 import f from "./Form.module.css";
 import c from "./Hosts.module.css";
-import { fetchHostMetrics, fetchHostSeen, level, limits, shownState, watchedBy, worst, type HostMetrics, type HostSeen, type Metric } from "./host-metrics";
+import { fetchHostMetrics, fetchHostSeen, shownState, watchedBy, type HostMetrics, type HostSeen, type Metric } from "./host-metrics";
 import {
   barWidth,
   grouped,
@@ -133,7 +134,8 @@ export default function Hosts() {
   const inContainers = params.get("view") === "containers";
   const data = q.data;
   if (q.isPending) return <p role="status" data-motion="wait">{t("common.loading")}</p>;
-  if (q.isError || !data) {
+  // A failed refresh keeps the list on hand: the line is for when there is nothing to show.
+  if (!data) {
     return (
       <p className={s.error} role="alert">
         {t("overview.load_failed")}
@@ -183,7 +185,6 @@ export default function Hosts() {
           <Objects
             data={data}
             metrics={metrics.data}
-            metricsSettled={!metrics.isPending}
             metricsFailed={metrics.isError}
             seen={seen.data}
             hosts={list.data}
@@ -207,14 +208,12 @@ type Row = OverviewRow & { info?: HostInfo; m?: HostMetrics; hs?: HostSeen };
 function Objects({
   data,
   metrics,
-  metricsSettled,
   metricsFailed,
   seen,
   hosts,
 }: {
   data: Data;
   metrics?: Map<string, HostMetrics>;
-  metricsSettled: boolean;
   metricsFailed: boolean;
   seen?: Map<string, HostSeen>;
   hosts?: HostInfo[];
@@ -254,10 +253,11 @@ function Objects({
       ),
     [data, info, metrics, seen],
   );
-  const counts = useMemo(() => hostViewCounts(rows, metrics), [rows, metrics]);
+  const counts = useMemo(() => hostViewCounts(rows), [rows]);
   // Without a view in the address the screen opens on what needs attention, or on everything when
-  // nothing does; it waits for the numbers, which can put a host in attention.
-  const view: HostView | null = state.view ?? (metricsSettled ? (counts.attention > 0 ? "attention" : "all") : null);
+  // nothing does, and stays there: a host that recovers must not move the list under the person's eyes.
+  const [opened] = useState<HostView>(() => (counts.attention > 0 ? "attention" : "all"));
+  const view: HostView = state.view ?? opened;
   const choose = (v: HostView) => {
     setPicked(new Set());
     set({ view: v });
@@ -265,9 +265,8 @@ function Objects({
 
   const labels = useMemo(() => labelChoices(data.objects), [data]);
   const visible = useMemo(() => {
-    if (!view) return [];
     const keep = new Set(filtered(rows, search, label).map((r) => r.key));
-    const base = rows.filter((r) => keep.has(r.key) && inHostView(r, r.m, view));
+    const base = rows.filter((r) => keep.has(r.key) && inHostView(r, view));
     if (sort) {
       const value = (r: Row, k: SortKey): number | string | undefined => {
         switch (k) {
@@ -289,13 +288,12 @@ function Objects({
       };
       return sortRows(base, sort, value);
     }
-    // Problems first, maintenance after what is up (rank); then an open alert, the busiest numbers. Grouped, a
+    // Problems first, maintenance after what is up (rank); then an open alert. Grouped, a
     // group's servers lead and the rest follow the server they run on.
     return [...base].sort(
       (a, b) =>
         rank(a) - rank(b) ||
         Number((b.alerts?.length ?? 0) > 0) - Number((a.alerts?.length ?? 0) > 0) ||
-        worst(b.m) - worst(a.m) ||
         (groupOn ? Number(isServer(b.info)) - Number(isServer(a.info)) || (a.info?.runs_on ?? "").localeCompare(b.info?.runs_on ?? "") : 0) ||
         a.name.localeCompare(b.name, undefined, { numeric: true }),
     );
@@ -308,7 +306,7 @@ function Objects({
   );
   const sparks = useQuery({
     queryKey: ["host-sparks", sparkNames],
-    queryFn: ({ signal }) => fetchSparks(sparkNames, Date.now(), signal),
+    queryFn: ({ signal }) => fetchSparks(sparkNames, serverNow(), signal),
     enabled: sparkNames.length > 0,
     refetchInterval: 120_000,
     staleTime: 60_000,
@@ -316,6 +314,8 @@ function Objects({
     placeholderData: keepPreviousData,
   });
   const groups = groupOn ? grouped(page, (r) => originOf(r, r.info)) : [{ key: "all", origin: null, rows: page }];
+  // A heading counts its whole group, not only the rows of the pages shown so far.
+  const groupTotal = new Map((groupOn ? grouped(visible, (r) => originOf(r, r.info)) : []).map((g) => [g.key, g.rows.length]));
   const allPicked = page.length > 0 && page.every((r) => picked.has(r.key));
   const toggle = (key: string) =>
     setPicked((p) => {
@@ -328,14 +328,13 @@ function Objects({
 
   // The line under each counter: what is in the view, in a few words.
   const context = (v: HostView): string => {
-    const inView = rows.filter((r) => inHostView(r, r.m, v));
+    const inView = rows.filter((r) => inHostView(r, v));
     const agents = (rs: Row[]) => rs.filter((r) => r.kind === "host" && watchedBy(r.m, r.hs) === "agent").length;
     switch (v) {
       case "attention": {
         const parts = [
           [inView.filter((r) => r.state === "down" || r.state === "impacted").length, "hosts.ctx_down"],
           [inView.filter((r) => (r.alerts?.length ?? 0) > 0).length, "hosts.ctx_alerts"],
-          [inView.filter((r) => worst(r.m) > 0).length, "hosts.ctx_limits"],
           [inView.filter((r) => r.state === "up" && r.problems > 0).length, "hosts.ctx_parts"],
           [inView.filter((r) => r.state === "unknown").length, "hosts.ctx_unknown"],
         ] as const;
@@ -429,9 +428,9 @@ function Objects({
       </div>
 
       {metricsFailed && <p className={c.notice}>{t("table.no_metrics")}</p>}
-      {picking && picked.size > 0 && (
+      {picking && visible.some((o) => picked.has(o.key)) && (
         <BulkBar
-          selected={data.objects.filter((o) => picked.has(o.key)).map((o) => ({ key: o.key, name: o.name }))}
+          selected={visible.filter((o) => picked.has(o.key)).map((o) => ({ key: o.key, name: o.name }))}
           onDone={() => setPicked(new Set())}
         />
       )}
@@ -442,15 +441,10 @@ function Objects({
           on={new Map((hosts ?? []).map((h) => [h.name, h.depends_on]))}
           runsOn={new Map((hosts ?? []).filter((h) => h.runs_on).map((h) => [h.name, h.runs_on as string]))}
           hostCheck={new Map((hosts ?? []).filter((h) => h.host_check).map((h) => [h.name, h.host_check as string]))}
-          metrics={metrics}
           search={search}
           label={label}
           problems={view === "attention"}
         />
-      ) : !view ? (
-        <p role="status" className={c.empty} data-motion="wait">
-          {t("common.loading")}
-        </p>
       ) : visible.length === 0 ? (
         <p className={c.empty}>{search || label ? t("overview.no_match") : t("hosts.empty_" + view)}</p>
       ) : (
@@ -492,7 +486,7 @@ function Objects({
                 {g.origin && (
                   <tr className={c.group}>
                     <th colSpan={picking ? 6 : 5} scope="rowgroup">
-                      {groupTitle(g.origin)} <span className={c.count}>{g.rows.length}</span>
+                      {groupTitle(g.origin)} <span className={c.count}>{groupTotal.get(g.key) ?? g.rows.length}</span>
                     </th>
                   </tr>
                 )}
@@ -565,8 +559,8 @@ function HostRow({
   const host = r.kind === "host";
   const how = host ? watchedBy(r.m, r.hs) : undefined;
   const types = [...(r.hs?.types ?? [])].filter((x) => x !== "local").sort();
-  const attention = needsAttention(r, r.m);
-  const rule = hostRule(r, r.m, data.incidents);
+  const attention = needsAttention(r);
+  const rule = hostRule(r, data.incidents);
   const silent = silenced(r.state);
   const hasNumbers = host && metricsOrder.some((k) => r.m?.[k] !== undefined);
   const coolify = !!r.info?.coolify;
@@ -616,24 +610,6 @@ function HostRow({
         ),
       });
     }
-    for (const k of metricsOrder) {
-      const v = r.m?.[k];
-      const lv = v === undefined ? "ok" : level(k, v);
-      if (v !== undefined && lv !== "ok") {
-        const markLevel = lv === "crit" ? "critical" : "medium";
-        const text = `${names[k]} ${Math.round(v)}%`;
-        const tip = k === "disk" && r.m?.diskMount ? `${text} (${r.m.diskMount})` : text;
-        badgeItems.push({
-          key: k,
-          summary: tip,
-          node: (
-            <Mark key={k} tone={markLevel} title={k === "disk" && r.m?.diskMount ? r.m.diskMount : undefined}>
-              {text}
-            </Mark>
-          ),
-        });
-      }
-    }
   }
   const visibleBadges = badgeItems.slice(0, 2);
   const extraBadges = badgeItems.slice(2);
@@ -658,7 +634,7 @@ function HostRow({
     ) : r.state === "disabled" ? (
       t("hosts.not_collected")
     ) : last !== undefined ? (
-      <Since iso={new Date(last).toISOString()} now={Math.max(now, Date.now())} />
+      <Since iso={new Date(last).toISOString()} now={Math.max(now, serverNow())} />
     ) : coolify ? (
       t("hosts.by_coolify")
     ) : (
@@ -708,7 +684,7 @@ function HostRow({
       </td>
       <td className={c.cellState}>
         <span className={c.line1}>
-          <StateBadge state={host ? shownState(r.state, hasNumbers) : r.state} belowPlan={r.below_plan} host={host ? r.name : undefined} />
+          <StateBadge state={host ? shownState(r.state, hasNumbers) : r.state} belowPlan={r.below_plan} host={host ? r.name : undefined} kind={r.restart_kind} />
         </span>
         <span className={c.sub}>{stateSub}</span>
       </td>
@@ -721,18 +697,14 @@ function HostRow({
           <span className={c.numbers}>
             {metricsOrder.map((k) => {
               const v = r.m?.[k];
-              const lv = v === undefined ? "ok" : level(k, v);
               return (
-                <span key={k} className={c.number} data-level={lv}>
+                <span key={k} className={c.number}>
                   <span className={c.numberHead}>
                     <span className={c.numberName}>{names[k]}</span>
                     <span className={c.numberValue}>{v === undefined ? "—" : `${Math.round(v)}%`}</span>
                   </span>
                   <Meter
                     fill={barWidth(v ?? 0)}
-                    tick={limits[k].warn}
-                    over={lv !== "ok"}
-                    markTitle={t("hosts.meter_mark", { limit: limits[k].warn })}
                     label={names[k]}
                     valueText={v === undefined ? t("table.no_data") : `${Math.round(v)}%${k === "disk" && r.m?.diskMount ? " " + r.m.diskMount : ""}`}
                   />

@@ -105,6 +105,8 @@ paths:
       responses:
         "400": { description: "confirm_required, backup_wrong_password, backup_damaged (also a scrypt work factor above 18), backup_newer" }
         "403": { description: "password_change_required, session_required" }
+        "409": { description: "restore_running: another restore is under way" }
+        "500": { description: "backup_pre_restore_failed: the pre-restore backup did not finish, so nothing was staged" }
   /settings:
     get:
       summary: Server settings

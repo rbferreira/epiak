@@ -163,7 +163,7 @@ func (w *rollupWriter) series(base labels.Labels, samples []Sample, buckets []Bu
 		}
 		return nil
 	}
-	out := FromSamples(kind, inside, w.res, prev)
+	out := fromSamplesAmong(kind, inside, buckets, w.res, prev)
 	if len(buckets) > 0 {
 		in := append(Merge(kind, buckets, w.res), out...)
 		sortBuckets(in)
@@ -183,6 +183,33 @@ func (w *rollupWriter) series(base labels.Labels, samples []Sample, buckets []Bu
 		}
 	}
 	return nil
+}
+
+// fromSamplesAmong rolls raw samples that come with buckets of a finer level: a counter kept raw in
+// some finer blocks and bucketed in others (its interval changed). Each run of raw samples has its
+// increase measured from the last bucket before it, so the buckets' growth is not counted twice (#680).
+func fromSamplesAmong(kind Kind, samples []Sample, buckets []Bucket, res int64, prev *float64) []Bucket {
+	if kind != Counter || len(buckets) == 0 {
+		return FromSamples(kind, samples, res, prev)
+	}
+	var out []Bucket
+	from, bi := 0, 0
+	for i := 0; i <= len(samples); i++ {
+		next := bi
+		for i < len(samples) && next < len(buckets) && buckets[next].T < samples[i].T {
+			next++
+		}
+		if i < len(samples) && next == bi {
+			continue
+		}
+		out = append(out, FromSamples(kind, samples[from:i], res, prev)...)
+		if next > bi {
+			v := buckets[next-1].Last
+			prev = &v
+		}
+		from, bi = i, next
+	}
+	return out
 }
 
 func sortBuckets(b []Bucket) {

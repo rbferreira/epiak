@@ -310,6 +310,12 @@ func TestDiscoveryIdentificationAndRules(t *testing.T) {
 	e.expect(a.do("PATCH", "/discovery/devices/"+did, map[string]any{}), 400, "invalid_input")
 	e.expect(a.do("PATCH", "/discovery/devices/"+did, map[string]any{"type": "toaster"}), 400, "invalid_choice")
 	e.expect(a.do("PATCH", "/discovery/devices/"+did, map[string]any{"name": strings.Repeat("x", 300)}), 400, "discovery_invalid_text")
+	// A state that is refused refuses the whole request: the name written with it is not stored.
+	e.expect(a.do("PATCH", "/discovery/devices/"+did, map[string]any{"name": "NAS", "state": "known "}), 400, "invalid_choice")
+	var stored string
+	if err := e.api.DB.Read().QueryRow(`SELECT name_edit FROM discovery_devices WHERE id = ?`, did).Scan(&stored); err != nil || stored != "" {
+		t.Errorf("the name of a refused request was stored: %q, %v", stored, err)
+	}
 	e.expect(a.do("PATCH", "/discovery/devices/9999", map[string]any{"type": "nas"}), 404, "not_found")
 	r = a.do("PATCH", "/discovery/devices/"+did, map[string]any{"vendor": "Acme Networks", "type": "nas", "seen": true})
 	e.expect(r, 200, "")

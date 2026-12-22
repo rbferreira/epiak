@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -772,5 +773,126 @@ func TestAStaleReportIsNotSentAtStart(t *testing.T) {
 				t.Errorf("a stale page was sent: %+v", got)
 			}
 		})
+	}
+}
+
+// An excluded host leaves out what belongs to it without being it: its containers, and its limits
+// on a series that is gone (their coded name carries the host).
+func TestExcludedHostAlsoLeavesOutItsContainersAndLimits(t *testing.T) {
+	e := newEnv(t)
+	e.incident(t, "host:web", "web", "high", "2026-11-17 10:00", "", "2026-11-17 11:00")
+	e.incident(t, "container:lab/db", "lab/db", "high", "2026-11-17 12:00", "", "2026-11-17 13:00")
+	e.incident(t, "threshold:9", "@linux_port_exposed|lab|tcp|22", "high", "2026-11-17 14:00", "", "2026-11-17 15:00")
+	e.incident(t, "container:lab/api", "lab/api", "high", "2026-11-17 16:00", "", "") // open
+	svc, _ := newService(t, e, availability)
+	s := Default()
+	s.Report.ExcludeHosts = []string{"lab"}
+	b, _, err := svc.Builder.Report(ctx, s.Report, utc("2026-11-16 08:00"), utc("2026-11-23 08:00"), utc("2026-11-23 08:00"), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Opened != 1 || len(b.Objects) != 1 || len(b.Open) != 0 || len(b.BySeverity) != 1 || b.BySeverity[0].Count != 1 {
+		t.Errorf("lab is still there: opened %d, objects %+v, open %+v, severity %+v", b.Opened, b.Objects, b.Open, b.BySeverity)
+	}
+}
+
+// An incident that opened under planned maintenance is not one of the incidents or the time down
+// the report counts; the availability leaves it out as well.
+func TestReportLeavesMaintenanceOutOfOpenedAndDown(t *testing.T) {
+	e := newEnv(t)
+	e.incident(t, "host:web", "web", "high", "2026-11-17 10:00", "", "2026-11-17 11:00")
+	e.incident(t, "host:db", "db", "high", "2026-11-17 12:00", "", "2026-11-17 14:00")
+	e.exec(t, `UPDATE incidents SET maintenance = 1 WHERE root = 'host:db'`)
+	svc, _ := newService(t, e, availability)
+	b, _, err := svc.Builder.Report(ctx, Default().Report, utc("2026-11-16 08:00"), utc("2026-11-23 08:00"), utc("2026-11-23 08:00"), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Opened != 1 || b.DownS != 3600 || len(b.Objects) != 1 {
+		t.Errorf("opened %d, down %v, objects %+v", b.Opened, b.DownS, b.Objects)
+	}
+}
+
+// A scheduled report whose figures cannot be gathered leaves a page that says so, and the channel
+// is told in one line: the slot is marked already, so it is never built again.
+func TestAReportThatCannotBeBuiltLeavesAPageAndOneLine(t *testing.T) {
+	e := newEnv(t)
+	svc, rec := newService(t, e, availability)
+	s, _ := e.store.Get(ctx)
+	s.Report.Enabled, s.Report.Channel = true, "ops"
+	if _, err := e.store.Put(ctx, s, s.Version); err != nil {
+		t.Fatal(err)
+	}
+	e.exec(t, `DROP TABLE incident_impacts`) // what the build reads is gone
+	e.clk.Advance(4*24*time.Hour + 20*time.Hour + 20*time.Minute)
+	if err := svc.Step(ctx); err != nil {
+		t.Fatalf("the schedule: %v", err)
+	}
+	items, err := e.store.List(ctx, "", 10)
+	if err != nil || len(items) != 1 || !items[0].Failed {
+		t.Fatalf("pages: %+v %v", items, err)
+	}
+	got := rec.all()
+	if len(got) != 1 || !strings.Contains(got[0].texts["en"], "could not make this page") || !strings.Contains(got[0].texts["pt-BR"], "não conseguiu fazer esta página") {
+		t.Errorf("message: %+v", got)
+	}
+	if strings.Contains(got[0].texts["en"], "Incidents opened") {
+		t.Errorf("the message has figures:\n%s", got[0].texts["en"])
+	}
+}
+
+// The report lists the 50 most serious open incidents and says how many are open in all.
+func TestReportSaysHowManyAreOpenWhenItListsFewer(t *testing.T) {
+	e := newEnv(t)
+	for i := range 60 {
+		e.incident(t, "check:"+strconv.Itoa(i+10), "web/check"+strconv.Itoa(i), "high", "2026-11-17 10:00", "", "")
+	}
+	svc, _ := newService(t, e, availability)
+	c, err := svc.Builder.Build(ctx, KindReport, Default(), utc("2026-11-16 08:00"), utc("2026-11-23 08:00"), utc("2026-11-23 08:00"), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Report.Open) != maxOpen || c.Report.OpenTotal != 60 {
+		t.Fatalf("open %d of %d", len(c.Report.Open), c.Report.OpenTotal)
+	}
+	if en := svc.Writer.Text(c, "en", 0, "", time.UTC); !strings.Contains(en, "Still open (60; the 50 most serious are listed)") {
+		t.Errorf("en:\n%s", en)
+	}
+	if md := Markdown(c, time.UTC); !strings.Contains(md, "still open now: 60") {
+		t.Errorf("markdown:\n%s", md)
+	}
+}
+
+// An incident opened after the end of a past period is as old as the page, not "open for 0 s".
+func TestOpenAgeCountsToWhenThePageWasBuilt(t *testing.T) {
+	e := newEnv(t)
+	e.incident(t, "host:web", "web", "high", "2026-11-20 08:00", "", "") // after the period, still open
+	svc, _ := newService(t, e, availability)
+	c, err := svc.Builder.Build(ctx, KindReport, Default(), utc("2026-11-09 08:00"), utc("2026-11-16 08:00"), utc("2026-11-23 08:00"), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if en := svc.Writer.Text(c, "en", 0, "", time.UTC); !strings.Contains(en, "open for 3 d") {
+		t.Errorf("en:\n%s", en)
+	}
+	if md := Markdown(c, time.UTC); !strings.Contains(md, "for 3 d") {
+		t.Errorf("markdown:\n%s", md)
+	}
+}
+
+// A host at 99.996% prints as 100.00%: it is not listed as "lowest availability" beside the others.
+func TestAvailabilityThatPrintsAs100IsNotListedBelow(t *testing.T) {
+	e := newEnv(t)
+	almost := fakeQuery{answers: map[string][]query.Sample{
+		"sum_over_time": {sample(99996, "state", "up", "maintenance", "false"), sample(4, "state", "down", "maintenance", "false")},
+	}}
+	svc, _ := newService(t, e, almost)
+	c, err := svc.Builder.Build(ctx, KindReport, Default(), utc("2026-11-16 08:00"), utc("2026-11-23 08:00"), utc("2026-11-23 08:00"), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	en := svc.Writer.Text(c, "en", 0, "", time.UTC)
+	if len(c.Report.Availability) != 0 || strings.Contains(en, "100.00%") || !strings.Contains(en, "all 1 hosts were at 100%") {
+		t.Errorf("%+v\n%s", c.Report.Availability, en)
 	}
 }

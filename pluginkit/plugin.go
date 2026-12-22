@@ -106,6 +106,8 @@ func (s Settings) String(key string) string {
 		return v
 	case float64:
 		return strconv.FormatFloat(v, 'f', -1, 64)
+	case int: // in the module every number is a float64; a native test writes an int
+		return strconv.Itoa(v)
 	case bool:
 		return strconv.FormatBool(v)
 	}
@@ -117,6 +119,8 @@ func (s Settings) Int(key string) int {
 	switch v := s[key].(type) {
 	case float64:
 		return int(v)
+	case int:
+		return v
 	case string:
 		n, _ := strconv.Atoi(v)
 		return n
@@ -255,7 +259,8 @@ func DiscoverJSON(in []byte) (out []byte) {
 func mustJSON(v any) []byte {
 	b, err := json.Marshal(v)
 	if err != nil {
-		return []byte(`{"error":{"code":"encode","message":"` + err.Error() + `"}}`)
+		msg, _ := json.Marshal(err.Error())
+		return []byte(`{"error":{"code":"encode","message":` + string(msg) + `}}`)
 	}
 	return b
 }

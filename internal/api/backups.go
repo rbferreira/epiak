@@ -4,6 +4,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"github.com/rbferreira/epiak/internal/auth"
 	"github.com/rbferreira/epiak/internal/backup"
@@ -108,6 +110,12 @@ func (a *API) downloadBackup(w http.ResponseWriter, r *http.Request, p auth.Prin
 // restarts Epiak, which swaps the files in before opening anything (research R12). It needs
 // confirm=true and first takes a pre-restore backup.
 func (a *API) restore(w http.ResponseWriter, r *http.Request, p auth.Principal) error {
+	// One at a time: they share the upload file and the staging folder. Held until the handler
+	// returns, restart included.
+	if !a.restoreMu.TryLock() {
+		return server.Errorf(http.StatusConflict, "restore_running", nil)
+	}
+	defer a.restoreMu.Unlock()
 	mr, err := r.MultipartReader()
 	if err != nil {
 		return server.Errorf(http.StatusBadRequest, "upload_missing", nil)
@@ -173,11 +181,17 @@ func (a *API) restore(w http.ResponseWriter, r *http.Request, p auth.Principal) 
 		return err
 	}
 	pw, err := a.Settings.BackupPassword(r.Context())
+	var pre backup.Job
 	if err == nil {
-		_, err = a.Backups.Start(r.Context(), backup.KindPreRestore, []string{backup.PartConfig, backup.PartHistory}, pw)
+		pre, err = a.Backups.Start(r.Context(), backup.KindPreRestore, []string{backup.PartConfig, backup.PartHistory}, pw)
 	}
 	if err == nil {
-		a.Backups.Wait()
+		// Start only queues the job: a backup that failed is a state of the job, not an error.
+		// Its own end is awaited, not Wait: that would also wait for the off-site copy of any
+		// other backup in flight.
+		if pre, err = a.waitBackup(r.Context(), pre.ID); err == nil && pre.State != "done" {
+			err = server.Errorf(http.StatusInternalServerError, "backup_pre_restore_failed", nil)
+		}
 	}
 	if err != nil {
 		_ = backup.Discard(a.Backups.DataDir)
@@ -188,6 +202,21 @@ func (a *API) restore(w http.ResponseWriter, r *http.Request, p auth.Principal) 
 	_ = http.NewResponseController(w).Flush() // the answer reaches the client before the restart
 	a.Restart()
 	return nil
+}
+
+// waitBackup returns the job once it is done or failed.
+func (a *API) waitBackup(ctx context.Context, id int64) (backup.Job, error) {
+	for {
+		j, err := a.Backups.Get(ctx, id)
+		if err != nil || j.State == "done" || j.State == "failed" {
+			return j, err
+		}
+		select {
+		case <-ctx.Done():
+			return j, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
 }
 
 // readField reads a small multipart form value.

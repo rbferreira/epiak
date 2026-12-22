@@ -247,29 +247,8 @@ func (s *Store) DependencyCandidates(ctx context.Context, q, exclude string, lim
 func (s *Store) dropRef(ctx context.Context, tx *sql.Tx, ref, now string) (Removed, error) {
 	var out Removed
 	for _, table := range []string{"hosts", "checks"} {
-		rows, err := tx.QueryContext(ctx, `SELECT id, name, depends_on FROM `+table+` WHERE depends_on LIKE ?`, `%"`+ref+`"%`)
+		found, err := dependentsIn(ctx, tx, table, ref)
 		if err != nil {
-			return out, fmt.Errorf("inventory: dependents: %w", err)
-		}
-		type dep struct {
-			id   int64
-			name string
-			deps []string
-		}
-		var found []dep
-		for rows.Next() {
-			var d dep
-			var raw string
-			if err := rows.Scan(&d.id, &d.name, &raw); err != nil {
-				_ = rows.Close()
-				return out, err
-			}
-			_ = json.Unmarshal([]byte(raw), &d.deps)
-			if slices.Contains(d.deps, ref) {
-				found = append(found, d)
-			}
-		}
-		if err := rows.Close(); err != nil {
 			return out, err
 		}
 		for _, d := range found {

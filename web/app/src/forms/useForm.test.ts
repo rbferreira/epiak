@@ -14,6 +14,10 @@ describe("placeError", () => {
   it("puts an error without a field beside the save button", () => {
     expect(placeError(new ApiError(403, "forbidden", "Not allowed"), "net").form).toBe("Not allowed");
   });
+  it("puts a field the screen does not draw beside the save button", () => {
+    const e = new ApiError(400, "new_address_needs_key", "A new address needs a key", { field: "key" });
+    expect(placeError(e, "net", (f) => f !== "key")).toEqual({ fields: {}, form: "A new address needs a key", conflict: false });
+  });
   it("says a version conflict is one", () => {
     expect(placeError(new ApiError(409, "version_conflict", "Changed"), "net").conflict).toBe(true);
   });

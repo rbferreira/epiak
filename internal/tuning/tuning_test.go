@@ -246,3 +246,18 @@ func TestKeyOf(t *testing.T) {
 
 func ptr(n int) *int              { return &n }
 func ptrT(t time.Time) *time.Time { return &t }
+
+// A percentage cannot pass 100: 95 raised by a tenth would be a limit that never fires.
+func TestPercentThresholdIsNeverProposedAbove100(t *testing.T) {
+	own := []inc{
+		{opened: at("11-01 10:00"), resolved: ptrT(at("11-01 10:01")), recovered: true},
+		{opened: at("11-02 10:00"), resolved: ptrT(at("11-02 10:01")), recovered: true},
+		{opened: at("11-03 10:00"), resolved: ptrT(at("11-03 10:01")), recovered: true},
+	}
+	if s, ok := suggestThreshold(&target{threshold: true, key: "threshold:1", current: 900, op: ">", value: 95, percent: true, own: own}); ok {
+		t.Errorf("95 percent: proposed %v", s.Proposed)
+	}
+	if s, ok := suggestThreshold(&target{threshold: true, key: "threshold:1", current: 900, op: ">", value: 85, percent: true, own: own}); !ok || s.Proposed != 93.5 {
+		t.Errorf("85 percent: %v %v, want 93.5", s.Proposed, ok)
+	}
+}

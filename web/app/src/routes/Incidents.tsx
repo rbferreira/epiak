@@ -1,11 +1,12 @@
 // Copyright The Epiak Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { get } from "../api/client";
+import { serverNow } from "../api/clock";
 import { refetchEvery, useLive } from "../api/live";
 import { rememberList } from "../components/BackLink";
 import { Empty } from "../components/Empty";
@@ -71,10 +72,17 @@ export default function Incidents() {
   // Choosing a view is a step the back button undoes.
   const choose = (v: IncidentsView) => setParams(writeIncidentsState({ ...state, view: v }));
   const viewsGlide = useGlide<HTMLDivElement>({ items: "button", current: '[aria-pressed="true"]' });
-  // A minute's precision keeps the query key, and so the cache, stable between renders.
   const [from, to] = bounds(range, Math.floor(now / 60_000) * 60_000, tz);
   const since = from.toISOString();
   const until = "preset" in range || !range.to ? "" : to.toISOString();
+  // A preset ends now and starts a length before: its bounds move every minute, so the preset itself
+  // is in the query keys and the bounds are worked out when the request is made. A period with dates
+  // keeps them.
+  const rangeKey = "preset" in range ? range.preset : `${since.slice(0, 16)}${until.slice(0, 16)}`;
+  const asked = () => {
+    const [f, e] = bounds(range, Math.floor(serverNow() / 60_000) * 60_000, tz);
+    return `since=${encodeURIComponent(f.toISOString())}${"preset" in range || !range.to ? "" : `&until=${encodeURIComponent(e.toISOString())}`}&limit=${RESOLVED_CAP}`;
+  };
   const open = useQuery({
     queryKey: ["incidents", "open"],
     queryFn: () => get<IncidentSummary[]>("/incidents?state=open"),
@@ -83,19 +91,19 @@ export default function Incidents() {
   // The resolved ones are asked for in every view: the Resolved counter shows how many, even while
   // another view or the timeline is on screen.
   const recent = useQuery({
-    queryKey: ["incidents", "resolved", since.slice(0, 16), until.slice(0, 16)],
-    queryFn: () =>
-      get<Resolved[]>(`/incidents?state=resolved&since=${encodeURIComponent(since)}${until ? `&until=${encodeURIComponent(until)}` : ""}&limit=${RESOLVED_CAP}`),
+    queryKey: ["incidents", "resolved", rangeKey],
+    queryFn: () => get<Resolved[]>(`/incidents?state=resolved&${asked()}`),
     select: (list) => list.filter((i) => !i.resolved_at || Date.parse(i.resolved_at) <= to.getTime()),
+    placeholderData: keepPreviousData,
     refetchInterval: refetchEvery(live),
   });
   // The timeline view asks for every incident that touched the period, open or not, and builds
   // the events from them.
   const touched = useQuery({
-    queryKey: ["incidents", "touched", since.slice(0, 16), until.slice(0, 16)],
-    queryFn: () =>
-      get<IncidentSnapshot[]>(`/incidents?state=all&since=${encodeURIComponent(since)}${until ? `&until=${encodeURIComponent(until)}` : ""}&limit=${RESOLVED_CAP}`),
+    queryKey: ["incidents", "touched", rangeKey],
+    queryFn: () => get<IncidentSnapshot[]>(`/incidents?state=all&${asked()}`),
     enabled: view === "timeline",
+    placeholderData: keepPreviousData,
     refetchInterval: refetchEvery(live),
   });
   const events = useMemo(
@@ -266,7 +274,7 @@ export default function Incidents() {
           ) : events.length === 0 ? (
             <p className={s.calm}>{search || severity ? t("overview.no_match") : t("incidents.none_events")}</p>
           ) : (
-            <IncidentTimeline key={`${since.slice(0, 16)}${until.slice(0, 16)}${search}${severity}`} events={events} tz={tz} now={now} />
+            <IncidentTimeline key={rangeKey} events={events} tz={tz} now={now} />
           )}
         </section>
       ) : view === "all" ? (

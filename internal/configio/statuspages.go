@@ -8,6 +8,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/rbferreira/epiak/internal/statuspages"
 )
@@ -22,14 +24,20 @@ type FileStatusPage struct {
 // FileStatusEntry is one row of a status page.
 type FileStatusEntry struct {
 	Kind        string `yaml:"kind"` // host, check or label
-	Ref         string `yaml:"ref"`  // a host name, a check id, or key=value
+	Ref         string `yaml:"ref"`  // a host name, check:<host>/<name> (an id before #673), or key=value
 	DisplayName string `yaml:"display_name"`
 }
 
-func fromStatusPage(p statuspages.Page) *FileStatusPage {
+// fromStatusPage is a page in file form; a check entry is written by name when checkNames has it,
+// since ids differ between installations (#673).
+func fromStatusPage(p statuspages.Page, checkNames map[string]string) *FileStatusPage {
 	f := &FileStatusPage{Open: p.Open, Entries: make([]FileStatusEntry, len(p.Entries))}
 	for i, e := range p.Entries {
-		f.Entries[i] = FileStatusEntry{Kind: e.Kind, Ref: e.Ref, DisplayName: e.DisplayName}
+		ref := e.Ref
+		if name, ok := checkNames["check:"+ref]; ok && e.Kind == statuspages.KindCheck {
+			ref = "check:" + name
+		}
+		f.Entries[i] = FileStatusEntry{Kind: e.Kind, Ref: ref, DisplayName: e.DisplayName}
 	}
 	return f
 }
@@ -67,10 +75,40 @@ func (s *Service) currentStatusPages(ctx context.Context, f *File) error {
 	if len(live) > 0 {
 		f.StatusPages = map[string]*FileStatusPage{}
 	}
+	var checkNames map[string]string
+	if s.Inventory != nil && len(live) > 0 {
+		cs, err := s.Inventory.ListChecks(ctx, "")
+		if err != nil {
+			return err
+		}
+		checkNames = namesOf(cs)
+	}
 	for name, p := range live {
-		f.StatusPages[name] = fromStatusPage(p)
+		f.StatusPages[name] = fromStatusPage(p, checkNames)
 	}
 	return nil
+}
+
+// isCheckName tells a check entry named in the file from one given by id (a file from before #673).
+func isCheckName(e statuspages.Entry) bool {
+	return e.Kind == statuspages.KindCheck && strings.HasPrefix(e.Ref, "check:")
+}
+
+// checkRefs gives the check entries named in the file the ids the checks have here, inside the
+// import's transaction, so a check the same file adds is found.
+func (s *Service) checkRefs(ctx context.Context, tx *sql.Tx, in statuspages.Input) (statuspages.Input, error) {
+	in.Entries = slices.Clone(in.Entries)
+	for i, e := range in.Entries {
+		if !isCheckName(e) {
+			continue
+		}
+		key, err := s.objectKey(ctx, tx, e.Ref)
+		if err != nil {
+			return in, err
+		}
+		in.Entries[i].Ref = strings.TrimPrefix(key, "check:")
+	}
+	return in, nil
 }
 
 // planStatusPages adds, changes and, with removeMissing, revokes status pages. A page made by an
@@ -115,15 +153,29 @@ func (s *Service) planStatusPages(ctx context.Context, in, cur *File, p *plan, r
 		if fp == nil {
 			return fmt.Errorf("%w: status page %s is empty", ErrBadFile, name)
 		}
-		input, err := statuspages.Clean(statusInput(name, fp))
+		probe := statusInput(name, fp)
+		for i, e := range probe.Entries {
+			e.Ref = strings.TrimSpace(e.Ref)
+			if isCheckName(e) {
+				probe.Entries[i].Ref = "1" // stands in for the id, found when the import is applied
+			}
+		}
+		input, err := statuspages.Clean(probe)
 		if err != nil {
 			return fmt.Errorf("%w: status page %s: %w", ErrValidation, name, err)
+		}
+		for i := range input.Entries {
+			input.Entries[i].Ref = strings.TrimSpace(fp.Entries[i].Ref) // the file's form, for the diff
 		}
 		old, exists := live[name]
 		if !exists {
 			p.diff.Added = append(p.diff.Added, Change{Kind: "status_page", Name: name})
 			p.ops = append(p.ops, func(ctx context.Context, tx *sql.Tx, _ map[string]int64) error {
-				_, _, err := s.StatusPages.CreateTx(ctx, tx, input, "config.import", false)
+				resolved, err := s.checkRefs(ctx, tx, input)
+				if err != nil {
+					return err
+				}
+				_, _, err = s.StatusPages.CreateTx(ctx, tx, resolved, "config.import", false)
 				return err
 			})
 			continue
@@ -132,14 +184,18 @@ func (s *Service) planStatusPages(ctx context.Context, in, cur *File, p *plan, r
 		if cur != nil {
 			curPage = cur.StatusPages[name]
 		}
-		fields := diffAny(curPage, fromStatusPage(statuspages.Page{Open: input.Open, Entries: input.Entries}), false)
+		fields := diffAny(curPage, fromStatusPage(statuspages.Page{Open: input.Open, Entries: input.Entries}, nil), false)
 		if len(fields) == 0 {
 			continue
 		}
 		id := old.ID
 		p.diff.Changed = append(p.diff.Changed, Change{Kind: "status_page", Name: name, Fields: fields})
 		p.ops = append(p.ops, func(ctx context.Context, tx *sql.Tx, _ map[string]int64) error {
-			err := s.StatusPages.UpdateTx(ctx, tx, id, input)
+			resolved, err := s.checkRefs(ctx, tx, input)
+			if err != nil {
+				return err
+			}
+			err = s.StatusPages.UpdateTx(ctx, tx, id, resolved)
 			if errors.Is(err, statuspages.ErrNotFound) {
 				return fmt.Errorf("%w: status page %s", ErrStaleDiff, name)
 			}

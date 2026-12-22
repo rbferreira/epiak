@@ -24,16 +24,7 @@ export const metricQueries = {
     ` or label_replace(100 * (1 - windows_logical_disk_free_bytes{host!="",${winVolumes}} / (windows_logical_disk_size_bytes{host!="",${winVolumes}} > 0)), "mountpoint", "$1", "volume", "(.*)"))`,
 } as const;
 
-// The limits drawn on the table and the gauges until the monitoring packages of spec 005 bring
-// real thresholds: the values its draft proposes. Past `warn` a value is medium, past `crit`
-// critical.
-export const limits = {
-  cpu: { warn: 90, crit: 97 },
-  memory: { warn: 90, crit: 97 },
-  disk: { warn: 90, crit: 95 },
-} as const;
-
-export type Metric = keyof typeof limits;
+export type Metric = "cpu" | "memory" | "disk";
 
 export interface HostMetrics {
   cpu?: number;
@@ -68,21 +59,6 @@ export function byHost(cpu: InstantSample[], memory: InstantSample[], disk: Inst
 
 function clamp(v: number): number {
   return Math.min(100, Math.max(0, v));
-}
-
-export type Level = "ok" | "warn" | "crit";
-
-export function level(metric: Metric, v: number | undefined): Level {
-  if (v === undefined) return "ok";
-  const l = limits[metric];
-  return v >= l.crit ? "crit" : v >= l.warn ? "warn" : "ok";
-}
-
-// worst is how bad a host's numbers are, for ordering: 2 critical, 1 medium, 0 fine.
-export function worst(m: HostMetrics | undefined): number {
-  if (!m) return 0;
-  const ls = (["cpu", "memory", "disk"] as const).map((k) => level(k, m[k]));
-  return ls.includes("crit") ? 2 : ls.includes("warn") ? 1 : 0;
 }
 
 export async function fetchHostMetrics(signal?: AbortSignal): Promise<Map<string, HostMetrics>> {

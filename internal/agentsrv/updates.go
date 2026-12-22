@@ -354,7 +354,7 @@ func (s *Service) waitingPlans(ctx context.Context) ([]int64, error) {
 
 // releaseWave sends a plan's second wave, or stops it when the first one had a failure.
 func (s *Service) releaseWave(ctx context.Context, plan int64, stop bool) {
-	rows, err := s.cfg.DB.Read().QueryContext(ctx, `SELECT u.id, u.host, a.arch FROM agent_updates u
+	rows, err := s.cfg.DB.Read().QueryContext(ctx, `SELECT u.id, u.host, a.arch, u.to_version FROM agent_updates u
 		JOIN hosts h ON h.name = u.host JOIN agents a ON a.host_id = h.id
 		WHERE u.plan = ? AND u.wave = 2 AND u.state = ? AND u.started_at IS NULL`, plan, UpdatePending)
 	if err != nil {
@@ -362,23 +362,29 @@ func (s *Service) releaseWave(ctx context.Context, plan int64, stop bool) {
 		return
 	}
 	type item struct {
-		id         int64
-		host, arch string
+		id             int64
+		host, arch, to string
 	}
 	var items []item
 	for rows.Next() {
 		var it item
-		if rows.Scan(&it.id, &it.host, &it.arch) == nil {
+		if rows.Scan(&it.id, &it.host, &it.arch, &it.to) == nil {
 			items = append(items, it)
 		}
 	}
 	_ = rows.Close()
 	now := db.FormatTime(s.cfg.Clock.Now())
 	for _, it := range items {
-		if stop {
+		// A plan of the server's previous version would send this version's binary under a row that
+		// waits for the old one, and a good update would end as late (#705).
+		if stop || it.to != s.cfg.Version {
+			reason := i18n.Coded("update_not_started")
+			if !stop {
+				reason = i18n.Coded("update_superseded", s.cfg.Version)
+			}
 			_ = s.cfg.DB.Write(ctx, func(tx *sql.Tx) error {
 				_, err := tx.ExecContext(ctx, `UPDATE agent_updates SET state = ?, error = ?, finished_at = ? WHERE id = ?`,
-					UpdateFailed, i18n.Coded("update_not_started"), now, it.id)
+					UpdateFailed, reason, now, it.id)
 				return err
 			})
 			continue
@@ -402,9 +408,13 @@ func (s *Service) autoPlan(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	waiting, err := s.hostsWithPendingUpdate(ctx)
+	if err != nil {
+		return
+	}
 	var behind []Agent
 	for _, a := range as {
-		if a.Behind && a.Connected && !tried[a.Host] {
+		if a.Behind && a.Connected && !tried[a.Host] && !waiting[a.Host] {
 			behind = append(behind, a)
 		}
 	}

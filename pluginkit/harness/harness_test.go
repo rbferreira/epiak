@@ -74,6 +74,27 @@ func TestCorpus(t *testing.T) {
 	}
 }
 
+// The harness refuses what the server would: a plugin that passes it is not refused once installed.
+func TestMetricsOverTheServersLimitAreRefused(t *testing.T) {
+	big := strings.Repeat("x", 1<<20+1)
+	ans := `{"objects":[{"id":"a","kind":"node","name":"a","state":"up","metrics":"` + big + `"}]}`
+	if p := CheckAnswer("discover", []byte(ans)); len(p) != 1 || p[0].Path != "discover.objects[0].metrics" {
+		t.Fatalf("%v", p)
+	}
+}
+
+// A plugin that pages through a big API must not hold every page it has read: 40 pages of 2 MiB
+// pass under the default ceiling of 64 MiB.
+func TestPagingDoesNotHoldEveryPage(t *testing.T) {
+	page := make([]byte, 2<<20)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(page) }))
+	defer srv.Close()
+	rep, err := Run(context.Background(), buildModule(t, "./testdata/pages"), Options{Settings: map[string]any{"url": srv.URL}, HTTPCapMiB: 4})
+	if err != nil || !rep.OK() {
+		t.Fatalf("%v\n%s", err, rep)
+	}
+}
+
 func TestExamplePasses(t *testing.T) {
 	wasm := buildModule(t, "./examples/jsonapi")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

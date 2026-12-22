@@ -5,6 +5,7 @@ package agentsrv
 
 import (
 	"bufio"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -273,5 +274,35 @@ func TestTrialDoesNotFinishTheUpdate(t *testing.T) {
 	defer closeLegacy()
 	if got, _ := e.svc.getUpdate(ctx, u.ID); got.State != UpdateDone {
 		t.Errorf("a trial without the marker: %+v", got)
+	}
+}
+
+// TestPlanOfAPreviousServerVersion: a plan made before the server was upgraded does not send its
+// second wave with the new binary under rows that expect the old version, which would report a
+// good update as late; it is settled as superseded. Automatic updates do not plan again a host
+// whose update is still pending (#705).
+func TestPlanOfAPreviousServerVersion(t *testing.T) {
+	e, scs := waveRig(t, 3)
+	if _, err := e.svc.UpdateBehind(ctx); err != nil {
+		t.Fatal(err)
+	}
+	nextRequest(t, scs[1]) // h01, the first wave
+	e.svc.cfg.Version = "0.3.1"
+	e.svc.cfg.AutoUpdate = func(context.Context) bool { return true }
+	e.svc.advanceWaves(ctx)
+	if n := e.count(t, `SELECT COUNT(*) FROM agent_updates WHERE host = 'h01'`); n != 1 {
+		t.Errorf("h01, still updating, was planned again: %d rows", n)
+	}
+	e.svc.connectedAs(ctx, "h01", "0.3.0")
+	e.svc.advanceWaves(ctx)
+	for _, h := range []string{"web1", "h02"} {
+		var state string
+		var reason sql.NullString
+		if err := e.db.Read().QueryRow(`SELECT state, error FROM agent_updates WHERE host = ? AND to_version = '0.3.0'`, h).Scan(&state, &reason); err != nil {
+			t.Fatal(err)
+		}
+		if state != UpdateFailed || reason.String != "@update_superseded|0.3.1" {
+			t.Errorf("%s: %s %q, want failed as superseded", h, state, reason.String)
+		}
 	}
 }

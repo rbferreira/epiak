@@ -7,20 +7,15 @@ import {
   asSortKey,
   barWidth,
   grouped,
-  groupCounts,
-  hostCounts,
   hostRule,
   hostViewCounts,
   inHostView,
   isCoolifyServer,
   isServer,
-  labelKeysOf,
-  labelSortKey,
   labelValue,
   needsAttention,
   nextSort,
   originOf,
-  phoneLine,
   readHostsState,
   shortAlertName,
   sortRows,
@@ -30,24 +25,6 @@ import {
 import type { IncidentSummary, OverviewRow } from "./overview-data";
 
 const row = (name: string, state: string): OverviewRow => ({ key: "host:" + name, name, kind: "host", state, problems: 0 });
-
-describe("hostCounts", () => {
-  it("counts maintenance as neither up nor down", () => {
-    const hosts = [row("a", "up"), row("b", "up"), row("c", "down"), row("d", "maintenance"), row("e", "maintenance"), row("f", "impacted"), row("g", "unknown")];
-    expect(hostCounts(hosts)).toEqual({ total: 7, up: 2, down: 1, maintenance: 2, restarting: 0, disabled: 0, impacted: 1 });
-  });
-  it("counts a restarting host apart: not down, not impacted (spec 116)", () => {
-    const hosts = [row("a", "up"), row("b", "restarting"), row("c", "down")];
-    expect(hostCounts(hosts)).toEqual({ total: 3, up: 1, down: 1, maintenance: 0, restarting: 1, disabled: 0, impacted: 0 });
-  });
-  it("counts a disabled host apart: neither up nor down", () => {
-    const hosts = [row("a", "up"), row("b", "disabled"), row("c", "disabled"), row("d", "down")];
-    expect(hostCounts(hosts)).toEqual({ total: 4, up: 1, down: 1, maintenance: 0, restarting: 0, disabled: 2, impacted: 0 });
-  });
-  it("is all zeros with no hosts", () => {
-    expect(hostCounts([])).toEqual({ total: 0, up: 0, down: 0, maintenance: 0, restarting: 0, disabled: 0, impacted: 0 });
-  });
-});
 
 describe("hosts state in the URL", () => {
   it("round-trips search, label, view and sort", () => {
@@ -88,46 +65,42 @@ describe("sortRows", () => {
 });
 
 describe("needsAttention", () => {
-  it("is a host down, impacted, unknown, with failing parts, an open alert or a number past its limit", () => {
-    expect(needsAttention(row("a", "up"), undefined)).toBe(false);
-    expect(needsAttention(row("a", "down"), undefined)).toBe(true);
-    expect(needsAttention(row("a", "impacted"), undefined)).toBe(true);
-    expect(needsAttention(row("a", "unknown"), undefined)).toBe(true);
-    expect(needsAttention({ ...row("a", "up"), problems: 1 }, undefined)).toBe(true);
-    expect(needsAttention({ ...row("a", "up"), alerts: [380] }, undefined)).toBe(true);
-    expect(needsAttention(row("a", "up"), { disk: 92 })).toBe(true);
-    expect(needsAttention(row("a", "up"), { cpu: 3 })).toBe(false);
+  it("is a host down, impacted, unknown, with failing parts or an open alert, never a number alone", () => {
+    expect(needsAttention(row("a", "up"))).toBe(false);
+    expect(needsAttention(row("a", "down"))).toBe(true);
+    expect(needsAttention(row("a", "impacted"))).toBe(true);
+    expect(needsAttention(row("a", "unknown"))).toBe(true);
+    expect(needsAttention({ ...row("a", "up"), problems: 1 })).toBe(true);
+    expect(needsAttention({ ...row("a", "up"), alerts: [380] })).toBe(true);
   });
   it("is never a host in maintenance or disabled: nobody has to look at it now", () => {
-    expect(needsAttention(row("a", "maintenance"), { disk: 99 })).toBe(false);
-    expect(needsAttention(row("a", "disabled"), { disk: 99 })).toBe(false);
+    expect(needsAttention({ ...row("a", "maintenance"), alerts: [1] })).toBe(false);
+    expect(needsAttention({ ...row("a", "disabled"), alerts: [1] })).toBe(false);
   });
   it("is never a host that restarts (spec 116): it sorts, filters and has no rule as in maintenance", () => {
     const r = row("a", "restarting");
-    expect(needsAttention(r, { disk: 99 })).toBe(false);
-    expect(inHostView(r, undefined, "attention")).toBe(false);
-    expect(inHostView(r, undefined, "up")).toBe(false);
-    expect(inHostView(r, undefined, "maintenance")).toBe(true);
-    expect(inHostView(r, undefined, "all")).toBe(true);
-    expect(hostRule(r, undefined, [])).toBeUndefined();
+    expect(needsAttention(r)).toBe(false);
+    expect(inHostView(r, "attention")).toBe(false);
+    expect(inHostView(r, "up")).toBe(false);
+    expect(inHostView(r, "maintenance")).toBe(true);
+    expect(inHostView(r, "all")).toBe(true);
+    expect(hostRule(r, [])).toBeUndefined();
   });
 });
 
 describe("views", () => {
   const rows = [
     row("ok", "up"),
-    row("full", "up"),
+    row("full", "up"), // 92% of its disk, and nothing open: it is up
     { ...row("swap", "up"), alerts: [380] },
     row("down", "down"),
     row("maint", "maintenance"),
     row("off", "disabled"),
   ];
-  const metrics = new Map([["full", { disk: 92 }]]);
   it("split the rows: each in one of attention, up, maintenance and disabled", () => {
-    expect(hostViewCounts(rows, metrics)).toEqual({ attention: 3, up: 1, maintenance: 1, disabled: 1, all: 6 });
+    expect(hostViewCounts(rows)).toEqual({ attention: 2, up: 2, maintenance: 1, disabled: 1, all: 6 });
     for (const r of rows) {
-      const m = metrics.get(r.name);
-      const views = (["attention", "up", "maintenance", "disabled"] as const).filter((v) => inHostView(r, m, v));
+      const views = (["attention", "up", "maintenance", "disabled"] as const).filter((v) => inHostView(r, v));
       expect(views).toHaveLength(1);
     }
   });
@@ -171,19 +144,6 @@ describe("barWidth", () => {
   });
 });
 
-describe("phoneLine", () => {
-  const names = { cpu: "CPU", memory: "Mem", disk: "Disk" };
-  it("writes the numbers on one line with the fullest disk's mount and each part's level", () => {
-    const parts = phoneLine({ cpu: 12.2, memory: 79.4, disk: 94.4, diskMount: "/mnt/data" }, names);
-    expect(parts.map((p) => p.text).join(" · ")).toBe("CPU 12% · Mem 79% · Disk 94% /mnt/data");
-    expect(parts.map((p) => p.level)).toEqual(["ok", "ok", "warn"]);
-  });
-  it("leaves out what has no data and is empty without any", () => {
-    expect(phoneLine({ memory: 40 }, names).map((p) => p.text)).toEqual(["Mem 40%"]);
-    expect(phoneLine(undefined, names)).toEqual([]);
-  });
-});
-
 describe("sorting by label and by what a host runs on (spec 021)", () => {
   const labelled = (name: string, labels?: Record<string, string>): OverviewRow => ({ ...row(name, "up"), labels });
   const rows = [
@@ -220,36 +180,10 @@ describe("sorting by label and by what a host runs on (spec 021)", () => {
     expect(asSortKey("label:site")).toBe("label:site");
     expect(asSortKey("label:")).toBeNull();
     expect(asSortKey("labels")).toBeNull();
-    expect(labelSortKey(["label:site", false])).toBe("site");
-    expect(labelSortKey(["cpu", true])).toBeNull();
-    expect(labelSortKey(null)).toBeNull();
-  });
-  it("lists the keys the rows carry, sorted", () => {
-    expect(labelKeysOf(rows)).toEqual(["env", "projeto"]);
-    expect(labelKeysOf([])).toEqual([]);
   });
   it("starts a label or parent sort low to high", () => {
     expect(nextSort(null, "label:site")).toEqual(["label:site", false]);
     expect(nextSort(["runs_on", false], "runs_on")).toEqual(["runs_on", true]);
-  });
-});
-
-describe("groupCounts", () => {
-  it("leaves out a count of zero", () => {
-    expect(groupCounts("proxmox", 0, 1)).toEqual([{ key: "hosts.ctx_guests", count: 1 }]);
-    expect(groupCounts("coolify", 0, 3)).toEqual([{ key: "hosts.ctx_apps", count: 3 }]);
-    expect(groupCounts("coolify", 2, 0)).toEqual([{ key: "hosts.ctx_servers", count: 2 }]);
-  });
-  it("keeps both when both are there, nodes before guests", () => {
-    expect(groupCounts("proxmox", 2, 5)).toEqual([
-      { key: "hosts.ctx_nodes", count: 2 },
-      { key: "hosts.ctx_guests", count: 5 },
-    ]);
-  });
-  it("says nothing for the other kinds", () => {
-    expect(groupCounts("manual", 0, 4)).toEqual([]);
-    expect(groupCounts("plugin", 1, 4)).toEqual([]);
-    expect(groupCounts("checks", 0, 4)).toEqual([]);
   });
 });
 
@@ -309,25 +243,23 @@ describe("hostRule", () => {
     ...over,
   });
 
-  it("uses critical when down, worst open incident severity otherwise, and medium for warning limits or impacted", () => {
-    expect(hostRule(row("sensor1", "down"), undefined, [])).toBe("critical");
-    expect(hostRule({ ...row("docker1", "up"), alerts: [1, 2] }, undefined, [inc(1, "medium"), inc(2, "high")])).toBe("high");
-    expect(hostRule({ ...row("web1", "up"), alerts: [3] }, undefined, [inc(3, "low")])).toBe("low");
-    expect(hostRule(row("disk1", "up"), { disk: 92 }, [])).toBe("medium");
-    expect(hostRule(row("disk2", "up"), { disk: 97 }, [])).toBe("critical");
-    expect(hostRule(row("dep1", "impacted"), undefined, [])).toBe("medium");
+  it("uses critical when down, worst open incident severity otherwise, and medium for impacted", () => {
+    expect(hostRule(row("sensor1", "down"), [])).toBe("critical");
+    expect(hostRule({ ...row("docker1", "up"), alerts: [1, 2] }, [inc(1, "medium"), inc(2, "high")])).toBe("high");
+    expect(hostRule({ ...row("web1", "up"), alerts: [3] }, [inc(3, "low")])).toBe("low");
+    expect(hostRule(row("dep1", "impacted"), [])).toBe("medium");
   });
 
   it("uses a failing check's severity when known, else high, and draws no rule when nothing is open", () => {
     expect(
-      hostRule({ ...row("git1", "up"), problems: 1 }, undefined, [inc(9, "medium", { root: "check:9", root_name: "git1/http" })]),
+      hostRule({ ...row("git1", "up"), problems: 1 }, [inc(9, "medium", { root: "check:9", root_name: "git1/http" })]),
     ).toBe("medium");
-    expect(hostRule({ ...row("git1", "up"), problems: 1 }, undefined, [])).toBe("high");
-    expect(hostRule(row("ok", "up"), { cpu: 10 }, [])).toBeUndefined();
-    expect(hostRule(row("unk", "unknown"), undefined, [])).toBeUndefined();
-    expect(hostRule(row("maint", "maintenance"), { disk: 99 }, [inc(1, "critical")])).toBeUndefined();
-    expect(hostRule(row("off", "disabled"), { disk: 99 }, [inc(1, "critical")])).toBeUndefined();
-    expect(hostRule({ ...row("info1", "up"), alerts: [4] }, undefined, [inc(4, "info")])).toBeUndefined();
+    expect(hostRule({ ...row("git1", "up"), problems: 1 }, [])).toBe("high");
+    expect(hostRule(row("ok", "up"), [])).toBeUndefined();
+    expect(hostRule(row("unk", "unknown"), [])).toBeUndefined();
+    expect(hostRule(row("maint", "maintenance"), [inc(1, "critical")])).toBeUndefined();
+    expect(hostRule(row("off", "disabled"), [inc(1, "critical")])).toBeUndefined();
+    expect(hostRule({ ...row("info1", "up"), alerts: [4] }, [inc(4, "info")])).toBeUndefined();
   });
 });
 

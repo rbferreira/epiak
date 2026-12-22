@@ -155,3 +155,19 @@ func TestNoIncidentOrNotifier(t *testing.T) {
 		}
 	}
 }
+
+// A watch list that cannot be read leaves no forecast behind: a stale prediction is worse than none.
+func TestUnreadableWatchListDropsForecasts(t *testing.T) {
+	now := time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
+	q := &fakeQuery{series: []query.Series{risingSeries(now, map[string]string{"host": "web1", "mountpoint": "/"})}}
+	f := newForecaster(q, clock.NewFake(now))
+	f.Once(context.Background())
+	if len(f.List("")) != 1 {
+		t.Fatal("expected one forecast")
+	}
+	f.Watches = func(context.Context) ([]Watch, error) { return nil, errors.New("database is locked") }
+	f.Once(context.Background())
+	if n := len(f.List("")); n != 0 {
+		t.Fatalf("stale forecast kept after the thresholds could not be read: %d", n)
+	}
+}

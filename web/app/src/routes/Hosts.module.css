@@ -203,8 +203,6 @@ a.name:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
   .spark { display: none; }
 }
 .numberValue { font: 400 12.5px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
-.number[data-level="warn"] .numberValue { color: var(--med); font-weight: 600; }
-.number[data-level="crit"] .numberValue { color: var(--crit); font-weight: 600; }
 .note { font: 400 12px/1.35 var(--mono); color: var(--muted); }
 
 /* ---- The row's menu ---- */

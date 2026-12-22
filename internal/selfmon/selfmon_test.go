@@ -6,6 +6,7 @@ package selfmon
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -69,5 +70,20 @@ func TestObservedInstrumentsAreRegistered(t *testing.T) {
 	}
 	if counts["epiak_check_scheduler_lag_seconds"] != 1 || counts["epiak_query_duration_seconds"] != 2 {
 		t.Errorf("counts = %v", counts)
+	}
+}
+
+// A client that makes up a method each time adds no series: they all count as OTHER.
+func TestUnknownMethodsShareOneSeries(t *testing.T) {
+	m := New()
+	h := m.Instrument(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	for i := range 100 {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("X"+strconv.Itoa(i), "/ok", nil))
+	}
+	if got := testutil.ToFloat64(m.httpRequests.WithLabelValues("OTHER", "200")); got != 100 {
+		t.Errorf("OTHER 200 = %v, want 100", got)
+	}
+	if n := testutil.CollectAndCount(m.httpRequests); n != 1 {
+		t.Errorf("request series = %d, want 1", n)
 	}
 }

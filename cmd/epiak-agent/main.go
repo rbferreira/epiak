@@ -60,6 +60,9 @@ const (
 	defaultState  = "/var/lib/epiak-agent"
 	// collectEvery is the metrics interval (contracts/agent-protocol.md, timing).
 	collectEvery = 60 * time.Second
+	// collectBudget is how long the loop waits for a collection: one stuck on a hung file system
+	// (/etc/pve when pmxcfs hangs) or a silent system bus holds neither the reports nor a shutdown.
+	collectBudget = 45 * time.Second
 )
 
 // fileConfig is /etc/epiak/agent.yaml.
@@ -137,8 +140,9 @@ func enroll(args []string, getenv func(string) string) error {
 	return nil
 }
 
-// trial is an update's test of this binary (research R14): connect once with the host's
-// identity, and tell the agent that started it whether the server accepted it.
+// trial is an update's test of this binary (research R14): set up what a start sets up and collect
+// once, then connect once with the host's identity, and tell the agent that started it whether
+// the server accepted it.
 func trial(args []string) error {
 	fs := flag.NewFlagSet("epiak-agent trial", flag.ContinueOnError)
 	configPath := fs.String("config", defaultConfig, "configuration file")
@@ -151,6 +155,9 @@ func trial(args []string) error {
 		return err
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	if err := trialStart(log, *stateDir); err != nil {
+		return err
+	}
 	client, err := conn.Open(conn.Config{ServerURL: cfg.ServerURL, StateDir: *stateDir, Version: version.Version,
 		Arch: runtime.GOARCH, Log: log, Trial: true})
 	if err != nil {
@@ -162,6 +169,26 @@ func trial(args []string) error {
 		return err
 	}
 	return update.Report()
+}
+
+// trialStart goes through run's set-up and one collection, so a binary that cannot start fails its
+// trial while the agent that works still runs (FR-018). It works in a directory of its own: the
+// running agent's buffer, state files and shutdown marker are not touched, and nothing is shipped.
+func trialStart(log *slog.Logger, stateDir string) error {
+	work, err := os.MkdirTemp("", "epiak-agent-trial-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(work) }()
+	p, err := setUp(log, stateDir, work)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = p.buf.Close() }()
+	if _, err := p.col.Gather(); err != nil {
+		log.Warn("collecting metrics failed", "err", err) // as run does: not a reason to stay on the old binary
+	}
+	return nil
 }
 
 func loadConfig(path string) (fileConfig, error) {
@@ -181,33 +208,38 @@ func loadConfig(path string) (fileConfig, error) {
 	return c, nil
 }
 
-func run(ctx context.Context, log *slog.Logger, configPath, stateDir string) error {
-	cfg, err := loadConfig(configPath)
-	if err != nil {
-		return err
+// parts are what the agent sets up before it connects.
+type parts struct {
+	buf  *buffer.Buffer
+	col  *collect.Collector
+	dock *docker.Collector
+	sys  *system.Signals
+	lst  *netconn.Listeners
+	fw   *system.Firewall
+}
+
+// setUp opens the buffer and the collectors, and applies the host's last package, read from
+// stateDir. The buffer, the containers' state and the system's state and shutdown marker live in
+// workDir: stateDir for the agent, a directory of its own for an update's trial.
+func setUp(log *slog.Logger, stateDir, workDir string) (*parts, error) {
+	buf, err := buffer.Open(filepath.Join(workDir, "buffer"), buffer.Options{})
+	if buf == nil {
+		return nil, err
 	}
-	buf, err := buffer.Open(filepath.Join(stateDir, "buffer"), buffer.Options{})
 	if err != nil {
-		return err
+		log.Warn("the buffer cannot be opened for writing; starting without it: metrics the server cannot take are lost", "err", err)
 	}
-	defer func() { _ = buf.Close() }()
-	client, err := conn.Open(conn.Config{ServerURL: cfg.ServerURL, StateDir: stateDir, Version: version.Version,
-		Arch: runtime.GOARCH, Log: log, Status: buf.State, Services: func() []string { return collect.Services("") },
-		Identity: identity.Collect, Collectors: collect.Known()})
-	if err != nil {
-		return err
-	}
-	shipper := ship.New(buf, client, log)
 	units := &collect.Systemd{}
 	col, err := collect.New(log, collect.Paths{}, collect.InitUnits{Systemd: units})
 	if err != nil {
-		return err
+		_ = buf.Close()
+		return nil, err
 	}
 	// Containers, when the package names docker and the host has an engine socket (spec 081).
-	dock := docker.New(docker.Options{StateFile: filepath.Join(stateDir, "docker.json"), UnitState: units.UnitState, Log: log})
+	dock := docker.New(docker.Options{StateFile: filepath.Join(workDir, "docker.json"), UnitState: units.UnitState, Log: log})
 	col.SetDocker(dock)
 	// Kernel faults, reboots, OOM kills and pending updates, when the package names them (spec 087).
-	sys := system.New(system.Options{StateDir: stateDir, Sealed: col.Sealed(), Log: log})
+	sys := system.New(system.Options{StateDir: workDir, Sealed: col.Sealed(), Log: log})
 	col.SetSystem(sys.System(), sys.Updates())
 	// Listening sockets and the firewall's state and files, when the package names them (spec 087,
 	// part 2). They read /proc and fixed configuration files and run nothing.
@@ -231,6 +263,27 @@ func run(ctx context.Context, log *slog.Logger, configPath, stateDir string) err
 			log.Warn("the stored package could not be applied; the fixed set is sent until the server sends one", "err", err)
 		}
 	}
+	return &parts{buf: buf, col: col, dock: dock, sys: sys, lst: lst, fw: fw}, nil
+}
+
+func run(ctx context.Context, log *slog.Logger, configPath, stateDir string) error {
+	cfg, err := loadConfig(configPath)
+	if err != nil {
+		return err
+	}
+	p, err := setUp(log, stateDir, stateDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = p.buf.Close() }()
+	buf, col, dock, sys, lst, fw := p.buf, p.col, p.dock, p.sys, p.lst, p.fw
+	client, err := conn.Open(conn.Config{ServerURL: cfg.ServerURL, StateDir: stateDir, Version: version.Version,
+		Arch: runtime.GOARCH, Log: log, Status: buf.State, Services: func() []string { return collect.Services("") },
+		Identity: identity.Collect, Collectors: collect.Known()})
+	if err != nil {
+		return err
+	}
+	shipper := ship.New(buf, client, log)
 	log.Info("starting", "version", version.Version, "host", client.Host(), "server", cfg.ServerURL)
 	ctx, restart := context.WithCancel(ctx) // an update ends the agent for systemd to start the new binary
 	defer restart()
@@ -256,23 +309,53 @@ func run(ctx context.Context, log *slog.Logger, configPath, stateDir string) err
 	shipDone := make(chan struct{})
 	go func() { defer close(shipDone); shipper.Run(ctx) }()
 
-	t := time.NewTicker(collectEvery)
-	defer t.Stop()
-	for {
-		collectOnce(ctx, log, col, shipper)
+	collectLoop(ctx, log, collectEvery, collectBudget, func() { collectOnce(ctx, log, col, shipper) }, func() {
 		go h.reportContainers(ctx)
 		go h.reportEvents(ctx)
 		go h.lst.Report(ctx, h.sendListeners)
 		go h.fw.Report(ctx, h.sendFirewall)
+	})
+	sys.Stop() // the system stopping the agent is what a clean shutdown looks like (spec 087)
+	sayLeaving(log, client)
+	<-done
+	<-shipDone
+	h.checks.Stop()
+	log.Info("stopped")
+	return nil
+}
+
+// collectLoop runs collect and then report once a tick, until ctx ends. A collection that has not
+// ended within budget is left to end on its own: the reports go without it, no other collection
+// starts until it has ended, and the end of ctx never waits for it.
+func collectLoop(ctx context.Context, log *slog.Logger, every, budget time.Duration, collect, report func()) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	var running chan struct{} // closed when the collection in flight ends; nil when none is
+	for {
+		select {
+		case <-running:
+			log.Info("the late collection has ended")
+			running = nil
+		default:
+		}
+		if running == nil {
+			done := make(chan struct{})
+			running = done
+			go func() { defer close(done); collect() }()
+			wait := time.NewTimer(budget)
+			select {
+			case <-done:
+				running = nil
+			case <-wait.C:
+				log.Warn("a collection has not ended; none starts until it does", "after", budget)
+			case <-ctx.Done():
+			}
+			wait.Stop()
+		}
+		report()
 		select {
 		case <-ctx.Done():
-			sys.Stop() // the system stopping the agent is what a clean shutdown looks like (spec 087)
-			sayLeaving(log, client)
-			<-done
-			<-shipDone
-			h.checks.Stop()
-			log.Info("stopped")
-			return nil
+			return
 		case <-t.C:
 		}
 	}

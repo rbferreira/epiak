@@ -6,7 +6,6 @@ package study
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"net/url"
 	"slices"
 	"strconv"
@@ -20,10 +19,6 @@ import (
 
 // NotesMax is how much of the notebook's text one step of a conversation gets (ADR-0024).
 const NotesMax = 4 << 10
-
-// shownSources is how many sources a note shows in a conversation, the latest: its days of evidence
-// go on, and the notes must fit the context.
-const shownSources = 5
 
 const notesHeading = `# What Epibot learned by itself from this installation
 
@@ -101,28 +96,7 @@ func Notes(ctx context.Context, d *db.DB, nb *notebook.Store, incidentID int64, 
 	var w strings.Builder
 	w.WriteString(notesHeading)
 	for _, n := range notes {
-		fmt.Fprintf(&w, "\n- %s, %s", n.Subject, n.Kind)
-		switch {
-		case n.WrittenBy == notebook.ByPerson:
-			w.WriteString(", written by the team")
-		case n.ConfirmedBy != "":
-			w.WriteString(", confirmed by the team")
-		}
-		fmt.Fprintf(&w, ": %s (sources:", n.Text)
-		srcs := n.Sources
-		if len(srcs) > shownSources {
-			srcs = srcs[len(srcs)-shownSources:]
-		}
-		for i, s := range srcs {
-			if i > 0 {
-				w.WriteString(";")
-			}
-			fmt.Fprintf(&w, " %s %s on %s", s.Kind, s.Ref, s.Day)
-		}
-		if more := len(n.Sources) - len(srcs); more > 0 {
-			fmt.Fprintf(&w, "; %d more", more)
-		}
-		w.WriteString(")")
+		w.WriteString(n.Line())
 	}
 	return w.String(), nil
 }

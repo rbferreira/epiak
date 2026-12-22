@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
+
+	"github.com/rbferreira/epiak/internal/clock"
 )
 
 // TestBurstIsCountedBeforeVerifying (spec 082, SC-007): a burst of concurrent wrong logins gets at
@@ -141,5 +144,52 @@ func TestSamePasswordTwiceIsNotAnAttempt(t *testing.T) {
 	}
 	if _, err := s.ChangePassword(ctx, in.Principal.User.ID, goodPassword, "another-good-password", "192.0.2.1", false); err != nil {
 		t.Errorf("a real change after the slips: %v", err)
+	}
+}
+
+// TestBlockAfterTheClockSteppedBack (#668): a block set while the clock was a day ahead lasts at
+// most the longest block once the clock is set back, not a day more.
+func TestBlockAfterTheClockSteppedBack(t *testing.T) {
+	s, clk := newService(t)
+	if _, err := s.Bootstrap(ctx, goodPassword); err != nil {
+		t.Fatal(err)
+	}
+	for range freeAttempts {
+		_, _, _ = s.Login(ctx, DefaultAdminName, "wrong-password!", "192.0.2.5")
+	}
+	back := clock.NewFake(clk.Now().Add(-24 * time.Hour))
+	s.clock = back
+	var th *ThrottledError
+	if _, _, err := s.Login(ctx, DefaultAdminName, goodPassword, "192.0.2.5"); !errors.As(err, &th) || th.RetryAfter > maxBlock {
+		t.Fatalf("a day back: %v", err)
+	}
+	back.Advance(maxBlock)
+	if _, _, err := s.Login(ctx, DefaultAdminName, goodPassword, "192.0.2.5"); err != nil {
+		t.Errorf("after the longest block: %v", err)
+	}
+}
+
+// TestExpiredSessionsArePruned (#670): the daily pruning deletes the sessions past their idle or
+// absolute limit, which no browser can use again; an active one stays.
+func TestExpiredSessionsArePruned(t *testing.T) {
+	s, clk := newService(t)
+	if _, err := s.Bootstrap(ctx, goodPassword); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _ = s.Login(ctx, DefaultAdminName, goodPassword, "192.0.2.1")
+	clk.Advance(DefaultSessionIdle + time.Second)
+	active, _, err := s.Login(ctx, DefaultAdminName, goodPassword, "192.0.2.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PruneLoginFailures(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := s.db.Read().QueryRowContext(ctx, `SELECT count(*) FROM sessions`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("sessions left: %d %v", n, err)
+	}
+	if _, err := s.Session(ctx, active); err != nil {
+		t.Errorf("the active session was pruned: %v", err)
 	}
 }

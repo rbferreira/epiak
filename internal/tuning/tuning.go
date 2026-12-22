@@ -110,6 +110,7 @@ type target struct {
 	current   float64 // confirmation seconds, or a threshold's "for" seconds
 	op        string  // thresholds: ">" or "<"
 	value     float64 // thresholds: the value
+	percent   bool    // thresholds: the value is a percentage, so it cannot pass 100
 	own       []inc   // incidents of the object itself
 	blips     []inc   // micro-outage incidents, root suffix "/blips"
 }
@@ -239,7 +240,7 @@ func suggestThreshold(t *target) (Suggestion, bool) {
 		proposed = t.value * (1 - valueStep)
 	}
 	proposed = math.Round(proposed*100) / 100
-	if proposed == t.value {
+	if proposed == t.value || t.percent && proposed >= 100 {
 		return Suggestion{}, false
 	}
 	base.Current, base.Kind, base.Proposed, base.Unit = t.value, KindValue, proposed, "value"

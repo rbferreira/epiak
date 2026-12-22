@@ -50,10 +50,6 @@ export function storedAppearance(): Appearance {
   return { theme: read("theme"), bar: read("bar"), background: read("background"), look: read("look") };
 }
 
-export function storedTheme(): Theme {
-  return read("theme");
-}
-
 // applyAppearance writes the choices on the root element, where tokens.css reads them.
 export function applyAppearance(a: Appearance = storedAppearance()): void {
   const root = document.documentElement;
@@ -73,10 +69,6 @@ export function holdLook(look: Look): () => void {
     held = null;
     applyAppearance();
   };
-}
-
-export function applyTheme(theme: Theme = storedTheme()): void {
-  applyAppearance({ ...storedAppearance(), theme });
 }
 
 export function setAppearance<K extends keyof Appearance>(k: K, v: Appearance[K]): void {
@@ -107,8 +99,4 @@ function switchTheme(apply: () => void): void {
   apply();
   const later = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (f: () => void) => window.setTimeout(f, 16);
   later(() => later(() => root.removeAttribute("data-switching")));
-}
-
-export function setTheme(theme: Theme): void {
-  setAppearance("theme", theme);
 }

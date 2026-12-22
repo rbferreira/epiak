@@ -32,7 +32,7 @@ export function SecretField({ label, hint, error, hasSecret, value, onChange, re
         {editing ? (
           <input id={id} type="password" autoComplete="new-password" value={value ?? ""} onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value)} />
         ) : (
-          <button type="button" className={f.secondary} onClick={() => setEditing(true)}>
+          <button type="button" className={f.secondary} aria-label={`${hasSecret ? t("form.secret_replace") : t("form.secret_set_one")} · ${label}`} onClick={() => setEditing(true)}>
             {hasSecret ? t("form.secret_replace") : t("form.secret_set_one")}
           </button>
         )}
@@ -40,6 +40,7 @@ export function SecretField({ label, hint, error, hasSecret, value, onChange, re
           <button
             type="button"
             className={f.secondary}
+            aria-label={`${value === undefined && hasSecret ? t("form.secret_remove") : t("common.cancel")} · ${label}`}
             onClick={() => {
               setEditing(false);
               onChange(value === undefined && hasSecret ? "" : undefined);

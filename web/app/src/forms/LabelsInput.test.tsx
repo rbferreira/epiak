@@ -44,6 +44,11 @@ function Harness({ start = {}, reserved }: { start?: Record<string, string>; res
 const sent = () => screen.getByLabelText("sent").textContent;
 
 describe("LabelsInput", () => {
+  it("opens a label whose stored value is empty or padded, as the API allows", () => {
+    render(<Harness start={{ env: "", tier: " web " }} />);
+    expect(screen.getAllByRole("combobox").length).toBeGreaterThan(0);
+  });
+
   it("states the rule before anything is typed", async () => {
     render(<Harness />);
     await userEvent.click(screen.getByRole("button", { name: "Add label" }));

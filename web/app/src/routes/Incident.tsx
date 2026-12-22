@@ -8,6 +8,7 @@ import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 import { ApiError, get, post } from "../api/client";
+import { serverNow } from "../api/clock";
 import { refetchEvery, useLive } from "../api/live";
 import { can, useMe } from "../api/session";
 import { Chart } from "../charts/Chart";
@@ -139,7 +140,7 @@ export default function Incident() {
   });
   const maintain = useMutation({
     mutationFn: (inc: IncidentDetail) => {
-      const start = new Date();
+      const start = new Date(serverNow());
       const end = new Date(start.getTime() + minutes * 60_000);
       return post<{ ends_at: string }>("/maintenance", {
         object: inc.root,
@@ -300,7 +301,7 @@ export default function Incident() {
           {notice}
         </p>
       )}
-      {error && (
+      {error && !(confirming && error === maintain.error) && (
         <p className={s.error} role="alert">
           {error.message}
         </p>
@@ -387,6 +388,11 @@ export default function Incident() {
           <Dialog.Content className={s.dialog}>
             <Dialog.Title>{t("incident.confirm_title")}</Dialog.Title>
             <Dialog.Description>{t("incident.confirm_body", { name: inc.root_name, count: inc.impacted_count, minutes })}</Dialog.Description>
+            {maintain.error && (
+              <p className={s.error} role="alert">
+                {(maintain.error as Error).message}
+              </p>
+            )}
             <div className={s.dialogButtons}>
               <Dialog.Close className={s.secondary}>{t("common.cancel")}</Dialog.Close>
               <button type="button" className={s.primary} onClick={() => maintain.mutate(inc)} disabled={maintain.isPending}>
@@ -456,22 +462,20 @@ function describe(t: T, line: StoryLine, inc: IncidentDetail, when: (iso: string
     case "notified": {
       const event = String(d.event ?? "opened");
       const sent = line.notices;
-      if (sent.length === 0) return <span className={s.muted}>{t("timeline.no_channel")}</span>;
+      if (sent.length === 0) return <span className={s.muted}>{t("timeline.no_delivery")}</span>;
       return (
         <>
           {line.count > 1 && line.until
             ? t("timeline.reminders", { count: line.count, until: when(line.until) })
             : t("timeline.notified." + event)}{" "}
           {t("timeline.via")}{" "}
-          {sent.length === 0 ? null : (
-            sent.map((n, i) => (
-              <span key={i} className={s.via} data-state={n.state}>
-                {i > 0 && ", "}
-                {t("channel_kind." + n.channel_kind)} <code>{n.channel}</code>
-                {n.state !== "sent" && ` (${t("timeline.via_" + n.state)})`}
-              </span>
-            ))
-          )}
+          {sent.map((n, i) => (
+            <span key={i} className={s.via} data-state={n.state}>
+              {i > 0 && ", "}
+              {t("channel_kind." + n.channel_kind)} <code>{n.channel}</code>
+              {n.state !== "sent" && ` (${t("timeline.via_" + n.state)})`}
+            </span>
+          ))}
         </>
       );
     }

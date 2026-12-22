@@ -18,6 +18,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -671,5 +672,50 @@ func TestRenewSurvivesALostResponse(t *testing.T) {
 	}
 	if code, _ := e.mtlsClientPost(renewed); code == 204 {
 		t.Error("the certificate before a repair still works")
+	}
+}
+
+// lockedBuffer is a log that the handlers of several requests write at once.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) count(s string) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return strings.Count(l.b.String(), s)
+}
+
+// TestOneHostFromTwoAddressesIsLogged: a host's open stream taken over from another address, as two
+// clones of a machine holding the agent's key do to each other, is logged once an hour (#702).
+func TestOneHostFromTwoAddressesIsLogged(t *testing.T) {
+	if l, err := net.Listen("tcp", "127.0.0.2:0"); err != nil {
+		t.Skip("no second loopback address here:", err)
+	} else {
+		_ = l.Close()
+	}
+	e := newEnv(t)
+	var log lockedBuffer
+	e.svc.cfg.Log = slog.New(slog.NewTextHandler(&log, nil))
+	a, _, _ := e.enroll(e.token("web1"))
+	clone := *a
+	clone.http = e.mtlsClient(a)
+	clone.http.Transport.(*http.Transport).DialContext = (&net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP("127.0.0.2")}}).DialContext
+	for i, ag := range []*agent{a, &clone, a, &clone} {
+		if i == 3 {
+			e.clock.Advance(time.Hour)
+		}
+		_, _, closeStream := openStream(t, e, ag, "0.3.0")
+		defer closeStream()
+	}
+	if n := log.count("two machines may hold its key"); n != 2 {
+		t.Errorf("%d warnings for a host taken over three times, once after an hour; want 2", n)
 	}
 }

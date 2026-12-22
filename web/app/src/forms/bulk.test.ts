@@ -1,8 +1,9 @@
 // Copyright The Epiak Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, it } from "vitest";
-import { runBulk } from "./bulk";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { noteServerDate } from "../api/clock";
+import { maintenanceBody, runBulk } from "./bulk";
 
 describe("runBulk", () => {
   it("never runs more than four at once, goes on after a failure, and keeps the order", async () => {
@@ -29,5 +30,29 @@ describe("runBulk", () => {
 
   it("does nothing for nothing", async () => {
     expect(await runBulk([], async () => undefined)).toEqual([]);
+  });
+});
+
+describe("maintenanceBody", () => {
+  afterEach(() => {
+    noteServerDate("Mon, 21 Dec 2026 12:00:00 GMT", Date.parse("Mon, 21 Dec 2026 12:00:00 GMT"));
+    vi.useRealTimers();
+  });
+
+  it("starts a one-off window at the server's now when the browser clock is five minutes ahead", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-21T12:05:00Z"));
+    noteServerDate("Mon, 21 Dec 2026 12:00:00 GMT", Date.now());
+    expect(maintenanceBody("host:web1", 3600, "disk swap")).toEqual({
+      object: "host:web1",
+      kind: "once",
+      starts_at: "2026-12-21T12:00:00.000Z",
+      ends_at: "2026-12-21T13:00:00.000Z",
+      note: "disk swap",
+    });
+  });
+
+  it("is a switch with no duration", () => {
+    expect(maintenanceBody("host:web1", 0, "")).toEqual({ object: "host:web1", kind: "switch", active: true, note: "" });
   });
 });

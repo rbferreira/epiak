@@ -72,9 +72,11 @@ const (
 	ReasonFileGone       = "file_gone"
 )
 
-// EventSink stores the host events the server raises.
+// EventSink stores the host events the server raises, in the transaction that changed the tables
+// they tell about: an event raised once, when a row is inserted, must not be lost when the
+// transaction has committed and the event has not.
 type EventSink interface {
-	RecordEvents(ctx context.Context, host string, evs []agentproto.HostEvent) error
+	RecordEventsTx(ctx context.Context, tx *sql.Tx, host string, evs []agentproto.HostEvent) error
 }
 
 // Store keeps the tables of spec 087, part 2.
@@ -326,14 +328,13 @@ func (s *Store) SaveListeners(ctx context.Context, host string, r *agentproto.Li
 		}
 		// A host whose listeners keep changing does not grow the table without end: past
 		// MaxListeners missing ones, the oldest go at once.
-		_, err = tx.ExecContext(ctx, `DELETE FROM host_listeners WHERE id IN (SELECT id FROM host_listeners
-			WHERE host_id = ? AND gone_at IS NOT NULL ORDER BY gone_at DESC, id DESC LIMIT -1 OFFSET ?)`, id, agentproto.MaxListeners)
-		return err
+		if _, err = tx.ExecContext(ctx, `DELETE FROM host_listeners WHERE id IN (SELECT id FROM host_listeners
+			WHERE host_id = ? AND gone_at IS NOT NULL ORDER BY gone_at DESC, id DESC LIMIT -1 OFFSET ?)`, id, agentproto.MaxListeners); err != nil {
+			return err
+		}
+		return s.record(ctx, tx, host, evs)
 	})
 	if err != nil {
-		return err
-	}
-	if err := s.record(ctx, host, evs); err != nil {
 		return err
 	}
 	if fresh {
@@ -342,12 +343,12 @@ func (s *Store) SaveListeners(ctx context.Context, host string, r *agentproto.Li
 	return nil
 }
 
-func (s *Store) record(ctx context.Context, host string, evs []agentproto.HostEvent) error {
+func (s *Store) record(ctx context.Context, tx *sql.Tx, host string, evs []agentproto.HostEvent) error {
 	if len(evs) == 0 || s.Events == nil {
 		return nil
 	}
 	slices.SortFunc(evs, func(a, b agentproto.HostEvent) int { return strings.Compare(a.Key, b.Key) })
-	return s.Events.RecordEvents(ctx, host, evs)
+	return s.Events.RecordEventsTx(ctx, tx, host, evs)
 }
 
 // expireGone deletes a host's listeners missing for GoneFor or more, and returns a port_closed for
@@ -415,9 +416,7 @@ func (s *Store) ExpireGone(ctx context.Context) error {
 	if err != nil || n == 0 {
 		return err
 	}
-	byHost := map[string][]agentproto.HostEvent{}
-	err = s.DB.Write(ctx, func(tx *sql.Tx) error {
-		clear(byHost)
+	return s.DB.Write(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT DISTINCT h.id, h.name FROM host_listeners l JOIN hosts h ON h.id = l.host_id
 			WHERE l.gone_at IS NOT NULL AND l.gone_at <= ?`, cut)
 		if err != nil {
@@ -444,21 +443,12 @@ func (s *Store) ExpireGone(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			if len(evs) > 0 {
-				byHost[h.name] = evs
+			if err := s.record(ctx, tx, h.name, evs); err != nil {
+				return err
 			}
 		}
 		return nil
 	})
-	if err != nil {
-		return err
-	}
-	for host, evs := range byHost {
-		if err := s.record(ctx, host, evs); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // reachClass is what the server's connect can say of a listener: Untested when one connect to the

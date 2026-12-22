@@ -26,7 +26,7 @@
   align-self: center;
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--r-pill);
   background: var(--up);
 }
 .cells { height: 28px; }
@@ -61,7 +61,7 @@
   display: inline-block;
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--r-pill);
   background: var(--up);
 }
 

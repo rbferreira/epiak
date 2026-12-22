@@ -132,7 +132,7 @@ func (s *Service) sendPlan(ctx context.Context, ch Resolved, id int64, chat stri
 		return err
 	}
 	text, rows := s.planView(m.person.Language, pl, nil, 1)
-	msgID, err := s.bot(ch.Secret).sendKeyboard(ctx, chat, text, rows, quiet)
+	msgID, err := s.bot(ch.Secret).sendRows(ctx, chat, text, 0, rows, quiet)
 	if err != nil {
 		return err
 	}

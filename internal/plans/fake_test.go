@@ -221,7 +221,7 @@ func newFixture(t *testing.T) *fixture {
 	api.put("/hosts/web1", map[string]any{"id": 1, "name": "web1", "version": 1})
 	f := &fixture{api: api, clk: clock.NewFake(time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)), db: d, dir: dir, evts: &events{}}
 	f.s = New(d, f.clk, api, f.evts)
-	t.Cleanup(f.s.wait) // before the database closes: cleanups run last first
+	t.Cleanup(f.s.Wait) // before the database closes: cleanups run last first
 	return f
 }
 
@@ -252,7 +252,7 @@ func (f *fixture) approve(t *testing.T, p Person, id int64, d Decision) Plan {
 	if err := f.s.Decide(ctx, p, Interface, id, d); err != nil {
 		t.Fatalf("decide: %v", err)
 	}
-	f.s.wait()
+	f.s.Wait()
 	return f.get(t, p, id)
 }
 

@@ -8,7 +8,6 @@ import { Link } from "react-router";
 import { get } from "../api/client";
 import { LabelChip } from "../components/LabelChip";
 import { StateBadge } from "../components/Status";
-import type { HostMetrics } from "./host-metrics";
 import { needsAttention } from "./hosts-data";
 import { buildTree, treeRows, type CheckRef, type TreeNode } from "./overview-tree";
 import { filtered, href, type Overview as Data, type OverviewRow } from "./overview-data";
@@ -21,7 +20,6 @@ export function ObjectTree({
   on,
   runsOn,
   hostCheck,
-  metrics,
   search,
   label,
   problems,
@@ -30,7 +28,6 @@ export function ObjectTree({
   on: Map<string, string[]>;
   runsOn: Map<string, string>;
   hostCheck: Map<string, string>;
-  metrics?: Map<string, HostMetrics>;
   search: string;
   label: string;
   problems: boolean;
@@ -53,11 +50,11 @@ export function ObjectTree({
     });
     const matching = new Set(
       filtered(rows, search, label)
-        .filter((r) => !problems || needsAttention(r, metrics?.get(r.name)))
+        .filter((r) => !problems || needsAttention(r))
         .map((r) => r.key),
     );
     return buildTree(rows, parentsOf, (r) => matching.has(r.key));
-  }, [data, checks.data, hostCheck, runsOn, on, search, label, problems, metrics]);
+  }, [data, checks.data, hostCheck, runsOn, on, search, label, problems]);
   const toggle = (id: string) =>
     setCollapsed((c) => {
       const next = new Set(c);
@@ -123,7 +120,7 @@ function Node({ node, collapsed, toggle }: { node: TreeNode; collapsed: Set<stri
           <span className={s.name}>{r.name}</span>
         )}
         <span className={s.kind}>{t("table.kind." + r.kind)}</span>
-        <StateBadge state={r.state} belowPlan={r.below_plan} />
+        <StateBadge state={r.state} belowPlan={r.below_plan} kind={r.restart_kind} />
         {labels.length > 0 && (
           <span className={s.chips}>
             {labels.map(([k, v]) => (

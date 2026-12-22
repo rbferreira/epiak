@@ -89,7 +89,7 @@ Color means **a problem that is open now**. Everything else is gray.
 | `--low` | Low | `#3B65A8` | `#7EA6DA` |
 | `--up` | Up: only as a small dot | `#276D45` | `#63B486` |
 | `--maint` | Maintenance | `#5A45C8` | `#ABA2E6` |
-| `--unknown` | No data yet | `--muted` | `--muted` |
+| `--state-unknown` | No data yet | `--muted` | `--muted` |
 
 Since 2026-11-14 (spec 025) critical is a crimson, high a true orange (hue 24 to 26) and medium a gold
 (hue 44 to 45), between the pastel of before and full saturation. On `--panel` every one is at

@@ -40,7 +40,7 @@ func main() {}
 func describe() pluginkit.Description {
 	return pluginkit.Description{
 		Name:    "epibot",
-		Version: "0.3.2",
+		Version: "0.3.3",
 		Title:   "Epibot Agent",
 	}
 }

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,8 +23,12 @@ const bootIDPath = "/proc/sys/kernel/random/boot_id"
 // a container the kernel is the machine's, so a restart of the container alone reads as the same
 // boot, as it should: its neighbours did not restart. A first run, or a system that does not say
 // its boot id, reads as no.
-func machineRestarted(dataDir string) bool {
-	return bootChanged(dataDir, readBootID(bootIDPath))
+func machineRestarted(dataDir string, log *slog.Logger) bool {
+	changed, err := bootChanged(dataDir, readBootID(bootIDPath))
+	if err != nil { // the old id stays, and every next start reads as a restart of the machine (#670)
+		log.Warn("recording the machine's boot failed; the next starts may wait for things to come up as after a restart of the machine", "err", err)
+	}
+	return changed
 }
 
 func readBootID(path string) string {
@@ -34,16 +39,17 @@ func readBootID(path string) string {
 	return strings.TrimSpace(string(b))
 }
 
-// bootChanged is machineRestarted with the present boot id given.
-func bootChanged(dataDir, now string) bool {
+// bootChanged is machineRestarted with the present boot id given; the error is that of keeping it.
+func bootChanged(dataDir, now string) (bool, error) {
 	if now == "" {
-		return false
+		return false, nil
 	}
 	path := filepath.Join(dataDir, bootIDName)
 	b, err := os.ReadFile(path)
 	before := strings.TrimSpace(string(b))
+	var kept error
 	if err != nil || before != now {
-		_ = os.WriteFile(path, []byte(now+"\n"), 0o600)
+		kept = os.WriteFile(path, []byte(now+"\n"), 0o600)
 	}
-	return err == nil && before != "" && before != now
+	return err == nil && before != "" && before != now, kept
 }

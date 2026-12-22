@@ -183,6 +183,7 @@ func (q *querier) Select(ctx context.Context, sortSeries bool, hints *storage.Se
 	}
 	series := make([]storage.Series, 0, len(collected))
 	for _, r := range collected {
+		r.settle()
 		slices.SortFunc(r.samples, func(a, b chunks.Sample) int { return int(a.T() - b.T()) })
 		series = append(series, storage.NewListSeries(r.labels, r.samples))
 	}
@@ -228,6 +229,37 @@ func countRaw(read string, set storage.SeriesSet) storage.SeriesSet {
 type rolled struct {
 	labels  labels.Labels
 	samples []chunks.Sample
+	// A counter rebuilt from its increases runs on from one block to the next, from samples[from]
+	// on: run is its value so far, real the true value of its last bucket (#671).
+	rebuilding bool
+	from       int
+	run, real  float64
+}
+
+// rebuild appends a block's increases to the running counter.
+func (r *rolled) rebuild(inc, last []Sample) {
+	if !r.rebuilding {
+		r.rebuilding, r.from, r.run = true, len(r.samples), 0
+	}
+	for _, x := range inc {
+		r.run += x.V
+		r.samples = append(r.samples, fsample{x.T, r.run})
+	}
+	if len(last) > 0 {
+		r.real = last[len(last)-1].V
+	}
+}
+
+// settle shifts the rebuilt counter so it ends on the true value, where real samples go on.
+func (r *rolled) settle() {
+	if !r.rebuilding {
+		return
+	}
+	d := r.real - r.run
+	for i := r.from; i < len(r.samples); i++ {
+		r.samples[i] = fsample{r.samples[i].T(), r.samples[i].F() + d}
+	}
+	r.rebuilding = false
 }
 
 // readSegment reads one block's part of the range and turns each series' stats into the values
@@ -271,12 +303,13 @@ func (q *querier) readSegment(ctx context.Context, seg segment, fn, read string,
 	approx := false
 	for key, st := range stats {
 		values := valuesFor(fn, st)
+		rebuilt := read == "" && rebuilds(fn, st) && len(st[StatIncrease]) > 0
 		if read != "" {
 			var a bool
 			values, a = readValues(read, st)
 			approx = approx || a
 		}
-		if len(values) == 0 {
+		if len(values) == 0 && !rebuilt {
 			continue
 		}
 		r := out[key]
@@ -284,6 +317,11 @@ func (q *querier) readSegment(ctx context.Context, seg segment, fn, read string,
 			r = &rolled{labels: bases[key]}
 			out[key] = r
 		}
+		if rebuilt {
+			r.rebuild(st[StatIncrease], st[StatLast])
+			continue
+		}
+		r.settle()
 		for _, v := range values {
 			r.samples = append(r.samples, fsample{v.T, v.V})
 		}
@@ -343,10 +381,9 @@ func valuesFor(fn string, st map[string][]Sample) []Sample {
 	if raw, ok := st[StatRaw]; ok {
 		return raw
 	}
-	if inc, ok := st[StatIncrease]; ok {
-		switch fn {
-		case "rate", "increase", "irate", "delta", "idelta", "resets":
-			return cumulative(inc, st[StatLast])
+	if _, ok := st[StatIncrease]; ok {
+		if rebuilds(fn, st) {
+			return nil // readSegment rebuilds the counter across blocks
 		}
 		return st[StatLast]
 	}
@@ -363,22 +400,20 @@ func valuesFor(fn string, st map[string][]Sample) []Sample {
 	return average(st[StatSum], st[StatCount])
 }
 
-// cumulative rebuilds a counter from its increases, anchored on the first real value, so
-// rate() and increase() see the true growth and no resets.
-func cumulative(inc, last []Sample) []Sample {
-	if len(inc) == 0 {
-		return nil
+// rebuilds reports whether fn reads a rolled-up counter rebuilt from its increases, so rate() and
+// increase() see the true growth and no resets.
+func rebuilds(fn string, st map[string][]Sample) bool {
+	if _, raw := st[StatRaw]; raw {
+		return false
 	}
-	v := 0.0
-	if len(last) > 0 && last[0].T == inc[0].T {
-		v = last[0].V - inc[0].V
+	if _, ok := st[StatIncrease]; !ok {
+		return false
 	}
-	out := make([]Sample, len(inc))
-	for i, x := range inc {
-		v += x.V
-		out[i] = Sample{x.T, v}
+	switch fn {
+	case "rate", "increase", "irate", "delta", "idelta", "resets":
+		return true
 	}
-	return out
+	return false
 }
 
 // average divides sums by counts at matching timestamps.

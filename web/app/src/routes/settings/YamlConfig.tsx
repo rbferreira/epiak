@@ -7,6 +7,8 @@ import { useTranslation } from "react-i18next";
 import { ApiError, getText, upload } from "../../api/client";
 import { SettingsFrame } from "../../components/SettingsFrame";
 import { ChoiceRow } from "../../forms/ChoiceRow";
+import { Confirm } from "../../forms/Confirm";
+import { useUnsaved } from "../../forms/useUnsaved";
 import f from "../Form.module.css";
 import { type Diff, DiffView, isEmpty } from "./ConfigDiff";
 import { lineOf, offsetOfLine } from "./yamlError";
@@ -31,6 +33,10 @@ export default function YamlConfig() {
   const id = useId();
   const area = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState<string | null>(null); // null until the export has loaded
+  const [loaded, setLoaded] = useState<string | null>(null); // what Epiak held when it was read
+  const [asking, setAsking] = useState(false);
+  const dirty = text !== null && text !== loaded;
+  const leave = useUnsaved(dirty);
   const [removeMissing, setRemoveMissing] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -49,7 +55,9 @@ export default function YamlConfig() {
   // reload replaces the text with what Epiak holds now.
   const reload = useCallback(async () => {
     try {
-      setText(await getText("/config/export"));
+      const fresh = await getText("/config/export");
+      setText(fresh);
+      setLoaded(fresh);
       setFailure(null);
     } catch (e) {
       setFailure(fail(e));
@@ -157,7 +165,7 @@ export default function YamlConfig() {
               </div>
             )}
             <div className={f.buttons}>
-              <button type="button" className={f.secondary} disabled={applying} onClick={() => void reload()}>
+              <button type="button" className={f.secondary} disabled={applying} onClick={() => (dirty ? setAsking(true) : void reload())}>
                 {t("config.yaml_reload")}
               </button>
               <button
@@ -177,6 +185,19 @@ export default function YamlConfig() {
           </div>
         </section>
       </div>
+      <Confirm
+        open={asking}
+        title={t("config.yaml_reload_title")}
+        body={t("config.yaml_reload_body")}
+        action={t("config.yaml_reload_confirm")}
+        danger
+        onConfirm={() => {
+          setAsking(false);
+          void reload();
+        }}
+        onCancel={() => setAsking(false)}
+      />
+      {leave}
     </SettingsFrame>
   );
 }

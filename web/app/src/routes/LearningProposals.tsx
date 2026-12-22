@@ -64,9 +64,7 @@ export function LearningProposals({ data, isPending, error, onRetry }: { data: P
               <li key={p.id} className={s.noteRow} data-quiet="">
                 <div className={s.noteBody}>
                   <p className={s.noteText}>{planTitle(p.action, p.items, t).text}</p>
-                  <p className={s.noteMeta}>
-                    {p.decided_by}
-                  </p>
+                  {p.decided_by && <p className={s.noteMeta}>{p.decided_by}</p>}
                 </div>
                 <div className={s.noteActions}>
                   <Mark>{t("plan.state." + p.state)}</Mark>

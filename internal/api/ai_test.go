@@ -121,6 +121,16 @@ func TestProviderAndFeatures(t *testing.T) {
 		t.Errorf("feature: %v", r.body)
 	}
 	e.expect(a.do("PUT", "/ai/features/nope", map[string]any{"enabled": true}, "If-Match", "1"), 404, "not_found")
+	// The host AI is switched only by PUT /ai/host-access, which asks for the password again.
+	hf, err := e.api.AI.Feature(context.Background(), "host_investigation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.expect(a.do("PUT", "/ai/features/host_investigation", map[string]any{"enabled": true}, "If-Match", fmt.Sprint(hf.Version)), 404, "not_found")
+	e.expect(a.do("GET", "/ai/features/host_investigation/preview", nil), 404, "not_found")
+	if hf, _ = e.api.AI.Feature(context.Background(), "host_investigation"); hf.Enabled {
+		t.Error("the host AI was switched on by the generic feature route")
+	}
 
 	pv := a.do("GET", "/ai/provider", nil)
 	e.expect(a.do("DELETE", "/ai/provider", nil, "If-Match", fmt.Sprint(pv.body["version"])), 204, "")

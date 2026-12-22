@@ -107,3 +107,24 @@ describe("HostThresholds version conflicts", () => {
     await waitFor(() => expect(val).toHaveValue(75));
   });
 });
+
+describe("HostThresholds while the host's own value is not known", () => {
+  it("says it is loading, never the package's value as if it were the host's", () => {
+    getMock.mockImplementation((path: string) => (path === "/thresholds" ? Promise.resolve([threshold]) : new Promise(() => {})));
+    mount();
+    return waitFor(() => {
+      expect(screen.getByText("common.loading")).toBeInTheDocument();
+      expect(screen.queryByText("hostthresholds.package")).toBeNull();
+      expect(screen.queryByText("> 90%")).toBeNull();
+    });
+  });
+
+  it("says it could not load when the request fails, and shows no value", async () => {
+    getMock.mockImplementation((path: string) =>
+      path === "/thresholds" ? Promise.resolve([threshold]) : Promise.reject(new ApiError(500, "internal", "boom")),
+    );
+    mount();
+    expect(await screen.findByText("common.load_failed")).toBeInTheDocument();
+    expect(screen.queryByText("hostthresholds.package")).toBeNull();
+  });
+});

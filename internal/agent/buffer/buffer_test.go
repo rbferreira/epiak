@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rbferreira/epiak/internal/agentproto"
 )
 
 func rec(at time.Time, s string) Record {
@@ -157,5 +159,36 @@ func TestGapsArePersistedUntilReported(t *testing.T) {
 	}
 	if got := b.Gaps(); len(got) != 0 {
 		t.Errorf("a reported gap came back: %v", got)
+	}
+}
+
+// A segment that cannot be opened for writing (the file system remounted read-only after an I/O
+// error) does not stop the agent's start: the buffer opens holding and taking nothing, says it is
+// unavailable, and leaves the files as they are.
+func TestOpenWithAnUnwritableSegment(t *testing.T) {
+	dir := t.TempDir()
+	// A directory where a segment should be cannot be opened for writing, by root too.
+	if err := os.Mkdir(filepath.Join(dir, "0000000000000001.seg"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	b, err := Open(dir, Options{})
+	if b == nil {
+		t.Fatalf("no buffer: %v", err)
+	}
+	if err == nil {
+		t.Error("the failure was not said")
+	}
+	if err := b.Append(rec(time.Now(), "a")); err == nil {
+		t.Error("an append was taken")
+	}
+	b.ClearFailed() // live data went through: the buffer is still unavailable
+	if state, _ := b.State(); state != agentproto.BufferUnavailable {
+		t.Errorf("state %q, want %q", state, agentproto.BufferUnavailable)
+	}
+	if !b.Empty() {
+		t.Error("the buffer holds something")
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("files changed: %v", entries)
 	}
 }

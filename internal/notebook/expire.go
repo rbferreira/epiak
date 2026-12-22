@@ -6,8 +6,10 @@ package notebook
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -18,13 +20,17 @@ const (
 	patternNoEvery = 180 // a pattern without a period
 	tentativeLife  = 60
 	deletedAfter   = 90 * 24 * time.Hour
+	// goneNights is how many nights in a row a subject is missing before a note of the team's, one a
+	// person wrote or confirmed, is archived for it: a rename or a reader that drops and re-creates a
+	// guest must not cost the team its notes. A note only the agent wrote goes at once.
+	goneNights = 3
 )
 
 // ageCodes are the reasons Expire archives with.
 var ageCodes = []string{"subject_gone", "pattern_absent", "not_seen"}
 
 // Expire applies the rules of age, before each night and without a model: a note whose subject is
-// gone is archived, confirmed or not; then, for notes no person confirmed, a pattern due twice and
+// gone is archived, and one a person wrote or confirmed only after three nights without it; then, for notes no person confirmed, a pattern due twice and
 // not seen after at least 60 days, a pattern without a period after 180, a tentative note not seen
 // for 60. Nothing pinned is touched. Archived notes are deleted 90 days later. It returns how many
 // notes it archived or deleted.
@@ -38,6 +44,10 @@ func (s *Store) Expire(ctx context.Context, now time.Time) (int, error) {
 			return err
 		}
 		alive := map[string]bool{}
+		missing, err := missingSince(ctx, tx)
+		if err != nil {
+			return err
+		}
 		for i := range notes {
 			n := &notes[i]
 			if n.Pinned {
@@ -60,6 +70,23 @@ func (s *Store) Expire(ctx context.Context, now time.Time) (int, error) {
 				alive[n.Subject] = ok
 			}
 			absent := int(today.Sub(date(n.LastSeen)).Hours() / 24)
+			if ok && missing[n.ID] != "" {
+				if err := markGone(ctx, tx, n.ID, nil); err != nil {
+					return err
+				}
+			}
+			if !ok && (n.WrittenBy == ByPerson || n.ConfirmedBy != "") {
+				since := missing[n.ID]
+				if since == "" {
+					since = today.Format(time.DateOnly)
+					if err := markGone(ctx, tx, n.ID, &since); err != nil {
+						return err
+					}
+				}
+				if int(today.Sub(date(since)).Hours()/24)+1 < goneNights {
+					continue
+				}
+			}
 			why := ""
 			switch {
 			case !ok:
@@ -90,6 +117,40 @@ func (s *Store) Expire(ctx context.Context, now time.Time) (int, error) {
 	return changed, nil
 }
 
+// missingSince is, by note, the day its subject was first found missing, for those that are.
+func missingSince(ctx context.Context, tx *sql.Tx) (map[int64]string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, gone_since FROM agent_notes WHERE gone_since IS NOT NULL`)
+	if err != nil {
+		return nil, fmt.Errorf("notebook: expire: %w", err)
+	}
+	out := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var since string
+		if err := rows.Scan(&id, &since); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("notebook: expire: %w", err)
+		}
+		out[id] = since
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, fmt.Errorf("notebook: expire: %w", err)
+	}
+	return out, nil
+}
+
+// markGone writes the day a note's subject was found missing, or clears it.
+func markGone(ctx context.Context, tx *sql.Tx, id int64, since *string) error {
+	var v any
+	if since != nil {
+		v = *since
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE agent_notes SET gone_since = ? WHERE id = ?`, v, id); err != nil {
+		return fmt.Errorf("notebook: expire: %w", err)
+	}
+	return nil
+}
+
 // date is a day as midnight UTC, so that days subtract to whole days whatever the zone does.
 func date(day string) time.Time {
 	t, _ := time.Parse(time.DateOnly, day)
@@ -103,7 +164,40 @@ func dueTwice(n *Note, now time.Time, loc *time.Location) bool {
 	return !now.Before(end.Add(2 * time.Duration(n.EveryS) * time.Second))
 }
 
-// Settled returns the settled notes that fit in limit bytes of text, what bears most on a question
+// ShownSources is how many sources a note shows in a conversation, the latest: its days of evidence
+// go on, and the notes must fit the context.
+const ShownSources = 5
+
+// Line is the note as a conversation reads it, with the line break that opens it: the bytes a note
+// costs the prompt, which Settled counts.
+func (n Note) Line() string {
+	var w strings.Builder
+	fmt.Fprintf(&w, "\n- %s, %s", n.Subject, n.Kind)
+	switch {
+	case n.WrittenBy == ByPerson:
+		w.WriteString(", written by the team")
+	case n.ConfirmedBy != "":
+		w.WriteString(", confirmed by the team")
+	}
+	fmt.Fprintf(&w, ": %s (sources:", n.Text)
+	srcs := n.Sources
+	if len(srcs) > ShownSources {
+		srcs = srcs[len(srcs)-ShownSources:]
+	}
+	for i, s := range srcs {
+		if i > 0 {
+			w.WriteString(";")
+		}
+		fmt.Fprintf(&w, " %s %s on %s", s.Kind, s.Ref, s.Day)
+	}
+	if more := len(n.Sources) - len(srcs); more > 0 {
+		fmt.Fprintf(&w, "; %d more", more)
+	}
+	w.WriteString(")")
+	return w.String()
+}
+
+// Settled returns the settled notes whose lines fit in limit bytes, what bears most on a question
 // first: the ones of these subjects, then the ones that share words with the question, then the rest.
 // People ask about jellyfin and not about the host it runs on, so a notebook that fits goes whole
 // (#463). Between equals: the team's, pinned, about the installation, the most seen and the most
@@ -130,8 +224,8 @@ func (s *Store) Settled(ctx context.Context, subjects []string, question string,
 	out := []Note{}
 	used := 0
 	for _, n := range notes {
-		if used+len(n.Text) <= limit {
-			used += len(n.Text)
+		if l := len(n.Line()); used+l <= limit {
+			used += l
 			out = append(out, n)
 		}
 	}

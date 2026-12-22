@@ -119,3 +119,40 @@ func TestAliasedLabelValues(t *testing.T) {
 		t.Fatalf("host values %v %v, want each host once under its current name", vals, err)
 	}
 }
+
+// A regular expression or a negative matcher on host reads the renamed host's history under every
+// name, as an equality does: the history is not cut at the rename, and an exclusion does not leak
+// the old name's series back in under the new one.
+func TestAliasedRegexAndNegativeMatchers(t *testing.T) {
+	e := aliasEngine(t, renamed())
+	end := base.Add(29 * time.Minute)
+	for _, c := range []struct {
+		sel  string
+		want map[string]int // host -> samples
+	}{
+		{`node_load1{host=~"web2"}`, map[string]int{"web2": 30}},
+		{`node_load1{host=~"web1"}`, map[string]int{"web2": 30}},
+		{`node_load1{host!="web1"}`, map[string]int{"db1": 30}},
+		{`node_load1{host!="web2"}`, map[string]int{"db1": 30}},
+		{`node_load1{host!~"web.*"}`, map[string]int{"db1": 30}},
+		{`node_load1{host!~"db1"}`, map[string]int{"web2": 30}},
+	} {
+		series, err := e.Matrix(ctx, c.sel, base, end, time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]int{}
+		for _, s := range series {
+			got[s.Labels["host"]] = len(s.Values)
+		}
+		if len(got) != len(c.want) {
+			t.Errorf("%s: %v, want %v", c.sel, got, c.want)
+			continue
+		}
+		for h, n := range c.want {
+			if got[h] != n {
+				t.Errorf("%s: %v, want %v", c.sel, got, c.want)
+			}
+		}
+	}
+}

@@ -303,3 +303,37 @@ func TestRoutingValidation(t *testing.T) {
 		t.Errorf("rule whose channel was deleted: %v", got)
 	}
 }
+
+// A rule on a host's labels reaches everything that belongs to the host: its micro-outages, its
+// containers, its Docker engine and the limits of a package on it.
+func TestRoutingLabelsReachWhatBelongsToTheHost(t *testing.T) {
+	s, _ := newService(t)
+	for _, n := range []string{"pager", "mail"} {
+		hook(t, s, n, true)
+	}
+	labelled(t, s, "prod1", `{"env":"prod"}`)
+	if _, err := s.Store.SetRouting(ctx, Routing{Rules: []Rule{
+		{Labels: map[string]string{"env": "prod"}, Channels: []string{"pager"}},
+		{Channels: []string{"mail"}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range []struct{ root, name string }{
+		{"host:prod1/blips", "prod1"},
+		{"container:prod1/blog", "blog"},
+		{"docker:prod1", "prod1"},
+		{"threshold:7/0123456789abcdef", "@linux_filesystem_used|prod1|/var"},
+		{"container:other1/blog", "blog"}, // a host with no labels: the catch-all
+	} {
+		sn := incidentOf(int64(i+1), "prod1", "critical")
+		sn.Root, sn.RootName = c.root, c.name
+		enqueue(t, s, incident.EventOpened, sn)
+		want := []string{"pager"}
+		if c.root == "container:other1/blog" {
+			want = []string{"mail"}
+		}
+		if got := reached(t, s, sn.ID); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", c.root, got, want)
+		}
+	}
+}

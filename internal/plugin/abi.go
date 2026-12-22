@@ -165,6 +165,17 @@ func refuse(code, format string, args ...any) *RefusedError {
 // ValidName reports whether s can name a plugin.
 func ValidName(s string) bool { return namePattern.MatchString(s) }
 
+// reservedName says whether a plugin of this name would write under a metric prefix the agent
+// already owns (node_, epiak_): only a module signed by the project may take it. The prefix is the
+// name with - and . as _, as in SeriesOf.
+func reservedName(s string) bool {
+	switch strings.NewReplacer("-", "_", ".", "_").Replace(s) {
+	case "node", "epiak":
+		return true
+	}
+	return false
+}
+
 // ParseDescribe decodes and validates describe's answer.
 func ParseDescribe(raw []byte) (*Describe, error) {
 	var env struct {

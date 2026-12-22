@@ -255,7 +255,28 @@ describe("What Epibot knows (/conversations/notes)", () => {
 
     const confirmBtn = await screen.findByRole("button", { name: "Confirm" });
     await user.click(confirmBtn);
-    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/agent/notes/1/confirm")).toBe(true));
+    // The version the person read goes with it: a night may have corrected the text since.
+    await waitFor(() => {
+      const post = calls.find((c) => c.method === "POST" && c.path === "/agent/notes/1/confirm");
+      expect(post?.headers["if-match"]).toBe("1");
+    });
+  });
+
+  it("restores an archived note by confirming it at the version read", async () => {
+    const user = userEvent.setup();
+    const archived: Note = { ...(baseNotes[2] as Note), id: 9, state: "archived", why_archived: "subject_gone", version: 6 };
+    const calls = stubApi({
+      notes: { notes: [archived], counts: { settled: 0, tentative: 0, archived: 1 } },
+      onWrite: (method, path) => (method === "POST" && path === "/agent/notes/9/confirm" ? { status: 200, json: { ...archived, state: "settled" } } : undefined),
+    });
+    mount("notes");
+
+    await user.click(await screen.findByRole("button", { name: /Archived/ }));
+    await user.click(await screen.findByRole("button", { name: "Restore" }));
+    await waitFor(() => {
+      const post = calls.find((c) => c.method === "POST" && c.path === "/agent/notes/9/confirm");
+      expect(post?.headers["if-match"]).toBe("6");
+    });
   });
 
   it("blocks saving when a note is edited past the 300-character limit and saves once trimmed", async () => {

@@ -452,6 +452,33 @@ func TestAnOldOOMHintIsForgotten(t *testing.T) {
 	}
 }
 
+// A busy kernel log (firewall log rules without a limit, AppArmor denials) is read whole each
+// round: an OOM kill among a thousand other lines of the minute is not lost.
+func TestOOMKillInABusyLogIsRead(t *testing.T) {
+	tr := newTree(t)
+	s := New(tr.opts())
+	s.boot = "boot-one"
+	var lines []string
+	for i := range 1000 {
+		lines = append(lines, fmt.Sprintf("4,%d,1000,-;IN=eth0 OUT= SRC=192.0.2.%d DST=198.51.100.1 PROTO=TCP", 100+i, i%250))
+	}
+	lines[700] = "3,800,1000,-;oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/,mems_allowed=0,global_oom,task_memcg=/system.slice/db.service,task=postgres,pid=4242,uid=105"
+	lines[701] = "3,801,1000,-;Out of memory: Killed process 4242 (postgres) total-vm:1kB"
+	i := 0
+	s.kmsg = &kmsgReader{rd: func(_ int, p []byte) (int, error) {
+		if i == len(lines) {
+			return 0, os.ErrClosed
+		}
+		n := copy(p, lines[i])
+		i++
+		return n, nil
+	}}
+	s.readOOM()
+	if p := s.Pending(); len(p) != 1 || p[0].Detail["process"] != "postgres" {
+		t.Fatalf("events %+v, want the one kill", p)
+	}
+}
+
 // With no kernel log to read, the growth of the counter is the event, without a name.
 func TestOOMFallsBackToTheVmstatCounter(t *testing.T) {
 	tr := newTree(t)

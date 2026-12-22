@@ -67,6 +67,12 @@ func (s *Service) countAttempt(ctx context.Context, keys []string) error {
 				if err != nil {
 					return err
 				}
+				if t.Sub(now) > maxBlock { // set before the clock stepped back: no block outlasts the longest (#668)
+					t = now.Add(maxBlock)
+					if _, err := tx.ExecContext(ctx, `UPDATE login_failures SET blocked_until = ? WHERE key = ?`, formatTime(t), k); err != nil {
+						return err
+					}
+				}
 				wait = max(wait, t.Sub(now))
 			}
 		}
@@ -142,11 +148,16 @@ func (s *Service) rememberDevice(ctx context.Context, userID int64, old []byte) 
 }
 
 // PruneLoginFailures deletes the failure counters whose last attempt is older than the longest
-// block, which no longer throttle anyone, and the device cookies and pending sign-ins that expired.
+// block, which no longer throttle anyone, the device cookies and pending sign-ins that expired, and
+// the sessions past their idle or absolute limit, which Session refuses (#670).
 func (s *Service) PruneLoginFailures(ctx context.Context) error {
 	now := s.clock.Now()
 	return s.db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM login_failures WHERE last_at < ?`, formatTime(now.Add(-maxBlock))); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE last_seen_at < ? OR created_at < ?`,
+			formatTime(now.Add(-s.sessionIdle)), formatTime(now.Add(-s.sessionAbsolute))); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM login_pending WHERE expires_at < ?`, formatTime(now)); err != nil {

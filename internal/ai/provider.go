@@ -230,7 +230,7 @@ func (s *Store) putTx(ctx context.Context, tx *sql.Tx, in ProviderInput, sealed 
 		return ErrVersionConflict
 	}
 	if in.Key == nil {
-		if exists && len(old) > 0 && !SameEndpoint(oldURL, in.BaseURL) {
+		if exists && len(old) > 0 && !secrets.SameEndpoint(oldURL, in.BaseURL) {
 			return fieldErr("key", "new_address_needs_key", nil)
 		}
 		sealed = old
@@ -243,14 +243,6 @@ func (s *Store) putTx(ctx context.Context, tx *sql.Tx, in ProviderInput, sealed 
 		model = excluded.model, key_sealed = excluded.key_sealed, version = ai_provider.version + 1,
 		updated_at = excluded.updated_at, updated_by = excluded.updated_by`, in.Kind, in.BaseURL, in.Model, sealed, now, by)
 	return err
-}
-
-// SameEndpoint reports whether two base URLs have the same scheme and host (port included). A
-// stored key is sent only to the endpoint it was given for, so a change of host needs a new key.
-func SameEndpoint(a, b string) bool {
-	ua, errA := url.Parse(a)
-	ub, errB := url.Parse(b)
-	return errA == nil && errB == nil && ua.Scheme == ub.Scheme && strings.EqualFold(ua.Host, ub.Host)
 }
 
 // Delete removes the provider and switches every feature off.

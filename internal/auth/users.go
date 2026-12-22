@@ -148,6 +148,9 @@ func (s *Service) UpdateUser(ctx context.Context, id, version int64, up UserUpda
 					return err
 				}
 			}
+			if err := endTelegramLink(ctx, tx, id); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
@@ -197,17 +200,12 @@ type PasswordChanged struct {
 	Session, CSRF, Device string
 }
 
-// ChangePassword sets a user's own password after checking the current one, which is throttled
+// ChangePasswordFrom sets a user's own password after checking the current one, which is throttled
 // like a login, on its own key (spec 082, E10). Every session of the user ends, the caller's
-// included, and the caller gets a new one from source; every device cookie of the user stops
-// counting as a known browser, and the caller's browser gets a new one; with revokeTokens, the
-// user's API tokens are revoked too.
-func (s *Service) ChangePassword(ctx context.Context, userID int64, current, next, source string, revokeTokens bool) (PasswordChanged, error) {
-	return s.ChangePasswordFrom(ctx, userID, current, next, NewSession{Source: source}, revokeTokens)
-}
-
-// ChangePasswordFrom is ChangePassword with what the caller's new session starts with; its
-// re-authentication window opens, since the current password was just given.
+// included, and the caller gets a new one that starts with ns, its re-authentication window open
+// since the current password was just given; every device cookie of the user stops counting as a
+// known browser, and the caller's browser gets a new one; with revokeTokens, the user's API tokens
+// are revoked too.
 func (s *Service) ChangePasswordFrom(ctx context.Context, userID int64, current, next string, ns NewSession, revokeTokens bool) (PasswordChanged, error) {
 	if err := ValidatePassword(next); err != nil {
 		return PasswordChanged{}, err
@@ -256,6 +254,9 @@ func (s *Service) ChangePasswordFrom(ctx context.Context, userID int64, current,
 		if _, err := tx.ExecContext(ctx, `DELETE FROM login_pending WHERE user_id = ?`, userID); err != nil {
 			return err
 		}
+		if err := endTelegramLink(ctx, tx, userID); err != nil {
+			return err
+		}
 		if revokeTokens {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM api_tokens WHERE user_id = ?`, userID); err != nil {
 				return err
@@ -277,6 +278,18 @@ func (s *Service) ChangePasswordFrom(ctx context.Context, userID int64, current,
 		return PasswordChanged{}, err
 	}
 	return PasswordChanged{Forced: forced, Session: value, CSRF: csrf, Device: device}, nil
+}
+
+// endTelegramLink removes a user's Telegram link and the link tokens waiting for it. It goes with
+// every change that ends the user's sessions, so a link made from a stolen session does not
+// outlive it (review of 2026-12-22, finding 1).
+func endTelegramLink(ctx context.Context, tx *sql.Tx, userID int64) error {
+	for _, q := range []string{`DELETE FROM telegram_links WHERE user_id = ?`, `DELETE FROM telegram_link_tokens WHERE user_id = ?`} {
+		if _, err := tx.ExecContext(ctx, q, userID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // wrap adds context to unexpected errors and passes the package's own errors through unchanged.

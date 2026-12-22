@@ -6,8 +6,11 @@ import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, del, get, patch, post } from "../../api/client";
 import { ChoiceRow } from "../../forms/ChoiceRow";
+import { Conflict } from "../../forms/Conflict";
+import { Confirm } from "../../forms/Confirm";
 import { DurationField, LabelsField, Select, TextField, formatDuration } from "../../forms/fields";
 import { useForm } from "../../forms/useForm";
+import { useUnsaved } from "../../forms/useUnsaved";
 import f from "../Form.module.css";
 import h from "../Host.module.css";
 
@@ -105,19 +108,18 @@ function RuleRow({ rule }: { rule: Rule }) {
           </button>
         </span>
       )}
-      {removing && (
-        <div className={`${f.form} ${f.box}`}>
-          <p>{t("rules.delete_title", { name: rule.name })}</p>
-          <div className={f.buttons}>
-            <button type="button" className={f.primary} onClick={() => void run(() => del(`/alert-rules/${rule.id}`))}>
-              {t("rules.delete")}
-            </button>
-            <button type="button" className={f.secondary} onClick={() => setRemoving(false)}>
-              {t("common.cancel")}
-            </button>
-          </div>
-        </div>
-      )}
+      <Confirm
+        open={removing}
+        title={t("rules.delete_title", { name: rule.name })}
+        consequences={[t("rules.delete_incidents")]}
+        action={t("rules.delete")}
+        danger
+        onConfirm={() => {
+          setRemoving(false);
+          void run(() => del(`/alert-rules/${rule.id}`, { ifMatch: rule.version }));
+        }}
+        onCancel={() => setRemoving(false)}
+      />
       {editing && <RuleForm initial={toDraft(rule)} id={rule.id} onDone={() => setEditing(false)} />}
       {error && (
         <p className={f.error} role="alert">
@@ -134,6 +136,7 @@ function RuleForm({ initial, id, onDone }: { initial: Draft; id?: number; onDone
   const exprId = useId();
   const form = useForm(initial, async () => toDraft(await get<Rule>(`/alert-rules/${id}`)), t("common.network_error"));
   const d = form.draft;
+  const leave = useUnsaved(form.dirty);
   const [check, setCheck] = useState<Check | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
   const runCheck = async () => {
@@ -204,9 +207,13 @@ function RuleForm({ initial, id, onDone }: { initial: Draft; id?: number; onDone
         </p>
       )}
       {form.conflict && (
-        <p className={f.error} role="alert">
-          {t("form.conflict_title")}
-        </p>
+        <Conflict
+          mine={d}
+          theirs={form.conflict}
+          label={(k) => t(({ name: "rules.name", expr: "rules.expr", for_s: "rules.for", severity: "checkform.severity", labels: "rules.labels", enabled: "thresholds.enabled" } as Record<string, string>)[k] ?? "rules.name")}
+          onReload={form.takeTheirs}
+          onOverwrite={form.keepMine}
+        />
       )}
       <div className={f.buttons}>
         <button className={f.primary} aria-busy={form.saving} disabled={form.saving || (!form.dirty && id !== undefined)}>
@@ -216,6 +223,7 @@ function RuleForm({ initial, id, onDone }: { initial: Draft; id?: number; onDone
           {id === undefined ? t("common.cancel") : t("form.discard")}
         </button>
       </div>
+      {leave}
     </form>
   );
 }

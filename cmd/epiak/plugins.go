@@ -30,11 +30,22 @@ func pluginMembers(objs []plugin.Object) []inventory.PluginMember {
 
 // pluginSync keeps the inventory in step with each discovery (spec 067), as coolifySync does for
 // an instance: it records what it changed, and reports the state of the members no ping decides.
-// An object that is down is failing; stopped and unknown raise nothing. An object that is not up
+// An object that is down is failing; stopped raises nothing, and unknown changes nothing: the last report stands. An object that is not up
 // and whose host is on demand (spec 020, #254) is muted, as an on-demand Proxmox guest is.
 func pluginSync(inv *inventory.Store, stopped *pveStopped, auditLog *audit.Log, report func(string, bool, string, time.Time),
 	changed func(), log *slog.Logger) func(context.Context, string, *plugin.Snapshot) (map[string]string, error) {
 	return func(ctx context.Context, name string, s *plugin.Snapshot) (map[string]string, error) {
+		// As for Proxmox VE and Coolify (#364): a discovery without a single object, while the inventory
+		// still follows some, is not believed (a device in setup mode, a lost permission answer with an
+		// empty list); the hosts stay until a discovery has them again.
+		known, err := inv.PluginHosts(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if len(s.Objects) == 0 && len(known[name]) > 0 {
+			log.Warn("plugin: a discovery without objects changed nothing", "plugin", name)
+			return known[name], nil
+		}
 		members := pluginMembers(s.Objects)
 		ch, err := inv.SyncPlugin(ctx, name, members)
 		if err != nil {
@@ -76,6 +87,9 @@ func pluginSync(inv *inventory.Store, stopped *pveStopped, auditLog *audit.Log, 
 			o, ok := byID[id]
 			if !ok {
 				continue
+			}
+			if o.State == plugin.StateUnknown {
+				continue // a read that cannot tell leaves the last report standing
 			}
 			failing := o.State == plugin.StateDown && !ch.StoppedOK[id]
 			reason := ""

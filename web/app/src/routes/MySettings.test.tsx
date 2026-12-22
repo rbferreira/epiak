@@ -72,3 +72,17 @@ describe("MySettings password double submit", () => {
     expect(screen.getByText("settings.password_changed")).toBeInTheDocument();
   });
 });
+
+describe("MySettings after the password changed", () => {
+  it("asks for the user again, so the next save carries the version the change raised", async () => {
+    postMock.mockResolvedValue({});
+    const user = userEvent.setup();
+    mount();
+    await user.type(await screen.findByLabelText("password.current"), "old-password-123");
+    await user.type(screen.getByLabelText("password.new"), "new-password-1234");
+    await user.type(screen.getByLabelText("password.confirm"), "new-password-1234");
+    await user.click(screen.getByRole("button", { name: "password.submit" }));
+    expect(await screen.findByText("settings.password_changed")).toBeInTheDocument();
+    await waitFor(() => expect(getMock.mock.calls.filter((c) => c[0] === "/me")).toHaveLength(2));
+  });
+});

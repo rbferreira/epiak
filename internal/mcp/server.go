@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/rbferreira/epiak/internal/untrusted"
 )
@@ -39,6 +40,15 @@ type Server struct {
 	API func() http.Handler
 	// Version is Epiak's version, for serverInfo.
 	Version string
+	// Now is the server's clock; nil is the wall clock.
+	Now func() time.Time
+}
+
+func (s *Server) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
 }
 
 type rpcRequest struct {

@@ -203,7 +203,7 @@ session POST /api/v1/me/sessions/end-others
 session DELETE /api/v1/me/sessions/{id}
 session DELETE /api/v1/me/telegram
 token GET /api/v1/me/telegram
-session POST /api/v1/me/telegram/link
+session reauth POST /api/v1/me/telegram/link
 session GET /api/v1/me/two-factor
 session reauth POST /api/v1/me/two-factor/disable
 session reauth POST /api/v1/me/two-factor/enable

@@ -760,3 +760,25 @@ func TestDependencyOnACheck(t *testing.T) {
 		t.Fatalf("failing alone, the application is its own root: %+v", open)
 	}
 }
+
+// #641: the agent of web1 died and its incident is acknowledged. After a restart of the server the
+// agent's silence is reported again once its minute has passed, never as a pass first: the incident
+// stays the same one, acknowledgement included, with nothing said.
+func TestSilentAgentAcrossARestartStaysOneIncident(t *testing.T) {
+	e := newEnv(t, owned(host("web1"), agentOf("web1"))...)
+	e.report(false, "host:web1")
+	e.report(true, "agent:web1")
+	e.advance(10*time.Second, 10*time.Second, false, "host:web1")
+	e.expect("opened:web1")
+	if _, err := e.eng.Acknowledge(ctx, e.eng.Open()[0].ID, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	e.start()
+	e.advance(time.Minute, 10*time.Second, false, "host:web1")
+	e.report(true, "agent:web1")
+	e.advance(5*time.Minute, 10*time.Second, false, "host:web1")
+	e.expect("opened:web1", "acknowledged:web1")
+	if open := e.eng.Open(); len(open) != 1 || open[0].Root != "agent:web1" || open[0].AcknowledgedBy == nil {
+		t.Errorf("open: %+v", open)
+	}
+}

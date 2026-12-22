@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
-	"time"
 
 	"github.com/rbferreira/epiak/internal/auth"
 	"github.com/rbferreira/epiak/internal/query"
@@ -45,7 +44,7 @@ func (a *API) check(r *http.Request, expr string) (*ruleCheck, error) {
 	if a.Query == nil {
 		return &ruleCheck{Sample: []map[string]string{}}, nil
 	}
-	samples, err := a.Query.Vector(r.Context(), expr, time.Now())
+	samples, err := a.Query.Vector(r.Context(), expr, a.Clock.Now())
 	if err != nil {
 		var qe *query.Error
 		if errors.As(err, &qe) && qe.Kind != query.KindInternal && qe.Kind != query.KindUnavailable {

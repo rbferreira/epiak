@@ -8,6 +8,7 @@ package localchecks
 import (
 	"context"
 	"log/slog"
+	"math"
 	"math/rand/v2"
 	"strconv"
 	"strings"
@@ -110,7 +111,9 @@ func (s *Scheduler) once(ctx context.Context, c localfiles.Check) {
 	if r.Err != nil {
 		res.Output = r.Err.Error()
 	}
-	if v, err := strconv.ParseFloat(strings.TrimSpace(r.Output), 64); err == nil && r.ExitCode == 0 {
+	// inf and nan parse, and JSON has no way to send them: such an output carries no value, as any
+	// output that is not a number.
+	if v, err := strconv.ParseFloat(strings.TrimSpace(r.Output), 64); err == nil && r.ExitCode == 0 && !math.IsInf(v, 0) && !math.IsNaN(v) {
 		res.Value = &v
 	}
 	sctx, cancel := context.WithTimeout(ctx, 30*time.Second)

@@ -109,8 +109,9 @@ by later calls in the same month, and start again in the next month.
   the call's feature, trigger or outcome.
 - **FR-003**: An automatic call MUST, when it is about to start with use at or over the cap, not
   reach the model and be recorded `skipped` with reason `cap_reached`. A call a person triggers
-  (rewrite, Test) MUST NOT be affected. The rules' probable cause, the MCP server and every
-  non-model function MUST NOT be affected.
+  (rewrite, Test) MUST NOT be affected; the same call made by an agent's plan (spec 109), with or
+  without a card, is an agent's and stops at the cap. The rules' probable cause, the MCP server
+  and every non-model function MUST NOT be affected.
 - **FR-004**: The probable cause skipped for the cap MUST say so in the incident's cause
   (`model_skipped`) and on its panel. The cap MUST NOT open, change or delay an incident or its
   messages.

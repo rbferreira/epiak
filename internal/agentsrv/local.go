@@ -23,21 +23,24 @@ type Recorder interface {
 // maxReason is how much of a failing command's first output line becomes the incident's reason.
 const maxReason = 200
 
-// syncLocal makes the host's local checks those of the files its agent loaded (research R12).
+// syncLocal makes the host's local checks those of the files its agent loaded (research R12); a file
+// it reported but could not load keeps its checks.
 func (s *Service) syncLocal(ctx context.Context, tx *sql.Tx, host string, files []agentproto.File) (bool, error) {
 	if s.cfg.Inventory == nil {
 		return false, nil
 	}
 	var want []inventory.LocalCheck
+	var unloaded []string
 	for _, f := range files {
 		if f.State != agentproto.FileLoaded {
+			unloaded = append(unloaded, f.Path)
 			continue
 		}
 		for _, c := range f.Checks {
 			want = append(want, inventory.LocalCheck{Name: c.Name, Run: c.Run, File: f.Path, EveryS: c.EveryS, TimeoutS: c.TimeoutS})
 		}
 	}
-	changed, skipped, err := s.cfg.Inventory.SyncLocalChecksTx(ctx, tx, host, want)
+	changed, skipped, err := s.cfg.Inventory.SyncLocalChecksTx(ctx, tx, host, want, unloaded)
 	for _, name := range skipped {
 		s.cfg.Log.WarnContext(ctx, "a local check has the name of a check of the server; it is not used",
 			"host", host, "check", name)

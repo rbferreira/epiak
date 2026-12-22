@@ -59,12 +59,15 @@ type Store struct {
 }
 
 // Open loads the pair in dir, or generates a self-signed one for hosts when there is none.
-// hosts are the names and addresses the certificate should cover.
+// hosts are the names and addresses the certificate should cover. A pair that is out of date is
+// served all the same, and Valid says so: refusing it would stop all monitoring at a restart. The
+// self-signed one is Epiak's own, and is made again once it has expired.
 func Open(dir string, hosts []string, now time.Time) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("tlscert: %w", err)
 	}
 	s := &Store{dir: dir}
+	finishInstall(dir)
 	certPEM, err := os.ReadFile(filepath.Join(dir, CertFile))
 	if errors.Is(err, os.ErrNotExist) {
 		certPEM, keyPEM, err := SelfSigned(hosts, now)
@@ -83,25 +86,66 @@ func Open(dir string, hosts []string, now time.Time) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("tlscert: %w", err)
 	}
-	if err := s.set(certPEM, keyPEM, now); err != nil {
+	cert, info, err := load(certPEM, keyPEM)
+	if err != nil {
 		return nil, err
 	}
+	if info.SelfSigned && now.After(info.NotAfter) {
+		certPEM, keyPEM, err := SelfSigned(hosts, now)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.Install(certPEM, keyPEM, now); err != nil {
+			return nil, err
+		}
+		return s, nil
+	}
+	s.cert, s.info = cert, info
 	return s, nil
 }
 
+// Valid says whether the pair in use is valid at now, with ErrInvalid when it is not: Open serves
+// one out of date rather than not start.
+func (s *Store) Valid(now time.Time) error {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return current(s.cert.Leaf, now)
+}
+
 // Install validates a PEM certificate and key, writes them to the directory and starts serving
-// them. An invalid, expired or mismatched pair is refused and the current one stays in use.
+// them. An invalid, expired or mismatched pair is refused and the current one stays in use. Both
+// are written beside the files first: a crash between the two renames leaves the new key with the
+// new certificate waiting, which the next Open puts in place (finishInstall).
 func (s *Store) Install(certPEM, keyPEM []byte, now time.Time) error {
 	if _, _, err := parse(certPEM, keyPEM, now); err != nil {
 		return err
 	}
-	if err := writeAtomic(filepath.Join(s.dir, KeyFile), keyPEM, 0o600); err != nil {
+	certPath, keyPath := filepath.Join(s.dir, CertFile), filepath.Join(s.dir, KeyFile)
+	if err := os.WriteFile(certPath+".tmp", certPEM, 0o644); err != nil {
+		return fmt.Errorf("tlscert: %w", err)
+	}
+	if err := writeAtomic(keyPath, keyPEM, 0o600); err != nil {
 		return err
 	}
-	if err := writeAtomic(filepath.Join(s.dir, CertFile), certPEM, 0o644); err != nil {
-		return err
+	if err := os.Rename(certPath+".tmp", certPath); err != nil {
+		return fmt.Errorf("tlscert: %w", err)
 	}
 	return s.set(certPEM, keyPEM, now)
+}
+
+// finishInstall puts in place a certificate an Install wrote but did not rename, when it is the one
+// of the key in place: the crash came between the two renames.
+func finishInstall(dir string) {
+	certPath := filepath.Join(dir, CertFile)
+	certPEM, err := os.ReadFile(certPath + ".tmp")
+	if err != nil {
+		return
+	}
+	if keyPEM, err := os.ReadFile(filepath.Join(dir, KeyFile)); err == nil {
+		if _, _, err := load(certPEM, keyPEM); err == nil {
+			_ = os.Rename(certPath+".tmp", certPath)
+		}
+	}
 }
 
 func (s *Store) set(certPEM, keyPEM []byte, now time.Time) error {
@@ -138,6 +182,18 @@ func Check(certPEM, keyPEM []byte, now time.Time) (Info, error) {
 
 // parse checks that the pair matches, the leaf is currently valid, and returns it with its Info.
 func parse(certPEM, keyPEM []byte, now time.Time) (*tls.Certificate, Info, error) {
+	pair, info, err := load(certPEM, keyPEM)
+	if err != nil {
+		return nil, Info{}, err
+	}
+	if err := current(pair.Leaf, now); err != nil {
+		return nil, Info{}, err
+	}
+	return pair, info, nil
+}
+
+// load checks that the pair matches and returns it with its Info, whatever its dates.
+func load(certPEM, keyPEM []byte) (*tls.Certificate, Info, error) {
 	pair, err := tls.X509KeyPair(certPEM, keyPEM)
 	if err != nil {
 		return nil, Info{}, fmt.Errorf("%w: %w", ErrInvalid, err)
@@ -146,12 +202,17 @@ func parse(certPEM, keyPEM []byte, now time.Time) (*tls.Certificate, Info, error
 	if err != nil {
 		return nil, Info{}, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
-	if now.Before(leaf.NotBefore) || now.After(leaf.NotAfter) {
-		return nil, Info{}, fmt.Errorf("%w: valid only from %s to %s", ErrInvalid,
-			leaf.NotBefore.UTC().Format(time.RFC3339), leaf.NotAfter.UTC().Format(time.RFC3339))
-	}
 	pair.Leaf = leaf
 	return &pair, describe(leaf), nil
+}
+
+// current says whether leaf is valid at now.
+func current(leaf *x509.Certificate, now time.Time) error {
+	if now.Before(leaf.NotBefore) || now.After(leaf.NotAfter) {
+		return fmt.Errorf("%w: valid only from %s to %s", ErrInvalid,
+			leaf.NotBefore.UTC().Format(time.RFC3339), leaf.NotAfter.UTC().Format(time.RFC3339))
+	}
+	return nil
 }
 
 func describe(leaf *x509.Certificate) Info {

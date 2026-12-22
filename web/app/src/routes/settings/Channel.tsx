@@ -8,6 +8,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { ApiError, del, get, patch, post } from "../../api/client";
 import { CopyText } from "../../components/CopyText";
 import { SettingsFrame } from "../../components/SettingsFrame";
+import { LoadFailed } from "../../components/LoadFailed";
 import { ChoiceRow } from "../../forms/ChoiceRow";
 import { Confirm } from "../../forms/Confirm";
 import { Conflict } from "../../forms/Conflict";
@@ -56,8 +57,11 @@ export default function Channel() {
   const parent = { to: "/settings/channels", label: t("settings.area.channels.title") };
   if (q.isPending) return <p role="status" data-motion="wait">{t("common.loading")}</p>;
   if (!q.data) {
+    // Only a 404 says the channel is not there; any other failure says it could not be read.
+    const gone = q.error instanceof ApiError && q.error.status === 404;
     return (
-      <SettingsFrame title={t("channels.not_found")} description={null} parent={parent}>
+      <SettingsFrame title={gone ? t("channels.not_found") : t("settings.area.channels.title")} description={null} parent={parent}>
+        <LoadFailed query={gone ? { isError: false, data: undefined } : q} />
         <Link to="/settings/channels">{t("channels.back")}</Link>
       </SettingsFrame>
     );
@@ -83,6 +87,7 @@ function ChannelForm({ channel, secretOnce, onSecret }: { channel: ChannelView; 
   const [saved, setSaved] = useState(false);
   const [test, setTest] = useState<{ ok: boolean; error?: string } | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const d = form.draft;
   const telegram = d.kind === "telegram";
@@ -143,6 +148,7 @@ function ChannelForm({ channel, secretOnce, onSecret }: { channel: ChannelView; 
     form.revert();
   };
   const regenerate = async () => {
+    setRegenerating(false);
     try {
       const out = await patch<ChannelView>(`/channels/${channel.id}`, { regenerate_secret: true }, { ifMatch: d.version });
       onSecret(out.secret_once ?? null);
@@ -193,7 +199,7 @@ function ChannelForm({ channel, secretOnce, onSecret }: { channel: ChannelView; 
             ) : telegram ? (
               <>
                 <TextField label={t("newchannel.chat")} hint={t("newchannel.chat_hint")} value={d.chat_id ?? ""} onChange={(v) => setField("chat_id", v)} error={form.errors.chat_id} inputMode="numeric" />
-                <SecretField label={t("newchannel.token")} hint={t("newchannel.token_hint")} hasSecret={d.has_secret} value={d.secret} onChange={(v) => setField("secret", v)} error={form.errors.secret} />
+                <SecretField label={t("newchannel.token")} hint={t("newchannel.token_hint")} hasSecret={d.has_secret} value={d.secret} onChange={(v) => setField("secret", v)} error={form.errors.secret} removable={false} />
               </>
             ) : (
               <>
@@ -213,7 +219,7 @@ function ChannelForm({ channel, secretOnce, onSecret }: { channel: ChannelView; 
                     </div>
                   ) : (
                     <div className={f.buttons}>
-                      <button type="button" className={f.secondary} onClick={regenerate}>
+                      <button type="button" className={f.secondary} disabled={form.dirty} onClick={() => setRegenerating(true)}>
                         {t("channels.regenerate")}
                       </button>
                     </div>
@@ -268,6 +274,15 @@ function ChannelForm({ channel, secretOnce, onSecret }: { channel: ChannelView; 
           {t("channels.remove")}
         </button>
       </SaveBar>
+      <Confirm
+        open={regenerating}
+        title={t("channels.regenerate_title")}
+        consequences={[t("channels.regenerate_stops"), t("channels.regenerate_once")]}
+        action={t("channels.regenerate")}
+        danger
+        onConfirm={() => void regenerate()}
+        onCancel={() => setRegenerating(false)}
+      />
       <Confirm
         open={removing}
         title={t("channels.remove_title", { name: channel.name })}

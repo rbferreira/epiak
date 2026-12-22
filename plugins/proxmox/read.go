@@ -112,6 +112,7 @@ type statusEntry struct {
 
 // guestInfo is what the slow part reads about one guest.
 type guestInfo struct {
+	unread  bool // its configuration was not read (a failed request, or no time left): the state is not known
 	onBoot  bool
 	address string
 	mac     string
@@ -175,6 +176,7 @@ func (c *client) discover() ([]pluginkit.Object, error) {
 			// time on requests that fail. Its guests are held under the node's own failure.
 		case c.now().Sub(start) > slowBudget:
 			late++
+			info.unread = true
 		default:
 			info = c.readGuest(g)
 		}
@@ -219,6 +221,8 @@ func guestState(g resource, info guestInfo) string {
 	switch {
 	case g.Status == "running":
 		return pluginkit.StateUp
+	case info.unread:
+		return pluginkit.StateUnknown // not reading its start-at-boot is not "does not start at boot"
 	case info.onBoot:
 		return pluginkit.StateDown
 	case g.Status == "unknown":
@@ -234,7 +238,7 @@ func (c *client) readGuest(g resource) guestInfo {
 	path := fmt.Sprintf("/nodes/%s/%s/%d/config", url.PathEscape(g.Node), g.Type, g.VMID)
 	if err := c.get(path, &cfg); err != nil {
 		pluginkit.Debugf("%s: %v", path, err)
-		return guestInfo{}
+		return guestInfo{unread: true}
 	}
 	info := guestInfo{onBoot: truthy(cfg["onboot"]), mac: firstMAC(cfg)}
 	if g.Status == "running" {

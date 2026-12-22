@@ -95,12 +95,18 @@ func do(r Request) (Response, error) {
 		return Response{}, Errorf("encode", "%v", err)
 	}
 	res := hostHTTP(ptrOf(in), uint32(len(in)))
-	raw := take(uint32(res>>32), uint32(res))
+	ptr := uint32(res >> 32)
+	raw := take(ptr, uint32(res))
 	if raw == nil {
 		return Response{}, Errorf("host", "the host returned no answer")
 	}
 	var resp Response
-	if err := json.Unmarshal(raw, &resp); err != nil {
+	err = json.Unmarshal(raw, &resp)
+	// Decoded (the body is a copy): let go of the host's buffer, or a plugin that pages through a big
+	// API holds every page until the call ends.
+	delete(pending, ptr)
+	delete(current, ptr)
+	if err != nil {
 		return Response{}, Errorf("host", "the host answer is not JSON: %v", err)
 	}
 	if resp.Error != nil {

@@ -1,6 +1,17 @@
 // Copyright The Epiak Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import { serverNow } from "../api/clock";
+
+// maintenanceBody is the window a bulk "maintenance" creates for one object: a switch with no
+// duration, else a one-off window that starts now and lasts duration seconds. Now is the server's
+// clock, not the browser's: a browser a few minutes ahead would start the window late.
+export function maintenanceBody(object: string, duration: number, note: string, now: number = serverNow()) {
+  return duration === 0
+    ? { object, kind: "switch", active: true, note }
+    : { object, kind: "once", starts_at: new Date(now).toISOString(), ends_at: new Date(now + duration * 1000).toISOString(), note };
+}
+
 // One object's outcome in a bulk change (data-model.md, Bulk run).
 export interface Outcome<T> {
   item: T;

@@ -114,6 +114,32 @@ func TestRetrievalOrder(t *testing.T) {
 	}
 }
 
+// Two broad entries, each tied to the twenty hosts a host depends on, do not fill the neighbours'
+// rank by themselves: one row an entry, not one a subject.
+func TestRetrievalOfBroadEntries(t *testing.T) {
+	r, s := newRetriever(t)
+	var nodes []inventory.Node
+	var parents, subjects []string
+	for i := range 20 {
+		key := fmt.Sprintf("host:sw-%02d", i)
+		nodes = append(nodes, inventory.Node{Key: key, Name: key[5:]})
+		parents, subjects = append(parents, key), append(subjects, key)
+	}
+	r.Graph = func() []inventory.Node {
+		return append(nodes, inventory.Node{Key: "host:web-01", Name: "web-01", Parents: parents})
+	}
+	narrow := add(t, s, Resolution, "sw-05 firmware fix", []string{"host:sw-05"}, fixOf("downgrade"))
+	add(t, s, KnownIssue, "power cut", subjects, map[string]string{"symptom": "all down"})
+	add(t, s, KnownIssue, "firmware 3.1", subjects, map[string]string{"symptom": "flapping"})
+	res, err := r.ForObject(ctx, "host:web-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Entries) != 3 || !slices.ContainsFunc(res.Entries, func(e Retrieved) bool { return e.Entry.ID == narrow.ID }) {
+		t.Errorf("%d entries, the narrow one among them: %v", len(res.Entries), slices.ContainsFunc(res.Entries, func(e Retrieved) bool { return e.Entry.ID == narrow.ID }))
+	}
+}
+
 func TestRetrievalLeavesOut(t *testing.T) {
 	r, s := newRetriever(t)
 	draft, _ := s.Create(ctx, alex, Input{Type: Note, Title: "draft", Subjects: []string{"host:web-01"}, Status: Draft})

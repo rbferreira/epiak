@@ -11,6 +11,14 @@ import (
 	"testing"
 )
 
+// The agent pages the knowledge base itself: a reading that lists takes the page it asks for.
+func TestKnowledgeListTakesItsPage(t *testing.T) {
+	a, ok := Get("GET /knowledge")
+	if !ok || !slices.Contains(a.Query, "limit") || !slices.Contains(a.Query, "offset") {
+		t.Errorf("GET /knowledge takes %v", a.Query)
+	}
+}
+
 // TestEveryRouteIsWritten: a route is an action with its words and its risk, or is refused to
 // agents with a reason. A new route without either fails here (spec 114, SC-004).
 func TestEveryRouteIsWritten(t *testing.T) {

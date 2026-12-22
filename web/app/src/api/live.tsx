@@ -88,7 +88,7 @@ export function LiveProvider({ children, onBye }: Props) {
       source = new EventSource(PREFIX + "/events", { withCredentials: true });
       source.onopen = () => {
         setStatus("live");
-        changed([["overview"], ["incidents"], ["incident"], ["knowledge"], ["plan"], ["agent-notes"], ["agent-nights"], ["agent-proposals"]]); // what changed while away
+        changed([["overview"], ["incidents"], ["incident"], ["timeline"], ["knowledge"], ["plan"], ["agent-notes"], ["agent-nights"], ["agent-proposals"]]); // what changed while away
       };
       source.onerror = () => {
         setStatus("offline");
@@ -96,8 +96,9 @@ export function LiveProvider({ children, onBye }: Props) {
         clearTimeout(retry);
         retry = setTimeout(open, 5_000);
       };
-      source.addEventListener("state", () => changed([["overview"], ["host"], ["check"]]));
-      source.addEventListener("incident", () => changed([["overview"], ["incidents"], ["incident"], ["host"]]));
+      // A machine that leaves or comes back is a change of state: its window (GET /settling) with it.
+      source.addEventListener("state", () => changed([["overview"], ["host"], ["check"], ["settling"]]));
+      source.addEventListener("incident", () => changed([["overview"], ["incidents"], ["incident"], ["timeline"], ["host"]]));
       source.addEventListener("config", () => changed([["overview"], ["host"], ["check"]]));
       source.addEventListener("knowledge", () => changed([["knowledge"]]));
       source.addEventListener("plan", (ev) => {

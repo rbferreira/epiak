@@ -137,3 +137,48 @@ describe("Settings › AI version conflicts", () => {
     await waitFor(() => expect(screen.getByText("form.conflict_title")).toBeInTheDocument());
   });
 });
+
+describe("Settings › AI provider errors", () => {
+  it("shows a refusal about the key beside Save when the kind has no key field", async () => {
+    setupGets({ provider: () => ({ ...baseProvider, kind: "openai", base_url: "https://api.example.com/v1", key_set: true }) });
+    putMock.mockRejectedValueOnce(new ApiError(400, "new_address_needs_key", "A new address needs its own key", { field: "key" }));
+
+    const user = userEvent.setup();
+    mount();
+
+    await user.selectOptions(await screen.findByLabelText("ai.kind"), "ollama");
+    const url = screen.getByLabelText("ai.base_url");
+    await user.clear(url);
+    await user.type(url, "http://192.0.2.5:11434/v1");
+    await user.click(screen.getByRole("button", { name: "form.save" }));
+
+    expect(await screen.findByText("A new address needs its own key")).toBeInTheDocument();
+    expect(putMock).toHaveBeenCalledWith("/ai/provider", expect.objectContaining({ kind: "ollama", key: "" }), { ifMatch: 1 });
+  });
+});
+
+describe("Settings › AI features", () => {
+  it("takes the switch back off when raw metrics change after the request was shown", async () => {
+    const feature = { feature: "probable_cause", enabled: false, model: "", raw_metrics: false, version: 1 };
+    setupGets();
+    getMock.mockImplementation((path: string) => {
+      if (path === "/ai/provider") return Promise.resolve(baseProvider);
+      if (path === "/ai/features") return Promise.resolve([feature]);
+      if (path.startsWith("/ai/features/probable_cause/preview")) return Promise.resolve({ example: true, request: { metrics: [] } });
+      if (path === "/ai/cap") return Promise.resolve(baseCap);
+      if (path === "/settings") return Promise.resolve(baseSettings);
+      return Promise.resolve({});
+    });
+    const user = userEvent.setup();
+    mount();
+
+    await user.click(await screen.findByRole("button", { name: "ai.preview" }));
+    const on = screen.getByRole("checkbox", { name: /ai\.feature\.probable_cause/ });
+    await user.click(on);
+    expect(on).toBeChecked();
+
+    await user.click(screen.getByRole("checkbox", { name: /ai\.raw_metrics/ }));
+    expect(on).not.toBeChecked();
+    expect(screen.queryByRole("region", { name: "ai.preview_of" })).toBeNull();
+  });
+});

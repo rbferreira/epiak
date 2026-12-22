@@ -32,7 +32,7 @@ export interface OffsiteState {
   busy: boolean;
   edit: (next: Partial<Draft>) => void;
   s3: (k: keyof Draft["s3"], v: string | boolean) => void;
-  sftp: (k: keyof Draft["sftp"], v: string | number) => void;
+  sftp: (k: keyof Draft["sftp"], v: string | number | null) => void;
   clearHostKey: () => void;
   test: () => Promise<void>;
   save: () => Promise<boolean>;
@@ -79,7 +79,7 @@ export function useOffsite(): OffsiteState {
     if ("secret" in next) form.set("secret", next.secret);
   };
   const s3 = (k: keyof Draft["s3"], v: string | boolean) => edit({ s3: { ...d.s3, [k]: v } });
-  const sftp = (k: keyof Draft["sftp"], v: string | number) => edit({ sftp: { ...d.sftp, [k]: v } });
+  const sftp = (k: keyof Draft["sftp"], v: string | number | null) => edit({ sftp: { ...d.sftp, [k]: v } });
 
   const changes: string[] = (() => {
     if (!saved || !form.dirty) return [];
@@ -210,7 +210,7 @@ export function OffsiteSection({
     onEdit();
     state.s3(k, v);
   };
-  const sftp = (k: keyof Draft["sftp"], v: string | number) => {
+  const sftp = (k: keyof Draft["sftp"], v: string | number | null) => {
     onEdit();
     state.sftp(k, v);
   };
@@ -266,7 +266,7 @@ export function OffsiteSection({
         {d.kind === "sftp" && (
           <>
             <TextField label={t("offsite.host")} example="backup.example.com" value={d.sftp.host} onChange={(v) => sftp("host", v)} required spellCheck={false} />
-            <NumberField label={t("offsite.port")} min={1} max={65535} value={d.sftp.port} onChange={(v) => sftp("port", v ?? 22)} />
+            <NumberField label={t("offsite.port")} min={1} max={65535} value={d.sftp.port} onChange={(v) => sftp("port", v)} error={d.sftp.port === null ? t("form.required") : undefined} />
             <TextField label={t("offsite.username")} value={d.sftp.username} onChange={(v) => sftp("username", v)} required autoComplete="off" spellCheck={false} />
             <Select
               label={t("offsite.auth")}

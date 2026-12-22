@@ -22,6 +22,7 @@ var ErrOffline = errors.New("agentsrv: the agent is not connected")
 // stream is one agent's open request stream.
 type stream struct {
 	host        string
+	source      string // the address it came from, without the port
 	send        chan agentproto.Request
 	done        chan struct{}
 	uninstall   bool // the agent announced it understands TypeUninstall (spec 059)
@@ -48,7 +49,17 @@ func (s *Service) stream(w http.ResponseWriter, r *http.Request, host string) {
 	hello := agentproto.Hello{Type: agentproto.TypeHello, ServerVersion: s.cfg.Version, Accepted: accepted}
 	if !accepted {
 		_ = enc.Encode(hello)
-		s.record(r.Context(), r, host, "agent.version_refused", map[string]any{"version": version, "server": s.cfg.Version})
+		// The agent tries again every minute: one entry for each version it is refused on (#706).
+		s.mu.Lock()
+		again := s.refusedAs[host] == version
+		if s.refusedAs == nil {
+			s.refusedAs = map[string]string{}
+		}
+		s.refusedAs[host] = version
+		s.mu.Unlock()
+		if !again {
+			s.record(r.Context(), r, host, "agent.version_refused", map[string]any{"version": version, "server": s.cfg.Version})
+		}
 		return
 	}
 	if r.Header.Get(agentproto.HeaderTrial) != "" {
@@ -62,16 +73,31 @@ func (s *Service) stream(w http.ResponseWriter, r *http.Request, host string) {
 	}
 	// Registered before the hello: once the agent reads it, the server already counts it as
 	// connected on its version.
-	st := &stream{host: host, send: make(chan agentproto.Request, 16), done: make(chan struct{}),
+	st := &stream{host: host, source: sourceOf(r.RemoteAddr), send: make(chan agentproto.Request, 16), done: make(chan struct{}),
 		uninstall: hasFeature(r.Header, agentproto.FeatureUninstall), scan: hasFeature(r.Header, agentproto.FeatureScan), scanExclude: hasFeature(r.Header, agentproto.FeatureScanExclude),
 		probe:      hasFeature(r.Header, agentproto.FeatureProbe),
 		collectors: agentproto.ParseCollectors(r.Header.Get(agentproto.HeaderCollectors))}
+	clash := ""
 	s.mu.Lock()
 	if old := s.streams[host]; old != nil {
 		close(old.done)
+		// Another address still connected as this host: a cloned machine holding the same key, each
+		// copy cutting the other's stream, or a host that changed address (#702).
+		if now := s.cfg.Clock.Now(); old.source != st.source && now.Sub(s.clashAt[host]) >= time.Hour {
+			if s.clashAt == nil {
+				s.clashAt = map[string]time.Time{}
+			}
+			s.clashAt[host], clash = now, old.source
+		}
 	}
 	s.streams[host] = st
+	delete(s.leftAt, host) // the agent is back: its next notice is another shutdown (#699)
+	delete(s.refusedAs, host)
 	s.mu.Unlock()
+	if clash != "" {
+		s.cfg.Log.WarnContext(r.Context(), "an agent connected as a host whose stream was open from another address: two machines may hold its key",
+			"host", host, "address", st.source, "other_address", clash)
+	}
 	defer s.dropStream(st)
 	s.touch(host, func(l *liveness) { l.version, l.arch = version, arch })
 	s.setCanScan(r.Context(), host, st.scan)
@@ -236,6 +262,10 @@ func (s *Service) heartbeat(w http.ResponseWriter, r *http.Request, host string)
 	})
 	if hb.Leaving != nil {
 		s.leaving(r.Context(), host, agentproto.LeaveKind(hb.Leaving.Kind), now)
+	} else if s.cfg.Returned != nil {
+		// The agent is there: a connection too soon after the notice to be a return leaves the
+		// window open, and the next heartbeat ends it (spec 116, FR-015, #643).
+		s.cfg.Returned(host, now)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

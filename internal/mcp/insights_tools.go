@@ -30,10 +30,10 @@ var insightsPeriodArgs = []Arg{
 }
 
 // insightsQuery is the period and the label filter of a call: the last 30 days when not given.
-func insightsQuery(a map[string]any, keys ...string) (url.Values, error) {
+func insightsQuery(c *caller, a map[string]any, keys ...string) (url.Values, error) {
 	q := values(a, append([]string{"from", "to", "label"}, keys...)...)
 	if q.Get("to") == "" {
-		q.Set("to", time.Now().UTC().Format(time.RFC3339))
+		q.Set("to", c.s.now().UTC().Format(time.RFC3339))
 	}
 	if q.Get("from") == "" {
 		to, err := time.Parse(time.RFC3339, q.Get("to"))
@@ -92,7 +92,7 @@ var sortKeys = map[string]string{"incidents": "incidents", "down": "down_s", "re
 // section runs a tool whose answer is the range and what pick takes from the report.
 func section(pick func(rep map[string]json.RawMessage) (map[string]any, error)) func(context.Context, *caller, map[string]any) ([]byte, error) {
 	return func(ctx context.Context, c *caller, a map[string]any) ([]byte, error) {
-		q, err := insightsQuery(a)
+		q, err := insightsQuery(c, a)
 		if err != nil {
 			return nil, err
 		}
@@ -146,7 +146,7 @@ func insightsTools() []Tool {
 				if !ok {
 					return nil, errors.New("sort must be incidents, down, recover, between or fix")
 				}
-				q, err := insightsQuery(a, "search")
+				q, err := insightsQuery(c, a, "search")
 				if err != nil {
 					return nil, err
 				}
@@ -177,7 +177,7 @@ func insightsTools() []Tool {
 				if str(a, "label_key") == "" {
 					return nil, errors.New("label_key is required")
 				}
-				q, err := insightsQuery(a, "label_key")
+				q, err := insightsQuery(c, a, "label_key")
 				if err != nil {
 					return nil, err
 				}

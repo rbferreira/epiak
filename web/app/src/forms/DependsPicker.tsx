@@ -12,7 +12,7 @@ import { checkIdOf, optionText, pick, refPath, type Candidate } from "./depends"
 
 // DependencyName is what a reference is called: a host or target by its name, a check as
 // "host/name" (asked of the API once, then cached).
-export function DependencyName({ reference }: { reference: string }) {
+function useDependencyName(reference: string): string {
   const id = checkIdOf(reference);
   const check = useQuery({
     queryKey: ["dep-check", id],
@@ -21,8 +21,23 @@ export function DependencyName({ reference }: { reference: string }) {
     staleTime: 60_000,
     retry: 0,
   });
-  if (id === null) return <>{reference}</>;
-  return <>{check.data ? (check.data.host ? `${check.data.host}/${check.data.name}` : check.data.name) : reference}</>;
+  if (id === null) return reference;
+  return check.data ? (check.data.host ? `${check.data.host}/${check.data.name}` : check.data.name) : reference;
+}
+
+export function DependencyName({ reference }: { reference: string }) {
+  return <>{useDependencyName(reference)}</>;
+}
+
+// DependencyChip is a chosen dependency with its way out; the button says the name shown, not the raw reference.
+function DependencyChip({ reference, onRemove }: { reference: string; onRemove: () => void }) {
+  const { t } = useTranslation();
+  const name = useDependencyName(reference);
+  return (
+    <button type="button" className={f.secondary} aria-label={t("hostform.depends_remove", { name })} onClick={onRemove}>
+      {name} ×
+    </button>
+  );
 }
 
 // DependencyLink is DependencyName, linking to the object's page when it has one.
@@ -77,15 +92,7 @@ export function DependsPicker({
       <p className={f.hint}>{hint ?? t("depends.hint")}</p>
       <div className={s.inline}>
         {value.map((ref) => (
-          <button
-            key={ref}
-            type="button"
-            className={f.secondary}
-            aria-label={t("hostform.depends_remove", { name: ref })}
-            onClick={() => onChange(value.filter((x) => x !== ref))}
-          >
-            <DependencyName reference={ref} /> ×
-          </button>
+          <DependencyChip key={ref} reference={ref} onRemove={() => onChange(value.filter((x) => x !== ref))} />
         ))}
       </div>
       <div className={s.inline}>

@@ -162,6 +162,7 @@ type Service struct {
 	reported  map[int64]bool      // the channel's failure was reported to the engine
 	lastSend  map[int64]time.Time // for Telegram's per-chat pace
 	pollers   map[string]context.CancelFunc
+	offsets   map[string]int64 // by bot token: the next Telegram update to ask for, kept when a poller restarts
 	// Spec 061: the bot's username by hashed token (getMe), and the audit hook of a link.
 	botNames map[string]string
 	Linked   LinkedFunc
@@ -183,7 +184,7 @@ func (s *Service) init() {
 		s.wakers, s.reloadCh = map[int64]chan struct{}{}, make(chan struct{}, 1)
 		s.statuses, s.failingAt, s.lastSend = map[int64]*ChannelStatus{}, map[int64]time.Time{}, map[int64]time.Time{}
 		s.reported = map[int64]bool{}
-		s.pollers = map[string]context.CancelFunc{}
+		s.pollers, s.offsets = map[string]context.CancelFunc{}, map[string]int64{}
 	}
 	if s.TelegramAPI == "" {
 		s.TelegramAPI = "https://api.telegram.org"
@@ -306,6 +307,9 @@ func (s *Service) enqueue(ctx context.Context, tx *sql.Tx, p payload, incidentID
 	if err != nil {
 		return err
 	}
+	if p.Event == incident.EventCause { // an edit of the opening: a channel that cannot edit has nothing to send
+		filter += ` AND kind NOT IN ('email', 'ntfy', 'slack')`
+	}
 	args := append([]any{inc, p.Event, string(body), now, now}, filterArgs...)
 	_, err = tx.ExecContext(ctx, `INSERT INTO deliveries (channel_id, incident_id, event, payload, state, next_at, created_at)
 		SELECT id, ?, ?, ?, 'pending', ?, ? FROM channels WHERE enabled = 1`+filter, args...)
@@ -315,30 +319,52 @@ func (s *Service) enqueue(ctx context.Context, tx *sql.Tx, p payload, incidentID
 	return nil
 }
 
-// next returns the oldest pending delivery of a channel.
+// next returns the oldest pending delivery of a channel. One whose payload cannot be read can never
+// be sent: it is marked failed, so it does not hold the ones behind it.
 func (s *Service) next(ctx context.Context, channelID int64) (*Delivery, error) {
-	var d Delivery
-	var body, next, created string
-	var inc sql.NullInt64
-	err := s.DB.Read().QueryRowContext(ctx, `SELECT id, incident_id, event, payload, attempts, next_at, created_at
-		FROM deliveries WHERE channel_id = ? AND state = 'pending' ORDER BY id LIMIT 1`, channelID).Scan(
-		&d.ID, &inc, &d.Event, &body, &d.Attempts, &next, &created)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+	for {
+		var d Delivery
+		var body, next, created string
+		var inc sql.NullInt64
+		err := s.DB.Read().QueryRowContext(ctx, `SELECT id, incident_id, event, payload, attempts, next_at, created_at
+			FROM deliveries WHERE channel_id = ? AND state = 'pending' ORDER BY id LIMIT 1`, channelID).Scan(
+			&d.ID, &inc, &d.Event, &body, &d.Attempts, &next, &created)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("notify: next delivery: %w", err)
+		}
+		if inc.Valid {
+			d.IncidentID = &inc.Int64
+		}
+		d.channelID = channelID
+		if err := json.Unmarshal([]byte(body), &d.payload); err != nil {
+			s.Log.Error("notify: a delivery cannot be read and is given up", "delivery", d.ID, "err", err)
+			if err := s.DB.Write(ctx, func(tx *sql.Tx) error {
+				_, err := tx.ExecContext(ctx, `UPDATE deliveries SET state = 'failed', last_error = 'unreadable payload' WHERE id = ?`, d.ID)
+				return err
+			}); err != nil {
+				return nil, fmt.Errorf("notify: delivery %d: %w", d.ID, err)
+			}
+			continue
+		}
+		d.nextAt, _ = db.ParseTime(next)
+		d.CreatedAt, _ = db.ParseTime(created)
+		return &d, nil
 	}
-	if err != nil {
-		return nil, fmt.Errorf("notify: next delivery: %w", err)
-	}
-	if inc.Valid {
-		d.IncidentID = &inc.Int64
-	}
-	d.channelID = channelID
-	if err := json.Unmarshal([]byte(body), &d.payload); err != nil {
-		return nil, fmt.Errorf("notify: delivery %d: %w", d.ID, err)
-	}
-	d.nextAt, _ = db.ParseTime(next)
-	d.CreatedAt, _ = db.ParseTime(created)
-	return &d, nil
+}
+
+// permanent is a send error that trying again cannot change: the other side refused the message
+// itself. The delivery is given up at once, so the ones behind it are not held for an hour.
+type permanent struct{ error }
+
+func (p *permanent) Unwrap() error { return p.error }
+
+// refusesTheMessage says whether an HTTP status means the message itself was refused (bad request,
+// too large, unprocessable); an authentication or address problem may be mended, so it is retried.
+func refusesTheMessage(status int) bool {
+	return status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge || status == http.StatusUnprocessableEntity
 }
 
 // retryLater is a send error that says when to try again (Telegram's retry_after).
@@ -430,11 +456,16 @@ func (s *Service) drainQueue(ctx, stop context.Context, ch Resolved) (time.Time,
 		if sendErr != nil && ctx.Err() != nil {
 			return time.Time{}, ctx.Err() // shutting down mid-send: the attempt stays as it was
 		}
+		var part *someRefused // it left; the recipients the server refused stay in the delivery
+		note := ""
+		if errors.As(sendErr, &part) {
+			note, sendErr = reasonOf(part), nil
+		}
 		now = s.Clock.Now()
 		s.mu.Lock()
 		s.lastSend[ch.ID] = now
 		s.mu.Unlock()
-		if err := s.record(ctx, ch, d, sendErr, now); err != nil {
+		if err := s.record(ctx, ch, d, sendErr, note, now); err != nil {
 			return time.Time{}, err
 		}
 		if sendErr != nil {
@@ -446,7 +477,7 @@ func (s *Service) drainQueue(ctx, stop context.Context, ch Resolved) (time.Time,
 }
 
 // record stores the outcome of one attempt and keeps the channel's health.
-func (s *Service) record(ctx context.Context, ch Resolved, d *Delivery, sendErr error, now time.Time) error {
+func (s *Service) record(ctx context.Context, ch Resolved, d *Delivery, sendErr error, note string, now time.Time) error {
 	s.mu.Lock()
 	st := s.statuses[ch.ID]
 	if st == nil {
@@ -483,8 +514,8 @@ func (s *Service) record(ctx context.Context, ch Resolved, d *Delivery, sendErr 
 	defer cancel()
 	return s.DB.Write(ctx, func(tx *sql.Tx) error {
 		if sendErr == nil {
-			_, err := tx.ExecContext(ctx, `UPDATE deliveries SET state = 'sent', attempts = attempts + 1, last_error = '',
-				sent_at = ? WHERE id = ?`, db.FormatTime(now), d.ID)
+			_, err := tx.ExecContext(ctx, `UPDATE deliveries SET state = 'sent', attempts = attempts + 1, last_error = ?,
+				sent_at = ? WHERE id = ?`, note, db.FormatTime(now), d.ID)
 			return err
 		}
 		attempts := d.Attempts + 1
@@ -494,7 +525,8 @@ func (s *Service) record(ctx context.Context, ch Resolved, d *Delivery, sendErr 
 			wait = max(wait, rl.after)
 		}
 		state, next := "pending", now.Add(wait)
-		if next.Sub(d.CreatedAt) > giveUp {
+		var pm *permanent
+		if next.Sub(d.CreatedAt) > giveUp || errors.As(sendErr, &pm) {
 			state = "failed"
 		}
 		_, err := tx.ExecContext(ctx, `UPDATE deliveries SET state = ?, attempts = ?, next_at = ?, last_error = ? WHERE id = ?`,
@@ -536,6 +568,7 @@ func (s *Service) Run(ctx context.Context) {
 		cancel context.CancelFunc
 		done   chan struct{} // closed when the loop has returned
 		key    string
+		name   string
 	}
 	// stopLoop ends a loop and waits for it, so the one that replaces it never works on the same
 	// delivery at the same time. It does not wait past ctx.
@@ -557,6 +590,15 @@ func (s *Service) Run(ctx context.Context) {
 		chans, err := s.Store.Enabled(ctx)
 		if err != nil {
 			s.Log.Error("notify: channels", "err", err)
+			if chans == nil { // the read itself failed: what runs keeps running, and the read is tried again
+				select {
+				case <-ctx.Done():
+					return
+				case <-s.reload():
+				case <-s.Clock.After(channelsRetry):
+				}
+				continue
+			}
 		}
 		seen := map[int64]bool{}
 		for _, ch := range chans {
@@ -566,10 +608,13 @@ func (s *Service) Run(ctx context.Context) {
 				continue
 			} else if ok {
 				stopLoop(r)
+				if r.name != ch.Name {
+					s.channelGone(ch.ID, r.name) // renamed: the failure belongs to the name it had
+				}
 			}
 			lctx, cancel := context.WithCancel(ctx)
 			done := make(chan struct{})
-			loops[ch.ID] = running{cancel, done, string(key)}
+			loops[ch.ID] = running{cancel, done, string(key), ch.Name}
 			go func() {
 				defer close(done)
 				s.channelLoop(ctx, lctx, ch)
@@ -582,6 +627,7 @@ func (s *Service) Run(ctx context.Context) {
 				s.mu.Lock()
 				delete(s.wakers, id)
 				s.mu.Unlock()
+				s.channelGone(id, r.name)
 			}
 		}
 		s.syncPollers(ctx, chans)
@@ -592,6 +638,25 @@ func (s *Service) Run(ctx context.Context) {
 		}
 	}
 }
+
+// channelGone ends what Epiak says about a channel that no longer runs under that name (switched
+// off, deleted or renamed): a "keeps failing" report is withdrawn, and a later run starts fresh.
+func (s *Service) channelGone(id int64, name string) {
+	s.mu.Lock()
+	was := s.reported[id]
+	delete(s.reported, id)
+	delete(s.failingAt, id)
+	if st := s.statuses[id]; st != nil {
+		st.LastError = ""
+	}
+	s.mu.Unlock()
+	if was {
+		s.health(name, false, "", s.Clock.Now())
+	}
+}
+
+// channelsRetry is how long Run waits before it reads the channels again after a read that failed.
+const channelsRetry = 30 * time.Second
 
 func (s *Service) reload() <-chan struct{} {
 	s.init()

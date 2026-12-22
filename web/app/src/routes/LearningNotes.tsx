@@ -92,7 +92,7 @@ export function LearningNotes({ modeOn, hasNights }: LearningNotesProps) {
   const invalidateNotes = () => qc.invalidateQueries({ queryKey: notesQueryKey });
 
   const confirmMut = useMutation({
-    mutationFn: (note: Note) => confirmNote(note.id),
+    mutationFn: (note: Note) => confirmNote(note.id, note.version),
     onSuccess: () => {
       setRowError(null);
       void invalidateNotes();
@@ -414,9 +414,14 @@ function NoteRow({
       {operator && (
         <div className={s.noteActions}>
           {archived ? (
-            <button type="button" className={s.actDanger} onClick={onDelete}>
-              {t("learning.delete")}
-            </button>
+            <>
+              <button type="button" className={s.actCompact} disabled={busy} aria-busy={busy} onClick={onConfirm}>
+                {t("learning.restore")}
+              </button>
+              <button type="button" className={s.actDanger} onClick={onDelete}>
+                {t("learning.delete")}
+              </button>
+            </>
           ) : tentative ? (
             <>
               <button type="button" className={s.actCompact} disabled={busy} aria-busy={busy} onClick={onConfirm}>

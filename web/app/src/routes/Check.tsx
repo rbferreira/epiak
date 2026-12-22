@@ -9,7 +9,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { Chart } from "../charts/Chart";
 import { periods, type PeriodId } from "../charts/host";
 import { speedQueries } from "../charts/speed";
-import { get } from "../api/client";
+import { ApiError, get } from "../api/client";
 import { refetchEvery, useLive } from "../api/live";
 import { asRuleSeverity } from "../components/problemRule";
 import { SeverityBadge } from "../components/Status";
@@ -98,7 +98,20 @@ export default function Check() {
   });
 
   if (check.isPending) return <p role="status" data-motion="wait">{t("common.loading")}</p>;
-  if (check.isError || !check.data) {
+  // A failed refresh keeps the page on hand, form and all; the screens below are for no data at all.
+  if (!check.data) {
+    if (!(check.error instanceof ApiError && check.error.status === 404)) {
+      return (
+        <section>
+          <p className={s.error} role="alert">
+            {t("check.load_failed")}
+          </p>
+          <button type="button" className={s.secondary} onClick={() => void check.refetch()}>
+            {t("common.retry")}
+          </button>
+        </section>
+      );
+    }
     return (
       <section>
         <h1>{t("check.not_found")}</h1>
@@ -116,6 +129,7 @@ export default function Check() {
         name={c.name}
         state={c.enabled ? c.state : "unknown"}
         belowPlan={c.below_plan}
+        host={c.host}
         actionsLabel={t("check.header_actions")}
         actions={
           (can(me, "operator") || (can(me, "admin") && c.type !== "local" && !editing)) && (
@@ -231,7 +245,15 @@ export default function Check() {
         <h2 id="incidents" className={s.heading}>
           {t("host.incidents")}
         </h2>
-        {!incidents.data?.length ? (
+        {incidents.isPending ? (
+          <p className={s.muted} role="status">
+            {t("common.loading")}
+          </p>
+        ) : incidents.isError && !incidents.data ? (
+          <p className={s.error} role="alert">
+            {t("common.load_failed")}
+          </p>
+        ) : !incidents.data?.length ? (
           <p className={s.muted}>{t("host.no_incidents")}</p>
         ) : (
           <ul className={`${s.list} ${s.incidents}`}>

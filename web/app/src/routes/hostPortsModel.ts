@@ -64,6 +64,7 @@ export interface PortRow {
   // for good. Every row can be switched off and on, one only this machine reaches too (#418).
   disabled: boolean;
   action: "disable" | "enable";
+  gone: boolean; // not listening any more; kept in the list for a day in case it comes back
 }
 
 const order: Record<PortState, number> = { exposed: 0, new: 1, plain: 2, disabled: 3, local: 4 };
@@ -129,6 +130,7 @@ export function portRows(a: PortsAnswer, t: TFunction, now: number): PortRow[] {
       state,
       disabled: accepted,
       action: accepted ? "enable" : "disable",
+      gone,
     });
   }
   return out.sort((x, y) => order[x.state] - order[y.state] || x.proto.localeCompare(y.proto) || x.port - y.port);
@@ -136,7 +138,8 @@ export function portRows(a: PortsAnswer, t: TFunction, now: number): PortRow[] {
 
 // summary is the line over the list: how many ports other machines can try, how many are new.
 export function summary(a: PortsAnswer, t: TFunction): string {
-  const rows = portRows(a, t, 0);
+  // A port that stopped listening is in the list, but nobody can try it now: it is not counted.
+  const rows = portRows(a, t, 0).filter((r) => !r.gone);
   const open = rows.filter((r) => r.state !== "local");
   const parts = [t("ports.summary_open", { count: open.length })];
   const fresh = rows.filter((r) => r.state === "new" || r.state === "exposed").length;

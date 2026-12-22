@@ -79,6 +79,28 @@ type plugHost struct {
 	otherLink bool // a Proxmox VE cluster or a Coolify instance reads it too
 }
 
+// PluginHosts maps each linked host's object id to its name, by plugin.
+func (s *Store) PluginHosts(ctx context.Context) (map[string]map[string]string, error) {
+	rows, err := s.db.Read().QueryContext(ctx, `SELECT p.name, h.plugin_object, h.name FROM hosts h
+		JOIN plugins p ON p.id = h.plugin_id WHERE h.plugin_object IS NOT NULL`)
+	if err != nil {
+		return nil, fmt.Errorf("inventory: plugin hosts: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]map[string]string{}
+	for rows.Next() {
+		var plugin, id, name string
+		if err := rows.Scan(&plugin, &id, &name); err != nil {
+			return nil, err
+		}
+		if out[plugin] == nil {
+			out[plugin] = map[string]string{}
+		}
+		out[plugin][id] = name
+	}
+	return out, rows.Err()
+}
+
 // SyncPlugin brings the hosts in step with one discovery of a plugin, as SyncCoolify does for an
 // instance: a node or device becomes a host, or adopts the host that has its name or address; any
 // other object becomes a host that depends on its parent's host, never adopting one; a host the
@@ -88,19 +110,25 @@ type plugHost struct {
 // discovery that succeeded: while the plugin fails, nothing changes.
 func (s *Store) SyncPlugin(ctx context.Context, plugin string, members []PluginMember) (PluginChanges, error) {
 	var ch PluginChanges
-	err := s.db.Write(ctx, func(tx *sql.Tx) error {
-		var id int64
-		err := tx.QueryRowContext(ctx, `SELECT id FROM plugins WHERE name = ?`, plugin).Scan(&id)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		}
-		if err != nil {
-			return fmt.Errorf("inventory: plugin %s: %w", plugin, err)
-		}
-		ch, err = s.syncPluginTx(ctx, tx, id, members)
+	err := s.db.Write(ctx, func(tx *sql.Tx) (err error) {
+		ch, err = s.SyncPluginTx(ctx, tx, plugin, members)
 		return err
 	})
 	return ch, err
+}
+
+// SyncPluginTx is SyncPlugin inside a transaction of the caller's: deleting a plugin forgets its
+// hosts (members nil) and removes its row as one change.
+func (s *Store) SyncPluginTx(ctx context.Context, tx *sql.Tx, plugin string, members []PluginMember) (PluginChanges, error) {
+	var id int64
+	err := tx.QueryRowContext(ctx, `SELECT id FROM plugins WHERE name = ?`, plugin).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return PluginChanges{}, ErrNotFound
+	}
+	if err != nil {
+		return PluginChanges{}, fmt.Errorf("inventory: plugin %s: %w", plugin, err)
+	}
+	return s.syncPluginTx(ctx, tx, id, members)
 }
 
 func (s *Store) syncPluginTx(ctx context.Context, tx *sql.Tx, pluginID int64, members []PluginMember) (PluginChanges, error) {

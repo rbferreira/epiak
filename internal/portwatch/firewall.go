@@ -165,12 +165,9 @@ func (s *Store) SaveFirewall(ctx context.Context, host string, r *agentproto.Fir
 				return err
 			}
 		}
-		return nil
+		return s.record(ctx, tx, host, evs)
 	})
 	if err != nil {
-		return err
-	}
-	if err := s.record(ctx, host, evs); err != nil {
 		return err
 	}
 	if changed {

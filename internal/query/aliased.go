@@ -54,8 +54,8 @@ type aliasQuerier struct {
 	m *hostalias.Map
 }
 
-// widen replaces each host equality that names a renamed host by a match of all its names, and
-// says whether the selector has a host matcher at all.
+// widen replaces each host matcher that speaks of a renamed host by one that reads all its names,
+// and says whether the selector has a host matcher at all.
 func (q *aliasQuerier) widen(ms []*labels.Matcher) ([]*labels.Matcher, bool) {
 	has, cloned := false, false
 	out := ms
@@ -64,23 +64,57 @@ func (q *aliasQuerier) widen(ms []*labels.Matcher) ([]*labels.Matcher, bool) {
 			continue
 		}
 		has = true
-		if m.Type != labels.MatchEqual {
+		w := q.widenMatcher(m)
+		if w == nil {
 			continue
-		}
-		names := q.m.Names(m.Value)
-		if names == nil {
-			continue
-		}
-		quoted := make([]string, len(names))
-		for j, n := range names {
-			quoted[j] = regexp.QuoteMeta(n)
 		}
 		if !cloned {
 			out, cloned = slices.Clone(ms), true
 		}
-		out[i] = labels.MustNewMatcher(labels.MatchRegexp, hostLabel, strings.Join(quoted, "|"))
+		out[i] = w
 	}
 	return out, has
+}
+
+// widenMatcher is a host matcher that reads every name of the renamed hosts it speaks of, as an
+// equality does: a regular expression that matches one name of a host reads all its names, and a
+// negative matcher that leaves one name out leaves them all out. nil when it needs no change.
+func (q *aliasQuerier) widenMatcher(m *labels.Matcher) *labels.Matcher {
+	if m.Type == labels.MatchEqual {
+		names := q.m.Names(m.Value)
+		if names == nil {
+			return nil
+		}
+		return labels.MustNewMatcher(labels.MatchRegexp, hostLabel, quoteAll(names))
+	}
+	negative := m.Type == labels.MatchNotEqual || m.Type == labels.MatchNotRegexp
+	var extra []string
+	for _, g := range q.m.Groups() {
+		// m.Matches(n) is whether n is read; a negative matcher is about the names it leaves out.
+		if slices.ContainsFunc(g, func(n string) bool { return m.Matches(n) != negative }) {
+			extra = append(extra, g...)
+		}
+	}
+	if extra == nil {
+		return nil
+	}
+	re := "(?:" + m.Value + ")"
+	if m.Type == labels.MatchNotEqual {
+		re = regexp.QuoteMeta(m.Value)
+	}
+	re += "|" + quoteAll(extra)
+	if negative {
+		return labels.MustNewMatcher(labels.MatchNotRegexp, hostLabel, re)
+	}
+	return labels.MustNewMatcher(labels.MatchRegexp, hostLabel, re)
+}
+
+func quoteAll(names []string) string {
+	quoted := make([]string, len(names))
+	for i, n := range names {
+		quoted[i] = regexp.QuoteMeta(n)
+	}
+	return strings.Join(quoted, "|")
 }
 
 func (q *aliasQuerier) Select(ctx context.Context, sortSeries bool, hints *storage.SelectHints, ms ...*labels.Matcher) storage.SeriesSet {

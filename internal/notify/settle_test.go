@@ -218,7 +218,7 @@ func TestTheOutageOf20261202SaysItThreeTimes(t *testing.T) {
 
 	wantEN := []string{
 		"🟠 Epiak 0.1.0 restarted unexpectedly\nIt was away for about 6 min.\nIt waits up to 10 min for everything to come up before opening alerts.",
-		"5 min after Epiak came back, 4 things are still out:\n• The host media is down.\n• The host nas2 is down.\n• The agent of web3 stopped sending data.\n• The http check of media1 is failing.\nEpiak waits 5 more minutes before opening alerts.",
+		"5 min after Epiak came back, 4 things are still out:\n• The host media is down.\n• The host nas2 is down.\n• The agent of web3 stopped sending data.\n• The http check of media1 is failing.\nEpiak waits another 5 min before opening alerts.",
 		"After the stop at 15:59: 6 machines restarted without a clean shutdown (pve1, pve2, pve3, nas1, web1, git1), which points to a power cut. 1 thing did not come back:\n• The host nas2 is down.\nEverything else is back. Left off because they do not start at boot: lab1, notes.",
 	}
 	wantPT := []string{

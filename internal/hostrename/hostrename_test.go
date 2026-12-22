@@ -376,3 +376,50 @@ func TestReaderOwnedHostsAreRefused(t *testing.T) {
 		t.Error("a refused rename changed the host")
 	}
 }
+
+// A status page entry, the report's exclude list and the notebook name the host: they follow it.
+func TestRenameMovesTheStatusPageTheReportAndTheNotes(t *testing.T) {
+	f := newFixture(t)
+	exec(t, f.db, `INSERT INTO status_pages (id, name, created_by, created_at, updated_at) VALUES (1, 'public', 'admin', 'x', 'x')`)
+	exec(t, f.db, `INSERT INTO status_page_entries (page_id, kind, ref, display_name, position) VALUES (1, 'host', 'web1', 'Web', 1)`)
+	exec(t, f.db, `INSERT INTO status_page_entries (page_id, kind, ref, display_name, position) VALUES (1, 'host', 'db1', 'Db', 2)`)
+	exec(t, f.db, `UPDATE health_report_settings SET exclude_hosts = '["db1","web1"]' WHERE id = 1`)
+	exec(t, f.db, `INSERT INTO agent_notes (id, subject, text, kind, written_by, created_at, updated_at) VALUES (1, 'host:web1', 'runs nginx', 'fact', 'agent', 'x', 'x')`)
+	exec(t, f.db, `INSERT INTO agent_note_sources (note_id, kind, ref, day) VALUES (1, 'host', 'web1', '2026-11-01')`)
+	if _, err := f.rn.Rename(ctx, "web1", "web2", f.version("web1")); err != nil {
+		t.Fatal(err)
+	}
+	if got := scalar[string](t, f.db, `SELECT group_concat(ref) FROM (SELECT ref FROM status_page_entries ORDER BY position)`); got != "web2,db1" {
+		t.Errorf("status page entries %s", got)
+	}
+	if got := scalar[string](t, f.db, `SELECT exclude_hosts FROM health_report_settings`); got != `["db1","web2"]` {
+		t.Errorf("excluded hosts %s", got)
+	}
+	if got := scalar[string](t, f.db, `SELECT subject FROM agent_notes`); got != "host:web2" {
+		t.Errorf("note subject %s", got)
+	}
+	if got := scalar[string](t, f.db, `SELECT ref FROM agent_note_sources`); got != "web2" {
+		t.Errorf("note source %s", got)
+	}
+}
+
+// The host's container engine and its containers are objects of the host: an open incident of one
+// keeps its id and its names across a rename.
+func TestRenameMovesTheContainerObjects(t *testing.T) {
+	f := newFixture(t)
+	exec(t, f.db, `INSERT INTO incidents (id, root, root_name, severity, state, opened_at) VALUES (10, 'container:web1/blog', '@container|web1|blog', 'high', 'open', 'x')`)
+	exec(t, f.db, `INSERT INTO incidents (id, root, root_name, severity, state, opened_at) VALUES (11, 'docker:web1', '@docker|web1', 'high', 'open', 'x')`)
+	exec(t, f.db, `INSERT INTO incidents (id, root, root_name, severity, state, opened_at) VALUES (12, 'container:web10/blog', '@container|web10|blog', 'high', 'open', 'x')`)
+	exec(t, f.db, `INSERT INTO incident_impacts (incident_id, object, name, since) VALUES (5, 'container:web1/blog', '@container|web1|blog', 'x')`)
+	if _, err := f.rn.Rename(ctx, "web1", "web2", f.version("web1")); err != nil {
+		t.Fatal(err)
+	}
+	got := scalar[string](t, f.db, `SELECT group_concat(root || '=' || root_name, ' ') FROM (SELECT root, root_name FROM incidents WHERE id >= 10 ORDER BY id)`)
+	want := "container:web2/blog=@container|web2|blog docker:web2=@docker|web2 container:web10/blog=@container|web10|blog"
+	if got != want {
+		t.Errorf("incidents:\n got %s\nwant %s", got, want)
+	}
+	if got := scalar[string](t, f.db, `SELECT object || '=' || name FROM incident_impacts WHERE incident_id = 5 AND object LIKE 'container:%'`); got != "container:web2/blog=@container|web2|blog" {
+		t.Errorf("impact %s", got)
+	}
+}

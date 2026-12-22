@@ -69,10 +69,12 @@ as "Epiak".
   `apple-mobile-web-app-capable`.
 - **FR-004** A service worker, `/sw.js` at the root, caches only the app shell: `/`, `/index.html`,
   the favicon, the manifest, the icons and the hashed files under `/assets/`. It precaches them at
-  install. The cache is named by the build (a hash of `index.html`, which names every asset), and
-  activation deletes the caches of other builds.
+  install; a file that fails to come does not stop the install (the page itself must). The cache is
+  named by the build (a hash of `index.html`, which names every asset, and of the other shell files),
+  and activation deletes the caches of other builds.
 - **FR-005** The page (navigations and `/index.html`) is network-first; the cached page is served
-  only when the network fails.
+  only when the network fails or the answer is a server error (a proxy in front of Epiak that cannot
+  reach it).
 - **FR-006** Hashed assets are cache-first (they never change under their name).
 - **FR-007** The service worker never answers `/api/`, `/prometheus/`, `/agent/`, `/install.sh`,
   `/metrics`, a request for `text/event-stream`, a non-GET request or a cross-origin request.

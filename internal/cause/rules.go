@@ -15,6 +15,7 @@ import (
 
 	"github.com/rbferreira/epiak/internal/agentproto"
 	"github.com/rbferreira/epiak/internal/db"
+	"github.com/rbferreira/epiak/internal/insights"
 	"github.com/rbferreira/epiak/internal/inventory"
 	"github.com/rbferreira/epiak/internal/packages"
 	"github.com/rbferreira/epiak/internal/query"
@@ -179,13 +180,8 @@ func (g graph) hostOf(key string) string {
 
 // hostInKey is the host an object's key names, "" when the key does not carry one.
 func hostInKey(key string) string {
-	for _, prefix := range []string{"container:", "agent:", "docker:"} {
-		if rest, ok := strings.CutPrefix(key, prefix); ok {
-			host, _, _ := strings.Cut(rest, "/")
-			return host
-		}
-	}
-	return ""
+	host, _ := insights.HostNamed(key, "")
+	return host
 }
 
 type pastIncident struct {

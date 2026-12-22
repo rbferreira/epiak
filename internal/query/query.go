@@ -14,6 +14,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -135,9 +136,6 @@ type resolver interface {
 	Resolutions(mint, maxt int64) []store.Resolution
 }
 
-// Instant evaluates qs at ts.
-// Validate parses a PromQL expression without running it, for expressions stored to run later
-// (pinned charts, spec 004).
 // Parse checks that qs is PromQL, without an engine: the monitoring packages check their
 // expressions with it at start and in their tests.
 func Parse(qs string) error {
@@ -147,6 +145,8 @@ func Parse(qs string) error {
 	return nil
 }
 
+// Validate parses a PromQL expression without running it, for expressions stored to run later
+// (pinned charts, spec 004).
 func (e *Engine) Validate(qs string) error {
 	if _, err := e.parser.ParseExpr(qs); err != nil {
 		return &Error{Kind: KindBadData, Err: err}
@@ -154,6 +154,7 @@ func (e *Engine) Validate(qs string) error {
 	return nil
 }
 
+// Instant evaluates qs at ts.
 func (e *Engine) Instant(ctx context.Context, qs string, ts time.Time) (Result, error) {
 	opts, res, qs := e.plan(qs, ts, ts)
 	out, err := e.run(ctx, qs, func(eng *promql.Engine) (promql.Query, error) {
@@ -584,4 +585,9 @@ func (e *Engine) Samples(ctx context.Context, selector string, ts time.Time) ([]
 		}
 	})
 	return out, err
+}
+
+// Quote makes a label value a PromQL string.
+func Quote(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(s) + `"`
 }

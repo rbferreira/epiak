@@ -4,6 +4,7 @@
 package api
 
 import (
+	"errors"
 	"io"
 	"net/http"
 
@@ -34,10 +35,11 @@ func (a *API) exportConfig(w http.ResponseWriter, r *http.Request, p auth.Princi
 
 func readBody(r *http.Request) ([]byte, error) {
 	raw, err := io.ReadAll(r.Body)
-	if err != nil {
+	var tooBig *http.MaxBytesError
+	if errors.As(err, &tooBig) {
 		return nil, server.Errorf(http.StatusRequestEntityTooLarge, "body_too_large", nil)
 	}
-	return raw, nil
+	return raw, err // a client that left is not a file too large
 }
 
 func (a *API) previewImport(w http.ResponseWriter, r *http.Request, _ auth.Principal) error {

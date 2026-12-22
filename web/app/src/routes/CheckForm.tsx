@@ -214,7 +214,7 @@ export function CheckForm({ initial, onDone, warnings = [] }: { initial: CheckDr
   const line = outcome?.result ? testLine(outcome.result) : null;
   const found = outcome?.result ? foundLine(outcome.result) : null;
   return (
-    <form className={`${f.form} ${f.box}`} onSubmit={save} aria-label={creating ? t("checkform.add_title") : t("checkform.edit_title", { name: initial.name })}>
+    <form className={`${f.form} ${f.box}`} onSubmit={save} noValidate aria-label={creating ? t("checkform.add_title") : t("checkform.edit_title", { name: initial.name })}>
       <h2>{creating ? t("checkform.add_title") : t("checkform.edit_title", { name: initial.name })}</h2>
       {form.conflict && (
         <Conflict mine={d} theirs={form.conflict} label={(k) => t("checkform.field." + k)} onReload={form.takeTheirs} onOverwrite={form.keepMine} />

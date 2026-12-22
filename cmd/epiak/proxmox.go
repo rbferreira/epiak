@@ -190,6 +190,7 @@ func (p *pveStopped) Active(key string, at time.Time) bool {
 func proxmoxSync(inv *inventory.Store, hosts *pveHosts, stopped *pveStopped, auditLog *audit.Log,
 	report func(string, bool, string, time.Time),
 	changed func(), log *slog.Logger) func(context.Context, string, *proxmox.Snapshot) error {
+	gone := &absences{}
 	return func(ctx context.Context, cluster string, s *proxmox.Snapshot) error {
 		// A read without a single guest, or a single node, while the inventory still follows some is
 		// not believed: a token that lost its rights reads an empty list with a good answer, and
@@ -204,7 +205,14 @@ func proxmoxSync(inv *inventory.Store, hosts *pveHosts, stopped *pveStopped, aud
 				"nodes", len(s.Nodes), "guests", len(s.Guests))
 			return nil
 		}
-		ch, err := inv.SyncProxmox(ctx, cluster, inventory.ProxmoxMembers(s))
+		members := inventory.ProxmoxMembers(s)
+		ids := make([]string, len(members))
+		for i, m := range members {
+			ids[i] = m.ID
+		}
+		// A member that leaves is let go after leaveAfter reads without it, not at the first.
+		held := gone.hold(cluster, known[cluster], ids, false)
+		ch, err := inv.SyncProxmoxHolding(ctx, cluster, members, held)
 		if err != nil {
 			return err
 		}
@@ -267,6 +275,13 @@ func proxmoxSync(inv *inventory.Store, hosts *pveHosts, stopped *pveStopped, aud
 			}
 			if g.Status != "running" && ch.StoppedOK[g.ID] && ch.Hosts[g.ID] != "" {
 				muted["host:"+ch.Hosts[g.ID]] = true // an on-demand machine: stopped is normal (spec 020)
+			}
+		}
+		// A member the read lacks and that stays for now is most often a guest destroyed on purpose:
+		// its host is quiet while it waits, or its ping would alert for a machine that is gone.
+		for id, stays := range held {
+			if name := known[cluster][id]; stays && name != "" {
+				onPurpose["host:"+name] = true
 			}
 		}
 		stopped.set(cluster, s.At, onPurpose, muted, running)

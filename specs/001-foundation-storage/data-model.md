@@ -129,7 +129,9 @@ Rows older than the history retention are deleted daily (ADR-0007).
 | `error` | text | when failed |
 | `started_at`, `finished_at` | time | |
 
-A failed `automatic` job is shown in the status endpoint until the next successful one.
+A failed `automatic` job is shown in the status endpoint until the next successful one. The jobs
+describe the backups of this machine: a restore, with or without history, keeps the installation's
+own and never brings back the backup's.
 
 ### `schema_version`
 

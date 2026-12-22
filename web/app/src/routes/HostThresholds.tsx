@@ -74,15 +74,26 @@ export function HostThresholds({ host, pkg, admin }: { host: string; pkg: string
       <p className={s.muted}>{t("hostthresholds.explain")}</p>
       <ul className={s.list}>
         {mine.map((th, i) => {
-          const o = overrides[i]?.data;
-          const used = o ?? { value: th.value, for_s: th.for_s, enabled: th.enabled, own: false };
+          const ov = overrides[i];
+          const o = ov?.data;
           return (
             <li key={th.id}>
               <strong>{name(th)}</strong>
-              <span className={s.mono}>
-                {used.enabled ? withUnit(`${th.op} ${used.value}`, th.unit) : t("hostthresholds.off")}
-              </span>
-              <span className={s.muted}>{used.own ? t("hostthresholds.own") : t("hostthresholds.package")}</span>
+              {o ? (
+                <>
+                  <span className={s.mono}>{o.enabled ? withUnit(`${th.op} ${o.value}`, th.unit) : t("hostthresholds.off")}</span>
+                  <span className={s.muted}>{o.own ? t("hostthresholds.own") : t("hostthresholds.package")}</span>
+                </>
+              ) : ov?.isError ? (
+                // The package's value is not shown in its place: it would be a guess, labelled as fact.
+                <span className={s.error} role="alert">
+                  {t("common.load_failed")}
+                </span>
+              ) : (
+                <span className={s.muted} role="status">
+                  {t("common.loading")}
+                </span>
+              )}
               {admin && o && editing !== th.id && (
                 <button type="button" className={f.secondary} onClick={() => setEditing(th.id)}>
                   {t("hostthresholds.change")}

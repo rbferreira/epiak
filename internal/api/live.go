@@ -112,7 +112,10 @@ type restartView struct {
 	Until time.Time `json:"until"`
 }
 
-func (a *API) settling(w http.ResponseWriter, _ *http.Request, _ auth.Principal) error {
+func (a *API) settling(w http.ResponseWriter, _ *http.Request, p auth.Principal) error {
+	if err := panelShows(p); err != nil {
+		return err
+	}
 	var v settlingView
 	if st, ok := a.Engine.Settling(); ok {
 		since, until := st.Since.UTC(), st.Until.UTC()
@@ -198,10 +201,13 @@ func (a *API) events(w http.ResponseWriter, r *http.Request, p auth.Principal) e
 			}
 			_ = rc.Flush()
 		case <-check.C:
-			if _, err := a.Authenticate(r); err != nil {
+			// The fresh principal: a panel whose content changed keeps only what the new one shows.
+			np, err := a.Authenticate(r)
+			if err != nil {
 				bye(events.ReasonEnded)
 				return nil
 			}
+			p = np
 		}
 	}
 }
@@ -238,6 +244,9 @@ type overviewRow struct {
 	// as its swap past the limit, and its own while it answers but the incident is still open (spec
 	// 096), so the hosts list shows them on the host's row.
 	Alerts []int64 `json:"alerts,omitempty"`
+	// RestartKind (state "restarting" only, spec 116): how the machine left, so a row for one that
+	// was shut down by a command is not called restarting.
+	RestartKind string `json:"restart_kind,omitempty"`
 }
 
 // overviewIncident is an open incident on the overview, with the first sentence of its probable
@@ -389,11 +398,15 @@ func (a *API) shape(ctx context.Context) (*overviewShape, error) {
 	return sh, nil
 }
 
-// forgetShape drops the cached shape after a change of the configuration.
+// forgetShape drops the cached shape, and the health score's list of hosts, after a change of the
+// configuration.
 func (a *API) forgetShape() {
 	a.shapeMu.Lock()
 	a.shapeCache = nil
 	a.shapeMu.Unlock()
+	a.scores.mu.Lock()
+	a.scores.subjects = nil
+	a.scores.mu.Unlock()
 }
 
 func (a *API) buildOverview(r *http.Request) (overviewView, error) {
@@ -514,7 +527,7 @@ func (a *API) row(states map[string]incident.ObjectState, key, name, kind string
 	if !ok {
 		st.State = "unknown"
 	}
-	return overviewRow{Key: key, Name: name, Kind: kind, State: st.State, Since: st.Since, Incident: st.Incident}
+	return overviewRow{Key: key, Name: name, Kind: kind, State: st.State, Since: st.Since, Incident: st.Incident, RestartKind: st.RestartKind}
 }
 
 // hostAlerts lists, per host, the open incidents its row carries, oldest first: those rooted on its

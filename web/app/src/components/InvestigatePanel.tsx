@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAgent } from "../api/agent";
 import { get, post } from "../api/client";
@@ -29,8 +29,11 @@ export function InvestigatePanel({ incident, operator, resolved }: { incident: n
     refetchInterval: (q) => (running(q.state.data) ? 3000 : false),
   });
   const busy = running(list.data);
+  // When a session ends, the incident may have changed: fetched again once, not at every mount.
+  const wasBusy = useRef(false);
   useEffect(() => {
-    if (!busy) void qc.invalidateQueries({ queryKey: ["incident", String(incident)], exact: true });
+    if (wasBusy.current && !busy) void qc.invalidateQueries({ queryKey: ["incident", String(incident)], exact: true });
+    wasBusy.current = busy;
   }, [busy, incident, qc]);
   const start = useMutation({
     mutationFn: () => post<Session>(`/incidents/${incident}/investigations`),

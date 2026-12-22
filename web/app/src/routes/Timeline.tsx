@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { get } from "../api/client";
+import { serverNow } from "../api/clock";
 import { refetchEvery, useLive } from "../api/live";
 import { can, useMe } from "../api/session";
 import { ago, useTimeZone } from "../components/Time";
@@ -26,19 +27,21 @@ export function Timeline() {
   const tz = useTimeZone();
   const live = useLive();
   const now = useNow();
-  // A minute's precision keeps the query key, and so the cache, stable between renders.
-  const since = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 86_400_000).toISOString();
+  // The window starts 24 hours before the server's now: worked out when the request is made, so the
+  // query keys stay the same as the time goes by and what is on screen stays while it is asked again.
+  const sinceNow = () => new Date(Math.floor(serverNow() / 60_000) * 60_000 - 86_400_000).toISOString();
+  const since = sinceNow();
   const q = useQuery({
-    queryKey: ["timeline", since.slice(0, 15)],
-    queryFn: () => get<IncidentSnapshot[]>(`/incidents?state=all&limit=200&since=${encodeURIComponent(since)}`),
+    queryKey: ["timeline"],
+    queryFn: () => get<IncidentSnapshot[]>(`/incidents?state=all&limit=200&since=${encodeURIComponent(sinceNow())}`),
     refetchInterval: refetchEvery(live),
   });
   // Spec 066: devices discovery saw for the first time are a second kind of entry. Discovery is for
   // administrators, so only they ask; a failure leaves the incidents alone.
   const me = useMe().data;
   const found = useQuery({
-    queryKey: ["timeline-new-devices", since.slice(0, 15)],
-    queryFn: () => get<{ devices: NewDeviceEntry[] }>(`/discovery/new-devices?since=${encodeURIComponent(since)}`),
+    queryKey: ["timeline-new-devices"],
+    queryFn: () => get<{ devices: NewDeviceEntry[] }>(`/discovery/new-devices?since=${encodeURIComponent(sinceNow())}`),
     enabled: can(me, "admin"),
     refetchInterval: refetchEvery(live),
     retry: false,
@@ -46,8 +49,8 @@ export function Timeline() {
   // Spec 081: what containers did (an exit nobody asked for, a new image, a kill for memory, a
   // vanishing) is information, never an incident: a few lines, one per host, kind and hour.
   const containers = useQuery({
-    queryKey: ["containers", "events", since.slice(0, 15)],
-    queryFn: () => get<{ events: ContainerEvent[] }>(`/containers/events?since=${encodeURIComponent(since)}`),
+    queryKey: ["containers", "events", "day"],
+    queryFn: () => get<{ events: ContainerEvent[] }>(`/containers/events?since=${encodeURIComponent(sinceNow())}`),
     refetchInterval: refetchEvery(live),
     retry: false,
   });

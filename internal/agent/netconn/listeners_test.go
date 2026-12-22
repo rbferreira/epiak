@@ -246,6 +246,27 @@ func TestEphemeralListenersNeedToStay(t *testing.T) {
 	}
 }
 
+// Sockets sharing an address and port (nginx's reuseport, unbound's threads) are one listener
+// that stays: on an ephemeral port it is reported after confirmRounds rounds, not never.
+func TestListenersSharingAPortAreOne(t *testing.T) {
+	tr := newTree(t)
+	tr.table("tcp", sockLine("00000000:9C40", "00000000:0000", "0A", 201), sockLine("00000000:9C40", "00000000:0000", "0A", 202))
+	tr.table("udp")
+	l := tr.listeners()
+	for i := 1; i <= confirmRounds; i++ {
+		if err := l.Round(); err != nil {
+			t.Fatal(err)
+		}
+		r := pending(t, l)
+		if want := i >= confirmRounds; r == nil || (byPort(r, "tcp", 40000) != nil) != want {
+			t.Fatalf("round %d reported %+v, want the listener: %v", i, r, want)
+		}
+	}
+	if r := pending(t, l); len(r.Listeners) != 1 {
+		t.Errorf("one address and port listed %d times", len(r.Listeners))
+	}
+}
+
 // An unreadable table is unknown: the pending list is not replaced by an empty one.
 func TestUnreadableTableIsUnknownNotEmpty(t *testing.T) {
 	tr := newTree(t)

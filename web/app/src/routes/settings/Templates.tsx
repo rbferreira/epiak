@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, post } from "../../api/client";
+import { useDebounced } from "../../components/useDebounced";
 import s from "../../forms/Forms.module.css";
 import f from "../Form.module.css";
 import type { Channel } from "./Channels";
@@ -17,16 +18,6 @@ export interface Templates {
 // The events a person writes for; the rest (headers, lines, lifecycle) keep their defaults here
 // and are still editable through the API and the configuration file.
 export const editableEvents = ["opened", "reminder", "unstable", "still_down", "resolved", "watch", "test"];
-
-// debounce returns value once it has stopped changing for ms.
-export function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(id);
-  }, [value, ms]);
-  return v;
-}
 
 // TemplateEditor edits a channel's messages with the result beside them (ADR-0005, FR-006): the
 // preview is the server's own rendering of an example incident, in the channel's language, 300 ms

@@ -15,6 +15,13 @@ import (
 // MaxSeries is how many series one read of a plugin may write (spec 074, User Story 4).
 const MaxSeries = 20000
 
+// Limits of one series' labels, so a plugin cannot make the store carry what it likes (a series over
+// them is dropped and counted). host, plugin and id count.
+const (
+	maxSeriesLabels = 24
+	maxLabelText    = 256
+)
+
 // Sink is where a plugin's series go: the store, as for the built-in readers.
 type Sink interface {
 	Appender(ctx context.Context) store.Appender
@@ -33,7 +40,7 @@ func (s Sample) Key() string { return strings.Join(s.Labels, "\xff") }
 // SeriesResult is what turning a discovery's metrics into samples kept and left out.
 type SeriesResult struct {
 	Samples []Sample
-	Dropped int // over MaxSeries, a name without the plugin's prefix, or an object with no host
+	Dropped int // over MaxSeries, a name without the plugin's prefix, too many or too long labels, or an object with no host
 }
 
 // SeriesOf turns the metrics of a discovery's objects into samples: names must start with the
@@ -62,6 +69,10 @@ func SeriesOf(plugin string, objs []Object, hostOf map[string]string, max int) S
 				return
 			}
 			set["host"], set["plugin"], set["id"] = host, plugin, o.ID
+			if len(set) > maxSeriesLabels || oversized(set) {
+				res.Dropped++
+				return
+			}
 			s := Sample{Labels: sortedPairs(set), Value: v}
 			key := s.Key()
 			switch {
@@ -75,6 +86,15 @@ func SeriesOf(plugin string, objs []Object, hostOf map[string]string, max int) S
 		})
 	}
 	return res
+}
+
+func oversized(set map[string]string) bool {
+	for n, v := range set {
+		if len(n) > maxLabelText || len(v) > maxLabelText {
+			return true
+		}
+	}
+	return false
 }
 
 func sortedPairs(set map[string]string) []string {

@@ -82,7 +82,8 @@ type Manager struct {
 	lastPassive  map[netip.Addr]time.Time
 	lastIPv6     time.Time
 	stopWatch    context.CancelFunc // non-nil while the neighbor listener runs
-	watchFailed  bool
+	watchFailed  bool               // the listener cannot run here
+	watchRetryAt time.Time          // after an error that may pass, the listener starts again at this time
 	ouiRefreshes atomic.Bool
 }
 
@@ -379,8 +380,12 @@ func (m *Manager) RunNext(ctx context.Context) bool {
 		errText = err.Error()
 		m.Log.Warn("discovery: store", "error", err)
 	}
-	if err := m.Store.RecordScan(wctx, id, m.Clock.Now(), len(found), m.Clock.Now().Sub(started), errText); err != nil {
-		m.Log.Warn("discovery: record", "error", err)
+	// A scan the server's stop cut short is not an outcome to record (the agent path does the same):
+	// recorded, the range would wait a whole interval after the restart.
+	if ctx.Err() == nil {
+		if err := m.Store.RecordScan(wctx, id, m.Clock.Now(), len(found), m.Clock.Now().Sub(started), errText); err != nil {
+			m.Log.Warn("discovery: record", "error", err)
+		}
 	}
 	if err := m.Store.RecordScanSkipped(wctx, id, skipped); err != nil {
 		m.Log.Warn("discovery: record", "error", err)

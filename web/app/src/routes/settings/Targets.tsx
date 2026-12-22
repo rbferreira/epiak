@@ -15,6 +15,7 @@ import { SecretField } from "../../forms/SecretField";
 import { useForm } from "../../forms/useForm";
 import { useUnsaved } from "../../forms/useUnsaved";
 import { SettingsFrame } from "../../components/SettingsFrame";
+import { LoadFailed } from "../../components/LoadFailed";
 import f from "../Form.module.css";
 import h from "../Host.module.css";
 import s from "../../forms/Forms.module.css";
@@ -69,7 +70,8 @@ export const blankTarget = (): Target => ({
   version: 0,
 });
 
-// targetBody is what is sent: the secret only when typed (Principle VI), the filter's patterns
+// targetBody is what is sent: the secret only when typed (Principle VI; the server keeps the stored
+// one when none is sent, and a secret that authentication needs cannot be removed), the filter's patterns
 // without blank lines.
 export function targetBody(d: Target, creating: boolean): Record<string, unknown> {
   const out: Record<string, unknown> = {
@@ -79,7 +81,7 @@ export function targetBody(d: Target, creating: boolean): Record<string, unknown
     labels: Object.fromEntries(Object.entries(d.labels).filter(([k]) => k.trim() !== "")),
     series_limit: d.series_limit,
     filter: { mode: d.filter.mode, patterns: d.filter.patterns.map((p) => p.trim()).filter(Boolean) },
-    auth: { kind: d.auth.kind, username: d.auth.username ?? "", secret: d.secret ?? "" },
+    auth: { kind: d.auth.kind, username: d.auth.username ?? "", ...(d.secret ? { secret: d.secret } : {}) },
     tls: { skip_verify: d.tls.skip_verify },
     enabled: d.enabled,
     host: d.host ?? "",
@@ -99,12 +101,13 @@ export default function Targets() {
       area="targets"
       wide
       actions={
-        <button type="button" className={f.primary} disabled={editing !== null} onClick={() => setEditing({ target: blankTarget(), creating: true })}>
+        <button type="button" className={editing !== null ? f.secondary : f.primary} disabled={editing !== null} onClick={() => setEditing({ target: blankTarget(), creating: true })}>
           {t("targets.add")}
         </button>
       }
     >
       {editing?.creating && <TargetForm initial={editing.target} creating onDone={() => setEditing(null)} />}
+      <LoadFailed query={list} />
       <ul className={`${h.list} ${h.stack}`}>
         {(list.data ?? []).map((x) => (
           <li key={x.name}>
@@ -203,7 +206,7 @@ function TargetForm({ initial, creating, onDone }: { initial: Target; creating: 
       />
       {d.auth.kind === "basic" && <TextField label={t("checkform.auth_username")} value={d.auth.username ?? ""} onChange={(v) => form.set("auth", { ...d.auth, username: v })} autoComplete="off" />}
       {d.auth.kind !== "none" && (
-        <SecretField label={d.auth.kind === "basic" ? t("checkform.auth_password") : t("checkform.auth_token")} hasSecret={d.auth.has_secret} value={d.secret} onChange={(v) => form.set("secret", v)} error={e["auth.secret"]} />
+        <SecretField label={d.auth.kind === "basic" ? t("checkform.auth_password") : t("checkform.auth_token")} hasSecret={d.auth.has_secret} value={d.secret} onChange={(v) => form.set("secret", v)} error={e["auth.secret"]} removable={false} />
       )}
       <DurationField label={t("checkform.interval")} value={d.interval_s} onChange={(v) => form.set("interval_s", v)} error={e.interval_s} />
       <DurationField label={t("checkform.timeout")} value={d.timeout_s} onChange={(v) => form.set("timeout_s", v)} error={e.timeout_s} />

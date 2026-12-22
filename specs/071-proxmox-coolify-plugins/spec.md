@@ -111,7 +111,9 @@ Written while building; the test pins every one of them.
    plugin stops asking after 20 s: so while a node is offline its guests' start-at-boot is unknown and
    they are quiet where the built-in reader, which carries its last slow read for 15 minutes, reports
    the ones that start at boot. The incident engine holds those guests under the node's own failure
-   either way. The test pins it.
+   either way. The test pins it. A guest of an online node whose configuration was not read (a request
+   that failed, or the 20 s gone) is reported `unknown`, never `stopped`, and a read that cannot tell
+   leaves the last report of that host standing: a failure is not cleared by a read that did not see.
 6. **Certificate confirmation.** The built-in form shows the fingerprint of an untrusted certificate to
    confirm; a plugin has no such step. Without a pinned fingerprint the call fails with the
    certificate error. A CA (`CAPEM`) cannot be set on a plugin.

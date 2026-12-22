@@ -82,13 +82,16 @@ func (f *Forecaster) Run(ctx context.Context) {
 	}
 }
 
-// Once recomputes the forecasts now. A watch whose query fails contributes nothing this time: a
-// stale prediction is worse than none.
+// Once recomputes the forecasts now. A watch whose query fails, or a list of watches that cannot
+// be read, contributes nothing this time: a stale prediction is worse than none.
 func (f *Forecaster) Once(ctx context.Context) {
 	now := f.Clock.Now()
 	watches, err := f.Watches(ctx)
 	if err != nil {
 		f.Log.Warn("forecast: thresholds", "err", err)
+		f.mu.Lock()
+		f.list = nil
+		f.mu.Unlock()
 		return
 	}
 	var hostOf map[string]string

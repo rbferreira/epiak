@@ -56,7 +56,7 @@ describe("reasons", () => {
   });
   it("says each thing that needs someone, in order", () => {
     expect(reasons(c({ incident: 4, health: "unhealthy" }))).toEqual(["incident", "unhealthy"]);
-    expect(reasons(c({ state: "restarting" }))).toEqual(["restarting"]);
+    expect(reasons(c({ state: "restarting" }))).toEqual([]); // the server does not count it either
     expect(reasons(c({ state: "exited", exit_code: 137, exit_requested: false, oom_killed: true }))).toEqual(["exited", "oom"]);
   });
   it("does not blame a container someone stopped, or one that finished cleanly", () => {
@@ -67,6 +67,7 @@ describe("reasons", () => {
   it("flags a gone container only when it was expected", () => {
     expect(reasons(c({ state: "gone" }))).toEqual([]);
     expect(reasons(c({ state: "gone", expected: true }))).toEqual(["vanished"]);
+    expect(reasons(c({ state: "gone", health: "unhealthy" }))).toEqual(["unhealthy"]); // the server counts it
   });
 });
 

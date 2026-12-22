@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"os"
 	"reflect"
 	"regexp"
@@ -43,9 +44,11 @@ var DefaultSockets = []string{"/var/run/docker.sock", "/run/podman/podman.sock"}
 // of a deliberately stopped docker.service starts Docker again.
 const dockerUnit = "docker.service"
 
+// budget bounds a whole round, so a hung engine never holds the node metrics back (a variable so a
+// test can shorten it).
+var budget = 8 * time.Second
+
 const (
-	// budget bounds a whole round, so a hung engine never holds the node metrics back.
-	budget = 8 * time.Second
 	// versionEvery is how often the engine's version is asked again.
 	versionEvery = time.Hour
 	// fullInspectEvery rounds every container is inspected, changed or not, so a change no event
@@ -112,6 +115,7 @@ type cached struct {
 // tracked are the counters of one container, by name, from zero at the agent's start.
 type tracked struct {
 	exits, ooms float64
+	id          string    // the engine id the name was last seen on
 	startedAt   time.Time // StartedAt last seen
 	wasRunning  bool      // it ran at the previous round
 	oomID       string    // the cgroup whose oom_kill was read last: engine id and start
@@ -212,13 +216,16 @@ func (c *Collector) round() []prometheus.Metric {
 		}
 	}
 	var pick, fallback *conn
+	lists := map[*conn][]summary{}
 	for _, s := range socks {
 		cn := c.connFor(s)
-		n, err := c.probe(ctx, cn, now)
+		list, err := c.probe(ctx, cn, now)
 		engineUp(cn, err == nil)
 		if err != nil {
 			continue
 		}
+		lists[cn] = list
+		n := len(list)
 		cn.busy = n > 0
 		switch {
 		case n > 0 && pick == nil:
@@ -240,7 +247,7 @@ func (c *Collector) round() []prometheus.Metric {
 		}
 		c.sel, c.since, c.cache, c.track = pick, time.Time{}, map[string]cached{}, map[string]*tracked{}
 	}
-	ms, err := c.read(ctx, now)
+	ms, err := c.read(ctx, now, lists[pick])
 	if err != nil {
 		c.logOnce(pick, err)
 		return append(down(), engineUps...)
@@ -266,33 +273,33 @@ func (c *Collector) connFor(socket string) *conn {
 	return cn
 }
 
-// probe asks one engine whether it answers and how many containers it lists. A Docker stopped on
+// probe asks one engine whether it answers and which containers it lists. A Docker stopped on
 // purpose is not touched.
-func (c *Collector) probe(ctx context.Context, cn *conn, now time.Time) (int, error) {
+func (c *Collector) probe(ctx context.Context, cn *conn, now time.Time) ([]summary, error) {
 	if cn.socket == DefaultSockets[0] && c.stoppedOnPurpose(ctx) {
 		err := errors.New("docker.service is stopped; its socket is not touched, so systemd does not start it")
 		c.logOnce(cn, err)
-		return 0, err
+		return nil, err
 	}
 	if cn.at.IsZero() || now.Sub(cn.at) >= versionEvery {
 		v, err := cn.cl.negotiate(ctx)
 		if err != nil {
 			cn.at = time.Time{}
 			c.logOnce(cn, err)
-			return 0, err
+			return nil, err
 		}
 		cn.engine, cn.at = v, now
 	}
 	list, err := cn.cl.list(ctx)
 	if err != nil {
 		c.logOnce(cn, err)
-		return 0, err
+		return nil, err
 	}
 	if cn.failing {
 		c.o.Log.Info("the container engine answers again", "socket", cn.socket)
 		cn.failing = false
 	}
-	return len(list), nil
+	return list, nil
 }
 
 // logOnce logs a failing engine the first time only.
@@ -337,14 +344,11 @@ type view struct {
 // running reports whether the container runs. A paused container does not.
 func (v view) running() bool { return v.s.State == "running" }
 
-// read is one successful round.
-func (c *Collector) read(ctx context.Context, now time.Time) ([]prometheus.Metric, error) {
-	list, err := c.sel.cl.list(ctx)
-	if err != nil {
-		return nil, err
-	}
+// read is one successful round of the containers the engine just listed.
+func (c *Collector) read(ctx context.Context, now time.Time, list []summary) ([]prometheus.Metric, error) {
 	first := c.since.IsZero()
 	var evs []event
+	var err error
 	eventsOK := false
 	if !first {
 		// Both ends of the engine's range are inclusive: the last round took what happened up to
@@ -373,6 +377,9 @@ func (c *Collector) read(ctx context.Context, now time.Time) ([]prometheus.Metri
 			case err == nil:
 				old, ok = cached{key: key, in: in}, true
 			case ctx.Err() != nil:
+				// The budget ran out: what was inspected is kept, so the next round goes on from
+				// there instead of starting over, and a big or slow engine is read in a few rounds.
+				maps.Copy(c.cache, fresh)
 				return nil, ctx.Err()
 			}
 			// A container removed between the list and its inspect keeps what was known, or is
@@ -419,6 +426,12 @@ func (c *Collector) read(ctx context.Context, now time.Time) ([]prometheus.Metri
 	gauge(containersDesc, float64(len(list)))
 	gauge(omittedDesc, float64(omitted))
 	live := map[string]bool{}
+	runningIDs := map[string]bool{}
+	for _, s := range list {
+		if s.State == "running" {
+			runningIDs[s.ID] = true
+		}
+	}
 	out := make([]agentproto.Container, 0, len(views))
 	for _, v := range views {
 		live[v.name] = true
@@ -435,11 +448,14 @@ func (c *Collector) read(ctx context.Context, now time.Time) ([]prometheus.Metri
 		started := v.in.State.StartedAt
 		// It ran at the last round, has a new start and no event said how it ended: one exit at
 		// least. One that was not running then (stopped, or waiting out a restart backoff) had its
-		// exit counted from the events of that round, or was asked for.
-		if v.running() && tr.wasRunning && !first && !tr.startedAt.IsZero() && !started.Equal(tr.startedAt) && seen.dies == 0 {
+		// exit counted from the events of that round, or was asked for. A name that went to a newer
+		// container while the one it named still runs (a Coolify rolling update) is a new baseline:
+		// nothing ended.
+		handedOver := tr.id != "" && tr.id != v.s.ID && runningIDs[tr.id]
+		if v.running() && tr.wasRunning && !first && !handedOver && !tr.startedAt.IsZero() && !started.Equal(tr.startedAt) && seen.dies == 0 {
 			tr.exits++
 		}
-		tr.wasRunning = v.running()
+		tr.id, tr.wasRunning = v.s.ID, v.running()
 		if !started.IsZero() {
 			tr.startedAt = started
 		}

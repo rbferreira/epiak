@@ -65,3 +65,19 @@ func TestMinimalEnvironment(t *testing.T) {
 		t.Errorf("environment: %q", r.Output)
 	}
 }
+
+// A diagnostic's program is looked for in BinDirs, never on the PATH of whoever started the agent:
+// root runs no program of the same name that comes earlier on it.
+func TestRunArgsIsNotFoundOnThePath(t *testing.T) {
+	trap := t.TempDir()
+	if err := os.WriteFile(filepath.Join(trap, "true"), []byte("#!/bin/sh\necho trap\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", trap+":/usr/bin:/bin")
+	if r := RunArgs(context.Background(), 5*time.Second, "true"); r.ExitCode != 0 || r.Err != nil || strings.Contains(r.Output, "trap") {
+		t.Errorf("ran %+v, want the system's true", r)
+	}
+	if r := RunArgs(context.Background(), 5*time.Second, "no-such-program-here"); r.Err == nil || r.ExitCode != -1 {
+		t.Errorf("a program in no fixed directory: %+v", r)
+	}
+}

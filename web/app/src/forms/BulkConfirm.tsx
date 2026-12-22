@@ -28,39 +28,43 @@ export function BulkConfirm({ plan, busy, error, onConfirm, onCancel }: Props) {
     <Dialog.Root open onOpenChange={(o) => !o && onCancel()}>
       <Dialog.Portal>
         <Dialog.Overlay data-motion="fade" className={s.overlay} />
-        <Dialog.Content className={`${s.dialog} ${s.wide}`} aria-describedby={undefined}>
+        <Dialog.Content className={`${s.dialog} ${s.wide}`}>
           <Dialog.Title asChild>
             <h2>{t(`bulk.confirm.${plan.action}`, { count: apply.length })}</h2>
           </Dialog.Title>
-          {apply.length > 0 && (
-            <ul className={s.plan}>
-              {apply.map((i) => (
-                <li key={i.object}>
-                  <span className={s.example}>{i.name}</span>
-                  {lines(plan.action, i.takes, tr, i.kind).length > 0 && (
-                    <ul className={s.consequences}>
-                      {lines(plan.action, i.takes, tr, i.kind).map((l) => (
-                        <li key={l}>{l}</li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {remove && apply.length > 0 && <p>{t("bulk.remove_history")}</p>}
-          {skip.length > 0 && (
-            <>
-              <h3 className={s.planHead}>{t("bulk.skipped", { count: skip.length })}</h3>
-              <ul className={s.plan}>
-                {skip.map((i) => (
-                  <li key={i.object}>
-                    <span className={s.example}>{i.name}</span>: {t("bulk.skip." + (i.reason ?? ""))}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
+          <Dialog.Description asChild>
+            <div>
+              {apply.length > 0 && (
+                <ul className={s.plan}>
+                  {apply.map((i) => (
+                    <li key={i.object}>
+                      <span className={s.example}>{i.name}</span>
+                      {lines(plan.action, i.takes, tr, i.kind).length > 0 && (
+                        <ul className={s.consequences}>
+                          {lines(plan.action, i.takes, tr, i.kind).map((l) => (
+                            <li key={l}>{l}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {remove && apply.length > 0 && <p>{t("bulk.remove_history")}</p>}
+              {skip.length > 0 && (
+                <>
+                  <h3 className={s.planHead}>{t("bulk.skipped", { count: skip.length })}</h3>
+                  <ul className={s.plan}>
+                    {skip.map((i) => (
+                      <li key={i.object}>
+                        <span className={s.example}>{i.name}</span>: {t("bulk.skip." + (i.reason ?? ""))}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          </Dialog.Description>
           {error && <p className={f.error}>{error}</p>}
           <div className={s.buttons}>
             <Dialog.Close className={f.secondary}>{t("common.cancel")}</Dialog.Close>

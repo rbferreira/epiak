@@ -166,7 +166,7 @@ function Wall({ onRevoked, board }: { onRevoked: () => void; board: BoardChart[]
           {rows.map((r) => (
             <li key={r.key} data-state={r.state} data-problems={r.problems > 0 ? "" : undefined}>
               <span className={s.name}>{r.name}</span>
-              <StateBadge state={r.state} belowPlan={r.below_plan} />
+              <StateBadge state={r.state} belowPlan={r.below_plan} kind={r.restart_kind} />
               {r.problems > 0 && <span className={s.problems}>{t("overview.parts_failing", { count: r.problems })}</span>}
             </li>
           ))}

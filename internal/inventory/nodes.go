@@ -188,6 +188,12 @@ func reacher(nodes []Node) func(key string) map[string]bool {
 	for _, n := range nodes {
 		parents[n.Key] = n.Parents
 	}
+	return reachFrom(parents)
+}
+
+// reachFrom is reacher over a parents map the caller keeps: a change to the map is seen by the
+// next call, so adding an edge costs one entry, not a copy of every node's parents.
+func reachFrom(parents map[string][]string) func(key string) map[string]bool {
 	return func(key string) map[string]bool {
 		seen := map[string]bool{}
 		queue := slices.Clone(parents[key])

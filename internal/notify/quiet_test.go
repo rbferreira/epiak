@@ -5,6 +5,7 @@ package notify
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rbferreira/epiak/internal/db"
 	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/inventory"
 )
@@ -484,5 +486,75 @@ func TestAnEmptyDigestIsNotAudited(t *testing.T) {
 	}
 	if audited != 0 {
 		t.Errorf("%d digest audit entries for a digest that was never sent", audited)
+	}
+}
+
+// The digest says what is open now: an incident that closed while the channel was not told is listed
+// as resolved, not as "still open".
+func TestDigestReadsTheIncidentsStateNow(t *testing.T) {
+	s, clk := newService(t) // 03:11 UTC, inside 23:00-07:00
+	rec := &recorder{}
+	srv := httptest.NewServer(rec.handler())
+	defer srv.Close()
+	if _, _, err := s.Store.Create(ctx, Channel{Name: "hook", Kind: Webhook, URL: srv.URL, Enabled: true,
+		QuietHours: &Quiet{From: "23:00", To: "07:00"}}, ""); err != nil {
+		t.Fatal(err)
+	}
+	enqueue(t, s, incident.EventOpened, sevSnapshot(1, "web1", inventory.High))
+	enqueue(t, s, incident.EventOpened, sevSnapshot(2, "cache1", inventory.High))
+	chans, _ := s.Store.Enabled(ctx)
+	if _, err := s.Drain(ctx, chans[0]); err != nil {
+		t.Fatal(err)
+	}
+	// Incident 1 closes with no resolved delivery for this channel.
+	if err := s.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE incidents SET state = 'resolved', resolved_at = ? WHERE id = 1`, db.FormatTime(clk.Now().Add(time.Hour)))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(5 * time.Hour)
+	if _, err := s.Drain(ctx, chans[0]); err != nil {
+		t.Fatal(err)
+	}
+	text := rec.texts[len(rec.texts)-1]
+	if !strings.Contains(text, "Still open: 1") || !strings.Contains(text, "Resolved meanwhile: 1") || strings.Count(text, "web1") != 1 ||
+		strings.Index(text, "web1") < strings.Index(text, "Resolved while quiet") {
+		t.Errorf("the digest:\n%s", text)
+	}
+}
+
+// A closing that is committed after the window ends but before the channel wakes leaves before the
+// digest; the digest, built from the incident's state, does not say it is still open.
+func TestDigestAfterAClosingThatLeftFirst(t *testing.T) {
+	s, clk := newService(t) // 03:11 UTC, inside 23:00-07:00
+	rec := &recorder{}
+	srv := httptest.NewServer(rec.handler())
+	defer srv.Close()
+	if _, _, err := s.Store.Create(ctx, Channel{Name: "hook", Kind: Webhook, URL: srv.URL, Enabled: true,
+		QuietHours: &Quiet{From: "23:00", To: "07:00"}}, ""); err != nil {
+		t.Fatal(err)
+	}
+	enqueue(t, s, incident.EventOpened, sevSnapshot(1, "web1", inventory.High))
+	chans, _ := s.Store.Enabled(ctx)
+	if _, err := s.Drain(ctx, chans[0]); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(5 * time.Hour) // the window is over, the loop has not woken yet
+	enqueue(t, s, incident.EventResolved, sevSnapshot(1, "web1", inventory.High))
+	if err := s.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE incidents SET state = 'resolved', resolved_at = ? WHERE id = 1`, db.FormatTime(clk.Now()))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Drain(ctx, chans[0]); err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.seen(); len(got) != 2 || got[0] != "resolved" || got[1] != "digest" {
+		t.Fatalf("sent %v", got)
+	}
+	if text := rec.texts[1]; strings.Contains(text, "Still open (") {
+		t.Errorf("the digest after the closing says it is still open:\n%s", text)
 	}
 }

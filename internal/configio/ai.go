@@ -10,6 +10,7 @@ import (
 	"fmt"
 
 	"github.com/rbferreira/epiak/internal/ai"
+	"github.com/rbferreira/epiak/internal/secrets"
 )
 
 // FileAI is the AI provider and its features (spec 010). The key is never in the file: a
@@ -125,7 +126,7 @@ func (s *Service) planAI(ctx context.Context, in, cur *File, p *plan, removeMiss
 			p.diff.MissingSecrets = append(p.diff.MissingSecrets, aiKeyPlaceholder)
 			break
 		}
-		if input.Key == nil && exists && stored.KeySet && !ai.SameEndpoint(stored.BaseURL, check.BaseURL) {
+		if input.Key == nil && exists && stored.KeySet && !secrets.SameEndpoint(stored.BaseURL, check.BaseURL) {
 			p.diff.MissingSecrets = append(p.diff.MissingSecrets, aiKeyPlaceholder)
 			break
 		}

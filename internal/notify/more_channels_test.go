@@ -50,7 +50,8 @@ type fakeSMTP struct {
 	mu      sync.Mutex
 	msgs    []smtpMessage
 	authed  int
-	refused bool // answers every RCPT with 550
+	refused bool   // answers every RCPT with 550
+	refuse  string // answers the RCPT of an address that contains this with 550
 }
 
 func newFakeSMTP(t *testing.T, tlsCfg *tls.Config, implicit bool) *fakeSMTP {
@@ -134,7 +135,7 @@ func (f *fakeSMTP) serve(conn net.Conn, secure bool) {
 			cur = smtpMessage{from: address(line)}
 			say("250 ok")
 		case strings.HasPrefix(upper, "RCPT TO:"):
-			if f.refused {
+			if f.refused || (f.refuse != "" && strings.Contains(line, f.refuse)) {
 				say("550 5.1.1 no such user")
 				continue
 			}
@@ -356,6 +357,27 @@ func TestEmailTestMessageAndFailures(t *testing.T) {
 		From: "epiak@example.com", To: []string{"ops@example.com"}, Enabled: true}, "")
 	if err := s.Test(ctx, c2.ID); err == nil {
 		t.Error("a send to nowhere succeeded")
+	}
+}
+
+// One refused recipient does not keep the mail from the others; the refusal stays in the delivery.
+func TestEmailOneRefusedRecipient(t *testing.T) {
+	s, _ := newService(t)
+	srv := newFakeSMTP(t, nil, false)
+	srv.refuse = "gone@example.com"
+	if _, _, err := s.Store.Create(ctx, Channel{Name: "mail", Kind: Email, Host: "127.0.0.1", Port: srv.port(), Security: SecurityNone,
+		From: "epiak@example.com", To: []string{"ops@example.com", "gone@example.com", "oncall@example.com"}, Enabled: true}, ""); err != nil {
+		t.Fatal(err)
+	}
+	enqueue(t, s, incident.EventOpened, snapshot("pve1", 0))
+	drainAll(t, s)
+	msgs := srv.messages()
+	if len(msgs) != 1 || strings.Join(msgs[0].rcpts, ",") != "ops@example.com,oncall@example.com" {
+		t.Fatalf("messages: %+v", msgs)
+	}
+	ds, _ := s.Deliveries(ctx, "", 10)
+	if len(ds) != 1 || ds[0].State != "sent" || !strings.Contains(ds[0].LastError, "gone@example.com") || !strings.Contains(ds[0].LastError, "550") {
+		t.Errorf("deliveries: %+v", ds)
 	}
 }
 
@@ -632,9 +654,11 @@ func TestMoreChannelValidation(t *testing.T) {
 		"auth in the clear": {email(func(c *Channel) { c.Security, c.Username = SecurityNone, "epiak" }), "pw", "security", "smtp_auth_needs_tls"},
 		"password alone":    {email(func(c *Channel) {}), "pw", "username", "smtp_password_needs_username"},
 		"topic":             {Channel{Name: "n", Kind: Ntfy, Topic: "no spaces"}, "", "topic", "invalid_topic"},
+		"short topic":       {Channel{Name: "n", Kind: Ntfy, Topic: "alerts"}, "", "topic", "topic_too_short_public"},
+		"short on ntfy.sh":  {Channel{Name: "n", Kind: Ntfy, Topic: "alerts", URL: "https://ntfy.sh/"}, "", "topic", "topic_too_short_public"},
 		"ntfy url":          {Channel{Name: "n", Kind: Ntfy, Topic: "ok", URL: "ftp://x.example.com"}, "", "url", "invalid_url"},
 		"ntfy url user":     {Channel{Name: "n", Kind: Ntfy, Topic: "ok", URL: "https://u:p@ntfy.example.com"}, "", "url", "invalid_url"},
-		"ntfy token":        {Channel{Name: "n", Kind: Ntfy, Topic: "ok"}, "bad token\r\nX: y", "secret", "invalid_ntfy_token"},
+		"ntfy token":        {Channel{Name: "n", Kind: Ntfy, Topic: "epiak-alerts"}, "bad token\r\nX: y", "secret", "invalid_ntfy_token"},
 		"discord none":      {Channel{Name: "d", Kind: Discord}, "", "secret", "channel_secret_required"},
 		"discord url":       {Channel{Name: "d", Kind: Discord}, "not a url", "secret", "invalid_webhook_url"},
 		"discord user":      {Channel{Name: "d", Kind: Discord}, "https://bot:pw@discord.example.com/api/webhooks/1/x", "secret", "invalid_webhook_url"},
@@ -657,10 +681,10 @@ func TestMoreChannelValidation(t *testing.T) {
 		t.Errorf("implicit TLS port: %+v %v", c, err)
 	}
 	// Templates are allowed on the channels that write messages, and a link in them is checked.
-	if _, _, err := s.Store.Create(ctx, Channel{Name: "n", Kind: Ntfy, Topic: "ok", Templates: map[string]string{"opened": "{nope}"}}, ""); err == nil {
+	if _, _, err := s.Store.Create(ctx, Channel{Name: "n", Kind: Ntfy, Topic: "epiak-alerts", Templates: map[string]string{"opened": "{nope}"}}, ""); err == nil {
 		t.Error("an unknown variable was accepted")
 	}
-	if _, _, err := s.Store.Create(ctx, Channel{Name: "n2", Kind: Ntfy, Topic: "ok", Templates: map[string]string{"opened": "{target} is down"}}, ""); err != nil {
+	if _, _, err := s.Store.Create(ctx, Channel{Name: "n2", Kind: Ntfy, Topic: "epiak-alerts", Templates: map[string]string{"opened": "{target} is down"}}, ""); err != nil {
 		t.Errorf("a template on ntfy: %v", err)
 	}
 }
@@ -711,7 +735,7 @@ func TestSecretsStayOutOfReads(t *testing.T) {
 	}
 	for _, c := range []Channel{
 		{Name: "mail", Kind: Email, Host: "smtp.example.com", Username: "epiak", From: "epiak@example.com", To: []string{"ops@example.com"}},
-		{Name: "phone", Kind: Ntfy, Topic: "epiak"}, {Name: "guild", Kind: Discord}, {Name: "team", Kind: Slack},
+		{Name: "phone", Kind: Ntfy, Topic: "epiak-alerts"}, {Name: "guild", Kind: Discord}, {Name: "team", Kind: Slack},
 	} {
 		if _, _, err := s.Store.Create(ctx, c, secrets[c.Name]); err != nil {
 			t.Fatal(err)

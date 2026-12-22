@@ -134,18 +134,21 @@ func (s *Shipper) drain(ctx context.Context) bool {
 	return false
 }
 
-// reportGaps tells the server what the buffer had to drop.
+// maxGaps is the most gaps one report carries: a server keeps that many of a request and answers
+// it as taken all the same (agentsrv's maxResultGaps).
+const maxGaps = 100
+
+// reportGaps tells the server what the buffer had to drop, maxGaps at a time.
 func (s *Shipper) reportGaps(ctx context.Context) {
-	gaps := s.Buffer.Gaps()
-	if len(gaps) == 0 {
-		return
-	}
-	if err := s.Client.Results(ctx, agentproto.Results{Gaps: gaps}); err != nil {
-		return
-	}
-	s.Buffer.GapsReported(gaps)
-	for _, g := range gaps {
-		s.Log.Warn("buffered metrics were dropped: the server was unreachable for longer than the buffer holds",
-			"from", g.From, "to", g.To, "samples", g.Samples)
+	for gaps := s.Buffer.Gaps(); len(gaps) > 0 && ctx.Err() == nil; gaps = s.Buffer.Gaps() {
+		gaps = gaps[:min(len(gaps), maxGaps)]
+		if err := s.Client.Results(ctx, agentproto.Results{Gaps: gaps}); err != nil {
+			return
+		}
+		s.Buffer.GapsReported(gaps)
+		for _, g := range gaps {
+			s.Log.Warn("buffered metrics were dropped: the server was unreachable for longer than the buffer holds",
+				"from", g.From, "to", g.To, "samples", g.Samples)
+		}
 	}
 }

@@ -153,82 +153,11 @@ export function layoutTree<R extends { key: string }>(root: TreeNode<R>, o: Tree
   return { nodes, edges, blocks, width: (maxCol + 1) * o.colW, height: Math.max(cursor, 1) * o.rowH };
 }
 
-export interface RadialOptions {
-  ringGap: number; // least distance between rings
-  minArc: number; // least arc a node may have to itself on its ring
-  labelPad: number; // room outside the last ring for the labels
-}
-
 export interface RadialPlaced<R extends { key: string }> extends Placed<R> {
   angle: number; // radians from the top, clockwise
   r: number;
   rot: number; // degrees to turn a label so it runs along the radius
   flip: boolean; // the node is on the left half: the label ends at the node and is turned 180
-}
-
-export interface RadialGeometry<R extends { key: string }> {
-  nodes: RadialPlaced<R>[];
-  edges: Edge[];
-  size: number; // the drawing is size by size, centered on (size / 2, size / 2)
-}
-
-// layoutRadial places one tree on rings around its root: depth is the ring and each node takes the
-// slice of the circle its leaves need, so leaves are evenly spaced. A ring is as far out as its
-// tightest node needs for minArc, which is what keeps 250 siblings readable.
-export function layoutRadial<R extends { key: string }>(root: TreeNode<R>, o: RadialOptions): RadialGeometry<R> {
-  const leaves = new Map<string, number>();
-  const count = (n: TreeNode<R>): number => {
-    const k = n.children.length === 0 ? 1 : n.children.reduce((s, c) => s + count(c), 0);
-    leaves.set(n.id, k);
-    return k;
-  };
-  count(root);
-  const raw: { n: TreeNode<R>; depth: number; a0: number; a1: number }[] = [];
-  const walk = (n: TreeNode<R>, depth: number, a0: number, a1: number) => {
-    raw.push({ n, depth, a0, a1 });
-    let a = a0;
-    const total = leaves.get(n.id) ?? 1;
-    for (const c of n.children) {
-      const w = ((a1 - a0) * (leaves.get(c.id) ?? 1)) / total;
-      walk(c, depth + 1, a, a + w);
-      a += w;
-    }
-  };
-  walk(root, 0, 0, Math.PI * 2);
-  const slot = new Map<number, number>(); // the tightest slice of each ring
-  for (const { depth, a0, a1 } of raw) slot.set(depth, Math.min(slot.get(depth) ?? Infinity, a1 - a0));
-  const radius: number[] = [0];
-  for (let d = 1; slot.has(d); d++) {
-    radius.push(Math.max((radius[d - 1] ?? 0) + o.ringGap, o.minArc / (slot.get(d) as number)));
-  }
-  const reach = (radius[radius.length - 1] ?? 0) + o.labelPad;
-  const nodes: RadialPlaced<R>[] = raw.map(({ n, depth, a0, a1 }) => {
-    const angle = (a0 + a1) / 2;
-    const r = radius[depth] ?? 0;
-    const deg = (angle * 180) / Math.PI - 90; // the label's direction, from east
-    const flip = Math.cos((deg * Math.PI) / 180) < -1e-9;
-    return {
-      id: n.id,
-      row: n.row,
-      depth,
-      angle,
-      r,
-      x: reach + r * Math.sin(angle),
-      y: reach - r * Math.cos(angle),
-      rot: flip ? deg + 180 : deg,
-      flip,
-    };
-  });
-  const edges: Edge[] = [];
-  const stack = [root];
-  while (stack.length > 0) {
-    const n = stack.pop() as TreeNode<R>;
-    for (const c of n.children) {
-      edges.push({ from: n.id, to: c.id });
-      stack.push(c);
-    }
-  }
-  return { nodes, edges, size: reach * 2 };
 }
 
 // layoutTreeDown places one tree from the top down: depth is the row and the leaves take the

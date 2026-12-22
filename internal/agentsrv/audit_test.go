@@ -219,3 +219,17 @@ func TestTheAgentsOwnConnectionIsNoDependency(t *testing.T) {
 		t.Errorf("kept %+v", got)
 	}
 }
+
+// An agent refused for its version reconnects every minute: its refusal is audited once per
+// version, and again only after it was accepted in between (#706).
+func TestVersionRefusalIsAuditedOncePerVersion(t *testing.T) {
+	e := newEnv(t)
+	a, _, _ := e.enroll(e.token("web1"))
+	for _, v := range []string{"0.1.0", "0.1.0", "0.1.0", "0.1.5", "0.3.0", "0.1.5"} {
+		_, _, closeStream := openStream(t, e, a, v)
+		closeStream()
+	}
+	if n := e.count(t, `SELECT COUNT(*) FROM audit_log WHERE action = 'agent.version_refused'`); n != 3 {
+		t.Errorf("%d audit entries for refused versions, want 3", n)
+	}
+}

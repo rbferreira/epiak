@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, del, get, patch, post } from "../api/client";
+import { serverNow } from "../api/clock";
 import { changePassword, meKey, useMe } from "../api/session";
 import { languages, setLanguage, type Language } from "../i18n";
 import { Segmented } from "../components/Segmented";
@@ -44,7 +45,7 @@ export default function MySettings() {
     queryKey: telegramKey,
     queryFn: () => get<TelegramLink>("/me/telegram"),
     // While a link waits for Start in Telegram, the profile asks again until the bot has linked the account.
-    refetchInterval: (q) => (issued && !q.state.data?.linked ? 4000 : false),
+    refetchInterval: (q) => (issued && !q.state.data?.linked && linkOpen(issued, serverNow()) ? 4000 : false),
   });
   const startLink = useMutation({
     mutationFn: () => post<IssuedLink>("/me/telegram/link"),
@@ -109,6 +110,8 @@ export default function MySettings() {
     setPwMsg(null);
     try {
       await changePassword(String(d.get("current")), String(d.get("next")), revokeTokens);
+      // The change raised the user's version: the next save of the language or the zone sends it.
+      await qc.invalidateQueries({ queryKey: meKey });
       form.reset();
       setRevokeTokens(false);
       setPwMsg({ ok: true, text: t("settings.password_changed") });
@@ -199,7 +202,7 @@ export default function MySettings() {
                   </button>
                 )}
               </div>
-              {!telegram.data.linked && issued && linkOpen(issued, Date.now()) && (
+              {!telegram.data.linked && issued && linkOpen(issued, serverNow()) && (
                 <div className={f.row}>
                   <div>
                     <strong>

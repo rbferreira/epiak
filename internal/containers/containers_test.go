@@ -534,3 +534,15 @@ func TestCutKeepsWholeCharacters(t *testing.T) {
 		t.Errorf("a short text changed: %q", got)
 	}
 }
+
+// A container that is listed as exited with no word on how it exited (the host rebooted, or the
+// agent was away) is not an exit nobody asked for: no entry.
+func TestAnExitOfUnknownCauseLeavesNoEntry(t *testing.T) {
+	e := newEnv(t, "web1")
+	e.report(t, "web1", agentproto.ContainerReport{Engine: "docker", Containers: []agentproto.Container{running("web", "sha256:a")}})
+	e.report(t, "web1", agentproto.ContainerReport{Engine: "docker", Containers: []agentproto.Container{
+		{Name: "web", State: "exited", ExitCode: ptr(137)}}})
+	if got := e.events(t, "web1"); len(got) != 0 {
+		t.Errorf("entries %v, want none", got)
+	}
+}

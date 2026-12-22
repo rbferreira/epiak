@@ -8,10 +8,12 @@ import (
 	"crypto/rand"
 	"encoding/pem"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/pkg/sftp"
@@ -26,6 +28,29 @@ type sshServer struct {
 	root        string
 	fingerprint string
 	userKey     string // PEM of the private key it accepts for "epiak"
+	// stall makes it stop reading after its first answer: a server whose storage hangs.
+	stall bool
+	done  chan struct{}
+}
+
+// stalling is an SFTP channel that stops being read once it has been written to, until done.
+type stalling struct {
+	ssh.Channel
+	wrote atomic.Bool
+	done  chan struct{}
+}
+
+func (c *stalling) Read(p []byte) (int, error) {
+	if c.wrote.Load() {
+		<-c.done
+		return 0, io.EOF
+	}
+	return c.Channel.Read(p)
+}
+
+func (c *stalling) Write(p []byte) (int, error) {
+	c.wrote.Store(true)
+	return c.Channel.Write(p)
 }
 
 func newSSHServer(t *testing.T) *sshServer {
@@ -62,7 +87,8 @@ func newSSHServer(t *testing.T) *sshServer {
 	}
 	t.Cleanup(func() { _ = l.Close() })
 	s := &sshServer{addr: "127.0.0.1", port: l.Addr().(*net.TCPAddr).Port, root: t.TempDir(),
-		fingerprint: ssh.FingerprintSHA256(hostSigner.PublicKey()), userKey: string(pem.EncodeToMemory(block))}
+		fingerprint: ssh.FingerprintSHA256(hostSigner.PublicKey()), userKey: string(pem.EncodeToMemory(block)), done: make(chan struct{})}
+	t.Cleanup(func() { close(s.done) })
 	go func() {
 		for {
 			conn, err := l.Accept()
@@ -96,7 +122,11 @@ func (s *sshServer) handle(conn net.Conn, cfg *ssh.ServerConfig) {
 				ok := r.Type == "subsystem" && len(r.Payload) > 4 && string(r.Payload[4:]) == "sftp"
 				_ = r.Reply(ok, nil)
 				if ok {
-					srv, err := sftp.NewServer(ch, sftp.WithServerWorkingDirectory(s.root))
+					var rw io.ReadWriteCloser = ch
+					if s.stall {
+						rw = &stalling{Channel: ch, done: s.done}
+					}
+					srv, err := sftp.NewServer(rw, sftp.WithServerWorkingDirectory(s.root))
 					if err == nil {
 						_ = srv.Serve()
 						_ = srv.Close()

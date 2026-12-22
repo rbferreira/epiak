@@ -66,18 +66,18 @@ export const isRunning = (c: Pick<ContainerInfo, "state">) => c.state === "runni
 const isDown = (c: Pick<ContainerInfo, "state">) => c.state === "exited" || c.state === "dead";
 
 // Why a container needs someone, in the order its row says it. The same facts as the server's own
-// reading of the views (containers.Container.Attention), plus its open incident.
-export type Reason = "incident" | "unhealthy" | "restarting" | "exited" | "oom" | "vanished";
+// reading of the views (containers.Container.Attention), plus its open incident. A container that
+// is restarting and has no incident is not one of them: the screen counts what the server counts.
+export type Reason = "incident" | "unhealthy" | "exited" | "oom" | "vanished";
 
 export function reasons(c: ContainerInfo): Reason[] {
   const out: Reason[] = [];
   if (c.incident) out.push("incident");
+  if (c.health === "unhealthy") out.push("unhealthy");
   if (c.state === "gone") {
     if (c.expected) out.push("vanished");
     return out;
   }
-  if (c.health === "unhealthy") out.push("unhealthy");
-  if (c.state === "restarting") out.push("restarting");
   if (isDown(c) && c.exit_requested === false && (c.exit_code === undefined || c.exit_code !== 0 || c.oom_killed)) out.push("exited");
   if (c.oom_killed && isDown(c) && c.exit_requested === false) out.push("oom");
   return out;
@@ -128,7 +128,7 @@ export function rowStateWord(c: ContainerInfo, why: readonly Reason[], t: TFunct
     case "paused":
       return t("containers.state_paused");
     case "restarting":
-      return why.includes("restarting") ? null : t("containers.state_restarting");
+      return t("containers.state_restarting");
     case "created":
       return t("containers.state_created");
     case "removing":

@@ -45,6 +45,7 @@ const (
 	probeBatch     = 64 // connects in one pass
 	probePerHost   = 8  // and for one host
 	probeEvery     = 24 * time.Hour
+	probeRetry     = 3 * time.Minute // a connect that failed is tried once more after this, before it says "no"
 	watchInterval  = time.Minute
 	probeWatchTick = 15 * time.Second
 )
@@ -64,6 +65,9 @@ type Watcher struct {
 	Enabled func(context.Context) bool
 	// Dial runs one connect; nil uses the probe package's TCP check.
 	Dial func(ctx context.Context, address string, port int) bool
+	// HostDown says whether the host itself is failing now (its own check); nil: no. While it is, a
+	// failed connect says nothing about the port.
+	HostDown func(host string) bool
 
 	wake chan struct{}
 	mu   sync.Mutex
@@ -211,7 +215,9 @@ type due struct {
 	port          int
 }
 
-// probeDue connects to the ports whose turn it is, then records what it saw. A pass takes at most
+// probeDue connects to the ports whose turn it is, then records what it saw. A connect that fails
+// is not an answer yet: the port waits probeRetry (recheck = 2) and is tried once more, and while
+// the host itself is failing it keeps its old verdict and waits again. A pass takes at most
 // probePerHost ports of one host before the probeBatch limit, so one host whose ports keep changing
 // cannot hold the others back; ports never tried come first, then the ones tried longest ago.
 func (w *Watcher) probeDue(ctx context.Context) {
@@ -226,11 +232,11 @@ func (w *Watcher) probeDue(ctx context.Context) {
 		LEFT JOIN host_accepted_ports a ON a.host_id = l.host_id AND a.proto = l.proto AND a.port = l.port
 		WHERE l.proto = 'tcp' AND l.scope != 'loopback' AND l.ephemeral = 0 AND l.reachable != 'unknown' AND l.gone_at IS NULL
 		AND h.disabled = 0 AND h.address != '' AND a.host_id IS NULL
-		AND (l.reachable = 'untested' OR l.recheck = 1 OR l.reachable_at < ?)
+		AND (l.recheck = 1 OR (l.recheck = 2 AND l.reachable_at < ?) OR (l.recheck != 2 AND (l.reachable = 'untested' OR l.reachable_at < ?)))
 		GROUP BY h.id, l.port),
 	r AS (SELECT name, address, port, never, stalest, ROW_NUMBER() OVER (PARTITION BY hid ORDER BY never DESC, stalest, port) AS n FROM c)
 	SELECT name, address, port FROM r WHERE n <= ? ORDER BY never DESC, n, stalest, name, port LIMIT ?`,
-		db.FormatTime(now.Add(-probeEvery)), probePerHost, probeBatch)
+		db.FormatTime(now.Add(-probeRetry)), db.FormatTime(now.Add(-probeEvery)), probePerHost, probeBatch)
 	if err != nil {
 		w.Log.Warn("looking for ports to check failed", "err", err)
 		return
@@ -278,21 +284,24 @@ func (w *Watcher) probeDue(ctx context.Context) {
 			}
 			// The answer is that of the address connected to: it is written to the listeners it
 			// speaks for (a wildcard bind, or that address), and only those.
-			rows, err := tx.QueryContext(ctx, `SELECT l.id, l.scope, l.addr FROM host_listeners l JOIN hosts h ON h.id = l.host_id
+			rows, err := tx.QueryContext(ctx, `SELECT l.id, l.scope, l.addr, l.recheck FROM host_listeners l JOIN hosts h ON h.id = l.host_id
 				WHERE h.name = ? AND h.address = ? AND l.proto = 'tcp' AND l.port = ? AND l.reachable != 'unknown'`, r.d.host, r.d.address, r.d.port)
 			if err != nil {
 				return err
 			}
 			var ids, others []int64
+			retried := map[int64]bool{} // the listeners whose first connect already failed
 			for rows.Next() {
 				var id int64
 				var sc, addr string
-				if err := rows.Scan(&id, &sc, &addr); err != nil {
+				var recheck int
+				if err := rows.Scan(&id, &sc, &addr, &recheck); err != nil {
 					_ = rows.Close()
 					return err
 				}
 				if speaksFor(r.d.address, sc, addr) {
 					ids = append(ids, id)
+					retried[id] = recheck == 2
 				} else {
 					others = append(others, id)
 				}
@@ -301,6 +310,12 @@ func (w *Watcher) probeDue(ctx context.Context) {
 				return err
 			}
 			for _, id := range ids {
+				if !r.up && (!retried[id] || w.HostDown != nil && w.HostDown(r.d.host)) {
+					if _, err := tx.ExecContext(ctx, `UPDATE host_listeners SET reachable_at = ?, recheck = 2 WHERE id = ?`, seenAt, id); err != nil {
+						return err
+					}
+					continue
+				}
 				if _, err := tx.ExecContext(ctx, `UPDATE host_listeners SET reachable = ?, reachable_at = ?, recheck = 0 WHERE id = ?`, reach, seenAt, id); err != nil {
 					return err
 				}

@@ -58,8 +58,13 @@ export function ContainersView({ switcher }: { switcher: ReactNode }) {
     refetchInterval: every,
     placeholderData: keepPreviousData,
   });
-  // Opens on what needs someone when it counts something (DESIGN.md §4: open on the question).
-  const [view, choose] = useView<ContainerView>(containerViews, counts.isSuccess ? (counts.data.attention > 0 ? "attention" : "all") : null, "show");
+  // Opens on what needs someone when it counts something (DESIGN.md §4: open on the question); on
+  // everything when the counts could not be had, rather than waiting for them for good.
+  const [view, choose] = useView<ContainerView>(
+    containerViews,
+    counts.isSuccess ? (counts.data.attention > 0 ? "attention" : "all") : counts.isError ? "all" : null,
+    "show",
+  );
   const list = useQuery({
     queryKey: ["containers", "list", view, asked],
     queryFn: () => get<ContainerInfo[]>(`/containers?view=${view}&q=${encodeURIComponent(asked)}`),
@@ -117,6 +122,10 @@ export function ContainersView({ switcher }: { switcher: ReactNode }) {
           {!view || list.isPending ? (
             <p role="status" className={c.empty}>
               {t("common.loading")}
+            </p>
+          ) : list.isError && !list.data ? (
+            <p className={c.empty} role="alert">
+              {t("common.load_failed")}
             </p>
           ) : groups.length === 0 ? (
             <p className={c.empty}>{asked ? t("containers.none_found") : t("containers.empty_" + view)}</p>

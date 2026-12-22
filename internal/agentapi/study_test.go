@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/rbferreira/epiak/internal/untrusted"
 )
@@ -74,12 +75,23 @@ func TestParseStudy(t *testing.T) {
 		"an operation's prose":  {`{"study":{"ops":[{"do":"add","why":"because"}]}}`, ErrUnknownField},
 		"with a say":            {`{"study":{"ops":[]},"say":{"text":"hi"}}`, ErrSeveralAnswers},
 		"a text over the limit": {`{"study":{"ops":[{"do":"add","text":"` + strings.Repeat("a", MaxNoteText+1) + `"}]}}`, ErrTooLong},
-		"too many sources":      {`{"study":{"ops":[{"do":"add","sources":[` + strings.Repeat(`{"kind":"a","ref":"b","day":"c"},`, MaxOpSources) + `{"kind":"a","ref":"b","day":"c"}]}]}}`, ErrTooMany},
 	} {
 		_, err := ParseOut([]byte(c.raw))
 		if !errors.Is(err, c.want) || !Refused(err) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
+	}
+	// A list or a word over its limit is cut, not the whole answer refused: the operations beside it stay.
+	long := `{"do":"add","subject":"` + strings.Repeat("é", MaxNoteWord) + `","sources":[` + strings.Repeat(`{"kind":"a","ref":"b","day":"c"},`, MaxOpSources) + `{"kind":"a","ref":"` + strings.Repeat("é", MaxNoteWord) + `","day":"c"}]}`
+	out, err = ParseOut([]byte(`{"study":{"ops":[` + long + `,{"do":"join","note":1,"notes":[` + strings.Repeat("2,", MaxNoteIDs) + `3],"text":"t","sources":[]}]}}`))
+	if err != nil || len(out.Study.Ops) != 2 {
+		t.Fatalf("33 sources, 11 notes, long words: %+v %v", out, err)
+	}
+	if op := out.Study.Ops[0]; len(op.Sources) != MaxOpSources || len(op.Subject) > MaxNoteWord || !utf8.ValidString(op.Subject) {
+		t.Errorf("sources %d, subject %d bytes, valid %v", len(op.Sources), len(op.Subject), utf8.ValidString(op.Subject))
+	}
+	if op := out.Study.Ops[1]; len(op.Notes) != MaxNoteIDs {
+		t.Errorf("a join of %d notes", len(op.Notes))
 	}
 	if Refused(errors.New("the module trapped")) {
 		t.Error("an error of the module is not a refusal of its answer")

@@ -97,8 +97,8 @@ type Config struct {
 	// 116): kind is an agentproto Leave kind, at the server's time of the notice. It is called after
 	// the notice is recorded as an event of the host. Nil: nothing is told.
 	Leaving func(host, kind string, at time.Time)
-	// Returned is told each time host's agent connects (spec 116): the engine decides whether that
-	// ends a restart window. Nil: nothing is told.
+	// Returned is told each time host's agent connects or sends a heartbeat without a notice (spec
+	// 116): the engine decides whether that ends a restart window. Nil: nothing is told.
 	Returned func(host string, at time.Time)
 }
 
@@ -113,6 +113,9 @@ type Service struct {
 	streams map[string]*stream   // host -> its open stream
 	contact map[string]*liveness // host -> what the last contacts said, flushed to the database
 	leftAt  map[string]time.Time // host -> its last notice of a shutdown taken (spec 116)
+	clashAt map[string]time.Time // host -> when two addresses holding its stream were last logged
+	// refusedAs is the version a host's agent was last refused on, audited once (#706).
+	refusedAs map[string]string
 
 	dropped  *prometheus.CounterVec
 	started  time.Time       // silence is counted from here for agents not heard from since
@@ -140,6 +143,14 @@ func New(cfg Config) *Service {
 		}, func() float64 { return float64(s.ConnectedCount()) }))
 	}
 	return s
+}
+
+// Listening tells the service that agents can reach it from at: the silence of the agents not heard
+// from since is counted from then, not from New, so a long start is no agent's silence (#663).
+func (s *Service) Listening(at time.Time) {
+	s.mu.Lock()
+	s.started = at
+	s.mu.Unlock()
 }
 
 // TLSConfig extends the listener's configuration for agents: the agent CA's server certificate

@@ -200,12 +200,6 @@ export function foldRuns(entries: readonly Entry[], minRun = 3): GroupItem[] {
   return out;
 }
 
-// isPersonKind marks kinds written by a person (or team guidance) that carry a coloured label,
-// separating them from automatic incident reports (spec 105, US1.4).
-export function isPersonKind(type: EntryType): boolean {
-  return type !== "postmortem";
-}
-
 // kindTone maps a knowledge entry kind to its mark tone (DESIGN.md §4, "Mark").
 export function kindTone(kind: string): MarkTone {
   switch (kind) {
@@ -220,13 +214,6 @@ export function kindTone(kind: string): MarkTone {
     default:
       return "plain";
   }
-}
-
-// groupDraftCount returns how many drafts sit in a group, for its header badge.
-export function groupDraftCount(entries: readonly Pick<Entry, "status">[]): number {
-  let n = 0;
-  for (const e of entries) if (e.status === "draft") n++;
-  return n;
 }
 
 // groupUniformState returns the shared status when every entry in a group is in the same state,

@@ -21,7 +21,7 @@ export function sparkHosts(names: string[]): string[] {
   return names.slice(0, SPARK_MAX).sort();
 }
 
-// sparkQuery asks for the CPU of the named hosts, in whole percents (shorter to send), one series
+// sparkQuery asks for the CPU of the named hosts, to one decimal (shorter to send), one series
 // per host.
 export function sparkQuery(hosts: string[]): string {
   return `round((${cpuOf(hosts).replaceAll("$window", "300s")}), 1)`;
@@ -112,9 +112,6 @@ export function sparkShape(values: (number | null)[], w = SPARK_W, h = SPARK_H):
   });
   return { path: d, last };
 }
-
-// sparkPath is the path alone.
-export const sparkPath = (values: (number | null)[], w = SPARK_W, h = SPARK_H): string => sparkShape(values, w, h).path;
 
 // cpuSeverity is the severity of an open incident about the host's CPU, if any: its colour is the
 // one thing that tints the line. An incident is about CPU when its name says so.

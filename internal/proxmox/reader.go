@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strconv"
 	"sync"
 	"time"
 
@@ -18,6 +19,10 @@ import (
 
 // SlowEvery is how often the reader reads what a guest is configured with and its backups (R9).
 const SlowEvery = 15 * time.Minute
+
+// slowTimeout is the deadline of a slow read, apart from the fast read's: the many requests of a
+// large cluster would use up the interval before the last guest and the backup listings.
+const slowTimeout = 5 * time.Minute
 
 // Key is the incident engine's object of a cluster's reader: down when its API does not answer.
 func Key(cluster string) string { return "proxmox:" + cluster }
@@ -102,7 +107,9 @@ func (r *reader) read(ctx context.Context) {
 	slow := r.slow
 	r.mu.Unlock()
 	if err == nil && (slow == nil || start.Sub(slow.At) >= SlowEvery) {
-		slow = r.client.readSlow(rctx, snap, start)
+		sctx, scancel := context.WithTimeout(ctx, slowTimeout)
+		slow = r.client.readSlow(sctx, snap, start, slow)
+		scancel()
 	}
 	if err == nil {
 		snap.Slow = slow
@@ -182,6 +189,7 @@ func (r *reader) read(ctx context.Context) {
 // parameter of "the Proxmox VE API does not answer".
 func failureReason(err error) string {
 	var tlsErr *TLSUnknownError
+	var httpErr *HTTPError
 	switch {
 	case errors.As(err, &tlsErr):
 		return i18n.Coded("proxmox_tls_unknown")
@@ -189,6 +197,10 @@ func failureReason(err error) string {
 		return i18n.Coded("proxmox_token_refused")
 	case errors.Is(err, ErrNotReadOnly):
 		return i18n.Coded("proxmox_token_not_read_only")
+	case errors.Is(err, ErrUnreachable):
+		return i18n.Coded("proxmox_unreachable") // the Go error chain, with the address in it, stays in the log
+	case errors.As(err, &httpErr):
+		return i18n.Coded("proxmox_http", strconv.Itoa(httpErr.Status))
 	}
 	return i18n.Coded("proxmox", err.Error())
 }
@@ -280,8 +292,8 @@ func (m *Manager) Reload(ctx context.Context) error {
 }
 
 func resolvedKey(c Resolved) string {
-	b, _ := json.Marshal(c) // includes the secret: a new token restarts the reader
-	return string(b)
+	b, _ := json.Marshal(c) // the secret is not in the JSON; it is added so that a new token restarts the reader
+	return string(b) + "\x00" + c.Secret
 }
 
 // Stop ends every reader, ending their series.

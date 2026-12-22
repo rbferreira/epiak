@@ -116,6 +116,20 @@ func validateEmail(c *Channel, secret string) error {
 	return nil
 }
 
+// minPublicTopic is the shortest topic on the public ntfy server, where the name is the only
+// protection: anyone who knows it reads the alerts. An older, shorter one keeps working until the
+// channel is edited.
+const minPublicTopic = 8
+
+// onPublicNtfy says whether a channel's server is the public one: none named, or ntfy.sh itself.
+func onPublicNtfy(server string) bool {
+	if server == "" {
+		return true
+	}
+	u, err := url.Parse(server)
+	return err == nil && strings.EqualFold(u.Hostname(), "ntfy.sh")
+}
+
 func validateNtfy(c *Channel, secret string) error {
 	c.URL = strings.TrimSuffix(strings.TrimSpace(c.URL), "/")
 	if c.URL != "" && !validHTTPURL(c.URL) {
@@ -123,6 +137,9 @@ func validateNtfy(c *Channel, secret string) error {
 	}
 	if !topicPattern.MatchString(c.Topic) {
 		return &FieldError{Field: "topic", Code: "invalid_topic"}
+	}
+	if len(c.Topic) < minPublicTopic && onPublicNtfy(c.URL) {
+		return &FieldError{Field: "topic", Code: "topic_too_short_public", Params: map[string]any{"min": minPublicTopic}}
 	}
 	if secret != "" && !ntfyTokenPattern.MatchString(secret) {
 		return &FieldError{Field: "secret", Code: "invalid_ntfy_token"}

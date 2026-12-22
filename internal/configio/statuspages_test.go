@@ -4,11 +4,13 @@
 package configio
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/rbferreira/epiak/internal/clock"
+	"github.com/rbferreira/epiak/internal/inventory"
 	"github.com/rbferreira/epiak/internal/statuspages"
 )
 
@@ -87,6 +89,69 @@ func TestStatusPagesRoundTrip(t *testing.T) {
 	}
 	if _, err := s.StatusPages.BySecret(ctx, secret); err == nil {
 		t.Error("the link of a page removed by an import still works")
+	}
+}
+
+// TestStatusPageCheckByName: a check entry is exported by its host and name, so imported where the
+// ids differ it still shows that check, even one the same file adds (#673). A file written by an
+// older version, with the check's id, is read as it always was.
+func TestStatusPageCheckByName(t *testing.T) {
+	addCheck := func(t *testing.T, s *Service, host, address string) inventory.Check {
+		t.Helper()
+		if _, err := s.Inventory.CreateHost(ctx, inventory.Host{Name: host, Address: address}, false); err != nil {
+			t.Fatal(err)
+		}
+		c, err := s.Inventory.CreateCheck(ctx, inventory.Check{Host: host, Name: "ping", Type: inventory.TypePing, Enabled: true,
+			Params: inventory.Params{Address: address}}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	s := withStatusPages(t)
+	c := addCheck(t, s, "web1", "192.0.2.10")
+	if _, _, err := s.StatusPages.Create(ctx, statuspages.Input{Name: "Services", Entries: []statuspages.Entry{
+		{Kind: "check", Ref: strconv.FormatInt(c.ID, 10), DisplayName: "Website"}}}, "admin", true); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := s.Export(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "ref: check:web1/ping") {
+		t.Errorf("the check entry is not exported by name:\n%s", raw)
+	}
+	if d, err := s.Preview(ctx, raw, true); err != nil || !empty(d) {
+		t.Fatalf("round trip: %+v %v", d, err)
+	}
+
+	fresh := withStatusPages(t)
+	addCheck(t, fresh, "nas2", "192.0.2.20") // takes the id web1/ping had
+	d, err := fresh.Preview(ctx, raw, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fresh.Apply(ctx, raw, false, d.Hash); err != nil {
+		t.Fatal(err)
+	}
+	pages, err := fresh.StatusPages.List(ctx)
+	if err != nil || len(pages) != 1 || len(pages[0].Entries) != 1 {
+		t.Fatalf("imported: %+v %v", pages, err)
+	}
+	ref := pages[0].Entries[0].Ref
+	id, _ := strconv.ParseInt(ref, 10, 64)
+	if got, err := fresh.Inventory.GetCheck(ctx, id); err != nil || got.DisplayName() != "web1/ping" {
+		t.Errorf("the entry shows %q %v, want web1/ping", got.DisplayName(), err)
+	}
+
+	older := strings.Replace(string(raw), "ref: check:web1/ping", "ref: \""+ref+"\"", 1)
+	if d, err := fresh.Preview(ctx, []byte(older), false); err != nil {
+		t.Fatalf("a file with the check's id: %v", err)
+	} else if _, err := fresh.Apply(ctx, []byte(older), false, d.Hash); err != nil {
+		t.Fatal(err)
+	}
+	if pages, _ := fresh.StatusPages.List(ctx); pages[0].Entries[0].Ref != ref {
+		t.Errorf("the id from an older file: %+v", pages[0].Entries)
 	}
 }
 

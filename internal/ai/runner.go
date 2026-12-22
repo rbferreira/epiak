@@ -15,6 +15,7 @@ import (
 	"github.com/rbferreira/epiak/internal/audit"
 	"github.com/rbferreira/epiak/internal/clock"
 	"github.com/rbferreira/epiak/internal/db"
+	"github.com/rbferreira/epiak/internal/secrets"
 )
 
 // The queue's shape (research R4, FR-010).
@@ -56,9 +57,19 @@ type Result struct {
 }
 
 type job struct {
+	ctx    context.Context // the caller's of Do, nil for an automatic call: a call nobody waits for is not made
 	call   Call
 	person bool
+	capped bool // a person's job made for an agent's plan: the monthly cap stops it
 	result chan Result
+}
+
+type forAgentKey struct{}
+
+// ForAgent marks a context as an agent's plan making the call: the monthly cap applies to it, card
+// or no card, though a person's own call goes past the cap (spec 015, spec 109).
+func ForAgent(ctx context.Context) context.Context {
+	return context.WithValue(ctx, forAgentKey{}, true)
 }
 
 // Runner runs every model call: at most two at a time, people first, a bounded queue, one record
@@ -164,7 +175,7 @@ func (r *Runner) Submit(c Call) {
 // Do runs a call a person asked for, ahead of the automatic ones, and waits for it.
 func (r *Runner) Do(ctx context.Context, c Call) Result {
 	r.init()
-	j := &job{call: c, person: true, result: make(chan Result, 1)}
+	j := &job{ctx: ctx, call: c, person: true, capped: ctx.Value(forAgentKey{}) != nil, result: make(chan Result, 1)}
 	r.mu.Lock()
 	at := 0
 	for at < len(r.queue) && r.queue[at].person {
@@ -237,15 +248,26 @@ func (r *Runner) work(ctx context.Context) {
 
 func (r *Runner) run(ctx context.Context, j *job) {
 	c := j.call
-	if !j.person && r.Store.CapReachedNow(ctx) {
-		// Past the monthly cap the automatic features stop; what a person asks for goes on (spec 015).
-		r.write(ctx, c, "", 0, 0, 0, "skipped", ReasonCapReached)
+	if j.ctx != nil { // whoever waited has gone (a step's bound, a closed dialog): nothing is asked, or what is asked is cut short
+		if err := j.ctx.Err(); err != nil {
+			j.result <- Result{Err: err}
+			return
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		defer cancel()
+		defer context.AfterFunc(j.ctx, cancel)()
+	}
+	if (!j.person || j.capped) && r.Store.CapReachedNow(ctx) {
+		// Past the monthly cap the automatic features and an agent's plan stop; what a person asks for
+		// goes on (spec 015).
+		r.skip(ctx, j, ReasonCapReached)
 		if c.Failed != nil {
 			c.Failed(ctx, &CallError{Reason: ReasonCapReached})
 		}
 		return
 	}
-	res := r.call(ctx, c, j.person)
+	res := r.call(ctx, c, j.person && !j.capped)
 	r.announceCap(ctx)
 	switch {
 	case j.result != nil:
@@ -370,7 +392,7 @@ func (r *Runner) provider(ctx context.Context, c Call) (Provider, string, error)
 		if err != nil || !saved.KeySet {
 			return p, "", err
 		}
-		if !SameEndpoint(saved.BaseURL, in.BaseURL) { // as when saving: the key goes only where it was given for
+		if !secrets.SameEndpoint(saved.BaseURL, in.BaseURL) { // as when saving: the key goes only where it was given for
 			return p, "", fieldErr("key", "new_address_needs_key", nil)
 		}
 		key, err := r.Store.Key(ctx)

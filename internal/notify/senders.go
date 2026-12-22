@@ -152,7 +152,11 @@ func (s *Service) sendWebhook(ctx context.Context, ch Resolved, d *Delivery) err
 	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return failure(fmt.Sprintf("webhook answered HTTP %d", resp.StatusCode), "webhook_http", strconv.Itoa(resp.StatusCode))
+		f := failure(fmt.Sprintf("webhook answered HTTP %d", resp.StatusCode), "webhook_http", strconv.Itoa(resp.StatusCode))
+		if refusesTheMessage(resp.StatusCode) {
+			return &permanent{f}
+		}
+		return f
 	}
 	return nil
 }
@@ -239,7 +243,7 @@ func (t *telegram) call(ctx context.Context, method string, in, out any) error {
 }
 
 func (t *telegram) send(ctx context.Context, chat, text string, replyTo int64, buttons []tgButton) (int64, error) {
-	return t.sendRows(ctx, chat, text, replyTo, oneRow(buttons))
+	return t.sendRows(ctx, chat, text, replyTo, oneRow(buttons), false)
 }
 
 // oneRow is a keyboard of one row, or none.
@@ -250,24 +254,12 @@ func oneRow(buttons []tgButton) [][]tgButton {
 	return [][]tgButton{buttons}
 }
 
-func (t *telegram) sendRows(ctx context.Context, chat, text string, replyTo int64, rows [][]tgButton) (int64, error) {
-	in := map[string]any{"chat_id": chat, "text": text, "link_preview_options": map[string]bool{"is_disabled": true}}
+// sendRows sends a message with a keyboard of rows; quiet sends it without a sound.
+func (t *telegram) sendRows(ctx context.Context, chat, text string, replyTo int64, rows [][]tgButton, quiet bool) (int64, error) {
+	in := map[string]any{"chat_id": chat, "text": cutUTF16(text, maxText), "link_preview_options": map[string]bool{"is_disabled": true}}
 	if replyTo != 0 {
 		in["reply_parameters"] = map[string]any{"message_id": replyTo, "allow_sending_without_reply": true}
 	}
-	if len(rows) > 0 {
-		in["reply_markup"] = map[string]any{"inline_keyboard": rows}
-	}
-	var msg struct {
-		MessageID int64 `json:"message_id"`
-	}
-	err := t.call(ctx, "sendMessage", in, &msg)
-	return msg.MessageID, err
-}
-
-// sendKeyboard sends a message of its own with its keyboard, without a sound when quiet.
-func (t *telegram) sendKeyboard(ctx context.Context, chat, text string, rows [][]tgButton, quiet bool) (int64, error) {
-	in := map[string]any{"chat_id": chat, "text": text, "link_preview_options": map[string]bool{"is_disabled": true}}
 	if quiet {
 		in["disable_notification"] = true
 	}
@@ -290,7 +282,7 @@ func (t *telegram) editRows(ctx context.Context, chat string, id int64, text str
 	if rows == nil {
 		rows = [][]tgButton{}
 	}
-	in := map[string]any{"chat_id": chat, "message_id": id, "text": text, "link_preview_options": map[string]bool{"is_disabled": true},
+	in := map[string]any{"chat_id": chat, "message_id": id, "text": cutUTF16(text, maxText), "link_preview_options": map[string]bool{"is_disabled": true},
 		"reply_markup": map[string]any{"inline_keyboard": rows}}
 	err := t.call(ctx, "editMessageText", in, nil)
 	var te *tgError
@@ -380,6 +372,9 @@ func (s *Service) sendTelegram(ctx context.Context, ch Resolved, d *Delivery) er
 		var te *tgError
 		if errors.As(err, &te) && te.RetryAfter > 0 {
 			return &retryLater{err: err, after: time.Duration(te.RetryAfter) * time.Second}
+		}
+		if te != nil && refusesTheMessage(te.Code) {
+			return &permanent{err}
 		}
 		return err
 	}

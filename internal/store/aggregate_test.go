@@ -178,3 +178,31 @@ func TestKeepsRaw(t *testing.T) {
 		t.Error("keepsRaw")
 	}
 }
+
+// TestCounterRawAfterFinerBuckets: a counter bucketed in the first finer blocks of a window and kept
+// raw in the later ones (its interval was raised) has each raw increase measured from the bucket just
+// before it, not from the value before the window, so its growth is counted once (#680).
+func TestCounterRawAfterFinerBuckets(t *testing.T) {
+	const minute = int64(60_000)
+	// One a minute from 0, as finer buckets and raw samples.
+	for _, c := range []struct {
+		name    string
+		buckets []Bucket
+		raw     []Sample
+		want    float64
+	}{
+		{"buckets, then raw", []Bucket{{T: 15*minute - 1, Increase: 15, Last: 15}, {T: 30*minute - 1, Increase: 15, Last: 30}},
+			[]Sample{{40 * minute, 40}, {60 * minute, 60}}, 60},
+		{"raw, a bucket, raw", []Bucket{{T: 30*minute - 1, Increase: 20, Last: 30}},
+			[]Sample{{10 * minute, 10}, {40 * minute, 40}}, 40},
+	} {
+		prev := 0.0
+		got := 0.0
+		for _, b := range append(fromSamplesAmong(Counter, c.raw, c.buckets, 30*minute, &prev), c.buckets...) {
+			got += b.Increase
+		}
+		if got != c.want {
+			t.Errorf("%s: increase %v, want %v", c.name, got, c.want)
+		}
+	}
+}

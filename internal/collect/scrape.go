@@ -95,7 +95,6 @@ func (f *filter) allows(name string) bool {
 type scrapeResult struct {
 	offered, kept int
 	limitHit      bool
-	appendErrors  int
 	metadata      map[string]Metadata
 }
 
@@ -154,9 +153,8 @@ func ingest(app store.Appender, body []byte, contentType string, ts int64, targe
 				continue // a repeated series in one body; keep the first, as Prometheus does
 			}
 			seen[key] = final
-			res.kept++
-			if _, err := app.Append(0, final, ts, v); err != nil {
-				res.appendErrors++
+			if _, err := app.Append(0, final, ts, v); err == nil {
+				res.kept++ // a sample the storage refuses, out of its window, is not kept
 			}
 		}
 	}

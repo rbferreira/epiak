@@ -6,6 +6,7 @@ package knowledge
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"io"
 	"log/slog"
 	"strings"
@@ -227,6 +228,30 @@ func TestDraftGrouping(t *testing.T) {
 	}
 	if ds := drafts(t, s); len(ds) != 1 || ds[0].ID == e.ID {
 		t.Errorf("after confirming: %+v", ds)
+	}
+}
+
+// A check that flaps, never confirmed or discarded, keeps a body of its latest incidents, not of the
+// first ones the body has room for; every incident stays linked to it.
+func TestDraftBodyKeepsTheLatest(t *testing.T) {
+	d, s := newDrafter(t)
+	for i := range maxIncidents + 5 {
+		put(t, s, incRow{id: int64(i + 1), root: "host:nas", name: "nas", opened: t0.Add(time.Duration(i) * 5 * time.Hour), down: time.Hour, notified: true})
+	}
+	for range 10 {
+		if n, err := d.Step(ctx); err != nil || n == 0 {
+			break
+		}
+	}
+	ds := drafts(t, s)
+	if len(ds) != 1 {
+		t.Fatalf("%d drafts", len(ds))
+	}
+	e, _ := s.Get(ctx, ds[0].ID)
+	if len(e.Incidents) != maxIncidents+5 || strings.Count(e.Body, "\n") != maxIncidents-1 ||
+		!strings.Contains(e.Body, fmt.Sprintf("#%d opened", maxIncidents+5)) || strings.Contains(e.Body, "#5 opened") {
+		t.Errorf("%d incidents linked, %d lines, latest %v, fifth %v", len(e.Incidents), strings.Count(e.Body, "\n")+1,
+			strings.Contains(e.Body, fmt.Sprintf("#%d opened", maxIncidents+5)), strings.Contains(e.Body, "#5 opened"))
 	}
 }
 

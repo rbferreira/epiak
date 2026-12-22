@@ -166,6 +166,20 @@ func TestStatuses(t *testing.T) {
 	}
 }
 
+// A body cut short is not a shorter list: the servers after the cut would be taken as gone.
+func TestEachRefusesATruncatedList(t *testing.T) {
+	for _, body := range []string{`[{"uuid":"a"},{"uuid":"b"}`, `[{"uuid":"a"},{"uu`, `[{"uuid":"a"},`, `[`} {
+		n := 0
+		_, err := each([]byte(body), "/api/v1/servers", func(apiServer) { n++ })
+		if err == nil || err.(*pluginkit.Error).Code != "bad_json" {
+			t.Errorf("%q: %d entries, error %v", body, n, err)
+		}
+	}
+	if skipped, err := each([]byte(`[{"uuid":"a"},"x",{"uuid":"b"}]`), "p", func(apiServer) {}); err != nil || skipped != 1 {
+		t.Errorf("a whole list with one entry of another type: skipped %d, %v", skipped, err)
+	}
+}
+
 func TestRefusedAndFailures(t *testing.T) {
 	f, c, _ := newFake(t)
 	f.mu.Lock()

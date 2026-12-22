@@ -7,6 +7,81 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-22
+
+The whole code was read again by independent reviewers, one slice each, after the flood of alerts of
+21 December; what they found and held against the code is fixed here (#482). The issues from #483 to #719
+have each finding, with where it was and how it failed.
+
+### Changed
+
+- **A number alone never marks a host.** The host list coloured a row, and counted it under "Needs
+  attention", when its CPU, memory or disk was past a fixed 90% at that instant, with no incident open: a
+  node whose memory is full of cache was marked all day. Only an open incident or a failing check marks a
+  row now; the numbers stay, in the neutral colour. (#595, #602)
+- **Linking Telegram asks for the password again, and a new password removes the link.** A stolen session
+  could link its own Telegram account and keep receiving, and approving, the person's plans after the
+  password was changed. (#652)
+- **A host a reader no longer lists is removed after three reads without it**, not at the first, and stays
+  quiet while it waits; a Coolify read that skipped entries it did not understand removes nothing. (#530)
+- Backup file names end with the job's number.
+
+### Fixed
+
+- **Alerts.** A failure listed in an incident whose root it no longer depends on was never alerted again
+  (#640). At every restart of Epiak the incident of each silent agent closed as recovered and opened again
+  a minute later (#641, #663). A dependent not confirmed yet when what it depends on answered again opened
+  and closed within seconds (#642). An agent back sooner than ten seconds after its notice left its restart
+  window open for ten minutes and said nothing (#643). A limit's incident closed as "no data" while its
+  host was restarting or in maintenance (#644). A second shutdown within a minute of the first got no
+  window (#699). Disabling many hosts at once froze the engine for thirty seconds (#565).
+- **Messages.** One channel that could not be read stopped every channel, silently (#517). A routing rule
+  on a host's label did not reach its containers, its limits, its micro-outages or its certificate notice
+  (#518). One refused address kept an e-mail from everyone on the channel (#519). A delivery that could
+  never be sent held the ones behind it for an hour (#520).
+- **Hosts that vanished.** A plugin that answered with no object, or could not decode one device, deleted
+  the hosts it had made, with their checks and settings (#486, #542); so did a local-check file ignored
+  for a moment (#487), and a Proxmox read for a host Coolify also reads (#488). A Proxmox guest whose
+  start-at-boot could not be read flipped between down and stopped (#541, #551).
+- **Renaming a host** now moves its public status page entry, the report's exclusion, the notebook's
+  notes, and its container engine and containers, whose open incidents closed and opened again (#484,
+  #485, #554).
+- **Security.** An administrator's token could turn the AI on the host on without the password asked for
+  by its own route (#564). The classifier of the commands that AI may run alone read the line as bash,
+  where the hosts' `/bin/sh` is dash: a number of several digits before `>` and `&>` are refused now, with
+  what else the two shells read differently, abbreviated long options, bracket globs, `sort
+  --files0-from`, `dig -f`, `tree -R` and two `smartctl` settings (#697, #698, #700, #703). The sign-in
+  routes had no deadline for their body (#566). A viewer saw an ntfy topic (#659). A plugin could write
+  series under the agent's metric prefix (#545).
+- **Agent.** A Coolify rolling update counted a container exit that never happened, and four in half an
+  hour raised a restart loop (#708). An update is tried through the whole start of the new binary, not
+  only its hello (#709). A collection stuck on a hung file system no longer stops the reports, the
+  heartbeat or the shutdown notice (#710). A dead connection is noticed in under a minute (#713), and a
+  renewed certificate is used at once (#716).
+- **Start and stop.** The port is taken first, so a busy one no longer queues a "restarted unexpectedly"
+  message at each retry (#662). Epiak starts with a stored certificate out of date, and warns (#645). A
+  missing key file beside a database is said, not replaced (#670).
+- **Storage and backups.** Long charts spiked at each day boundary after a counter reset (#671). A restored
+  backup raised "automatic backup failing" and hid the backup taken before the restore (#672); a restore
+  went ahead when that backup had failed (#567), and could leave Epiak unable to start (#675). The off-site
+  timeout did not apply to SFTP (#674). A status page's check was exported by a number that means another
+  check elsewhere (#673).
+- **Reports and numbers.** The report ignored Epiak's own machine being off (#500), dropped an incident
+  that spanned the whole period (#501), and did not leave out an excluded host's containers and limits
+  (#502). A tuning suggestion could raise a percent limit above 100 (#503).
+- **The assistant.** A plan's model calls now stop at the monthly cap (#685), which no longer forgets the
+  month's first days when history is kept for less (#687). A rewrite answered without a body never empties
+  a draft (#688). Deleting a conversation is refused while its plan runs (#686). A study answer over a
+  limit is cut, not thrown away (#556), and a night that cannot reach the model stops early and is tried
+  again (#558). A note the team wrote survives three nights of a missing subject and can be restored (#554).
+- **Screens.** A failed refresh no longer replaces a page with "not found" and throws a form away (#594),
+  nor signs the person out (#629); a list that failed is not drawn as "nothing here" (#596). The Incidents
+  screen reloaded everything each minute (#576). A machine shut down by command is no longer called
+  restarting (#577). Maintenance set from the screen starts by the server's clock, not the browser's (#609,
+  #628), and so do the times every screen counts from (#579, #599, #630). The routing form lost its edits
+  on any refetch (#610). A version conflict printed typed secrets (#611).
+- And the smaller ones: each is in its issue.
+
 ## [0.6.1] - 2026-12-21
 
 ### Added

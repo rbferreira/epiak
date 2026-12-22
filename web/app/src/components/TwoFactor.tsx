@@ -132,7 +132,7 @@ export function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () =
     a.href = url;
     a.download = "epiak-recovery-codes.txt";
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000); // some browsers cancel a download whose address is gone at once
   };
   return (
     <div className={s.codesBox}>

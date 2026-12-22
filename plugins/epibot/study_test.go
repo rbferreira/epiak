@@ -30,6 +30,7 @@ func TestStudyAsksTheModel(t *testing.T) {
 		t.Fatalf("%+v", out)
 	}
 	for _, want := range []string{"one thing", "never tells anybody what to do", "no operations", "At most 40 operations, 10 notes a subject, 300 characters",
+		"at most 32 sources", "at most 10 notes", "over 300 bytes",
 		"Leave the lab hosts out.", "Brazilian Portuguese", fenceOpen} {
 		if !strings.Contains(a.System, want) {
 			t.Errorf("the instructions lack %q", want)
