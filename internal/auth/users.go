@@ -148,7 +148,7 @@ func (s *Service) UpdateUser(ctx context.Context, id, version int64, up UserUpda
 					return err
 				}
 			}
-			if err := endTelegramLink(ctx, tx, id); err != nil {
+			if err := endTelegramLink(ctx, tx, id, next.Disabled); err != nil {
 				return err
 			}
 		}
@@ -254,7 +254,7 @@ func (s *Service) ChangePasswordFrom(ctx context.Context, userID int64, current,
 		if _, err := tx.ExecContext(ctx, `DELETE FROM login_pending WHERE user_id = ?`, userID); err != nil {
 			return err
 		}
-		if err := endTelegramLink(ctx, tx, userID); err != nil {
+		if err := endTelegramLink(ctx, tx, userID, false); err != nil {
 			return err
 		}
 		if revokeTokens {
@@ -280,11 +280,17 @@ func (s *Service) ChangePasswordFrom(ctx context.Context, userID int64, current,
 	return PasswordChanged{Forced: forced, Session: value, CSRF: csrf, Device: device}, nil
 }
 
-// endTelegramLink removes a user's Telegram link and the link tokens waiting for it. It goes with
-// every change that ends the user's sessions, so a link made from a stolen session does not
-// outlive it (review of 2026-12-22, finding 1).
-func endTelegramLink(ctx context.Context, tx *sql.Tx, userID int64) error {
-	for _, q := range []string{`DELETE FROM telegram_links WHERE user_id = ?`, `DELETE FROM telegram_link_tokens WHERE user_id = ?`} {
+// endTelegramLink removes the link tokens waiting for a user and, with link, the user's Telegram
+// link too. The tokens go with every change that ends the user's sessions, so a link started
+// before it is not finished after it. The link goes with a disabled account and a two-factor reset
+// (review of 2026-12-22, finding 1); a new password keeps it, since linking asks for the password
+// and the person sees and removes the link in their profile (#825).
+func endTelegramLink(ctx context.Context, tx *sql.Tx, userID int64, link bool) error {
+	qs := []string{`DELETE FROM telegram_link_tokens WHERE user_id = ?`}
+	if link {
+		qs = append(qs, `DELETE FROM telegram_links WHERE user_id = ?`)
+	}
+	for _, q := range qs {
 		if _, err := tx.ExecContext(ctx, q, userID); err != nil {
 			return err
 		}

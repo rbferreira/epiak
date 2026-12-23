@@ -3343,7 +3343,7 @@
   "server.heartbeat_saved_host": "O endereço salvo envia o ping para {{host}}.",
   "server.hint.telegram_ack_linked_only": "Desligado: qualquer pessoa em um chat configurado pode usar. Ligado (recomendado e padrão em instalações novas): só operadores e administradores que vincularam a conta do Telegram ao perfil. Um toque em Atuar silencia os lembretes e a escalação do incidente.",
   "telegram.account": "Conta",
-  "telegram.explain": "Vincule a sua conta do Telegram: assim, o botão \"Atuar\" num chat do Telegram registra o seu nome no Epiak e no log de auditoria. Se a sua senha for trocada, ou o seu segundo fator for redefinido por um administrador, o vínculo é desfeito.",
+  "telegram.explain": "Vincule a sua conta do Telegram: assim, o botão \"Atuar\" num chat do Telegram registra o seu nome no Epiak e no log de auditoria. Trocar a senha mantém o vínculo. Se um administrador redefinir o seu segundo fator, o vínculo é desfeito.",
   "telegram.expires": "Toque em Start no Telegram antes de {{when}}. O link só pode ser usado uma vez.",
   "telegram.linked_as": "Vinculada como {{name}}, desde {{when}}.",
   "telegram.link": "Vincular Telegram",

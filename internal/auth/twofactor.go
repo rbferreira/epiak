@@ -272,7 +272,7 @@ func (s *Service) clearTwoFactor(ctx context.Context, userID int64, devices bool
 			}
 		}
 		if devices { // a reset: whoever held the account no longer holds its Telegram
-			return endTelegramLink(ctx, tx, userID)
+			return endTelegramLink(ctx, tx, userID, true)
 		}
 		return nil
 	}))

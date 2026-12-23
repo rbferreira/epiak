@@ -85,7 +85,7 @@ code), opens the window and repeats the original request; Cancel leaves it undon
 | Create a user or change a role | `POST /users`; `PATCH /users/{id}` with `role` |
 | Disable, enable or remove a user (added after the review of 2026-11-29: a stolen session could lock the other administrators out) | `PATCH /users/{id}` with `disabled`; `DELETE /users/{id}` |
 | Create an API token | `POST /tokens` |
-| Link a Telegram account (a link made from a stolen session would outlive it; a new password, a disabled account or a two-factor reset removes the link) | `POST /me/telegram/link` |
+| Link a Telegram account (a link made from a stolen session would outlive it; a disabled account or a two-factor reset removes the link; a new password keeps it and drops only a link still on its way, issue #825) | `POST /me/telegram/link` |
 | Turn two-factor on or off, new recovery codes, reset another's | `POST /me/two-factor/enable`, `/disable`, `/recovery-codes`; `POST /users/{id}/two-factor/reset` |
 | Change the two-factor policy | `PUT /settings/two-factor` |
 | Download or restore a backup, change the backup password | `GET /backups/{id}/download`, `POST /restore`, `PUT /settings/backup-password` |

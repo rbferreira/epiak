@@ -202,6 +202,9 @@ func (a *API) deleteAgentNote(w http.ResponseWriter, r *http.Request, p auth.Pri
 }
 
 func (a *API) listAgentNights(w http.ResponseWriter, r *http.Request, _ auth.Principal) error {
+	// Read before the list: a study that ends in between is then still running in the answer, and
+	// the screen asks again, instead of ended with its night missing.
+	studying := a.Study.Studying()
 	nights, err := a.Study.Notebook.Nights(r.Context(), shownNights)
 	if err != nil {
 		return err
@@ -216,7 +219,7 @@ func (a *API) listAgentNights(w http.ResponseWriter, r *http.Request, _ auth.Pri
 		next = &at
 	}
 	why := a.Study.Cannot(r.Context())
-	out := map[string]any{"nights": nights, "studying": a.Study.Studying(), "next": next, "can_study": why == "", "why_not": nil}
+	out := map[string]any{"nights": nights, "studying": studying, "next": next, "can_study": why == "", "why_not": nil}
 	if why != "" {
 		out["why_not"] = why
 	}
