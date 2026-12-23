@@ -3343,7 +3343,7 @@
   "server.heartbeat_saved_host": "The saved one pings {{host}}.",
   "server.hint.telegram_ack_linked_only": "Off: anyone in a configured chat can press it. On (recommended, and the default of a new installation): only operators and administrators who linked their Telegram account from their profile can. A press silences the incident's reminders and escalation.",
   "telegram.account": "Account",
-  "telegram.explain": "Link your Telegram account, so that \"I'm on it\" in a Telegram chat names you in Epiak and in the audit log. A new password, or a two-factor reset by an administrator, unlinks it.",
+  "telegram.explain": "Link your Telegram account, so that \"I'm on it\" in a Telegram chat names you in Epiak and in the audit log. A new password keeps the link; a two-factor reset by an administrator removes it.",
   "telegram.expires": "Press Start in Telegram before {{when}}. The link works once.",
   "telegram.linked_as": "Linked as {{name}}, since {{when}}.",
   "telegram.link": "Link Telegram",

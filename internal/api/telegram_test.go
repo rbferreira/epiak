@@ -94,9 +94,9 @@ func TestTelegramLinkSetting(t *testing.T) {
 	}
 }
 
-// TestTelegramLinkEndsWithTheCredentials: a new password, a disabled account or a two-factor reset
-// removes the person's Telegram link and its pending link tokens, so a link made with a stolen
-// session does not outlive it (review of 2026-12-22, finding 1).
+// TestTelegramLinkEndsWithTheCredentials: a disabled account or a two-factor reset removes the
+// person's Telegram link (review of 2026-12-22, finding 1); a new password keeps the link (#825).
+// All of them drop the link tokens still waiting.
 func TestTelegramLinkEndsWithTheCredentials(t *testing.T) {
 	e := newEnv(t, newPassword)
 	a := adminClient(e)
@@ -117,38 +117,38 @@ func TestTelegramLinkEndsWithTheCredentials(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	gone := func(step string) {
+	left := func(step string, wantLinks int) {
 		t.Helper()
-		var n int
-		if err := e.api.DB.Read().QueryRow(`SELECT (SELECT COUNT(*) FROM telegram_links WHERE user_id = ?)
-			+ (SELECT COUNT(*) FROM telegram_link_tokens WHERE user_id = ?)`, id, id).Scan(&n); err != nil {
+		var links, tokens int
+		if err := e.api.DB.Read().QueryRow(`SELECT (SELECT COUNT(*) FROM telegram_links WHERE user_id = ?),
+			(SELECT COUNT(*) FROM telegram_link_tokens WHERE user_id = ?)`, id, id).Scan(&links, &tokens); err != nil {
 			t.Fatal(err)
 		}
-		if n != 0 {
-			t.Fatalf("%s: the Telegram link or its token is still there", step)
+		if links != wantLinks || tokens != 0 {
+			t.Fatalf("%s: %d links (want %d), %d tokens waiting (want 0)", step, links, wantLinks, tokens)
 		}
 	}
 
 	link()
 	r := a.do("PATCH", "/users/"+id, map[string]any{"password": "another-long-password"}, "If-Match", version)
 	e.expect(r, 200, "")
-	gone("password reset")
+	left("password reset", 1)
 
 	link()
 	r = a.do("PATCH", "/users/"+id, map[string]any{"disabled": true}, "If-Match", versionOf(r))
 	e.expect(r, 200, "")
-	gone("disabled")
+	left("disabled", 0)
 
 	r = a.do("PATCH", "/users/"+id, map[string]any{"disabled": false}, "If-Match", versionOf(r))
 	e.expect(r, 200, "")
 	link()
 	e.expect(a.do("POST", "/users/"+id+"/two-factor/reset", map[string]any{}), 204, "")
-	gone("two-factor reset")
+	left("two-factor reset", 0)
 
 	// The person's own password change.
 	vera := e.client()
 	e.expect(vera.login("vera", "another-long-password"), 200, "")
 	link()
 	e.expect(vera.do("POST", "/auth/password", map[string]string{"current_password": "another-long-password", "new_password": "a-third-long-password"}), 200, "")
-	gone("own password change")
+	left("own password change", 1)
 }

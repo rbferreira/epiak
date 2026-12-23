@@ -7,6 +7,18 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-22
+
+### Changed
+
+- A new password keeps the person's Telegram link. A disabled account and a two-factor reset by an
+  administrator still remove it, and linking still asks for the password (#825).
+
+### Fixed
+
+- The list of Epibot's studies no longer answers that a study ended without showing its night, when
+  the study ended while the list was being read (#823).
+
 ## [0.7.2] - 2026-12-22
 
 ### Fixed
