@@ -52,6 +52,7 @@ Uma versão do Epiak baixa os agentes da mesma versão do projeto ao iniciar e o
 | Resultados de checagens locais | no intervalo de cada checagem |
 | Os arquivos de `/etc/epiak/actions.d/` | na inicialização e sempre que forem alterados |
 | Identidade: `machine-id`, hostname e endereços MAC das interfaces de rede | na inicialização e a cada hora, junto com os serviços |
+| Os serviços do host: o nome, o estado e se um timer inicia cada um ([detalhes](packages.md#os-serviços-de-um-host)) | a cada 60 s quando mudaram, e depois de cada conexão |
 
 `GET /api/v1/hosts/web1/agent` mostra a versão do agente, arquitetura, último contato, expiração do certificado, a diferença entre o relógio dele e o do Epiak, o estado do buffer, os arquivos lidos (e por que algum foi ignorado) e as últimas lacunas nos dados.
 
@@ -196,7 +197,7 @@ O agente é executado como root nesta versão. Os logs estão em `journalctl -u 
 
 ### O que muda no OpenRC
 
-O agente, as métricas, as atualizações, os itens de reinício e relógio, as portas em escuta, os contêineres e os arquivos do firewall funcionam como no systemd (o estado do serviço de firewall vem de `/run/openrc`). A item de **serviços com falha** e seu alerta ("Um serviço falhou") vêm de `/run/openrc`: um serviço que o OpenRC marcou como falho, ou que ele mantém como iniciado mas cujo daemon (o pidfile que registrou) sumiu, é informado pelo nome, sem executar nada. O diagnóstico de **processos mais ativos** executa o `top` do BusyBox, num instantâneo em lote, onde o `ps` é o do BusyBox, que não tem `--sort`. O diagnóstico de **estado do serviço** executa `rc-service <nome> status`. As atualizações pendentes no Alpine são contadas com `apk` a partir das listas de pacotes que o host já tem (o `apk update` é seu, o agente nunca o executa) e não dizem quantas são de segurança, porque o `apk` não distingue.
+O agente, as métricas, as atualizações, os itens de reinício e relógio, as portas em escuta, os contêineres e os arquivos do firewall funcionam como no systemd (o estado do serviço de firewall vem de `/run/openrc`). A item de **serviços com falha** e seu alerta ("Um serviço falhou") vêm de `/run/openrc`: um serviço que o OpenRC marcou como falho, ou que ele mantém como iniciado mas cujo daemon (o pidfile que registrou) sumiu, é informado pelo nome, sem executar nada. A lista de **serviços** do host traz os serviços que o OpenRC mantém como iniciados ou com falha, nenhum agendado: o OpenRC não tem timers. O diagnóstico de **processos mais ativos** executa o `top` do BusyBox, num instantâneo em lote, onde o `ps` é o do BusyBox, que não tem `--sort`. O diagnóstico de **estado do serviço** executa `rc-service <nome> status`. As atualizações pendentes no Alpine são contadas com `apk` a partir das listas de pacotes que o host já tem (o `apk update` é seu, o agente nunca o executa) e não dizem quantas são de segurança, porque o `apk` não distingue.
 
 ## Contêineres
 

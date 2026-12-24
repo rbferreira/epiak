@@ -354,6 +354,18 @@ thresholds:
     # (issue #326).
     ended_when: 'timestamp(epiak_systemd_unit_failed) < on (host, instance, job) group_left () max by (host, instance, job) (timestamp(epiak_systemd_up))'
     ended_proof: 'min by (host, instance, job) (epiak_systemd_up) == 1'
+  # A service a timer starts is scheduled work: the timer runs it again by itself, so its failure
+  # is recorded and not alarmed (issue 831). It ends when a run ends well, as unit_failed does.
+  - name: task_failed
+    expr: 'epiak_systemd_task_failed'
+    op: ">"
+    unit: ""
+    value: 0
+    for_s: 60
+    severity: info
+    labels: [unit]
+    ended_when: 'timestamp(epiak_systemd_task_failed) < on (host, instance, job) group_left () max by (host, instance, job) (timestamp(epiak_systemd_up))'
+    ended_proof: 'min by (host, instance, job) (epiak_systemd_up) == 1'
   - name: filesystem_error
     expr: 'max by (host, mountpoint) (node_filesystem_device_error or node_filesystem_readonly{mountpoint="/"})'
     op: ">"

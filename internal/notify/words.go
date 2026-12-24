@@ -217,7 +217,7 @@ func (r *Renderer) codeParams(lang, code, name string) map[string]any {
 	if strings.HasPrefix(code, "unifi_port_") {
 		p["2"] = r.portLabel(lang, codedPart(name, 1))
 	}
-	if code == "linux_unit_failed" {
+	if code == "linux_unit_failed" || code == "linux_task_failed" {
 		p["2"] = strings.TrimSuffix(codedPart(name, 1), ".service")
 	}
 	return p
@@ -367,7 +367,7 @@ func (r *Renderer) back(lang string, s incident.Snapshot, subject, host string) 
 	code := strings.TrimPrefix(strings.SplitN(s.RootName, "|", 2)[0], "@")
 	object := r.object(lang, s)
 	p := map[string]any{"host": host, "label": codedPart(s.RootName, 1), "subject": subject, "object": object, "of_object": of(lang, object)}
-	if code == "linux_unit_failed" {
+	if code == "linux_unit_failed" || code == "linux_task_failed" {
 		p["label"] = strings.TrimSuffix(codedPart(s.RootName, 1), ".service")
 	}
 	if strings.HasPrefix(code, "unifi_port_") {

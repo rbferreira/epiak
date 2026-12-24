@@ -63,6 +63,8 @@ type payloadEnd struct {
 	Back        string `json:"back,omitempty"`
 	RecoveryS   int64  `json:"recovery_s,omitempty"`
 	RemovedHost string `json:"removed_host,omitempty"`
+	// With is the other incidents the same event closed, said in this one message (issue 832).
+	With []incident.Peer `json:"with,omitempty"`
 }
 
 // watchFor is the watch's words in lang: the language's own, English, or "".
@@ -98,6 +100,7 @@ func (p payload) snapshot() incident.Snapshot {
 	s.Impacted, s.Changes = p.Impacted, p.Changes
 	if p.End != nil {
 		s.EndBy, s.EndBack, s.EndRecoveryS, s.EndRemovedHost = p.End.By, p.End.Back, p.End.RecoveryS, p.End.RemovedHost
+		s.EndWith = p.End.With
 	}
 	return s
 }
@@ -198,8 +201,8 @@ func (s *Service) init() {
 // (incident.Notifier).
 func (s *Service) Enqueue(ctx context.Context, tx *sql.Tx, kind string, snap incident.Snapshot) error {
 	p := payload{Event: kind, Incident: &snap, Impacted: snap.Impacted, Changes: snap.Changes, At: s.Clock.Now()}
-	if snap.EndBy != "" || snap.EndBack != "" || snap.EndRecoveryS > 0 || snap.EndRemovedHost != "" {
-		p.End = &payloadEnd{By: snap.EndBy, Back: snap.EndBack, RecoveryS: snap.EndRecoveryS, RemovedHost: snap.EndRemovedHost}
+	if snap.EndBy != "" || snap.EndBack != "" || snap.EndRecoveryS > 0 || snap.EndRemovedHost != "" || len(snap.EndWith) > 0 {
+		p.End = &payloadEnd{By: snap.EndBy, Back: snap.EndBack, RecoveryS: snap.EndRecoveryS, RemovedHost: snap.EndRemovedHost, With: snap.EndWith}
 	}
 	return s.enqueue(ctx, tx, p, snap.ID)
 }

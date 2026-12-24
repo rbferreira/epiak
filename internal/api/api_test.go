@@ -39,6 +39,7 @@ import (
 	"github.com/rbferreira/epiak/internal/healthreport"
 	"github.com/rbferreira/epiak/internal/hostaccess"
 	"github.com/rbferreira/epiak/internal/hostalias"
+	"github.com/rbferreira/epiak/internal/hostservices"
 	"github.com/rbferreira/epiak/internal/i18n"
 	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/inventory"
@@ -201,6 +202,7 @@ func newEnv(t testing.TB, adminPassword string) *env {
 	a.Agents = agentsrv.New(agentsrv.Config{DB: d, CA: ca, Audit: a.Audit, Clock: clk, Log: log, Version: "0.3.0"})
 	a.Traffic = &trafficdeps.Service{DB: d, Inventory: inv, Clock: clk}
 	a.Ports = &portwatch.Store{DB: d, Clock: clk, Log: log, Events: a.Agents} // spec 087, part 2
+	a.Services = &hostservices.Store{DB: d, Clock: clk}                       // spec 118
 	a.AgentDist = agentdist.New(filepath.Join(dir, "agents"), log)
 	// Spec 004 parts.
 	a.Panels = panels.New(d, clk)

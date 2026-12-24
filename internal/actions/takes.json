@@ -690,6 +690,9 @@
  "PUT /hosts/{name}/ports/{proto}/{port}/accepted": {
   "accepted": "true accepts the port so it stops alerting; false takes the acceptance back. Either change is recorded in the audit log"
  },
+ "PUT /hosts/{name}/services/{unit}/watched": {
+  "watched": "false stops monitoring the service, so its failure raises nothing and an open incident closes; true monitors it again. Either change is recorded in the audit log"
+ },
  "PUT /incidents/{id}/watch": {
   "minutes": "min 5; max 1440; metric targets",
   "note": "max length 500; what was done",

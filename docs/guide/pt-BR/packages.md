@@ -123,6 +123,27 @@ volta, ou quando uma porta que só esta máquina alcançava abre para outras má
 | Proteção do firewall reduzida | o serviço do firewall parou ou foi removido (ou o ufw foi desligado), ou por um dia depois de regras ou de um arquivo de configuração se perderem, até voltarem | nenhum | média |
 | Configuração do firewall mudou | um arquivo do firewall mudou de outra forma; por uma hora | nenhum | informação |
 
+### Os serviços de um host
+
+O agente também envia a lista dos serviços do host, fora das séries (não acrescenta nenhuma), a cada 60
+segundos quando ela mudou e depois de cada conexão: toda unidade systemd carregada do tipo `.service`,
+com o estado dela e se um timer a inicia, ou, no OpenRC, os serviços iniciados ou com falha. Nada mais
+da unidade sai do host: nem descrição, nem linha de comando, nem ambiente. Uma lista tem no máximo 512,
+primeiro os que falharam; o servidor guarda só o que parece nome de unidade. Um agente anterior à
+versão 0.7.5 não envia a lista.
+
+Na página do host, **Serviços** lista todos eles, com as visões todos, com falha, agendados e não
+monitorados, cada uma com a sua contagem, e uma busca. Um operador desliga o monitoramento de um serviço
+num gesto só, e liga de novo: um serviço deixado de fora nunca abre *Um serviço falhou* nem *Uma tarefa
+agendada falhou* naquele host, e um incidente aberto nele é encerrado na avaliação seguinte ("O Epiak
+não monitora mais o serviço backup no host nas1"); os outros serviços do host continuam monitorados.
+Ligado de novo, um serviço que ainda está com falha abre o incidente dele depois do tempo do limite. A
+escolha vale por host e unidade, separada da lista: continua valendo enquanto a unidade some de um
+relatório e volta a valer quando ela reaparece, acompanha o host quando ele é renomeado e vai embora
+com ele. O incidente de um serviço ou de uma tarefa agendada com falha também oferece **Deixar de
+monitorar este serviço**, mesmo num host cujo agente não envia a lista. Cada mudança fica no registro de
+auditoria (`service.unwatch`, `service.watch`).
+
 ### Checagens de saúde na página do host
 
 Sob o cabeçalho do host, **Checagens de saúde** lista, em palavras: há quanto tempo ligou e se o desligamento anterior foi limpo, encerramentos por falta de memória nas últimas 24 horas, falhas do kernel, o relógio, as atualizações pendentes (e quantas são de segurança), se um reinício é necessário, a versão e a conexão do agente e o swap. Uma linha no alto diz "Tudo certo" ou "2 pedem atenção"; o que não se sabe é contado ao lado, nunca como certo. O que precisa de alguém aparece em cor, com a severidade e um link para o incidente; o resto é cinza. A lista é feita pelo servidor a partir dos mesmos incidentes e séries de todo o resto (`GET /api/v1/hosts/{name}/health`), então não pode discordar deles. Um host sem agente mostra só o que as outras fontes dele dão.
@@ -138,7 +159,8 @@ Cada limite tem um valor, um tempo durante o qual a condição deve persistir an
 | Memória disponível | menos de 5% da memória está disponível | 10 min | alta |
 | Uso de swap | mais de 80% do swap está em uso | 15 min | média |
 | CPU ocupada | a CPU está mais de 95% ocupada | 15 min | média |
-| Um serviço falhou | um serviço do host falhou (uma unidade systemd ou um serviço do OpenRC) | 1 min | alta |
+| Um serviço falhou | um serviço do host falhou (uma unidade systemd ou um serviço do OpenRC) e não voltou: enquanto ele está só tentando subir de novo, continua contando como falho, até uma execução terminar bem | 1 min | alta |
+| Uma tarefa agendada falhou | um serviço que um timer do systemd inicia terminou a última execução com erro. O timer roda de novo sozinho, então fica registrado sem mensagem | 1 min | info |
 | Erro no sistema de arquivos | um sistema de arquivos relata erro de dispositivo, ou `/` está somente leitura | 1 min | alta |
 | Temperatura alta | o sensor mais quente da máquina passa de 85 °C | 5 min | alta |
 | Temperatura crítica | o sensor mais quente da máquina passa de 95 °C | 1 min | crítica |

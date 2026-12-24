@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/rbferreira/epiak/internal/actions"
+	"github.com/rbferreira/epiak/internal/agentproto"
 	"github.com/rbferreira/epiak/internal/plans"
 	"github.com/rbferreira/epiak/internal/thresholds"
 )
@@ -68,6 +69,10 @@ func TestEveryEditChangesOnlyWhatItSays(t *testing.T) {
 	}
 	limit := a.do("GET", "/thresholds", nil).list[0].(map[string]any)["id"]
 	e.expect(a.do("PUT", fmt.Sprintf("/thresholds/%v/hosts/web1", limit), map[string]any{"value": 91, "for_s": 777, "severity": "critical"}, "If-Match", "0"), 200, "")
+	if err := e.api.Services.Save(context.Background(), "nas1", &agentproto.ServiceReport{Version: agentproto.ServiceReportVersion,
+		Services: []agentproto.Service{{Unit: "backup.service", State: "failed"}}}); err != nil {
+		t.Fatal(err)
+	}
 	order := func(path string) []any { // the charts there, the other way round
 		var ids []any
 		r := a.do("GET", path, nil)
@@ -131,6 +136,7 @@ func TestEveryEditChangesOnlyWhatItSays(t *testing.T) {
 		"PATCH /discovery/devices/{id}":                   {skip: "needs a scan; every field is a pointer"},
 		"PATCH /hosts/{name}/containers/{container}":      {skip: "needs an agent's report; its one field is a pointer"},
 		"PUT /hosts/{name}/ports/{proto}/{port}/accepted": {skip: "needs an agent's report; its one field is a pointer"},
+		"PUT /hosts/{name}/services/{unit}/watched":       {args: map[string]any{"name": "nas1", "unit": "backup.service", "watched": false}, field: "watched"},
 	}
 	object := func(act actions.Action, args map[string]any) map[string]any {
 		t.Helper()

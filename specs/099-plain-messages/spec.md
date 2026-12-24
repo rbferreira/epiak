@@ -338,3 +338,31 @@ of one pattern; he answered four proposed rules. The pattern is written down in
   `thresholds_test.go`
 - [x] T012 UI words through the server's sentences; vitest; `messages.md` regenerated with the first
   rewrite and the 46 flagged rows
+
+## A new attempt is not a recovery, and a host's event is said once (issues #831, #832, 2026-12-24)
+
+A service a timer started every four hours failed on each run. Each new run took the unit out of
+state failed for two minutes, so its incident closed ("runs again") and a new one opened when the run
+failed: five high incidents in a day, each with its opening, cause, reminders and closing. The same
+day an On-demand host with five open incidents switched off, and five identical closing messages
+arrived, none saying which incident it closed.
+
+- **FR-026** A unit that failed and is starting again has not come back: the agent keeps it in the
+  failed list while it is in state `activating`, until a run ends well (the unit is active, or
+  inactive with nothing failed). A unit that only starts, never having failed, is not listed.
+- **FR-027** A failed unit that a systemd timer starts (`TriggeredBy` names a `.timer`) is scheduled
+  work, and its failure does not alarm: the agent sends it as `epiak_systemd_task_failed{unit}`
+  instead of `epiak_systemd_unit_failed{unit}`, and the linux package's `task_failed` limit records it
+  with severity `info` ("The scheduled task backup failed on the host web1"), which sends no message.
+  The maintainer's decision: the timer runs it again by itself. An agent from before this keeps
+  sending such a unit as a failed service.
+- **FR-028** The closings that one event of a host causes in one pass (it switched off while On
+  demand, was disabled, was removed) are one message: the most severe incident's, the oldest of
+  them, naming the others (`Snapshot.EndWith`, `end.with` in the delivery), the first five and then
+  how many more. Each incident still has its own closing on its page.
+- **FR-029** A closing whose first sentence is about the host names what closed: "With that, the
+  incident "new port tcp/8554" was closed after 7 h 13 min.", for a limit of a package.
+
+Not covered: the limits of a removed host that the evaluator forgets one at a time close in separate
+passes, so each still sends its own message.
+

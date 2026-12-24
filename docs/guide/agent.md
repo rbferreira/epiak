@@ -81,6 +81,7 @@ directory and the files.
 | Results of local checks | at each check's interval |
 | The files of `/etc/epiak/actions.d/` | at start and whenever they change |
 | Identity: `machine-id`, hostname, MAC addresses of its network interfaces | at start and hourly, with the services |
+| The host's services: each one's name, state and whether a timer starts it ([details](packages.md#a-hosts-services)) | every 60 s when they changed, and after each connection |
 
 `GET /api/v1/hosts/web1/agent` shows the agent's version, architecture, last contact, certificate
 expiry, the difference between its clock and Epiak's, the state of its buffer, the files it read
@@ -258,7 +259,7 @@ The agent, its metrics, updates, reboot and clock items, listening ports, contai
 firewall's files work as on systemd (the firewall's service state comes from `/run/openrc`). The
 **failed services** item and its alert ("A service failed") are fed from `/run/openrc`: a service
 OpenRC marked failed, or one it holds as started whose daemon (the pidfile it recorded) is gone, is
-reported by its name, with nothing run. The **top processes** diagnostic runs BusyBox's `top` in one
+reported by its name, with nothing run. The list of the host's **services** has the services OpenRC holds as started or failed, none of them scheduled: OpenRC has no timers. The **top processes** diagnostic runs BusyBox's `top` in one
 batch snapshot where `ps` is BusyBox's, which has no `--sort`. The **service status** diagnostic runs `rc-service <name> status`. Pending updates on
 Alpine are counted with `apk` from the package lists already on the host (`apk update` is yours to
 schedule, the agent never runs it), and do not say how many are security updates, since `apk` does not.

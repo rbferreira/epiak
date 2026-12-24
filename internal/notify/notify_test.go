@@ -628,7 +628,7 @@ func TestPackageThresholdNames(t *testing.T) {
 			t.Errorf("%s %s: a title glued with a dot", tc.lang, tc.name)
 		}
 	}
-	if got := r.Reason("pt-BR", "@threshold|1|||0|linux_unit_failed"); got != "o serviço parou com erro e não voltou sozinho" {
+	if got := r.Reason("pt-BR", "@threshold|1|||0|linux_unit_failed"); got != "o serviço parou com erro e não voltou sozinho; se você não usa esse serviço, deixe de monitorá-lo na página do host" {
 		t.Errorf("own reason: %q", got)
 	}
 	for _, tc := range []struct{ lang, want string }{

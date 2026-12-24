@@ -1,0 +1,25 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The services of a host (spec 118): the panel of rows of the ports, a row a name over a muted line
+   of facts and the switch at the right. Colour only on a failed service that is still monitored: a
+   4 px rule on its left and its mark. On a phone a row wraps and the switch stays at the right. */
+.list { list-style: none; margin: 0; padding: 0; background: var(--surface-ground); border: 1px solid var(--surface-edge); box-shadow: var(--surface-shadow); border-radius: var(--r-panel); -webkit-backdrop-filter: var(--surface-filter); backdrop-filter: var(--surface-filter); }
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 14px 6px 10px;
+  min-height: var(--row-h);
+  border-left: 4px solid transparent;
+}
+.row + .row { border-top: 1px solid var(--line); }
+.row[data-state="failed"] { border-left-color: var(--sev-high); }
+.what { flex: 1 1 16rem; min-width: 0; display: grid; gap: 1px; }
+.name { font: 600 14px/1.3 var(--font); color: var(--strong); overflow-wrap: anywhere; }
+.facts { font: 400 12.5px/1.3 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; margin-left: auto; }
+.toggle { display: inline-flex; align-items: center; min-height: var(--control-h); }
+.tools { max-width: 360px; }
+.fold { margin: 0; }

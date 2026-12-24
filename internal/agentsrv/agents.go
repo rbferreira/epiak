@@ -330,6 +330,12 @@ func (s *Service) results(w http.ResponseWriter, r *http.Request, host string) {
 			failed = true
 		}
 	}
+	if res.Services != nil && s.cfg.Services != nil {
+		if err := s.cfg.Services(ctx, host, res.Services); err != nil {
+			s.cfg.Log.ErrorContext(ctx, "saving the agent's list of services failed", "host", host, "err", err)
+			failed = true
+		}
+	}
 	if res.Package != nil {
 		p := *res.Package
 		s.touch(host, func(l *liveness) { l.pkg = &p })

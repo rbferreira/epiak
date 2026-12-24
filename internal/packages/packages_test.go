@@ -275,7 +275,7 @@ func TestLinuxContainerRules(t *testing.T) {
 	// A series that exists only while its condition holds says when it ended (issue 326); a value
 	// that is 0 when fine, or an occurrence, does not.
 	for name, th := range got {
-		want := slices.Contains([]string{"unit_failed", "kernel_fault", "reboot_required", "security_updates"}, name)
+		want := slices.Contains([]string{"unit_failed", "task_failed", "kernel_fault", "reboot_required", "security_updates"}, name)
 		if (th.EndedWhen != "") != want || (th.EndedProof != "") != want {
 			t.Errorf("%s: ended_when %q, want one: %v", name, th.EndedWhen, want)
 		}

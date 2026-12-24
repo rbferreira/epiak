@@ -34,6 +34,50 @@ type writer struct {
 	// undo puts back what fn changed in memory beyond the incidents (which restore reloads) when
 	// the write fails: the settling, for one (#386).
 	undo []func()
+	// together is the closings that one event of a host caused in t, by resolution, host and who:
+	// each group is one message, queued when the pass ends (issue 832).
+	together []*closing
+}
+
+// closing is the incidents one event of a host closed.
+type closing struct {
+	key   string
+	snaps []Snapshot
+}
+
+// closeTogether keeps snap's closing message to be said with the others of key.
+func (w *writer) closeTogether(key string, snap Snapshot) {
+	for _, c := range w.together {
+		if c.key == key {
+			c.snaps = append(c.snaps, snap)
+			return
+		}
+	}
+	w.together = append(w.together, &closing{key: key, snaps: []Snapshot{snap}})
+}
+
+// sendTogether queues one closing message for each group: the most severe incident's, the oldest
+// of them, so that it takes the route of the one that matters most, naming the others.
+func (w *writer) sendTogether() error {
+	for _, c := range w.together {
+		first := 0
+		for i, s := range c.snaps {
+			if severityRank[s.Severity] < severityRank[c.snaps[first].Severity] {
+				first = i
+			}
+		}
+		snap := c.snaps[first]
+		for i, s := range c.snaps {
+			if i != first {
+				snap.EndWith = append(snap.EndWith, Peer{Root: s.Root, RootName: s.RootName})
+			}
+		}
+		if err := w.enqueue(EventResolved, snap); err != nil {
+			return err
+		}
+	}
+	w.together = nil
+	return nil
 }
 
 // rollBack runs the undo steps, the last first.
@@ -94,6 +138,9 @@ func (e *Engine) write(ctx context.Context, fn func(*writer) error) error {
 	defer cancel()
 	w := &writer{ctx: ctx, db: e.db, notify: e.notify}
 	err := fn(w)
+	if err == nil {
+		err = w.sendTogether()
+	}
 	if w.t == nil && err == nil {
 		return nil
 	}

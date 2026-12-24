@@ -24,6 +24,7 @@ import (
 	"github.com/rbferreira/epiak/internal/db"
 	"github.com/rbferreira/epiak/internal/discovery"
 	"github.com/rbferreira/epiak/internal/forecast"
+	"github.com/rbferreira/epiak/internal/hostservices"
 	"github.com/rbferreira/epiak/internal/i18n"
 	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/inventory"
@@ -791,6 +792,31 @@ func TestPortsAndFirewallOfDocker1(t *testing.T) {
 	d := shared.d
 	if !d.Dial(ctx, "192.0.2.27", exposedPort) || d.Dial(ctx, "192.0.2.27", 5432) || d.Dial(ctx, "192.0.2.27", 4444) {
 		t.Error("the demo's dial does not follow the listeners")
+	}
+}
+
+// Spec 118: the hosts with an agent list their services, one started by a timer, none failed.
+func TestDemoHostsHaveServices(t *testing.T) {
+	ctx := context.Background()
+	_, database, _, _, now := showcase(t)
+	st := &hostservices.Store{DB: database, Clock: clock.NewFake(now)}
+	for _, h := range []string{"docker1", "web1", "git1", "offsite1"} {
+		v, err := st.List(ctx, h)
+		if err != nil || !v.HasReport || len(v.Services) < 5 {
+			t.Fatalf("services of %s: %+v %v", h, v, err)
+		}
+		scheduled, failed := 0, 0
+		for _, s := range v.Services {
+			if s.Scheduled {
+				scheduled++
+			}
+			if s.State == "failed" {
+				failed++
+			}
+		}
+		if scheduled != 1 || failed != 0 {
+			t.Errorf("%s: %d scheduled, %d failed", h, scheduled, failed)
+		}
 	}
 }
 

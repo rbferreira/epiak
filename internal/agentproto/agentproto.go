@@ -231,6 +231,9 @@ type Results struct {
 	// unchanged. A server from before them ignores both.
 	Listeners *ListenerReport `json:"listeners,omitempty"`
 	Firewall  *FirewallReport `json:"firewall,omitempty"`
+	// Services is the host's complete list of services (spec 118), sent when it changes and after a
+	// connection; absent means unchanged. A server from before it ignores it.
+	Services *ServiceReport `json:"services,omitempty"`
 	// Probes answer TypeProbe (spec 092): the runs of server checks the agent made from its host,
 	// beside Checks, the host's own. A server from before this field ignores it.
 	Probes []ProbeResult `json:"probes,omitempty"`

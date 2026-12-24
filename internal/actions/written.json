@@ -3058,6 +3058,42 @@
    ]
   },
   {
+   "action": "GET /hosts/{name}/services",
+   "risk": "read",
+   "en": "List a host's services: which run, which failed, which a timer starts, and which are left out of monitoring.",
+   "pt": "Veja os serviços de um host: quais rodam, quais falharam, quais uma tarefa agendada inicia e quais estão fora do monitoramento.",
+   "words": [
+    "host services",
+    "list services",
+    "failed services",
+    "scheduled tasks",
+    "serviços do host",
+    "listar serviços",
+    "serviços que falharam",
+    "tarefas agendadas"
+   ]
+  },
+  {
+   "action": "PUT /hosts/{name}/services/{unit}/watched",
+   "risk": "change",
+   "object": {
+    "get": "GET /hosts/{name}/services",
+    "by": "unit"
+   },
+   "en": "Stop monitoring one service of a host, or monitor it again; an open incident of it closes, and the change is recorded in the audit log.",
+   "pt": "Deixe de monitorar um serviço de um host, ou volte a monitorar; um incidente aberto dele é encerrado, e a mudança fica no registro de auditoria.",
+   "words": [
+    "stop monitoring service",
+    "unwatch service",
+    "ignore service",
+    "monitor service again",
+    "deixar de monitorar serviço",
+    "parar de monitorar serviço",
+    "ignorar serviço",
+    "voltar a monitorar serviço"
+   ]
+  },
+  {
    "action": "GET /hosts/{name}/rename-preview",
    "risk": "read",
    "en": "Preview what renaming a host would change, without applying the rename yet.",

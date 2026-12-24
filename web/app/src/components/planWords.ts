@@ -274,6 +274,7 @@ export const KNOWN_FIELDS: ReadonlySet<string> = new Set([
   "vendor",
   "verdict",
   "version",
+  "watched",
   "weekdays",
   "with",
 ]);

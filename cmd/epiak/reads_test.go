@@ -164,6 +164,7 @@ func TestEveryToolAndReadRouteAnswers(t *testing.T) {
 			"/hosts/{name}/health":                        "/hosts/" + host + "/health",
 			"/hosts/{name}/package-preview":               "/hosts/" + host + "/package-preview?package=linux",
 			"/hosts/{name}/ports":                         "/hosts/" + host + "/ports",
+			"/hosts/{name}/services":                      "/hosts/" + host + "/services",
 			"/hosts/{name}/rename-preview":                "/hosts/" + host + "/rename-preview?name=docker2",
 			"/hosts/{name}/thresholds":                    "/hosts/" + host + "/thresholds",
 			"/incidents/{id}":                             "/incidents/" + incident,

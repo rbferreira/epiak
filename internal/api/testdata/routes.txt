@@ -154,6 +154,8 @@ token GET /api/v1/hosts/{name}/package-preview
 token GET /api/v1/hosts/{name}/ports
 token PUT /api/v1/hosts/{name}/ports/{proto}/{port}/accepted
 token GET /api/v1/hosts/{name}/rename-preview
+token GET /api/v1/hosts/{name}/services
+token PUT /api/v1/hosts/{name}/services/{unit}/watched
 token GET /api/v1/hosts/{name}/thresholds
 token GET /api/v1/incidents
 token GET /api/v1/incidents/{id}

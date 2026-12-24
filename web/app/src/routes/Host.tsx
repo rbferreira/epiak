@@ -26,6 +26,7 @@ import { LabelChip } from "../components/LabelChip";
 import { asRuleSeverity } from "../components/problemRule";
 import { SeverityBadge, StateBadge } from "../components/Status";
 import { HostPorts } from "../components/HostPorts";
+import { HostServices } from "../components/HostServices";
 import { dayTime, useTimeZone } from "../components/Time";
 import { useNow } from "../components/useNow";
 import { When } from "../components/When";
@@ -374,6 +375,7 @@ export default function Host() {
 
       <HostHealth host={h.name} />
       <HostPorts host={h.name} operator={can(me, "operator")} />
+      <HostServices host={h.name} operator={can(me, "operator")} hasAgent={Boolean(agent.data)} />
 
       <HostContainers host={h.name} />
 

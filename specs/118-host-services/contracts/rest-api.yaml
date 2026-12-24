@@ -1,0 +1,85 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, additions of spec 118
+  version: 0.118.0
+  description: >
+    A host's services, as its agent last reported them, and leaving one out of monitoring. Errors and
+    authentication are as in specs 001 and 004. The agent's protocol gains `Results.services` (see
+    agentproto, ServiceReport), which is not part of this API.
+paths:
+  /hosts/{name}/services:
+    get:
+      summary: The host's services, and those left out of monitoring
+      description: >
+        The services of the host's last report, the failed ones first and then by name, then the
+        services a person left out that the report no longer has (`reported: false`), so the choice
+        can be undone. `has_report` is false until the agent sends a list: an agent from before
+        version 0.7.5 never does, nor one on a host with neither systemd nor OpenRC. `omitted` is how
+        many services the agent left out of its report (it sends at most 512). `incident` is the open
+        incident of a failed service or scheduled task. Any role reads it.
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The services
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Services" }
+        "404": { description: "not_found: no such host" }
+  /hosts/{name}/services/{unit}/watched:
+    put:
+      summary: Leave a service out of monitoring, or bring it back (role operator)
+      description: >
+        A service left out raises nothing: the limits unit_failed and task_failed of the linux
+        package do not watch it on this host, and an incident open on it closes at the next
+        evaluation as removed. Brought back, it is watched from the next evaluation. The choice is
+        kept by host and unit, apart from the report: it stays while the unit is missing from the
+        report, follows a rename of the host and goes with the host. The unit need not be in the
+        report. Audited as service.unwatch or service.watch, with the unit. Screens: the Services
+        section of the host page, and Stop monitoring this service on the incident page. A
+        read-write token of an operator may make it; the Epibot asks for it on a card.
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+        - name: unit
+          in: path
+          required: true
+          description: The unit's name as the series label it, 1 to 255 letters, digits and ":-_.\@"
+          schema: { type: string, example: backup.service }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [watched], properties: { watched: { type: boolean } } }
+      responses:
+        "204": { description: Done, or already so }
+        "400": { description: "invalid_input: no watched, or not a unit's name" }
+        "403": { description: "forbidden: a viewer" }
+        "404": { description: "not_found: no such host" }
+components:
+  schemas:
+    Services:
+      type: object
+      required: [has_report, omitted, services]
+      properties:
+        has_report: { type: boolean }
+        received_at: { type: string, format: date-time }
+        omitted: { type: integer }
+        services:
+          type: array
+          items: { $ref: "#/components/schemas/Service" }
+    Service:
+      type: object
+      required: [unit, state, scheduled, reported, watched]
+      properties:
+        unit: { type: string, example: backup.service }
+        state:
+          type: string
+          description: >
+            As the init system says it (active, inactive, failed, activating, deactivating, …),
+            lowercase letters and hyphens; empty when unknown or not in the report.
+        scheduled: { type: boolean, description: A timer starts it }
+        reported: { type: boolean, description: In the last report }
+        watched: { type: boolean }
+        unwatched_by: { type: string }
+        unwatched_at: { type: string, format: date-time }
+        incident: { type: integer }
