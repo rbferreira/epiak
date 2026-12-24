@@ -81,6 +81,8 @@ func TestCodesInWords(t *testing.T) {
 		{"pt-BR", "@unifi_port_errors|switch-1|Uplink NAS", "A porta Uplink NAS do dispositivo switch-1 tem erros"},
 		{"en", "@linux_unit_failed|web1|chronyd.service", "The chronyd service failed on the host web1"},
 		{"pt-BR", "@linux_unit_failed|web1|chronyd", "O serviço chronyd falhou no host web1"},
+		{"en", "@linux_task_failed|web1|backup.service", "The scheduled task backup failed on the host web1"},
+		{"pt-BR", "@linux_task_failed|web1|backup.service", "A tarefa agendada backup falhou no host web1"},
 	} {
 		if got := r.Name(c.lang, c.coded); got != c.want {
 			t.Errorf("%s %s: %q, want %q", c.lang, c.coded, got, c.want)
@@ -136,6 +138,36 @@ func TestBuiltKeysExist(t *testing.T) {
 				t.Errorf("%s lacks %s", lang, k)
 			}
 		}
+	}
+}
+
+// Issue 832: a closing that is about the host names what closed, one incident or the several the
+// same event closed, in one message.
+func TestHostClosingNamesWhatClosed(t *testing.T) {
+	r := renderer(t, "")
+	s := snapshot("win11", 0)
+	s.Root, s.RootName = "threshold:36/a", "@linux_port_exposed|win11|tcp|1984"
+	at, res := s.OpenedAt.Add(time.Hour), incident.OnDemand
+	s.ResolvedAt, s.Resolution = &at, &res
+	one := "✅ O host win11 é Sob demanda e foi desligado\nCom isso, o incidente \"porta nova tcp/1984\" foi encerrado após 1 h."
+	if got := Render(r.Catalog.Message("pt-BR", "notify_tpl_resolved", nil), r.Vars("pt-BR", s, at)); got != one {
+		t.Errorf("one: %q", got)
+	}
+	for _, n := range []string{"5000", "8554", "8555", "8971"} {
+		s.EndWith = append(s.EndWith, incident.Peer{Root: "threshold:36/" + n, RootName: "@linux_port_exposed|win11|tcp|" + n})
+	}
+	five := "✅ The host win11 is On demand and was switched off\nWith that, 5 incidents were closed: new port tcp/1984, new port tcp/5000, new port tcp/8554, new port tcp/8555 and new port tcp/8971."
+	if got := Render(r.Catalog.Message("en", "notify_tpl_resolved", nil), r.Vars("en", s, at)); got != five {
+		t.Errorf("five: %q", got)
+	}
+	// The same in Portuguese, by its end: the list and its last "e".
+	if got := Render(r.Catalog.Message("pt-BR", "notify_tpl_resolved", nil), r.Vars("pt-BR", s, at)); !strings.HasSuffix(got, "foram encerrados: porta nova tcp/1984, porta nova tcp/5000, porta nova tcp/8554, porta nova tcp/8555 e porta nova tcp/8971.") {
+		t.Errorf("five, pt-BR: %q", got)
+	}
+	s.EndWith = append(s.EndWith, incident.Peer{Root: "host:win11", RootName: "win11"})
+	six := "✅ The host win11 is On demand and was switched off\nWith that, 6 incidents were closed: new port tcp/1984, new port tcp/5000, new port tcp/8554, new port tcp/8555, new port tcp/8971 and 1 more."
+	if got := Render(r.Catalog.Message("en", "notify_tpl_resolved", nil), r.Vars("en", s, at)); got != six {
+		t.Errorf("six: %q", got)
 	}
 }
 

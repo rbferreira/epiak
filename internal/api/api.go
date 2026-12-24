@@ -45,6 +45,7 @@ import (
 	"github.com/rbferreira/epiak/internal/heartbeat"
 	"github.com/rbferreira/epiak/internal/hostaccess"
 	"github.com/rbferreira/epiak/internal/hostalias"
+	"github.com/rbferreira/epiak/internal/hostservices"
 	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/inventory"
 	"github.com/rbferreira/epiak/internal/investigate"
@@ -152,6 +153,7 @@ type API struct {
 	AgentDist *agentdist.Dist
 	Traffic   *trafficdeps.Service // spec 064: dependencies suggested from traffic; nil: none
 	Ports     *portwatch.Store     // spec 087, part 2: listening ports and the firewall; nil: none
+	Services  *hostservices.Store  // spec 118: a host's services and those left out; nil: none
 
 	// Spec 004.
 	Events *events.Hub // live changes for GET /events; nil: no stream
@@ -247,8 +249,9 @@ func (a *API) Register() {
 	a.registerInsights()
 	a.registerGuide() // spec 112
 	a.registerHealthScore()
-	a.registerHealth() // spec 087
-	a.registerPorts()  // spec 087, part 2
+	a.registerHealth()   // spec 087
+	a.registerPorts()    // spec 087, part 2
+	a.registerServices() // spec 118
 	a.registerForecasts()
 	a.registerTuning()
 	a.registerAgents()

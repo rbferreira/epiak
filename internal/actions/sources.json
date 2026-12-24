@@ -3005,6 +3005,20 @@
  },
  {
   "method": "GET",
+  "path": "/hosts/{name}/services"
+ },
+ {
+  "method": "PUT",
+  "path": "/hosts/{name}/services/{unit}/watched",
+  "fields": [
+   {
+    "name": "watched",
+    "type": "*bool"
+   }
+  ]
+ },
+ {
+  "method": "GET",
   "path": "/settings"
  },
  {

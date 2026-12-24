@@ -93,6 +93,9 @@ type Config struct {
 	// them. An error is answered as a failure, so the agent keeps the list and sends it again.
 	Listeners func(ctx context.Context, host string, r *agentproto.ListenerReport) error
 	Firewall  func(ctx context.Context, host string, r *agentproto.FirewallReport) error
+	// Services takes the host's list of services (spec 118); nil drops it. An error is answered as
+	// a failure, as Listeners' is.
+	Services func(ctx context.Context, host string, r *agentproto.ServiceReport) error
 	// Leaving is told, once per notice, that host's agent said its machine is shutting down (spec
 	// 116): kind is an agentproto Leave kind, at the server's time of the notice. It is called after
 	// the notice is recorded as an event of the host. Nil: nothing is told.

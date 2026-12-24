@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rbferreira/epiak/internal/agentproto"
 )
 
 // OpenRC answers the state of a service on a host booted with OpenRC (Alpine), from the directories
@@ -268,4 +270,52 @@ func (i InitUnits) FailedUnits(ctx context.Context) ([]string, error) {
 		return i.OpenRC.FailedUnits(ctx)
 	}
 	return u, err
+}
+
+// Services lists the services OpenRC holds as started or failed (spec 118, FR-004), a started one
+// whose daemon is gone as failed, as FailedUnits says. OpenRC has no timers: none is scheduled.
+func (o OpenRC) Services(ctx context.Context) ([]agentproto.Service, error) {
+	failed, err := o.FailedUnits(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]agentproto.Service, 0, len(failed))
+	seen := map[string]bool{}
+	for _, n := range failed {
+		seen[n] = true
+		out = append(out, agentproto.Service{Unit: n, State: agentproto.ServiceFailed})
+	}
+	ents, _ := os.ReadDir(o.path("run/openrc/started"))
+	for _, e := range ents {
+		if n := e.Name(); !seen[n] && ValidServiceName(n) {
+			seen[n] = true
+			out = append(out, agentproto.Service{Unit: n, State: agentproto.ServiceActive})
+		}
+	}
+	return out, nil
+}
+
+// ServiceLister lists the host's services for the report of spec 118.
+type ServiceLister interface {
+	Services(ctx context.Context) ([]agentproto.Service, error)
+}
+
+// Services lists the host's services from systemd where it runs and from OpenRC where that booted
+// the host; a host with neither gives ErrNoSystemd.
+func (i InitUnits) Services(ctx context.Context) ([]agentproto.Service, error) {
+	if l, ok := i.Systemd.(ServiceLister); ok {
+		list, err := l.Services(ctx)
+		if !errors.Is(err, ErrNoSystemd) {
+			return list, err
+		}
+	}
+	return i.OpenRC.Services(ctx)
+}
+
+// FailedTasks lists the failed units a timer starts, where systemd runs: OpenRC has no timers.
+func (i InitUnits) FailedTasks(ctx context.Context) ([]string, error) {
+	if t, ok := i.Systemd.(TaskLister); ok {
+		return t.FailedTasks(ctx)
+	}
+	return nil, nil
 }

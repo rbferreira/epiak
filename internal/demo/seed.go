@@ -111,6 +111,7 @@ func Seed(ctx context.Context, o Options) (*Demo, error) {
 	for _, step := range []func(context.Context, *db.DB) error{d.seedDiscovery, d.seedAudit, d.seedStatusPage, d.seedAgents,
 		func(ctx context.Context, database *db.DB) error { return d.seedContainers(ctx, database, o.Log) },
 		func(ctx context.Context, database *db.DB) error { return d.seedPorts(ctx, database, o.Log) },
+		d.seedServices, // spec 118
 		d.seedStory, d.placeDraftCursor} {
 		if err := step(ctx, database); err != nil {
 			return nil, err

@@ -272,6 +272,10 @@ type Evaluator struct {
 	// SourceQuiet says why a host's data stopped arriving ("host_down": it does not answer;
 	// "agent_silent": its agent sends nothing), or "" while it answers (spec 099). nil: never.
 	SourceQuiet func(host string) string
+	// Unwatched gives, by host, the services a person left out of monitoring (spec 118): the linux
+	// package's unit_failed and task_failed do not watch the series of their unit on that host, and
+	// an open incident of one closes as removed. nil: none.
+	Unwatched func(ctx context.Context) map[string]map[string]bool
 
 	mu     sync.Mutex
 	series map[string]*series // object key → state
@@ -448,6 +452,10 @@ func (ev *Evaluator) Once(ctx context.Context) {
 		ev.Log.Error("thresholds: overrides", "err", err)
 		overrides = nil // the package's values, until the next pass
 	}
+	var unwatched map[string]map[string]bool
+	if ev.Unwatched != nil {
+		unwatched = ev.Unwatched(ctx)
+	}
 	now := ev.Clock.Now()
 	ev.mu.Lock()
 	defer ev.mu.Unlock()
@@ -499,6 +507,15 @@ func (ev *Evaluator) Once(ctx context.Context) {
 			}
 			if named != nil && (host == "" || (pkgOf != nil && !slices.Contains(pkgOf[host], t.Package))) {
 				continue // a package's threshold watches its own hosts only
+			}
+			// A service left out of monitoring on its host (spec 118) is not watched, as a limit
+			// disabled for the host is not.
+			if t.Package == "linux" && (t.Name == "unit_failed" || t.Name == "task_failed") && t.rule == nil && unwatched[host][smp.Labels["unit"]] {
+				if key := ev.key(t, smp.Labels); ev.series[key] != nil {
+					ev.Engine.Forget(ctx, key, incident.Removed) // its open incident closes now
+					delete(ev.series, key)
+				}
+				continue
 			}
 			// The host's own values (FR-005); disabled for the host, the series is not watched and
 			// an open incident closes below.

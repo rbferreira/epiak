@@ -190,6 +190,26 @@ or when a port only this machine reached opens to other machines.
 | Firewall protection reduced | the firewall's service stopped or was removed (or ufw was switched off), or for a day after rules or a configuration file were lost, until they are back | none | medium |
 | Firewall configuration changed | a firewall file changed in some other way; for an hour | none | info |
 
+### A host's services
+
+The agent also sends the list of the host's services, apart from the series (it adds none), every 60
+seconds when it changed and after each connection: every loaded systemd unit of type `.service`, with
+its state and whether a timer starts it, or on OpenRC the services started or failed. Nothing else of
+a unit leaves the host: no description, no command line, no environment. A list has at most 512, the
+failed ones first; the server keeps only what looks like a unit's name. An agent from before version
+0.7.5 sends none.
+
+On a host's page, **Services** lists them, with the views all, failed, scheduled and not monitored and
+their counts, and a search. An operator switches a service's monitoring off in one gesture, and on
+again: a service left out never raises *A service failed* or *A scheduled task failed* on that host,
+and an incident open on it closes at the next evaluation ("Epiak no longer monitors the backup service
+on the host nas1"); every other service of the host stays monitored. Switched on again, a service that
+is still failed opens its incident after the threshold's time. The choice is kept by host and unit,
+apart from the list: it stays while the unit is missing from a report and applies again when it is
+back, follows a rename of the host and goes with the host. The incident of a failed service or
+scheduled task offers **Stop monitoring this service** too, also for a host whose agent sends no list.
+Each change is in the audit log (`service.unwatch`, `service.watch`).
+
 ### Health checks on a host's page
 
 Under the host's header, **Health checks** lists, in words: how long ago it started and whether the
@@ -213,7 +233,8 @@ severity. The Linux package:
 | Memory available | less than 5% of the memory is available | 10 min | high |
 | Swap used | more than 80% of the swap is used | 15 min | medium |
 | CPU busy | the CPU is more than 95% busy | 15 min | medium |
-| A service failed | a service of the host has failed (a systemd unit, or an OpenRC service) | 1 min | high |
+| A service failed | a service of the host has failed (a systemd unit, or an OpenRC service) and has not come back: one that is starting again counts as failed until a run ends well | 1 min | high |
+| A scheduled task failed | a service that a systemd timer starts ended its last run with an error. The timer runs it again by itself, so it is recorded with no message | 1 min | info |
 | Filesystem error | a filesystem reports a device error, or `/` is read-only | 1 min | high |
 | Temperature high | the hottest sensor of the machine is above 85 °C | 5 min | high |
 | Temperature critical | the hottest sensor of the machine is above 95 °C | 1 min | critical |

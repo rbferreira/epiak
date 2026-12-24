@@ -10,9 +10,11 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/coreos/go-systemd/v22/dbus"
 	godbus "github.com/godbus/dbus/v5"
 )
 
@@ -107,5 +109,51 @@ func TestSystemdGivesUpOnASilentBus(t *testing.T) {
 	err = call(func() error { _, _, err := s.UnitState(context.Background(), "docker.service"); return err })
 	if !errors.Is(err, errBusSilent) || time.Since(start) > time.Second {
 		t.Errorf("the next call: %v after %v", err, time.Since(start))
+	}
+}
+
+// A unit that failed and is starting again has not come back: it stays in the list until a run
+// ends well, and a unit that only starts was never in it (issue 831).
+func TestStillFailedWhileStartingAgain(t *testing.T) {
+	st := func(name, active string) dbus.UnitStatus { return dbus.UnitStatus{Name: name, ActiveState: active} }
+	was := map[string]bool{}
+	step := func(listed ...dbus.UnitStatus) string {
+		names := stillFailed(listed, was)
+		was = map[string]bool{}
+		for _, n := range names {
+			was[n] = true
+		}
+		return strings.Join(names, ",")
+	}
+	for i, c := range []struct {
+		listed []dbus.UnitStatus
+		want   string
+	}{
+		{[]dbus.UnitStatus{st("job.service", "failed"), st("boot.service", "activating")}, "job.service"},
+		{[]dbus.UnitStatus{st("job.service", "activating")}, "job.service"}, // the timer tries again
+		{[]dbus.UnitStatus{st("job.service", "failed")}, "job.service"},     // and it fails again
+		{[]dbus.UnitStatus{st("job.service", "activating")}, "job.service"},
+		{nil, ""}, // this run ended well
+		{[]dbus.UnitStatus{st("job.service", "activating")}, ""}, // a run of a healthy unit
+	} {
+		if got := step(c.listed...); got != c.want {
+			t.Errorf("step %d: %q, want %q", i, got, c.want)
+		}
+	}
+}
+
+func TestTimerStarts(t *testing.T) {
+	for _, c := range []struct {
+		props map[string]any
+		want  bool
+	}{
+		{map[string]any{"TriggeredBy": []string{"backup.timer"}}, true},
+		{map[string]any{"TriggeredBy": []string{"docker.socket"}}, false},
+		{map[string]any{"TriggeredBy": []string{}}, false},
+		{map[string]any{}, false},
+	} {
+		if got := timerStarts(c.props); got != c.want {
+			t.Errorf("%v: %v, want %v", c.props, got, c.want)
+		}
 	}
 }

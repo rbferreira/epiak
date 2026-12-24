@@ -57,6 +57,7 @@ import (
 	"github.com/rbferreira/epiak/internal/heartbeat"
 	"github.com/rbferreira/epiak/internal/hostaccess"
 	"github.com/rbferreira/epiak/internal/hostalias"
+	"github.com/rbferreira/epiak/internal/hostservices"
 	"github.com/rbferreira/epiak/internal/i18n"
 	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/inventory"
@@ -539,6 +540,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		}
 		return err
 	}
+	services := &hostservices.Store{DB: database, Clock: clk} // spec 118
 	agents := agentsrv.New(agentsrv.Config{Traffic: traffic.Observe, DB: database, CA: agentCA, Audit: auditLog, Clock: clk, Log: log,
 		ContainersSaved: func(ctx context.Context, host string) {
 			changed, err := ctrs.Sync(ctx, host)
@@ -555,6 +557,17 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		},
 		Firewall: func(ctx context.Context, host string, r *agentproto.FirewallReport) error {
 			return ignoreNoHost(ports.SaveFirewall(ctx, host, r))
+		},
+		Services: func(ctx context.Context, host string, r *agentproto.ServiceReport) error { // spec 118
+			err := services.Save(ctx, host, r)
+			if errors.Is(err, hostservices.ErrTooMany) { // the agent would send it again, to no end
+				log.WarnContext(ctx, "an agent's list of services was refused", "host", host, "err", err)
+				return nil
+			}
+			if errors.Is(err, hostservices.ErrNoHost) {
+				return nil
+			}
+			return err
 		},
 		Version: version.Version, Writer: series, Registerer: metrics.Registry,
 		SeriesLimit: func(context.Context) int { return int(current().DefaultSeriesLimit) },
@@ -708,6 +721,14 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 				return "agent_silent"
 			}
 			return ""
+		},
+		// Spec 118: the services a person left out are not watched.
+		Unwatched: func(ctx context.Context) map[string]map[string]bool {
+			off, err := services.Unwatched(ctx)
+			if err != nil {
+				log.ErrorContext(ctx, "reading the services left out of monitoring failed", "err", err)
+			}
+			return off
 		},
 		// Spec 081, FR-022: what a missing series means, as the package says.
 		Absent: func(pkg, name string) thresholds.Absence {
@@ -1153,7 +1174,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 			}
 		},
 		Health: api.Health{Started: clk.Now(), PreviousStopClean: previous.Clean, Storage: series.Overview, Demo: cfg.demo != nil},
-		Agents: agents, Ports: ports, AgentDist: dist, Events: hub, Panels: panelStore, Charts: charts.New(database, clk, engine.Validate), Views: views.New(database, clk),
+		Agents: agents, Ports: ports, Services: services, AgentDist: dist, Events: hub, Panels: panelStore, Charts: charts.New(database, clk, engine.Validate), Views: views.New(database, clk),
 		Knowledge: kstore, Retriever: retriever, Bundles: bundles,
 		Causes: causeStore, CauseWords: causeWords, Watch: watches, AI: aiStore, AIRunner: aiRunner, Assist: assist, Offsite: offsiteStore,
 		HostAccess: hostAccess, Investigations: investigations, Agent: agentLoop, Conversations: conversations,

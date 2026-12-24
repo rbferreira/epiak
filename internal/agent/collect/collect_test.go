@@ -26,6 +26,30 @@ type fakeUnits struct {
 
 func (f fakeUnits) FailedUnits(context.Context) ([]string, error) { return f.units, f.err }
 
+// fakeTasks is fakeUnits on a host where a timer starts some of what failed.
+type fakeTasks struct {
+	fakeUnits
+	tasks []string
+}
+
+func (f fakeTasks) FailedTasks(context.Context) ([]string, error) { return f.tasks, f.err }
+
+// A failed unit a timer starts is a series of its own, so its limit can record it without an
+// alarm (issue 831); through InitUnits, as the agent builds it.
+func TestScheduledFailureIsItsOwnSeries(t *testing.T) {
+	got := gather(t, InitUnits{Systemd: fakeTasks{fakeUnits{units: []string{"nginx.service"}}, []string{"backup.service"}}})
+	for series, want := range map[string]bool{
+		"epiak_systemd_unit_failed{unit=nginx.service}":  true,
+		"epiak_systemd_task_failed{unit=backup.service}": true,
+		"epiak_systemd_unit_failed{unit=backup.service}": false,
+		"epiak_systemd_task_failed{unit=nginx.service}":  false,
+	} {
+		if _, ok := got[series]; ok != want {
+			t.Errorf("%s present %v, want %v", series, ok, want)
+		}
+	}
+}
+
 // gather returns every series as "name{label=value,...}" -> value.
 func gather(t *testing.T, units UnitLister) map[string]float64 {
 	t.Helper()

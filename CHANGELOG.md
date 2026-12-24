@@ -7,6 +7,34 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-24
+
+### Added
+
+- **A host's services, and leaving one out.** The host's page lists its services (which run, which
+  failed, which a timer starts), with views and a search, and an operator switches the monitoring of
+  one off in one gesture, on a phone too: its failure raises nothing on that host, an incident open on
+  it closes, and every other service stays monitored. The incident of a failed service offers **Stop
+  monitoring this service**, and the Epibot can list a host's services and ask to leave one out, on a
+  card. It needs the agent of this version for the list; the choice works with any agent (#833).
+
+### Changed
+
+- **A scheduled task that fails no longer alarms.** A service that a systemd timer starts is recorded as
+  an informative record when its run fails ("The scheduled task backup failed on the host web1"), with
+  no message: the timer runs it again by itself. It needs the agent of this version; an older agent
+  still reports it as a failed service (#831).
+
+### Fixed
+
+- **A service that is starting again has not come back.** A failed service that something retries left
+  the failed state for the time of each attempt, so its incident closed as "runs again" and a new one
+  opened when the attempt failed, over and over. It now stays failed until a run ends well (#831).
+- **An On-demand host that switches off sends one closing message.** Five incidents open on it sent
+  five identical messages, none saying which incident it closed. One message now names them all, and a
+  closing that is about the host names the incident it closed. The same holds when a host is disabled
+  or removed (#832).
+
 ## [0.7.4] - 2026-12-24
 
 ### Changed

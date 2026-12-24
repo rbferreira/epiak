@@ -141,6 +141,9 @@ type Snapshot struct {
 	EndBack        string `json:"-"`
 	EndRecoveryS   int64  `json:"-"`
 	EndRemovedHost string `json:"-"` // closed because this host was removed
+	// EndWith is the other incidents the same event of their host closed with this one, oldest
+	// first: one message says them all (issue 832).
+	EndWith []Peer `json:"-"`
 	// The sentences of MESSAGES.md, in the reader's language, filled by the API (spec 099): the
 	// situation, a host row's short name of a limit, and how it ended in two sentences.
 	Title       string `json:"title,omitempty" i18n:"translated"`
@@ -1538,11 +1541,34 @@ func (e *Engine) resolveBy(w *writer, inc *incident, at time.Time, resolution, b
 		if err := w.event(inc, at, "notified", "", map[string]any{"event": EventResolved}); err != nil {
 			return err
 		}
-		if err := w.enqueue(EventResolved, snap); err != nil {
+		if host := e.closedWithHost(inc, resolution); host != "" {
+			w.closeTogether(resolution+"|"+host+"|"+by, snap)
+		} else if err := w.enqueue(EventResolved, snap); err != nil {
 			return err
 		}
 	}
 	return e.releaseImpacts(w, inc, at)
+}
+
+// Peer names an incident in another's message.
+type Peer struct {
+	Root     string `json:"root"`
+	RootName string `json:"root_name"`
+}
+
+// closedWithHost is the host whose event closes inc along with everything else open on it: it
+// switched off while On demand, was disabled or was removed. "" for any other closing.
+func (e *Engine) closedWithHost(inc *incident, resolution string) string {
+	switch resolution {
+	case Removed:
+		return inc.removedHost
+	case OnDemand, Disabled:
+		if h, ok := strings.CutPrefix(inc.root, "host:"); ok {
+			return h
+		}
+		return e.nodes[inc.root].Host
+	}
+	return ""
 }
 
 // releaseImpacts lets every object held by inc open or join another incident if it is still

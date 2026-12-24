@@ -251,11 +251,41 @@ func (r *Renderer) Vars(lang string, s incident.Snapshot, now time.Time) map[str
 		default:
 			v["closed_after"] = closed
 		}
+		// A closing that is about the host (it switched off, was disabled or removed) names what
+		// closed, since its first sentence does not; and says every incident that event closed in
+		// this one message (issue 832).
+		if s.Resolution != nil && closed != "" && (*s.Resolution == incident.OnDemand || *s.Resolution == incident.Disabled || s.EndRemovedHost != "") {
+			if len(s.EndWith) > 0 {
+				v["closed_after"] = msg("notify_closed_together", map[string]any{"n": len(s.EndWith) + 1, "list": r.closedList(lang, s)})
+			} else if part := r.Part(lang, s); part != "" {
+				v["closed_after"] = msg("notify_closed_part_after", map[string]any{"part": part, "duration": v["duration"]})
+			}
+		}
 		if s.Resolution != nil && *s.Resolution != incident.Recovered {
 			v["outcome"] = msg("notify_outcome_closed", nil) // it did not get resolved: it was closed
 		}
 	}
 	return v
+}
+
+// closedList names s and the incidents that closed with it, each as a host's row calls it ("porta
+// nova tcp/8554") or by its subject, the first maxRestartOthers and then how many more.
+func (r *Renderer) closedList(lang string, s incident.Snapshot) string {
+	items := make([]string, 0, len(s.EndWith)+1)
+	for _, p := range append([]incident.Peer{{Root: s.Root, RootName: s.RootName}}, s.EndWith...) {
+		one := incident.Snapshot{Root: p.Root, RootName: p.RootName}
+		if part := r.Part(lang, one); part != "" {
+			items = append(items, part)
+		} else {
+			items = append(items, r.subject(lang, one))
+		}
+	}
+	if len(items) > maxRestartOthers {
+		return r.Catalog.Message(lang, "notify_restart_list_more", map[string]any{
+			"hosts": strings.Join(items[:maxRestartOthers], ", "), "n": len(items) - maxRestartOthers})
+	}
+	return r.Catalog.Message(lang, "notify_restart_list_last", map[string]any{
+		"a": strings.Join(items[:len(items)-1], ", "), "b": items[len(items)-1]})
 }
 
 // Away fills {downtime} of a started or restarted message: how long Epiak was stopped, or about
@@ -327,7 +357,7 @@ func (r *Renderer) Name(lang, name string) string {
 		if strings.HasPrefix(code, "unifi_port_") {
 			params["2"] = r.portLabel(lang, parts[1])
 		}
-		if code == "linux_unit_failed" { // "chronyd", not "chronyd.service": what a person calls it
+		if code == "linux_unit_failed" || code == "linux_task_failed" { // "chronyd", not "chronyd.service": what a person calls it
 			params["2"] = strings.TrimSuffix(parts[1], ".service")
 		}
 	}

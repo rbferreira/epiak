@@ -25,6 +25,8 @@ import { AskAgent } from "../components/AskAgent";
 import { InvestigatePanel } from "../components/InvestigatePanel";
 import { ProbableCause, type CauseRating, type CauseRatings, type ProbableCauseData } from "../components/ProbableCause";
 import { WatchPanel } from "../components/WatchPanel";
+import { StopMonitoring } from "../components/HostServices";
+import { serviceOfIncident } from "./hostServicesModel";
 import { timelineWhat, formatValue, type WatchView } from "../components/watchModel";
 import { affected, closedNotResolved, closing, dataStopped, joinClosing, namesText, story, type StoryLine, type StoryNotice } from "./incident-story";
 import { formatDuration } from "../forms/fields";
@@ -173,6 +175,7 @@ export default function Incident() {
   const operator = can(me, "operator");
   const links = incidentLinks(inc.root, inc.host);
   const host = hostOf(inc.root);
+  const service = serviceOfIncident(inc.root_name); // spec 118: a failed service's way out
   const reached = affected(inc.impacted, inc.root_name);
   // Open: what is still failing; resolved: everything it reached.
   const failing = inc.state === "resolved" ? reached : reached.filter((a) => !a.recovered);
@@ -209,6 +212,7 @@ export default function Incident() {
                   {t(inc.severity === "info" ? "incident.seen" : "incident.ack")}
                 </button>
               )}
+              {service && <StopMonitoring host={service.host} unit={service.unit} task={service.task} />}
               <div className={s.maintain}>
                 <label>
                   <span className="visually-hidden">{t("incident.duration")}</span>

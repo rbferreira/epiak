@@ -203,6 +203,7 @@
  "vendor": {"en": "Vendor", "pt": "Fabricante"},
  "verdict": {"en": "Rating", "pt": "Avaliação"},
  "version": {"en": "Version", "pt": "Versão"},
+ "watched": {"en": "Monitored", "pt": "Monitorado"},
  "weekday": {"en": "Day of the general study", "pt": "Dia do estudo geral"},
  "weekdays": {"en": "Weekdays", "pt": "Dias da semana"},
  "with": {"en": "Join with", "pt": "Unir com"}

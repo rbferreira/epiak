@@ -158,6 +158,7 @@
   "PUT /ai/host-accesses/{id}": "routes/settings/HostAccess.tsx",
   "PUT /ai/provider": "routes/settings/Ai.tsx",
   "PUT /hosts/{name}/ports/{proto}/{port}/accepted": "components/HostPorts.tsx",
+  "PUT /hosts/{name}/services/{unit}/watched": "components/HostServices.tsx",
   "PUT /incidents/{id}/watch": "components/WatchPanel.tsx",
   "PUT /knowledge/{id}": "routes/KnowledgeEntry.tsx",
   "PUT /label-colors": "routes/settings/Labels.tsx",

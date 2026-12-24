@@ -284,8 +284,16 @@ type UnitLister interface {
 	FailedUnits(ctx context.Context) ([]string, error)
 }
 
+// TaskLister lists the failed units a timer starts, which a UnitLister that has it leaves out of
+// FailedUnits.
+type TaskLister interface {
+	FailedTasks(ctx context.Context) ([]string, error)
+}
+
 var (
 	unitFailedDesc = prometheus.NewDesc("epiak_systemd_unit_failed", "A systemd unit in state failed (1); absent when none fails.",
+		[]string{"unit"}, nil)
+	taskFailedDesc = prometheus.NewDesc("epiak_systemd_task_failed", "A systemd unit a timer starts, in state failed (1); absent when none fails.",
 		[]string{"unit"}, nil)
 	systemdUpDesc = prometheus.NewDesc("epiak_systemd_up", "Whether systemd could be asked for failed units.", nil, nil)
 )
@@ -299,6 +307,7 @@ type failedUnits struct {
 
 func (f *failedUnits) Describe(ch chan<- *prometheus.Desc) {
 	ch <- unitFailedDesc
+	ch <- taskFailedDesc
 	ch <- systemdUpDesc
 }
 
@@ -317,6 +326,12 @@ func (f *failedUnits) Collect(ch chan<- prometheus.Metric) {
 			continue
 		}
 		ch <- prometheus.MustNewConstMetric(unitFailedDesc, prometheus.GaugeValue, 1, u)
+	}
+	if t, ok := f.list.(TaskLister); ok {
+		tasks, _ := t.FailedTasks(context.Background()) // an error was said above, by the same listing
+		for _, u := range tasks {
+			ch <- prometheus.MustNewConstMetric(taskFailedDesc, prometheus.GaugeValue, 1, u)
+		}
 	}
 }
 

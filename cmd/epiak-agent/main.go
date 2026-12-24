@@ -216,6 +216,7 @@ type parts struct {
 	sys  *system.Signals
 	lst  *netconn.Listeners
 	fw   *system.Firewall
+	svcs *collect.UnitReport
 }
 
 // setUp opens the buffer and the collectors, and applies the host's last package, read from
@@ -230,7 +231,8 @@ func setUp(log *slog.Logger, stateDir, workDir string) (*parts, error) {
 		log.Warn("the buffer cannot be opened for writing; starting without it: metrics the server cannot take are lost", "err", err)
 	}
 	units := &collect.Systemd{}
-	col, err := collect.New(log, collect.Paths{}, collect.InitUnits{Systemd: units})
+	initUnits := collect.InitUnits{Systemd: units}
+	col, err := collect.New(log, collect.Paths{}, initUnits)
 	if err != nil {
 		_ = buf.Close()
 		return nil, err
@@ -263,7 +265,9 @@ func setUp(log *slog.Logger, stateDir, workDir string) (*parts, error) {
 			log.Warn("the stored package could not be applied; the fixed set is sent until the server sends one", "err", err)
 		}
 	}
-	return &parts{buf: buf, col: col, dock: dock, sys: sys, lst: lst, fw: fw}, nil
+	// The host's services, apart from the series (spec 118).
+	svcs := &collect.UnitReport{List: initUnits}
+	return &parts{buf: buf, col: col, dock: dock, sys: sys, lst: lst, fw: fw, svcs: svcs}, nil
 }
 
 func run(ctx context.Context, log *slog.Logger, configPath, stateDir string) error {
@@ -287,7 +291,7 @@ func run(ctx context.Context, log *slog.Logger, configPath, stateDir string) err
 	log.Info("starting", "version", version.Version, "host", client.Host(), "server", cfg.ServerURL)
 	ctx, restart := context.WithCancel(ctx) // an update ends the agent for systemd to start the new binary
 	defer restart()
-	h := &handler{ctx: ctx, log: log, ship: shipper, packages: make(chan agentproto.Package, 8), client: client, col: col, dock: dock, sys: sys, lst: lst, fw: fw, stateDir: stateDir, checks: localchecks.New(ctx, client, log), restart: restart,
+	h := &handler{ctx: ctx, log: log, ship: shipper, packages: make(chan agentproto.Package, 8), client: client, col: col, dock: dock, sys: sys, lst: lst, fw: fw, svcs: p.svcs, stateDir: stateDir, checks: localchecks.New(ctx, client, log), restart: restart,
 		updater: &update.Updater{Binary: binaryPath(), TrialArgs: []string{"-config", configPath, "-state", stateDir}}}
 	h.diagnose = diagnose.New(client, log)
 	h.actions = actions.New(func() map[string]localfiles.Action { return h.set.Load().Actions }, client, log)
@@ -314,6 +318,7 @@ func run(ctx context.Context, log *slog.Logger, configPath, stateDir string) err
 		go h.reportEvents(ctx)
 		go h.lst.Report(ctx, h.sendListeners)
 		go h.fw.Report(ctx, h.sendFirewall)
+		go h.reportServices(ctx)
 	})
 	sys.Stop() // the system stopping the agent is what a clean shutdown looks like (spec 087)
 	sayLeaving(log, client)
@@ -413,6 +418,7 @@ type handler struct {
 	sys       *system.Signals   // spec 087
 	lst       *netconn.Listeners
 	fw        *system.Firewall
+	svcs      *collect.UnitReport // spec 118
 	stateDir  string
 	packages  chan agentproto.Package // packages to apply, one at a time, in arrival order
 
@@ -505,6 +511,18 @@ func (h *handler) sendFirewall(ctx context.Context, r *agentproto.FirewallReport
 	return h.client.Results(ctx, agentproto.Results{Firewall: r})
 }
 
+// reportServices reads the host's services and sends the list when it changed (spec 118).
+func (h *handler) reportServices(ctx context.Context) {
+	if err := h.svcs.Round(ctx); err != nil && !errors.Is(err, collect.ErrNoSystemd) {
+		h.log.Warn("listing the services failed; the list is kept as it was", "err", err)
+	}
+	h.svcs.Latest.Report(ctx, h.sendServices)
+}
+
+func (h *handler) sendServices(ctx context.Context, r *agentproto.ServiceReport) error {
+	return h.client.Results(ctx, agentproto.Results{Services: r})
+}
+
 // reportEvents sends the events the server has not taken yet (spec 087). The server stores an
 // event once however often it is sent, so a report that failed half way costs nothing.
 func (h *handler) reportEvents(ctx context.Context) {
@@ -532,6 +550,7 @@ func (h *handler) Connected() {
 	go h.reportEvents(h.ctx)
 	go h.lst.Reconnected(h.ctx, h.sendListeners)
 	go h.fw.Reconnected(h.ctx, h.sendFirewall)
+	go h.svcs.Latest.Reconnected(h.ctx, h.sendServices)
 }
 
 func (h *handler) Request(r agentproto.Request) {

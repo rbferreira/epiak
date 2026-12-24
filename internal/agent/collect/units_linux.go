@@ -9,11 +9,14 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/coreos/go-systemd/v22/dbus"
 	godbus "github.com/godbus/dbus/v5"
+
+	"github.com/rbferreira/epiak/internal/agentproto"
 )
 
 // Systemd asks systemd over D-Bus, keeping one connection and opening a new one after an error.
@@ -21,6 +24,9 @@ type Systemd struct {
 	mu   sync.Mutex
 	conn *dbus.Conn
 	dial chan dialed // the attempt to connect under way, if any
+	// was is the units counted as failed at the last listing: one of them that is starting again
+	// has not come back yet (issue 831).
+	was map[string]bool
 }
 
 // dialed is how an attempt to connect ended.
@@ -68,30 +74,130 @@ func (s *Systemd) connection(ctx context.Context) (*dbus.Conn, error) {
 	return d.conn, nil
 }
 
-// FailedUnits lists the names of the units in state failed, sorted.
+// FailedUnits lists the services that failed, sorted: the units in state failed that no timer
+// starts. A unit a timer starts is scheduled work, listed by FailedTasks.
 func (s *Systemd) FailedUnits(ctx context.Context) ([]string, error) {
+	units, _, err := s.failed(ctx)
+	return units, err
+}
+
+// FailedTasks lists the failed units a timer starts, sorted: scheduled work, whose failure is
+// recorded and not alarmed (issue 831).
+func (s *Systemd) FailedTasks(ctx context.Context) ([]string, error) {
+	_, tasks, err := s.failed(ctx)
+	return tasks, err
+}
+
+// failed lists what counts as failed, apart by who starts it: a person or the boot (units), or a
+// timer (tasks).
+func (s *Systemd) failed(ctx context.Context) (units, tasks []string, err error) {
 	if _, err := os.Stat("/run/systemd/system"); err != nil {
-		return nil, ErrNoSystemd // not booted with systemd (a container, another init)
+		return nil, nil, ErrNoSystemd // not booted with systemd (a container, another init)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, err := s.connection(ctx); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	units, err := s.conn.ListUnitsFilteredContext(ctx, []string{"failed"})
+	listed, err := s.conn.ListUnitsFilteredContext(ctx, []string{"failed", "activating"})
 	if err != nil {
 		s.conn.Close()
 		s.conn = nil
-		return nil, fmt.Errorf("collect: list failed units: %w", err)
+		return nil, nil, fmt.Errorf("collect: list failed units: %w", err)
 	}
-	names := make([]string, 0, len(units))
+	names := stillFailed(listed, s.was)
+	s.was = make(map[string]bool, len(names))
+	for _, n := range names {
+		s.was[n] = true
+		// A unit whose properties cannot be read counts as a service: an alarm too many, not one lost.
+		if props, err := s.conn.GetUnitPropertiesContext(ctx, n); err == nil && timerStarts(props) {
+			tasks = append(tasks, n)
+			continue
+		}
+		units = append(units, n)
+	}
+	return units, tasks, nil
+}
+
+// Services lists the host's services for the server (spec 118, FR-002): the loaded units of type
+// .service (and any failed one), with their state and whether a timer starts them. Which units a
+// timer starts is read from the timers, listed once: one call for each timer, never one for each
+// service, so a host with hundreds of units costs three calls and a few more.
+func (s *Systemd) Services(ctx context.Context) ([]agentproto.Service, error) {
+	if _, err := os.Stat("/run/systemd/system"); err != nil {
+		return nil, ErrNoSystemd
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.connection(ctx); err != nil {
+		return nil, err
+	}
+	broken := func(err error) error {
+		s.conn.Close()
+		s.conn = nil
+		return fmt.Errorf("collect: list services: %w", err)
+	}
+	units, err := s.conn.ListUnitsByPatternsContext(ctx, nil, []string{"*.service"})
+	if err != nil {
+		return nil, broken(err)
+	}
+	timers, err := s.conn.ListUnitsByPatternsContext(ctx, nil, []string{"*.timer"})
+	if err != nil {
+		return nil, broken(err)
+	}
+	scheduled := map[string]bool{}
+	for _, t := range timers {
+		if t.LoadState != "loaded" {
+			continue
+		}
+		unit := strings.TrimSuffix(t.Name, ".timer") + ".service" // what a timer starts when it names nothing
+		p, err := s.conn.GetUnitTypePropertyContext(ctx, t.Name, "Timer", "Unit")
+		if err != nil {
+			if _, b := classifyUnitError(err); b {
+				return nil, broken(err)
+			}
+		} else if u, ok := p.Value.Value().(string); ok && u != "" {
+			unit = u
+		}
+		scheduled[unit] = true
+	}
+	out := make([]agentproto.Service, 0, len(units))
 	for _, u := range units {
-		names = append(names, u.Name)
+		if u.LoadState != "loaded" && u.ActiveState != "failed" || healthcheckUnit.MatchString(u.Name) {
+			continue
+		}
+		out = append(out, agentproto.Service{Unit: u.Name, State: u.ActiveState, Scheduled: scheduled[u.Name]})
+	}
+	return out, nil
+}
+
+// stillFailed is the names of the units that count as failed, sorted: those in state failed, and
+// those that were and are starting again. A new attempt is not a recovery: a service a timer
+// retries every hour would otherwise come back and fail again at every run (issue 831).
+func stillFailed(listed []dbus.UnitStatus, was map[string]bool) []string {
+	names := make([]string, 0, len(listed))
+	for _, u := range listed {
+		if u.ActiveState == "failed" || u.ActiveState == "activating" && was[u.Name] {
+			names = append(names, u.Name)
+		}
 	}
 	sort.Strings(names)
-	return names, nil
+	return names
+}
+
+// timerStarts says whether a unit with these properties is started by a timer.
+func timerStarts(props map[string]any) bool {
+	by, _ := props["TriggeredBy"].([]string)
+	for _, t := range by {
+		if strings.HasSuffix(t, ".timer") {
+			return true
+		}
+	}
+	return false
 }
 
 // classifyUnitError tells what a failed property read of a unit says. systemd answers a unit it

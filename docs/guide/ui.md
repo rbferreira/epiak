@@ -131,6 +131,9 @@ story:
   Telegram. Operators and administrators can use it.
 - **Put in maintenance**, for 30 minutes to 4 hours, silences the object and what depends on it
   while you work. When other objects depend on it, Epiak asks first.
+- **Stop monitoring this service**, on the incident of a failed service or scheduled task, asks once and
+  then leaves the service out of monitoring on its host: the incident closes within a minute. Bring it
+  back on the host's page.
 
 Viewers see the same page, without the buttons.
 
@@ -195,6 +198,10 @@ check is saved and has data after the first run, within 5 minutes.
   "off" means only that its host check does not answer, so a real failure of the machine is not
   reported either; a host with no host check and no reader cannot use On demand until a host check
   is added.
+- **Services**, under the ports, lists the host's services: the failed ones first, each one's state,
+  *Scheduled* for one a timer starts, and a switch. Operators switch a service off to stop its alarms
+  (its open incident closes) and on again; viewers see the list and the choices and change nothing.
+  See [A host's services](packages.md#a-hosts-services).
 - Operators run the host's actions from here (see [local checks and
   actions](actions-and-local-checks.md)); administrators get the agent's install command.
 

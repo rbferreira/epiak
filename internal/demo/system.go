@@ -13,6 +13,7 @@ import (
 	"github.com/rbferreira/epiak/internal/agentsrv"
 	"github.com/rbferreira/epiak/internal/clock"
 	"github.com/rbferreira/epiak/internal/db"
+	"github.com/rbferreira/epiak/internal/hostservices"
 	"github.com/rbferreira/epiak/internal/portwatch"
 	"github.com/rbferreira/epiak/internal/version"
 )
@@ -213,6 +214,36 @@ func (d *Demo) seedPorts(ctx context.Context, database *db.DB, log *slog.Logger)
 			if err := st.SaveFirewall(ctx, hp.host, &r); err != nil {
 				return fmt.Errorf("demo: firewall of %s: %w", hp.host, err)
 			}
+		}
+	}
+	return nil
+}
+
+// demoServices is what each agent reports of its host's services (spec 118): a short list a
+// Debian-family host has, one of them started by a timer, none failed.
+func demoServices() map[string][]agentproto.Service {
+	on := func(units ...string) []agentproto.Service {
+		out := []agentproto.Service{{Unit: "logrotate.service", State: "inactive", Scheduled: true}}
+		for _, u := range append([]string{"cron.service", "ssh.service", "systemd-journald.service", "systemd-timesyncd.service"}, units...) {
+			out = append(out, agentproto.Service{Unit: u, State: "active"})
+		}
+		return out
+	}
+	return map[string][]agentproto.Service{
+		"docker1":  on("containerd.service", "docker.service"),
+		"web1":     on("nginx.service", "php8.3-fpm.service"),
+		"git1":     on("containerd.service", "docker.service"),
+		"offsite1": on("caddy.service", "wg-quick@wg0.service"),
+	}
+}
+
+// seedServices stores each host's list as the server received it a minute ago.
+func (d *Demo) seedServices(ctx context.Context, database *db.DB) error {
+	st := &hostservices.Store{DB: database, Clock: clock.NewFake(d.Scenario.Now.Add(-time.Minute))}
+	for host, list := range demoServices() {
+		r := &agentproto.ServiceReport{Version: agentproto.ServiceReportVersion, At: d.Scenario.Now.Add(-time.Minute), Services: list}
+		if err := st.Save(ctx, host, r); err != nil {
+			return fmt.Errorf("demo: services of %s: %w", host, err)
 		}
 	}
 	return nil
