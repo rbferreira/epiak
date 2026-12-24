@@ -92,7 +92,7 @@ Channels are Telegram chats, webhooks, email, ntfy, Discord and Slack (see below
 | 🔵 Info | no (shown in Epiak only) | no |
 
 The first line of each message says how bad, what and how much, so the phone preview alone is
-enough: `🔴 pve1 is down · +10 impacted`. On Telegram, reminders and the resolution are replies to
+enough: `🔴 The host pve1 is down · +10 affected`. On Telegram, reminders and the resolution are replies to
 the first message, and the first message is edited to show the resolution and its duration.
 
 **"I'm on it"** stops the reminders and shows who took the incident. Operators and administrators

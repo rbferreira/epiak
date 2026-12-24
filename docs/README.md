@@ -52,6 +52,7 @@ Brazilian Portuguese twin in [`guide/pt-BR/`](guide/pt-BR/).
 - [Architecture decisions](decisions/) (ADRs, in English): why Epiak is built the way it is, with the
   [resource budget](decisions/0011-set-the-resource-budget.md).
 - [What makes Epiak different](what-makes-epiak-different.md) and the [backlog](backlog.md).
+- [Planted text: the test behind the README's AI paragraph](planted-text-test.md).
 - [The visual language](design/DESIGN.md): tokens, square corners, colour only on what is open.
 - [Writing a plugin](plugins/guide.md) ([em português](plugins/pt-BR/guide.md)) and its
   [manifest schema](plugins/epiak.plugin.v1.schema.json).

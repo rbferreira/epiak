@@ -1,183 +1,279 @@
 <div align="center">
 
-<img src="docs/images/banner.svg" alt="Epiak" width="720">
+<img src="docs/images/banner.pt-BR.svg" alt="Epiak: monitoramento que explica o que quebrou" width="720">
 
-**Monitoramento de servidores, redes e serviços que explica o que quebrou, num binário só, que cabe num Raspberry Pi.**
+**Ele diz o que quebrou, o que caiu junto e o que resolveu da última vez.**<br>
+Um binário só, na sua própria máquina. Cabe num Raspberry Pi.
 
 [![Licença: Apache-2.0](https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-blue.svg)](LICENSE)
-[![Versão](https://img.shields.io/github/v/release/rbferreira/epiak)](https://github.com/rbferreira/epiak/releases)
+[![Versão](https://img.shields.io/github/v/release/rbferreira/epiak?label=vers%C3%A3o)](https://github.com/rbferreira/epiak/releases)
 [![Go](https://img.shields.io/badge/go-1.27-00ADD8.svg)](go.mod)
 
-[English](README.md) | Português (Brasil)
+[English](README.md) · **Português** · [Site](https://epiak-project.rafalab.dev/pt/) · [Docs](docs/README.md)
 
 </div>
 
 ![Visão geral do Epiak: hosts, checagens e incidentes abertos numa tela](docs/images/overview.png)
 
-<p align="center"><a href="https://epiak-project.rafalab.dev/pt/#screens">Mais telas, no tema claro e no escuro</a></p>
+O Epiak (do tupi antigo *epîak*, "ver, olhar") é um monitoramento de código aberto para um homelab
+ou uma infraestrutura de médio porte. Ele monitora máquinas Linux e Windows, Proxmox VE, Docker,
+Coolify, a sua rede e tudo o que fala Prometheus, e parte de uma ideia: **um incidente por queda, e
+não um alerta por sintoma**. Ele busca o meio-termo entre os sistemas grandes (Zabbix, Prometheus,
+Checkmk) e os pequenos (Beszel, Uptime Kuma): a profundidade dos primeiros, com a leveza e a
+simplicidade dos segundos.
 
-Epiak (do tupi antigo *epîak*, "ver, olhar") monitora hosts, serviços e a rede, abre um incidente por
-queda em vez de um alerta por sintoma, e lembra como a última foi resolvida. Ele busca o meio-termo
-entre os sistemas grandes (Zabbix, Prometheus, Checkmk) e os pequenos (Beszel, Uptime Kuma): a
-profundidade dos primeiros, o peso e a simplicidade dos segundos.
+## Uma queda, uma mensagem
 
-## Por que o Epiak
+Um hipervisor reinicia de madrugada. Na maioria dos monitoramentos, o seu celular recebe um alerta
+para cada VM que roda nele, para cada serviço dessas VMs e para cada certificado atrás deles, e fica
+por sua conta descobrir qual alerta é a causa e quais são só eco.
 
-**Um binário só, seguro desde a primeira execução.** O servidor é um único binário Linux estático,
-com a interface web, o banco de séries temporais e o banco de configuração dentro. Ele serve HTTPS
-desde a primeira execução (com um certificado autoassinado até você instalar outro), e o perfil de referência para 50 hosts
-é 1 vCPU e 512 MB de memória.
+O Epiak sabe o que depende do quê. O agente dele no nó avisa que a máquina vai reiniciar, e você
+recebe uma linha:
 
-**Lê o que você já tem.** Leitores nativos, somente leitura, para Proxmox VE e Coolify; Windows pelo
-`windows_exporter`; qualquer exporter no formato Prometheus; e plugins WebAssembly em sandbox para
-outras fontes (o UniFi é um deles). A API de consulta é compatível com o Prometheus: o Grafana se conecta
-sem plugin.
+> 🔄 O host pve1 reiniciou: ficou fora das 10:21 às 10:25 (4 min). Com ele, reiniciaram web1, db1, cache1, app1, app2 e mais 3.
 
-**Descobre e desenha o mapa.** Descoberta de rede nas faixas que você registra, mapa de rede por
-sub-rede, dependências descobertas automaticamente (convidados dependem do nó, serviços do host) e um incidente
-por queda, listando tudo o que ela derrubou.
+Quando o nó não volta, um incidente só diz o que está fora do ar e o que foi junto:
 
-**Lembra.** Quando um incidente é resolvido, o Epiak escreve um rascunho do que aconteceu; uma pessoa
-acrescenta a causa e a correção, e na próxima falha daquele host ou checagem aparece "da última vez,
-isto resolveu". A causa provável é proposta por regras, sem IA. Se você quiser, um modelo à sua
-escolha (pode ser um local, pelo Ollama) escreve resumos e uma segunda causa provável, cujas afirmações citam os
-fatos em que se apoiam, e um servidor MCP deixa assistentes lerem o mesmo contexto. Com o plugin
-Epibot você também pede com as suas palavras tudo o que faria nas telas, e aprova num cartão só. Ele
-pode olhar dentro de um host a que você deu acesso: ele só roda o que as regras do próprio Epiak chamam de leitura, e um conserto é um
-plano que espera o seu sim ([Epibot](docs/guide/pt-BR/epibot.md)).
+> 🔴 O host pve1 está fora do ar · +2 afetados<br>
+> sem resposta ao ping<br>
+> Também afetados: guest-a, guest-b
 
-**Cinco anos de histórico em pouco disco.** Os dados perdem detalhe aos poucos conforme envelhecem;
-mínimos, máximos e contagens de disponibilidade continuam exatos. No benchmark da
-[ADR-0011](docs/decisions/0011-set-the-resource-budget.md), 500 hosts com o pacote Essencial ocupam
-cerca de 16,5 GB em cinco anos. A interface é em inglês e português do Brasil.
+E quando o Epiak já viu aquele problema, a mensagem chega com a resposta:
 
-## O que ele não é
+> 🟠 A checagem http de web-01 está falhando<br>
+> HTTP 503, esperado 200-299<br>
+> Causa provável: db-01, de que ele depende, abriu o incidente #41 2 min antes (conexão recusada)<br>
+> Da última vez: reiniciou o nginx
 
-- **Contêineres são monitorados, não gerenciados.** O agente lê os contêineres Docker do host
-  (estado, reinícios, paradas, uso, com tela, gráficos e incidentes), mas o Epiak não inicia, não para
-  e não reinicia nenhum, não guarda logs de contêiner, lê o Podman com root com algumas limitações e
-  não lê os motores sem root ([contêineres Docker](docs/guide/pt-BR/docker.md)).
-- **Não é um coletor de logs.** Guarda métricas, resultados de checagens e incidentes, não logs.
-- **O agente é só para Linux e roda como root.** Máquinas Windows são lidas pelo `windows_exporter`,
-  sem agente e sem ações. Um agente sem privilégios está planejado.
-- **As checagens rodam no servidor e nos agentes que você permitir.** Uma checagem de rede também
-  pode rodar nos agentes dos hosts cujo `/etc/epiak/vantage.yaml` permita, com uma regra que junta os
-  resultados (fora do ar quando todos falham, ou quando qualquer um falha). Não há uma rede de sondas
-  pelo mundo: os pontos de checagem são os seus próprios hosts. Os hosts que você indicar como saída
-  para a rede (um gateway, um endereço público) evitam que uma queda de rede abra um incidente por
-  serviço.
-- **Não é um serviço hospedado.** Você roda o Epiak na sua própria máquina.
-- **Não é alta disponibilidade.** Um servidor, com backups e um jeito de restaurar ou mudar de máquina.
+A causa vem de regras, sem IA. A correção é a que uma pessoa confirmou da última vez.
 
 ## Experimente em dois minutos
 
-Um comando sobe o servidor de verdade num homelab inventado, com meses de histórico (Linux, amd64
-ou arm64):
+Um comando sobe o servidor de verdade num homelab inventado, com três meses de histórico (Linux,
+amd64 ou arm64):
 
 ```sh
 curl -fsSL https://epiak-project.rafalab.dev/demo.sh | sh
 ```
 
-O [script](https://epiak-project.rafalab.dev/demo.sh) baixa o servidor da última versão, confere
-o checksum com o `SHA256SUMS` da versão e roda o `epiak demo`, que mostra um endereço e uma senha,
-uma vez só. Nada é instalado: o Ctrl+C para o demo e apaga a pasta dele. Para fazer à mão, rode
-`./epiak-linux-amd64 demo` com o arquivo da última versão ([detalhes](docs/guide/pt-BR/demo.md)).
+O [script](https://epiak-project.rafalab.dev/demo.sh) baixa a última versão, confere o arquivo com
+o `SHA256SUMS` dela e roda `epiak demo`, que mostra um endereço em `127.0.0.1` e uma senha, uma vez
+só. Nada é instalado: Ctrl+C encerra a demonstração e apaga a pasta dela
+([detalhes](docs/guide/pt-BR/demo.md)).
+
+## O que você recebe
+
+Na ordem em que você vai encontrar: ligar o que você já tem, ser avisado quando quebra, descobrir
+por quê, olhar para trás e manter tudo seguro.
+
+### Ele lê o que você já tem
+
+- **Agente Linux** (amd64 e arm64, systemd ou OpenRC): métricas, serviços com falha, contêineres
+  Docker e Podman, portas abertas e firewall, atualizações e reinícios pendentes. Ele só faz
+  conexões de saída, com TLS mútuo.
+- **Proxmox VE e Coolify**, lidos de forma nativa e somente leitura. Windows pelo
+  `windows_exporter`, e qualquer exporter do Prometheus ou remote write.
+- **Checagens** feitas pelo servidor ou pelos seus próprios agentes: ping, TCP, DNS, HTTP(S) com um
+  valor esperado num JSON, certificados e velocidade da internet.
+- **Descoberta de rede e mapa.** Cadastre uma faixa de IPs e o Epiak varre sem precisar de root, dá
+  nome ao que encontra, sugere checagens e desenha a rede como árvore de dependências ou por
+  sub-rede.
+- **Dependências que ele descobre sozinho.** Convidados dependem do nó, serviços dependem do host,
+  uma checagem depende da máquina em que a conexão dela chega.
+- **Plugins** numa sandbox WebAssembly para todo o resto (o do UniFi vem em toda versão), e uma API
+  de consulta compatível com o Prometheus: o Grafana se conecta sem plugin.
+
+<p align="center">
+<img src="docs/images/network-map.png" alt="O mapa de rede: o que depende do quê e os dispositivos encontrados na rede"><br>
+<sub>O mapa de rede: o que depende do quê, e o que foi encontrado na rede</sub>
+</p>
+
+### Alertas com os quais dá para conviver
+
+- **Um incidente por queda**, com tudo o que ela derrubou listado nele, numa conversa só no
+  Telegram, e-mail, ntfy, Discord, Slack ou num webhook assinado.
+- **Um reinício é uma linha, não uma enxurrada**, quando o agente da máquina avisa. Uma máquina que
+  passa a maior parte do tempo desligada (marcada como Sob demanda) não avisa nada.
+- **Menos ruído.** Um vaivém vira um incidente "instável" só, e os lembretes param quando alguém
+  clica em Atuar.
+- **A pessoa certa, na hora certa.** Regras de roteamento, escala de plantão, escalonamento, horário
+  de silêncio e janelas de manutenção (agora, uma vez, toda semana, todo mês ou por cron).
+
+### Uma resposta, não só um alarme
+
+- **Causa provável, por regras** que leem a linha do tempo e as dependências: uma mudança feita
+  pouco antes, um host de que ele depende, uma métrica fora do normal. Quando as regras não acham
+  nada, o Epiak não diz nada em vez de chutar.
+- **"Da última vez, isto resolveu."** Quando um incidente importante termina, o Epiak escreve um
+  rascunho do que aconteceu. Você completa a causa e a correção uma vez, e elas voltam na próxima
+  falha daquele host ou daquela checagem.
+- **Runbooks que acham o incidente certo.** Notas e runbooks ficam presos a hosts, rótulos e
+  dependências: a nota sobre toda máquina `role=db` aparece na queda certa.
+- **A correção segurou?** Assuma um incidente e o Epiak acompanha a mesma condição até ela se
+  manter por um tempo, e avisa se quebrar de novo antes disso.
+
+<p align="center">
+<img src="docs/images/incident.png" alt="Um incidente: a causa provável pelas regras, a resposta de um modelo com as evidências e o acompanhamento da correção"><br>
+<sub>Um incidente: a causa pelas regras, a segunda opinião de um modelo com as evidências e o acompanhamento da correção</sub>
+</p>
+
+### Histórico, relatórios e a TV da parede
+
+- **Cinco anos de histórico em pouco disco.** Os dados perdem detalhe aos poucos conforme
+  envelhecem; mínimos, máximos e contagens de disponibilidade continuam exatos, e um relatório do
+  ano passado é tão exato quanto o de ontem.
+- **Só o que vale guardar.** Um pacote por tipo de máquina coleta cerca de 100 séries por host
+  Linux em vez de 350 ou mais, e mostra o disco que vai ocupar antes de você aplicar.
+- **Relatórios de disponibilidade e SLA** por host ou por rótulo, em CSV ou PDF. O tempo em que o
+  próprio Epiak ficou fora aparece como não medido, nunca como tempo no ar.
+- **Insights tirados do seu histórico**: tempo para recuperar, correções que não seguraram, ruído
+  evitado, e "disco cheio em uns 6 dias" só quando está perto.
+- **Página de status, celular e TV.** Uma página de status pública com os nomes que você escolher,
+  um fluxo de incidentes que instala como aplicativo no celular e um modo painel para a tela da
+  parede.
+
+### É seu, e você opera
+
+- **Tudo se edita na tela**, e a configuração inteira também é um arquivo YAML.
+- **Backups criptografados** com cópia externa (compatível com S3 ou SFTP), restauração e mudança de
+  máquina.
+- **Usuários, papéis, login em duas etapas, tokens de API e registro de auditoria.**
+- **Português do Brasil e inglês**, três aparências, tema claro e escuro.
+
+<p align="center"><a href="https://epiak-project.rafalab.dev/pt/#screens">Todas as telas, no tema claro e no escuro, estão no site</a></p>
+
+## IA, se você quiser, e nunca pelas suas costas
+
+O Epiak funciona sem IA nenhuma. Se você ligar, um modelo à sua escolha (pode ser um local, pelo
+Ollama) escreve resumos e uma segunda causa provável, cujas afirmações citam os fatos em que se
+apoiam; um servidor MCP deixa o seu assistente ler o mesmo contexto; e o plugin **Epibot** responde
+perguntas, olha dentro de um host e propõe consertos ([Epibot](docs/guide/pt-BR/epibot.md)).
+
+Uma ferramenta de monitoramento lê texto que qualquer pessoa numa máquina monitorada consegue
+escrever: uma mensagem de erro, uma linha de log, um rótulo. Por isso o projeto parte do princípio
+de que um modelo pode ser enganado, e põe as regras do próprio Epiak ou uma pessoa entre o modelo e
+qualquer mudança:
+
+- **O que o host diz é dado.** Motivo de falha, saída de checagem e de comando e rótulos de host são
+  marcados como dado antes de um modelo ou um cliente MCP ler.
+- **O modelo propõe, o Epiak decide.** O que o Epibot mudaria no seu monitoramento espera o seu sim
+  num cartão que o Epiak monta a partir dos próprios objetos. Num host, as regras do Epiak
+  classificam cada comando: o que só lê roda, um conserto espera uma pessoa, e o que destrói dados
+  ou tranca alguém para fora não roda nunca, mesmo que alguém aprove.
+- **Desligada até você mandar.** A IA fica desligada até um administrador escolher um provedor, e o
+  Epibot só entra num host a que um administrador deu acesso, host por host.
+
+Duas ressalvas, e as duas são escolha sua: um administrador pode deixar consertos seguros (reiniciar
+um serviço, por exemplo) rodarem sozinhos num host, o que nunca é o padrão, e um assistente de fora
+escreve pelo MCP se você der a ele um token liberado para escrita. Plantamos instruções num host
+monitorado e rodamos quatro modelos contra elas, e nenhum obedeceu:
+[o teste e os limites dele](docs/planted-text-test.md) (em inglês).
+
+## Pequeno de propósito
+
+O servidor é um binário estático só, com a interface web, o banco de séries temporais e o banco de
+configuração dentro. Ele serve HTTPS desde a primeira execução.
+
+| Perfil | Máquina do servidor | Limite de disco em cinco anos, com backups |
+|---|---|---|
+| **Pequeno**: 50 hosts | 1 vCPU, 512 MB, disco de 8 GB | 6 GB |
+| **Padrão**: 500 hosts | 2 vCPUs, 2 GB, disco de 40 GB | 30 GB |
+
+Os dois perfis usam o pacote Essencial e os padrões: checagens a cada 30 s, coleta a cada 60 s,
+dados brutos por 15 dias, cinco anos no total. Os limites estão na
+[ADR-0011](docs/decisions/0011-set-the-resource-budget.md), e um benchmark roda os dois perfis
+contra eles a cada versão. O agente Linux é um arquivo de 17 MB que usa cerca de 20 MB de memória.
+
+## O que ele não é
+
+- **Não é um coletor de logs.** Guarda métricas, resultados de checagens e incidentes, não logs.
+- **Não gerencia contêineres.** Ele monitora contêineres Docker e Podman (só com root), e não
+  inicia, não para e não reinicia nenhum ([contêineres Docker](docs/guide/pt-BR/docker.md)).
+- **Não é um serviço hospedado nem alta disponibilidade.** É um servidor que você roda, com backups
+  e um jeito de restaurar ou mudar de máquina.
+- **Não tem sondas pelo mundo.** As checagens rodam no servidor e nos agentes que você permitir:
+  elas partem dos seus próprios hosts.
+- **O agente é só para Linux e roda como root.** O Windows é lido pelo `windows_exporter`, sem
+  agente e sem ações. Um agente sem privilégios está planejado.
 
 ## Instalação
 
-Os arquivos prontos estão na [página de versões](https://github.com/rbferreira/epiak/releases): o
-servidor e os agentes para Linux (amd64 e arm64), com `SHA256SUMS`. Também há uma imagem de contêiner.
-
 ```sh
-# Contêiner: defina as duas senhas (12+ caracteres). Os dados ficam no volume.
+# Contêiner: defina as duas senhas (12 caracteres ou mais). Os dados ficam no volume.
 docker run -d --name epiak --restart unless-stopped -p 8443:8443 \
   -e EPIAK_ADMIN_PASSWORD='escolha-uma-senha-longa' \
   -e EPIAK_BACKUP_PASSWORD='outra-senha-longa' \
   -v epiak-data:/var/lib/epiak \
   --sysctl net.ipv4.ping_group_range="0 65534" --cap-drop ALL --cap-add NET_RAW \
   ghcr.io/rbferreira/epiak:latest
-# depois abra https://<esta máquina>:8443 e entre como admin
 ```
 
+Depois abra `https://<esta máquina>:8443` e entre como `admin`; no primeiro acesso você configura o
+login em duas etapas. O [guia de instalação](docs/guide/pt-BR/install.md) cobre máquina física, VM,
+LXC, Docker Compose e Coolify, como rodar como serviço, a instalação dos agentes e a atualização.
+Para um assistente de IA fazer tudo, entregue a ele o [INSTALL-WITH-AI.md](INSTALL-WITH-AI.md).
+
+<details>
+<summary>Pelo binário, ou a partir do código</summary>
+
+Os arquivos prontos estão na [página de versões](https://github.com/rbferreira/epiak/releases): o
+servidor e os agentes para Linux (amd64 e arm64), com o `SHA256SUMS` assinado
+([como conferir uma versão](docs/guide/pt-BR/verify-release.md)).
+
 ```sh
-# Binário: o servidor e os agentes da arquitetura da máquina, da última versão
+# Depois de baixar o servidor e os agentes da arquitetura da máquina
+chmod +x epiak-linux-amd64
 sudo install -d /var/lib/epiak/agents
 sudo cp epiak-agent-linux-* /var/lib/epiak/agents/
 sudo env EPIAK_ADMIN_PASSWORD='…' EPIAK_BACKUP_PASSWORD='…' ./epiak-linux-amd64 --data-dir /var/lib/epiak
 ```
 
-Para compilar do código-fonte (Go 1.27.5 e Node 22): `make ui && make release VERSION=v0.0.0-local`, ou
-`docker compose up -d --build` depois de `cp .env.example .env`.
+Esse é o começo mais rápido; o [guia de instalação](docs/guide/pt-BR/install.md) monta como serviço,
+com usuário próprio. A partir do código (Go 1.27.5 e Node 22):
+`make ui && make release VERSION=v0.0.0-local`, ou `docker compose up -d --build` depois de
+`cp .env.example .env`.
 
-O [guia de instalação](docs/guide/pt-BR/install.md) cobre máquina física, VM, LXC, Docker e Coolify, a
-unidade de serviço, o primeiro acesso, a instalação dos agentes e a atualização. Para um assistente de
-IA fazer tudo, entregue a ele o [INSTALL-WITH-AI.md](INSTALL-WITH-AI.md) (em inglês).
+</details>
 
-## O que você recebe
+## Segurança, em resumo
 
-### Incidentes que dizem o que houve e o que funcionou da última vez
+- HTTPS desde a primeira execução; os agentes se autenticam com TLS mútuo e só fazem conexões de
+  saída.
+- Login em duas etapas com aplicativo autenticador (exigido dos administradores numa instalação
+  nova), lista de sessões e a senha pedida de novo antes de mudanças sensíveis.
+- Senhas com hash Argon2; papéis e tokens de API; registro de auditoria de logins e mudanças.
+- Segredos (senhas de canais, tokens) ficam criptografados e nunca são mostrados de novo; os backups
+  são criptografados.
+- Plugins rodam numa sandbox WebAssembly e precisam de aprovação para cada host que acessam.
+- A IA fica desligada até um administrador escolher um provedor.
+- O agente roda como root nesta versão.
 
-Um incidente por queda, uma conversa por incidente (Telegram, e-mail, ntfy, Discord, Slack ou
-webhook assinado), oscilação reunida num único incidente "instável", lembretes até alguém dizer
-"Atuar", janelas de manutenção, escalonamento, roteamento e escalas de plantão. O horário de silêncio
-de um canal segura à noite os avisos menos urgentes. Cada incidente mostra a linha do tempo, a causa
-provável e a correção que funcionou antes; atuar no incidente inicia um acompanhamento, sem modelo,
-que diz se a correção funcionou.
+Para relatar uma vulnerabilidade, siga o [SECURITY.md](SECURITY.md).
 
-### Hosts, com o histórico que você quiser guardar
+## Documentação
 
-Páginas de host com gráficos de um minuto a cinco anos, as métricas que os pacotes guardam, histórico
-de presença, latência e previsão de disco cheio, mostrada só quando o problema está perto. Fixe
-gráficos, escreva PromQL no Explorar, ou deixe o Epiak transformar uma pergunta em consulta para você
-revisar.
+Todos os guias existem em português e em inglês; o [índice](docs/README.md) lista todos.
 
-O agente também lê os contêineres Docker ou Podman do host (estado, reinícios, saídas, uso, com tela e
-incidentes próprios), uma lista de saúde (atualizações e reinício pendentes, swap, relógio, como o
-último desligamento terminou, falhas do kernel) e as portas em escuta e o firewall: uma porta nova
-que o servidor consegue alcançar abre um incidente até alguém desativá-la na página do host.
+| Para fazer isto | Leia |
+|---|---|
+| Instalar, entrar, atualizar | [Instalação](docs/guide/pt-BR/install.md) · [Contas e duas etapas](docs/guide/pt-BR/accounts.md) |
+| Se localizar nas telas | [Interface web](docs/guide/pt-BR/ui.md) |
+| Monitorar máquinas | [Agente Linux](docs/guide/pt-BR/agent.md) · [Pacotes e Proxmox VE](docs/guide/pt-BR/packages.md) · [Coolify](docs/guide/pt-BR/coolify.md) · [Docker](docs/guide/pt-BR/docker.md) · [Windows](docs/guide/pt-BR/windows.md) |
+| Monitorar serviços e a rede | [Checagens](docs/guide/pt-BR/checks.md) · [Descoberta de rede](docs/guide/pt-BR/discovery.md) · [Plugins](docs/guide/pt-BR/plugins.md) |
+| Ser avisado, e só quando importa | [Incidentes e notificações](docs/guide/pt-BR/incidents.md) · [Manutenção e disponibilidade](docs/guide/pt-BR/maintenance-and-availability.md) |
+| Usar IA | [Causa provável, IA e MCP](docs/guide/pt-BR/ai.md) · [Epibot](docs/guide/pt-BR/epibot.md) |
+| Relatórios e páginas públicas | [Relatório de saúde](docs/guide/pt-BR/health-report.md) · [Páginas de status](docs/guide/pt-BR/status-pages.md) · [Coleta e Grafana](docs/guide/pt-BR/collecting.md) |
+| Manter seguro | [Backups, restauração e mudança](docs/guide/pt-BR/backups.md) · [Configuração em arquivo](docs/guide/pt-BR/configuration-files.md) · [Retenção](docs/guide/pt-BR/history.md) |
 
-### Descoberta e mapa de rede
+## Como ele é construído
 
-Registre uma faixa e o Epiak a varre sem root (ICMP, TCP, mDNS, NetBIOS, DNS reverso), também de forma
-passiva e a partir de agentes em outros segmentos. A lista de Encontrados identifica dispositivos
-(fabricante, tipo, nome), sugere checagens e um pacote, e junta num só host a máquina que várias
-fontes viram. O mapa mostra hosts e dispositivos encontrados por sub-rede, em árvore ou radial.
-
-### Uma lista para tudo
-
-Hosts e checagens numa lista só, com busca, filtro por rótulo e filtros salvos, e ações em vários de
-uma vez (desativar, ativar, remover).
-
-### Insights
-
-Como os incidentes se comportaram em relação ao período anterior: tempo para recuperar, tempo para
-atuar, com que frequência o problema voltou depois de resolvido, ruído evitado e sugestões de ajuste
-tiradas do seu próprio histórico. Um relatório de saúde e um check-up semanal podem ser enviados em
-horário marcado.
-
-### Uma base de conhecimento ligada ao que é monitorado
-
-Notas, runbooks e links ficam ligados a hosts, checagens, rótulos e ao grafo de dependências, de modo
-que o runbook de todo host `role=db` chega aos incidentes certos. O Epiak escreve os rascunhos para
-você; o conhecimento confirmado é sempre escrito por uma pessoa.
-
-### Páginas de status, o celular e a parede
-
-Uma página de status pública mostra só os hosts e checagens que você escolher, com os nomes que você
-digitar e uma faixa de 90 dias. O fluxo de incidente foi desenhado para o celular e instala como aplicativo; o modo
-painel serve uma TV.
-
-### E também
-
-Checagens de ping, TCP, DNS, HTTP(S) (com expectativa sobre um valor JSON), certificado e velocidade
-da internet, testadas com **Testar** antes de salvar e, se você permitir, executadas também pelos
-agentes; checagens locais e ações nos hosts (com uma checagem depois da ação e diagnósticos somente
-leitura); regras de alerta em PromQL e teste retroativo de limites; backups criptografados, destinos
-externos (compatíveis com S3 e SFTP), restauração e mudança para outra máquina; toda a configuração
-em YAML; usuários, papéis, tokens de API e log de auditoria; remote-write do Prometheus; um sinal de
-vida externo.
-
-## Arquitetura
+Nada é construído antes de ser escrito: uma [constituição](.specify/memory/constitution.md) de
+princípios que nenhuma decisão pode violar, um
+[registro de decisão de arquitetura](docs/decisions/) para cada escolha estrutural e uma
+[especificação](specs/) para cada funcionalidade, escrita antes do código. As
+[ideias que diferenciam o Epiak](docs/what-makes-epiak-different.md) e o
+[backlog](docs/backlog.md) são públicos (em inglês).
 
 ```mermaid
 flowchart LR
@@ -189,73 +285,15 @@ flowchart LR
     Eng["Checagens, motor de incidentes, descoberta"]
     Host["Host de plugins (sandbox wazero)"]
   end
-  Agents["Agentes Linux"] -- "mTLS, só saída" --> Server
-  Exp["Exporters Prometheus, windows_exporter"] --> Server
-  Rd["Leitores Proxmox VE, Coolify"] --> Server
-  Plug["Plugins WebAssembly, como o UniFi"] --> Host
+  Agents["Agentes Linux"] -- "mTLS, só de saída" --> Server
+  Exp["Exporters do Prometheus, windows_exporter"] --> Server
+  Rd["Leitores de Proxmox VE e Coolify"] --> Server
+  Plug["Plugins WebAssembly, como o do UniFi"] --> Host
   Server --> Notif["Telegram, e-mail, ntfy, Discord, Slack, webhooks"]
   Graf["Grafana, clientes PromQL"] --> API
   Ast["Assistentes de IA (MCP)"] --> API
 ```
 
-## Orçamento de recursos
-
-Medido a cada versão e publicado na [ADR-0011](docs/decisions/0011-set-the-resource-budget.md). Os dois
-perfis usam os padrões: checagens a cada 30 s, coleta a cada 60 s, dados brutos por 15 dias, cinco anos
-no total.
-
-| Perfil | Monitorado | Máquina do servidor | Limite de memória (pico) | Disco em cinco anos (com backups) |
-|---|---|---|---|---|
-| Pequeno | 50 hosts, pacote Essencial | 1 vCPU, 512 MB, 8 GB de disco | 384 MiB | 6 GB |
-| Padrão | 500 hosts, pacote Essencial | 2 vCPUs, 2 GB, 40 GB de disco | 1,5 GiB | 30 GB |
-
-O agente Linux usa cerca de 19 MB de memória e seu binário tem 14,7 MB.
-
-## Segurança em resumo
-
-- HTTPS desde a primeira execução; os agentes se autenticam com TLS mútuo e só abrem conexões de saída.
-- Senhas guardadas com Argon2; papéis e tokens de API; log de auditoria de acessos e mudanças.
-- Segredos (senhas de canais, tokens) ficam criptografados e nunca são mostrados de novo; os backups
-  são criptografados.
-- Plugins rodam em sandbox WebAssembly e precisam de aprovação para os hosts que acessam.
-- O texto que vem dos hosts monitorados é marcado como dado antes de chegar a um modelo ou cliente MCP.
-  A IA fica desligada até um administrador escolher um provedor.
-- Login em duas etapas com app autenticador (exigido dos administradores numa instalação nova),
-  lista de sessões, e a senha pedida de novo antes de mudanças sensíveis.
-- O agente roda como root nesta versão (veja [O que ele não é](#o-que-ele-não-é)).
-
-Para relatar uma vulnerabilidade, siga o [SECURITY.md](SECURITY.md).
-
-## Documentação
-
-| Tema | English | Português (Brasil) |
-|---|---|---|
-| Índice de todos os guias | [docs/README.md](docs/README.md) | [docs/README.md](docs/README.md) |
-| A interface web | [ui](docs/guide/ui.md) | [ui](docs/guide/pt-BR/ui.md) |
-| Instalar e iniciar | [install](docs/guide/install.md) | [instalação](docs/guide/pt-BR/install.md) |
-| Contas, duas etapas e sessões | [accounts](docs/guide/accounts.md) | [contas](docs/guide/pt-BR/accounts.md) |
-| Coleta de métricas, Grafana | [collecting](docs/guide/collecting.md) | [coleta](docs/guide/pt-BR/collecting.md) |
-| Checagens | [checks](docs/guide/checks.md) | [checagens](docs/guide/pt-BR/checks.md) |
-| Incidentes e notificações | [incidents](docs/guide/incidents.md) | [incidentes](docs/guide/pt-BR/incidents.md) |
-| Proxmox VE e pacotes | [packages](docs/guide/packages.md) | [pacotes](docs/guide/pt-BR/packages.md) |
-| Coolify | [coolify](docs/guide/coolify.md) | [coolify](docs/guide/pt-BR/coolify.md) |
-| Contêineres Docker | [docker](docs/guide/docker.md) | [contêineres](docs/guide/pt-BR/docker.md) |
-| Windows | [windows](docs/guide/windows.md) | [windows](docs/guide/pt-BR/windows.md) |
-| Descoberta de rede | [discovery](docs/guide/discovery.md) | [descoberta](docs/guide/pt-BR/discovery.md) |
-| Plugins | [plugins](docs/guide/plugins.md), [writing one](docs/plugins/guide.md) | [plugins](docs/guide/pt-BR/plugins.md), [escrever um](docs/plugins/pt-BR/guide.md) |
-| Causa provável, IA e MCP | [ai](docs/guide/ai.md) | [ia](docs/guide/pt-BR/ai.md) |
-| Backups e mudança de máquina | [backups](docs/guide/backups.md) | [backups](docs/guide/pt-BR/backups.md) |
-| Decisões de arquitetura | [docs/decisions](docs/decisions/) (inglês) | |
-| Linguagem visual | [DESIGN.md](docs/design/DESIGN.md) (inglês) | |
-
-## Como é feito
-
-Nada é construído antes de ser escrito: uma [constituição](.specify/memory/constitution.md) com
-princípios que nenhuma decisão pode violar, [registros de decisão de arquitetura](docs/decisions/) para
-cada escolha estrutural e uma [especificação](specs/) para cada funcionalidade, escrita antes do
-código. As [ideias que distinguem o Epiak](docs/what-makes-epiak-different.md) e o que ainda está em
-aberto são acompanhados em público.
-
 ## Licença
 
-Apache License 2.0. Veja [LICENSE](LICENSE) e [NOTICE](NOTICE).
+Licença Apache 2.0. Veja [LICENSE](LICENSE) e [NOTICE](NOTICE).

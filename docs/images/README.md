@@ -1,7 +1,7 @@
 # Images of the README
 
 The pictures used by the [README](../../README.md) and [README.pt-BR.md](../../README.pt-BR.md).
-`banner.svg` is drawn by hand. The `.png` files are screenshots of `epiak demo` (see
+`banner.svg` is drawn by hand, and `banner.pt-BR.svg` is the same drawing with its words in Portuguese. The `.png` files are screenshots of `epiak demo` (see
 [the demo guide](../guide/demo.md)); the demo's data is generated, so nothing private is in them.
 
 ## How to capture
@@ -25,10 +25,16 @@ The pictures used by the [README](../../README.md) and [README.pt-BR.md](../../R
 
 ## What to capture
 
-Only the first screen of the overview stays in the READMEs; every other screen, in light and dark,
-is on the landing page (https://epiak-project.rafalab.dev/#screens, repository
+The READMEs carry three pictures: the overview at the top, and an incident and the network map side
+by side where the text tells how Epiak goes from an outage to an answer. Every other screen, in light
+and dark, is on the landing page (https://epiak-project.rafalab.dev/#screens, repository
 `rbferreira/epiak-site`).
 
 | File | Route and state | What must be visible |
 |---|---|---|
-| `overview.png` | `/`, light, English, the first screen only (1440 x 900 at device scale factor 1.25, about 460 KB) | The object list with several hosts and checks, at least one open incident in colour (everything else grey), the summary at the top, the generated-data line. |
+| `overview.png` | `/`, light, English, the first screen only (1440 x 900 at device scale factor 1.25) | The object list with several hosts and checks, at least one open incident in colour (everything else grey), the summary at the top, the generated-data line. |
+| `incident.png` | `/incidents/<the open "http check of git1" one>`, light, English, the first screen only (1180 x 860 at device scale factor 1.5) | The title and reason, the probable cause by the rules beside the model's answer with its confidence, and the start of "Watching the fix". |
+| `network-map.png` | `/network-map`, light, English, the first screen only (1180 x 860 at device scale factor 1.5) | The topology tree from the gateway to the guests, one host in colour for the open incident, the found devices, the summary at the right. |
+
+The three are taken in one run against `epiak demo --months 3`, about 95 seconds after it is up, so
+the alert count is the same in all of them.
