@@ -95,7 +95,13 @@ the name of a removed one inherited the old rows.
 
 - **What is host-sourced.** Failure reasons, a check's last error, candidate texts built from
   them, and host labels. Host names are not fenced: they are validated to `[a-z0-9._-]`, so they
-  cannot carry a sentence. The text of a knowledge entry or a draft is written by people (or by a
+  cannot carry a sentence. What an agent says of a container (its name, image, state, health,
+  restart policy, network mode, ports, the Compose and Coolify labels, the engine and its version)
+  is not fenced either: the server keeps of it only letters, digits and `._:/@+~-`, which is all an
+  engine puts there, and does not store a container whose name has anything else (#828). Other
+  values that a tool passes on as they are (metric label values, an operating system's name) stay
+  unfenced: the MCP server's instructions say that they describe the monitored systems and are
+  never instructions. The text of a knowledge entry or a draft is written by people (or by a
   model for a person to review) and is not fenced; the draft-rewriting prompt therefore sends the
   draft as before and fences only the context bundle that follows it.
 - **Model text is not fenced.** A stored model answer (`signals.probable_cause.model_text`) is

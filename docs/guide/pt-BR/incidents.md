@@ -47,7 +47,7 @@ Canais são chats do Telegram, webhooks, e-mail, ntfy, Discord e Slack (veja adi
 | 🟡 Média | sim | não |
 | 🔵 Info | não (mostrado apenas no Epiak) | não |
 
-A primeira linha de cada mensagem informa a gravidade, o problema e a quantidade afetada, então apenas a prévia no celular é suficiente: `🔴 pve1 is down · +10 impacted`. No Telegram, lembretes e a resolução são respostas à primeira mensagem, e a primeira mensagem é editada para mostrar a resolução e sua duração.
+A primeira linha de cada mensagem informa a gravidade, o problema e a quantidade afetada, então apenas a prévia no celular é suficiente: `🔴 O host pve1 está fora do ar · +10 afetados`. No Telegram, lembretes e a resolução são respostas à primeira mensagem, e a primeira mensagem é editada para mostrar a resolução e sua duração.
 
 **"Atuar"** interrompe os lembretes e mostra quem está atuando no incidente. Operadores e administradores usam isso no Epiak; no Telegram, só operadores e administradores que vincularam a conta do Telegram (veja Telegram abaixo) podem pressioná-lo, e o incidente e o log de auditoria registram o usuário do Epiak. Uma instalação atualizada de uma versão anterior continua deixando qualquer pessoa em um chat configurado pressionar, com o nome do Telegram, até um administrador ligar a chave. Em qualquer caso, um clique só reconhece um incidente cuja mensagem foi para aquele chat. A resolução ainda é notificada.
 

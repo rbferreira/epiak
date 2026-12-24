@@ -18,8 +18,7 @@ have. **Answer the person in the language they write in.** Run commands yourself
 the target machine; when you cannot, give the person the exact commands and wait for the output.
 
 Full reference, if you need it: `docs/guide/install.md` (and `docs/guide/agent.md`) in the
-repository https://github.com/rbferreira/epiak. Until v0.1 the repository is private: cloning it
-needs access the person has (an SSH key or a token); ask them if `git clone` is refused.
+repository https://github.com/rbferreira/epiak.
 
 ### Step 1. Ask first
 

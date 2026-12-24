@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -46,8 +47,8 @@ func (s *Service) saveContainers(ctx context.Context, host string, r *agentproto
 			clean.Containers = append(clean.Containers, c)
 		}
 	}
-	clean.Engine = clip(clean.Engine, maxContainerText)
-	clean.EngineVersion = clip(clean.EngineVersion, maxContainerText)
+	clean.Engine = engineText(clip(clean.Engine, maxContainerText))
+	clean.EngineVersion = engineText(clip(clean.EngineVersion, maxContainerText))
 	raw, err := json.Marshal(clean)
 	if err != nil {
 		return err
@@ -87,23 +88,26 @@ func (s *Service) Containers(ctx context.Context, host string) (*agentproto.Cont
 // cleanContainer is c as it may be stored: not at all when it has no name, or a name, image or id
 // that cannot be one; otherwise with every text cut to its bound, the ports capped and the labels
 // reduced to agentproto.ContainerLabels again (the agent filters them, the server does not trust
-// that).
+// that). Every text keeps only what engineText lets through, and a name that has anything else is
+// not a container's name.
 func cleanContainer(c agentproto.Container) (agentproto.Container, bool) {
 	if c.Name == "" || len(c.Name) > maxContainerName || len(c.Image) > maxContainerName ||
-		len(c.EngineName) > maxContainerName || len(c.ID) > maxContainerID || !isHex(c.ID) {
+		len(c.EngineName) > maxContainerName || len(c.ID) > maxContainerID || !isHex(c.ID) ||
+		engineText(c.Name) != c.Name {
 		return c, false
 	}
-	c.ImageID = clip(c.ImageID, maxImageID)
-	c.State = clip(c.State, maxContainerText)
-	c.Health = clip(c.Health, maxContainerText)
-	c.RestartPolicy = clip(c.RestartPolicy, maxContainerText)
-	c.NetworkMode = clip(c.NetworkMode, maxContainerName)
+	c.EngineName, c.Image = engineText(c.EngineName), engineText(c.Image)
+	c.ImageID = engineText(clip(c.ImageID, maxImageID))
+	c.State = engineText(clip(c.State, maxContainerText))
+	c.Health = engineText(clip(c.Health, maxContainerText))
+	c.RestartPolicy = engineText(clip(c.RestartPolicy, maxContainerText))
+	c.NetworkMode = engineText(clip(c.NetworkMode, maxContainerName))
 	if len(c.Ports) > maxPorts {
 		c.Ports = c.Ports[:maxPorts]
 	}
 	ports := make([]agentproto.ContainerPort, len(c.Ports))
 	for i, p := range c.Ports {
-		p.IP, p.Proto = clip(p.IP, 45), clip(p.Proto, maxContainerText)
+		p.IP, p.Proto = engineText(clip(p.IP, 45)), engineText(clip(p.Proto, maxContainerText))
 		ports[i] = p
 	}
 	c.Ports = ports
@@ -116,7 +120,7 @@ func cleanContainer(c agentproto.Container) (agentproto.Container, bool) {
 			if labels == nil {
 				labels = map[string]string{}
 			}
-			labels[k] = clip(v, maxLabelValue)
+			labels[k] = engineText(clip(v, maxLabelValue))
 		}
 	}
 	c.Labels = labels
@@ -133,6 +137,19 @@ func isHex(s string) bool {
 }
 
 // clip cuts s to at most n bytes, on a character boundary.
+// engineText is s with every character that an engine does not put in a name, an image reference,
+// a state, an address or a version turned into "?". Letters, digits and ._:/@+~- stay, so a host
+// that lies about its containers can send a word and never a sentence: these fields reach people,
+// models and MCP clients unfenced, as host names do (spec 034, #828).
+func engineText(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._:/@+~-", r) {
+			return r
+		}
+		return '?'
+	}, s)
+}
+
 func clip(s string, n int) string {
 	if len(s) <= n {
 		return s

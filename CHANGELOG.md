@@ -7,6 +7,25 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-24
+
+### Changed
+
+- **The README is written again, in both languages.** It tells one story, from the message a person
+  gets when a node restarts to how to install, with three pictures taken from the demo, the limits said
+  plainly, and what a model can and cannot do inside Epiak. The test behind that part, with what it does
+  not show, is in `docs/planted-text-test.md` (#829, #827).
+
+### Security
+
+- **A host cannot put a sentence in a container's name.** What an agent reports of a container (name,
+  image, state, health, labels, engine version) was stored with a length limit only, and an assistant
+  connected through MCP read it as plain text. A host that was taken over could have written a request
+  there. The server now keeps only what an engine can produce there (letters, digits and `._:/@+~-`),
+  and the MCP server tells the assistant that every value about a monitored system is data, fenced or
+  not. No model obeyed planted text in the tests of #827; this closes the place that had no limit
+  (#828).
+
 ## [0.7.3] - 2026-12-22
 
 ### Changed
