@@ -327,6 +327,16 @@ minutes or more away, or with the machine it runs on having restarted meanwhile 
 everything beside it is starting too: for up to ten minutes it opens no alert, and then one message
 says what came back and what did not. A restart for a new version, on the same boot, does not wait.
 
+When two or more machines apart from each other went down with Epiak, without a clean shutdown, that
+is a **possible power cut**, and it is one thing: one card at the top of the Overview and of the
+Incidents lists for a day, and on the Incidents timeline for as long as Epiak keeps it. The card says
+how many hosts went down and came back and which did not; **Show** lists them under the machine each
+one runs on. Their restarts open no incident, not even that of a machine turned on hours later. What
+did not come back has its own incident, and a machine that restarts again afterwards opens one as on
+any day. A hypervisor that crashes with its guests is one machine: its incident opens, and nobody
+blames the power. Epiak sees this only when it went down too: with Epiak on a UPS, each machine opens
+its own incident.
+
 The reason of an incident is in the reader's language. What only the system can say, an address or
 an error from the network, stays as it was, in parentheses: "the ping could not be sent (sendto:
 invalid argument)".

@@ -96,11 +96,11 @@ func TestMCP(t *testing.T) {
 	}
 
 	_, out = reader.rpc("tools/list", nil)
-	if names := toolNames(t, out); len(names) != 21 || slices.Contains(names, "acknowledge_incident") || !slices.Contains(names, "list_maintenance") {
+	if names := toolNames(t, out); len(names) != 22 || slices.Contains(names, "acknowledge_incident") || !slices.Contains(names, "list_maintenance") {
 		t.Errorf("a read token lists %v", names)
 	}
 	_, out = writer.rpc("tools/list", nil)
-	if names := toolNames(t, out); len(names) != 26 || !slices.Contains(names, "set_on_demand") {
+	if names := toolNames(t, out); len(names) != 27 || !slices.Contains(names, "set_on_demand") {
 		t.Errorf("an operator's read-write token lists %v", names)
 	}
 

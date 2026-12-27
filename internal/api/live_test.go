@@ -6,6 +6,7 @@ package api
 import (
 	"bufio"
 	"context"
+	"database/sql"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/rbferreira/epiak/internal/auth"
 	"github.com/rbferreira/epiak/internal/cause"
+	"github.com/rbferreira/epiak/internal/db"
 	"github.com/rbferreira/epiak/internal/events"
 	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/inventory"
@@ -682,6 +684,53 @@ func TestSettling(t *testing.T) {
 	if len(eng.Open()) != 0 {
 		t.Errorf("an incident opened while settling: %v", eng.Open())
 	}
+}
+
+// Spec 119, FR-016: the possible power cuts and their hosts, each back, out, or off when Epiak
+// expects it off.
+func TestOutages(t *testing.T) {
+	e, admin, _ := liveEnv(t)
+	for i, h := range []string{"pve1", "ct1", "nas2", "lab1"} {
+		e.expect(admin.do("POST", "/hosts", map[string]any{"name": h, "address": fmt.Sprintf("192.0.2.%d", 20+i)}), 201, "")
+	}
+	now := e.clock.Now()
+	from, to := now.Add(-30*time.Minute), now.Add(-20*time.Minute)
+	err := e.api.DB.Write(context.Background(), func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`UPDATE hosts SET disabled = 1 WHERE name = 'lab1'`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`INSERT INTO outages (id, started_at, ended_at) VALUES (1, ?, ?)`, db.FormatTime(from), db.FormatTime(to)); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO outage_hosts (outage_id, host_id, machine_id, unclean, back_at)
+			SELECT 1, id, CASE name WHEN 'ct1' THEN (SELECT id FROM hosts WHERE name = 'pve1') END, name = 'pve1',
+				CASE WHEN name IN ('pve1', 'ct1') THEN ? END FROM hosts WHERE name IN ('pve1', 'ct1', 'nas2', 'lab1')`, db.FormatTime(to))
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.api.Changed(context.Background())
+	r := admin.do("GET", "/outages?since="+from.UTC().Format(time.RFC3339), nil)
+	e.expect(r, 200, "")
+	if len(r.list) != 1 {
+		t.Fatalf("outages: %v", r.list)
+	}
+	got := map[string]string{}
+	for _, h := range r.list[0].(map[string]any)["hosts"].([]any) {
+		h := h.(map[string]any)
+		got[h["host"].(string)] = fmt.Sprint(h["state"], " ", h["machine"], " ", h["back_at"] != nil)
+	}
+	want := map[string]string{"pve1": "back <nil> true", "ct1": "back pve1 true", "nas2": "out <nil> false", "lab1": "off <nil> false"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("hosts: %v\nwant %v", got, want)
+	}
+	r = admin.do("GET", "/outages?since="+now.UTC().Format(time.RFC3339), nil)
+	e.expect(r, 200, "")
+	if len(r.list) != 0 {
+		t.Errorf("an outage from before the period: %v", r.list)
+	}
+	e.expect(admin.do("GET", "/outages?since=yesterday", nil), 400, "invalid_input")
 }
 
 // Spec 116, FR-020: while a restart window is open the answer of /settling lists it, and the host

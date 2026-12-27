@@ -1,0 +1,48 @@
+openapi: 3.1.0
+info:
+  title: Epiak API, changes of spec 119
+  version: 0.119.0
+  description: >
+    Machines that lose power together are one outage. A new read lists the outages with the hosts that
+    went down; their restarts have no incidents. Errors and authentication are as in specs 001 and 004.
+    The webhook body gains one field, described in specs/101-after-an-outage/contracts/webhook.md.
+paths:
+  /outages:
+    get:
+      summary: The possible power cuts, newest first
+      description: >
+        Two or more machines apart from each other that went down together with Epiak, without a clean
+        shutdown. At most 200.
+      parameters:
+        - { name: since, in: query, schema: { type: string, format: date-time }, description: began at this time or after it }
+        - { name: until, in: query, schema: { type: string, format: date-time }, description: began before this time }
+      responses:
+        "200":
+          description: The outages
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, started_at, ended_at, settling, hosts]
+                  properties:
+                    id: { type: integer }
+                    started_at: { type: string, format: date-time, description: when Epiak was last alive before it }
+                    ended_at: { type: string, format: date-time, description: when Epiak came back }
+                    settling: { type: boolean, description: Epiak still waits for things to come up (spec 101) }
+                    hosts:
+                      type: array
+                      items:
+                        type: object
+                        required: [host, unclean, back_at, state]
+                        properties:
+                          host: { type: string }
+                          machine: { type: string, description: the host it runs on; absent for a machine of its own }
+                          unclean: { type: boolean, description: its agent said the shutdown was not clean }
+                          back_at: { type: [string, "null"], format: date-time, description: when it started again }
+                          state:
+                            type: string
+                            enum: [back, out, off]
+                            description: out should be back and is not; off is not back and is expected off
+        "400": { description: since or until is not a time }

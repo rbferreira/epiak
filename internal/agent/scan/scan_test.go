@@ -223,15 +223,11 @@ func TestTheServerCanCancelTheScanThatRuns(t *testing.T) {
 	case <-time.After(20 * time.Millisecond):
 	}
 	r.Cancel(7)
-	select {
-	case <-done:
-	default:
-		t.Fatal("Cancel returned before the scan ended")
+	if r.busy.Load() {
+		t.Error("Cancel returned before the scan ended")
 	}
+	<-done // Run returns just after it frees the agent, which is what Cancel waits for
 	if rep := out.last(); rep.State != agentproto.ScanRunning {
 		t.Errorf("a cancelled scan reported %+v", rep)
-	}
-	if r.busy.Load() {
-		t.Error("the agent is still busy")
 	}
 }

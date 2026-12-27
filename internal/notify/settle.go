@@ -28,6 +28,8 @@ type payloadSettle struct {
 	Out          []incident.Snapshot `json:"out,omitempty"`
 	UncleanHosts []string            `json:"unclean_hosts,omitempty"` // machines that restarted without a clean shutdown
 	LeftOff      []string            `json:"left_off,omitempty"`
+
+	Outage *incident.OutageSummary `json:"outage,omitempty"` // the possible power cut (spec 119)
 }
 
 // maxSettleLines is how many things a settling message lists before "and N more" (FR-008).
@@ -51,7 +53,7 @@ func (s *Service) EnqueueStart(ctx context.Context, kind string, away time.Durat
 // EnqueueSettle queues the partial or the summary of a settling, inside the engine's transaction
 // (incident.SettleNotifier).
 func (s *Service) EnqueueSettle(ctx context.Context, tx *sql.Tx, kind string, r incident.SettleReport) error {
-	ps := &payloadSettle{Start: r.Start.UTC(), StoppedAt: r.StoppedAt.UTC(), UncleanStop: r.Unclean, Out: r.Out, LeftOff: r.LeftOff}
+	ps := &payloadSettle{Start: r.Start.UTC(), StoppedAt: r.StoppedAt.UTC(), UncleanStop: r.Unclean, Out: r.Out, LeftOff: r.LeftOff, Outage: r.Outage}
 	for _, o := range r.Occurred {
 		if h := uncleanHost(o); h != "" && !slices.Contains(ps.UncleanHosts, h) {
 			ps.UncleanHosts = append(ps.UncleanHosts, h)
@@ -108,18 +110,23 @@ func (r *Renderer) settleVars(vars map[string]string, lang, event string, ps pay
 		return
 	}
 	vars["not_back"], vars["not_back_count"] = lines, strconv.Itoa(n)
-	// "6 machines restarted without a clean shutdown (…), which points to a power cut." Two or more
-	// machines, or one and Epiak's own unclean stop, point to a power cut (FR-009).
+	// "1 machine restarted without a clean shutdown (…)." Whether the power went is the outage's to
+	// say: only machines apart from each other point to it (spec 119, FR-001).
 	unclean := ""
 	if k := len(ps.UncleanHosts); k > 0 {
-		unclean = msg("notify_settled_unclean", map[string]any{"machines": count("notify_settled_machines", k), "hosts": vars["unclean_hosts"]})
-		if k >= 2 || ps.UncleanStop {
-			unclean = msg("notify_settled_power_cut", map[string]any{"unclean": unclean})
-		}
-		unclean += "."
+		unclean = msg("notify_settled_unclean", map[string]any{"machines": count("notify_settled_machines", k), "hosts": vars["unclean_hosts"]}) + "."
 	}
 	head := ""
 	switch {
+	case ps.Outage != nil:
+		o := ps.Outage
+		head = msg("notify_settled_outage", map[string]any{"at": o.StartedAt.In(r.loc()).Format("15:04"), "hosts": o.HostsBack,
+			"n": len(o.Machines), "machines": r.nameList(lang, o.Machines)})
+		if n == 0 {
+			head += " " + msg("notify_settled_all_back_after", nil)
+		} else {
+			head += " " + sentence(count("notify_settled_not_back", n))
+		}
 	case n == 0 && unclean == "":
 		head = msg("notify_settled_all_back", map[string]any{"at": vars["stopped_at"]})
 	case n == 0:
@@ -131,13 +138,24 @@ func (r *Renderer) settleVars(vars map[string]string, lang, event string, ps pay
 	}
 	vars["settled_head"] = head
 	var tail []string
-	if n > 0 {
+	if n > 0 && ps.Outage == nil {
 		tail = append(tail, msg("notify_settled_rest_back", nil))
 	}
 	if len(ps.LeftOff) > 0 {
 		tail = append(tail, count("notify_settled_left_off", len(ps.LeftOff))+" "+vars["left_off"]+".")
 	}
 	vars["settled_tail"] = strings.Join(tail, " ")
+}
+
+// nameList writes names as a sentence does, "a, b and c", at most maxSettleLines of them.
+func (r *Renderer) nameList(lang string, names []string) string {
+	switch n := len(names); {
+	case n > maxSettleLines:
+		return r.Catalog.Message(lang, "notify_restart_list_more", map[string]any{"hosts": strings.Join(names[:maxSettleLines], ", "), "n": n - maxSettleLines})
+	case n > 1:
+		return r.Catalog.Message(lang, "notify_restart_list_last", map[string]any{"a": strings.Join(names[:n-1], ", "), "b": names[n-1]})
+	}
+	return strings.Join(names, "")
 }
 
 // settleLines lists things by their titles, one per line, at most maxSettleLines, then "and N
@@ -173,7 +191,8 @@ func (r *Renderer) SettleSample(lang, event string, vars map[string]string) {
 	stopped := time.Date(2026, 12, 2, 15, 59, 0, 0, r.loc())
 	ps := payloadSettle{Start: stopped.Add(7 * time.Minute), StoppedAt: stopped, UncleanStop: true,
 		UncleanHosts: []string{"pve1", "web1"}, LeftOff: []string{"lab1"},
-		Out: []incident.Snapshot{{ID: 42, Root: "host:nas2", RootName: "nas2", Severity: "critical", OpenedAt: stopped.Add(7 * time.Minute)}}}
+		Outage: &incident.OutageSummary{StartedAt: stopped, HostsBack: 6, Machines: []string{"pve1", "web1"}},
+		Out:    []incident.Snapshot{{ID: 42, Root: "host:nas2", RootName: "nas2", Severity: "critical", OpenedAt: stopped.Add(7 * time.Minute)}}}
 	r.lifecycle(vars, lang, payload{Event: event, Settle: &ps, SettleUntil: &stopped})
 }
 
@@ -186,6 +205,8 @@ type webhookSettle struct {
 	StillOut     *[]webhookSettleOut `json:"still_out,omitempty"` // settling
 	NotBack      *[]webhookSettleOut `json:"not_back,omitempty"`  // settled
 	LeftOff      []string            `json:"left_off"`
+
+	Outage *incident.OutageSummary `json:"outage"` // the possible power cut; null when there is none (spec 119)
 }
 
 type webhookSettleOut struct {
@@ -199,7 +220,7 @@ type webhookSettleOut struct {
 }
 
 func (s *Service) webhookSettle(lang, event string, ps payloadSettle) *webhookSettle {
-	w := &webhookSettle{CameBackAt: ps.Start, UncleanStop: ps.UncleanStop, UncleanHosts: nonNilStrings(ps.UncleanHosts), LeftOff: nonNilStrings(ps.LeftOff)}
+	w := &webhookSettle{CameBackAt: ps.Start, UncleanStop: ps.UncleanStop, UncleanHosts: nonNilStrings(ps.UncleanHosts), LeftOff: nonNilStrings(ps.LeftOff), Outage: ps.Outage}
 	if !ps.StoppedAt.IsZero() {
 		at := ps.StoppedAt
 		w.StoppedAt = &at

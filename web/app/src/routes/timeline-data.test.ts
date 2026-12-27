@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { afterName, byDay, lineName, titleOf, duration, groupEvents, lastDay, periodEvents, stateKey, withNewDevices, type IncidentSnapshot } from "./timeline-data";
+import { afterName, byDay, lineName, titleOf, duration, groupEvents, lastDay, periodEvents, stateKey, withNewDevices, withOutages, type IncidentSnapshot } from "./timeline-data";
 
 const base: IncidentSnapshot = {
   id: 1,
@@ -268,5 +268,14 @@ describe("stateKey", () => {
       "incident.state.closed",
       "timeline24.noted",
     ]);
+  });
+});
+
+describe("withOutages", () => {
+  it("puts a possible power cut among the groups, at the time it began", () => {
+    const groups = groupEvents(lastDay([{ ...base, id: 1, opened_at: "2026-10-17T03:17:00Z" }, { ...base, id: 2, root: "host:b", root_name: "b", opened_at: "2026-10-17T08:02:00Z" }], new Date("2026-10-16T15:40:00Z")));
+    const cut = { id: 7, started_at: "2026-10-17T05:00:00Z", ended_at: "2026-10-17T05:10:00Z", settling: false, hosts: [] };
+    expect(withOutages(groups, [cut]).map((g) => g.outage?.id ?? g.events[0]?.incident.id)).toEqual([2, 7, 1]);
+    expect(withOutages(groups, [])).toBe(groups);
   });
 });

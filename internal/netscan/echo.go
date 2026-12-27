@@ -29,7 +29,7 @@ type SendError struct{ Err error }
 func (e *SendError) Error() string { return e.Err.Error() }
 func (e *SendError) Unwrap() error { return e.Err }
 
-// Echo sends one ICMP echo to ip and waits for the reply until ctx's deadline. It prefers
+// Echo sends one ICMP echo to ip and waits for the reply until ctx's deadline or its end. It prefers
 // unprivileged ICMP sockets (Linux net.ipv4.ping_group_range) and falls back to a raw socket when
 // the process may open one (CAP_NET_RAW): Epiak never needs to run as root for it. It is the single
 // place that sends the ping check's packet and a scan's, in the server and in the agent. It returns
@@ -44,6 +44,7 @@ func Echo(ctx context.Context, ip net.IP) (time.Duration, error) {
 	if dl, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(dl)
 	}
+	defer context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })() // canceled: stop waiting
 
 	var typ, replyTyp icmp.Type = ipv4.ICMPTypeEcho, ipv4.ICMPTypeEchoReply
 	proto := 1

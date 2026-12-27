@@ -73,6 +73,16 @@ func outageNodes() []inventory.Node {
 	return nodes
 }
 
+// powerCut is the outage internal/outage would have recorded of the case (spec 119): three nodes and a
+// machine of its own, with the hosts on them.
+type powerCut struct{ again map[string]bool } // hosts that restarted once more, after it
+
+func (p powerCut) Covers(host string, _ time.Time) bool { return !p.again[host] }
+
+func (powerCut) Current() *incident.OutageSummary {
+	return &incident.OutageSummary{StartedAt: time.Date(2026, 12, 2, 15, 59, 41, 0, time.UTC), HostsBack: 9, Machines: []string{"pve1", "pve2", "pve3", "nas1"}}
+}
+
 func newOutage(t *testing.T, stopClean bool, away time.Duration) *outage {
 	t.Helper()
 	return newOutageWith(t, stopClean, away, nil)
@@ -211,6 +221,8 @@ func theCase(key string, at time.Duration) (failing, reported bool) {
 
 func TestTheOutageOf20261202SaysItThreeTimes(t *testing.T) {
 	o := newOutage(t, false, 379*time.Second)
+	cut := powerCut{again: map[string]bool{}}
+	o.eng.SetOutages(cut)
 	o.eng.LeftOff("lab1")
 	o.eng.LeftOff("notes")
 	o.run(10*time.Minute+10*time.Second, theCase)
@@ -219,12 +231,12 @@ func TestTheOutageOf20261202SaysItThreeTimes(t *testing.T) {
 	wantEN := []string{
 		"🟠 Epiak 0.1.0 restarted unexpectedly\nIt was away for about 6 min.\nIt waits up to 10 min for everything to come up before opening alerts.",
 		"5 min after Epiak came back, 4 things are still out:\n• The host media is down.\n• The host nas2 is down.\n• The agent of web3 stopped sending data.\n• The http check of media1 is failing.\nEpiak waits another 5 min before opening alerts.",
-		"After the stop at 15:59: 6 machines restarted without a clean shutdown (pve1, pve2, pve3, nas1, web1, git1), which points to a power cut. 1 thing did not come back:\n• The host nas2 is down.\nEverything else is back. Left off because they do not start at boot: lab1, notes.",
+		"Possible power cut at 15:59. 9 hosts went down and came back, on 4 machines: pve1, pve2, pve3 and nas1. 1 thing did not come back:\n• The host nas2 is down.\nLeft off because they do not start at boot: lab1, notes.",
 	}
 	wantPT := []string{
 		"🟠 Epiak 0.1.0 reiniciou inesperadamente\nFicou fora do ar por cerca de 6 min.\nO Epiak espera até 10 min para tudo subir antes de abrir alertas.",
 		"5 min depois da volta do Epiak, 4 coisas ainda estão fora:\n• O host media está fora do ar.\n• O host nas2 está fora do ar.\n• O agente de web3 parou de enviar dados.\n• A checagem http de media1 está falhando.\nO Epiak espera mais 5 min antes de abrir alertas.",
-		"Depois da parada das 15:59: 6 hosts reiniciaram sem desligar direito (pve1, pve2, pve3, nas1, web1, git1), o que indica queda de energia. 1 coisa não voltou:\n• O host nas2 está fora do ar.\nTodo o resto voltou. Ficaram desligados por não iniciarem no boot: lab1, notes.",
+		"Possível queda de energia às 15:59. 9 hosts caíram e voltaram, em 4 máquinas: pve1, pve2, pve3 e nas1. 1 coisa não voltou:\n• O host nas2 está fora do ar.\nFicaram desligados por não iniciarem no boot: lab1, notes.",
 	}
 	if strings.Join(en, "\n---\n") != strings.Join(wantEN, "\n---\n") {
 		t.Errorf("en messages:\n%s\nwant\n%s", strings.Join(en, "\n---\n"), strings.Join(wantEN, "\n---\n"))
@@ -233,22 +245,10 @@ func TestTheOutageOf20261202SaysItThreeTimes(t *testing.T) {
 		t.Errorf("pt-BR messages:\n%s\nwant\n%s", strings.Join(pt, "\n---\n"), strings.Join(wantPT, "\n---\n"))
 	}
 
-	// One incident open, with its true start; six informative records.
+	// One incident open, with its true start; none for the restarts, which the outage says (spec 119).
 	open := o.eng.Open()
-	if len(open) != 7 {
+	if len(open) != 1 || open[0].Root != "host:nas2" || !open[0].OpenedAt.Equal(o.start.Add(10*time.Second)) {
 		t.Fatalf("open: %+v", open)
-	}
-	records := 0
-	for _, s := range open {
-		switch {
-		case s.Occurrence:
-			records++
-		case s.Root != "host:nas2" || !s.OpenedAt.Equal(o.start.Add(10*time.Second)):
-			t.Errorf("open incident %s since %s", s.Root, s.OpenedAt)
-		}
-	}
-	if records != 6 {
-		t.Errorf("%d informative records, want 6", records)
 	}
 
 	// No probable-cause message: the summary's incidents are not sent one, the records never had an
@@ -274,8 +274,7 @@ func TestTheOutageOf20261202SaysItThreeTimes(t *testing.T) {
 		t.Error("the summary's incident is not known as opened by the settling")
 	}
 
-	// An hour later the six records close as noted, with no message; nas2 is reminded of as any
-	// incident is.
+	// An hour later nothing is said of the restarts; nas2 is reminded of as any incident is.
 	o.run(65*time.Minute, theCase)
 	en, pt = o.texts()
 	for _, m := range append(en, pt...) {
@@ -290,9 +289,48 @@ func TestTheOutageOf20261202SaysItThreeTimes(t *testing.T) {
 	if open := o.eng.Open(); len(open) != 1 || open[0].Root != "host:nas2" {
 		t.Errorf("open after the hour: %+v", open)
 	}
-	var noted int
-	if err := o.s.DB.Read().QueryRow(`SELECT COUNT(*) FROM incidents WHERE resolution = 'noted'`).Scan(&noted); err != nil || noted != 6 {
-		t.Errorf("noted: %d %v", noted, err)
+	var records int
+	if err := o.s.DB.Read().QueryRow(`SELECT COUNT(*) FROM incidents WHERE root LIKE 'threshold:9/%'`).Scan(&records); err != nil || records != 0 {
+		t.Errorf("incidents for the restarts: %d %v", records, err)
+	}
+}
+
+// Spec 119, acceptance 2: one node that crashed with Epiak and its guest is no power cut. Its record
+// and the guest's open at the end, without a message of their own, and the summary names them.
+func TestOneMachineIsNoPowerCut(t *testing.T) {
+	o := newOutage(t, false, 379*time.Second)
+	o.run(6*time.Minute, func(key string, at time.Duration) (bool, bool) {
+		return (key == "threshold:9/pve1" || key == "threshold:9/web1") && at >= time.Minute, true
+	})
+	_, pt := o.texts()
+	want := "Depois da parada das 15:59: 2 hosts reiniciaram sem desligar direito (pve1, web1). Tudo voltou."
+	if len(pt) != 2 || pt[1] != want {
+		t.Errorf("messages: %q", pt)
+	}
+	open := o.eng.Open()
+	if len(open) != 2 || !open[0].Occurrence || !open[0].OpenedAt.Equal(o.start.Add(time.Minute)) {
+		t.Errorf("open: %+v", open)
+	}
+}
+
+// Spec 119, FR-007 and FR-008: a machine of the outage that returns after the settling opens
+// nothing; one that restarts once more after it opens its incident, and says so.
+func TestARestartAfterTheOutage(t *testing.T) {
+	o := newOutage(t, false, 379*time.Second)
+	cut := powerCut{again: map[string]bool{}}
+	o.eng.SetOutages(cut)
+	late := func(key string, at time.Duration) (bool, bool) {
+		return key == "threshold:9/nas1" && at >= 29*time.Minute, true
+	}
+	o.run(35*time.Minute, late)
+	if en, _ := o.texts(); len(en) != 2 || len(o.eng.Open()) != 0 {
+		t.Fatalf("a late return: %q, open %+v", en, o.eng.Open())
+	}
+	cut.again["nas1"] = true
+	o.run(36*time.Minute, late)
+	en, _ := o.texts()
+	if len(en) != 1 || !strings.HasPrefix(en[0], "🔴 The host nas1 restarted without a clean shutdown") || len(o.eng.Open()) != 1 {
+		t.Errorf("a second restart: %q, open %+v", en, o.eng.Open())
 	}
 }
 
@@ -508,13 +546,13 @@ func TestSettledWebhookCarriesTheFacts(t *testing.T) {
 		line["url"] != "https://epiak.example.com/incidents/812" {
 		t.Errorf("not back: %v", line)
 	}
-	if body["summary"] != "After the stop at 15:59: 1 machine restarted without a clean shutdown (web1), which points to a power cut. 1 thing did not come back:" {
+	if body["summary"] != "After the stop at 15:59: 1 machine restarted without a clean shutdown (web1). 1 thing did not come back:" || st["outage"] != nil {
 		t.Errorf("summary: %q", body["summary"])
 	}
 }
 
-// FR-008 to FR-010: the summary's sentences. One machine alone is named without the guess unless
-// Epiak's own stop was not clean; more than ten things end with "and N more".
+// FR-008 to FR-010: the summary's sentences. Restarts outside an outage are named without a guess
+// about their cause (spec 119); more than ten things end with "and N more".
 func TestSettledSentences(t *testing.T) {
 	r := renderer(t, "")
 	stopped := time.Date(2026, 12, 2, 15, 59, 0, 0, time.UTC)
@@ -533,7 +571,9 @@ func TestSettledSentences(t *testing.T) {
 		{"one machine, clean stop", "en", payloadSettle{StoppedAt: stopped, UncleanHosts: []string{"web1"}},
 			"After the stop at 15:59: 1 machine restarted without a clean shutdown (web1). Everything came back."},
 		{"one machine, unclean stop", "pt-BR", payloadSettle{StoppedAt: stopped, UncleanStop: true, UncleanHosts: []string{"web1"}},
-			"Depois da parada das 15:59: 1 host reiniciou sem desligar direito (web1), o que indica queda de energia. Tudo voltou."},
+			"Depois da parada das 15:59: 1 host reiniciou sem desligar direito (web1). Tudo voltou."},
+		{"an outage, everything back", "en", payloadSettle{StoppedAt: stopped, Outage: &incident.OutageSummary{StartedAt: stopped, HostsBack: 3, Machines: []string{"web1", "nas1"}}},
+			"Possible power cut at 15:59. 3 hosts went down and came back, on 2 machines: web1 and nas1. Everything came back."},
 		{"no machine, two not back", "pt-BR", payloadSettle{StoppedAt: stopped, UncleanStop: true, Out: out(2), LeftOff: []string{"lab1"}},
 			"Depois da parada das 15:59, 2 coisas não voltaram:\n• O host h00 está fora do ar.\n• O host h01 está fora do ar.\nTodo o resto voltou. Ficou desligado por não iniciar no boot: lab1."},
 		{"twelve not back", "en", payloadSettle{StoppedAt: stopped, Out: out(12)},

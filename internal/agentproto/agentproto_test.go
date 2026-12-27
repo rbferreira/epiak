@@ -102,6 +102,8 @@ func TestCompatible(t *testing.T) {
 		{"0.3.0", "0.4.0", false}, // newer agent than server
 		{"1.0.0", "0.9.0", false}, // another major
 		{"1.2.0", "1.1.5-3-gabcdef", true},
+		{"v0.7.6.1", "v0.7.6", true},
+		{"v0.7.6.1", "v0.5.0", false}, // a fix's number is a release number too
 		{"dev", "0.3.0", true},
 		{"0.3.0", "abc1234", true},
 		{"0.3.0", "0.3", true}, // not a release number: a development build
@@ -116,6 +118,11 @@ func TestCompatible(t *testing.T) {
 	if !Older("0.3.0", "0.3.1") || !Older("0.2.9", "0.3.0") || Older("0.3.1", "0.3.1") || Older("0.4.0", "0.3.0") ||
 		Older("dev", "0.3.0") || Older("0.3.0", "dev") || !Older("0.3.0-2-gabc", "0.3.1") {
 		t.Error("Older")
+	}
+	// The fourth number of a fix: after its release, before the next patch.
+	if !Release("v0.7.6.1") || Release("0.7.6.1.2") || !Older("v0.7.6", "v0.7.6.1") || !Older("v0.7.6.1", "v0.7.7") ||
+		Older("v0.7.6.1", "v0.7.6") || Older("v0.7.6.1", "v0.7.6.1") || !Older("v0.7.6.2", "v0.7.6.10") {
+		t.Error("a release with a fourth number")
 	}
 }
 

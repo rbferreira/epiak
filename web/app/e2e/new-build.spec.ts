@@ -13,6 +13,7 @@ test.beforeAll(async () => {
   // The first sign-in of all shows the backup password: it is spent here, not on the page.
   await session(srv.url);
 });
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" })); // a page that closes while a mocked route fetches fails the test
 test.afterAll(async () => srv?.stop());
 
 // Without the worker every request of the page passes through page.route; with it the failure is

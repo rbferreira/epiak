@@ -11,6 +11,7 @@ import { refetchEvery, useLive } from "../api/live";
 import { can, useMe } from "../api/session";
 import { ago, useTimeZone } from "../components/Time";
 import { useNow } from "../components/useNow";
+import { useOutagesToday } from "./Outage";
 import { hourMinute } from "./settlingModel";
 import { containerLines, type ContainerEvent, type ContainerLine } from "./containersModel";
 import { afterName, lineName, titleOf, duration, groupEvents, lastDay, noted, withNewDevices, type IncidentSnapshot, type NewDeviceEntry, type TimelineGroup } from "./timeline-data";
@@ -55,6 +56,7 @@ export function Timeline() {
     refetchInterval: refetchEvery(live),
     retry: false,
   });
+  const cut = useOutagesToday().length > 0; // the card over the counters says it (spec 119)
   const events = useMemo(() => (q.data ? lastDay(q.data, new Date(since)) : []), [q.data, since]);
   const happened = useMemo(() => containerLines(containers.data?.events ?? [], new Date(since)), [containers.data, since]);
   const lines = useMemo(() => withNewDevices(groupEvents(events), found.data?.devices ?? [], new Date(since), happened), [events, found.data, since, happened]);
@@ -80,7 +82,7 @@ export function Timeline() {
       {q.isPending ? (
         <p className={s.calm} data-motion="wait">{t("common.loading")}</p>
       ) : eventCount === 0 ? (
-        <p className={s.calm}>{t("timeline24.empty")}</p>
+        <p className={s.calm}>{t(cut ? "timeline24.empty_but_outage" : "timeline24.empty")}</p>
       ) : (
         <>
           <ol className={s.timeline}>

@@ -54,6 +54,7 @@ test.beforeAll(async () => {
   draft = ((await send("POST", "/knowledge", { type: "resolution", title: "nas down", status: "draft", subjects: ["host:web1"], fields: { symptom: "no ping", fix: "reboot nic" } })) as { id: number }).id;
 });
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" })); // a page that closes while a mocked route fetches fails the test
 test.afterAll(async () => {
   await srv?.stop();
   fake?.close();

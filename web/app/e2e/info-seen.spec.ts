@@ -26,6 +26,7 @@ test.beforeAll(async () => {
   });
 });
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" })); // a page that closes while a mocked route fetches fails the test
 test.afterAll(async () => srv?.stop());
 
 test("an info incident seen with Got it stays a minute, then leaves the active alerts, and stays in the list", async ({ page }) => {

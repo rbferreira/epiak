@@ -68,6 +68,7 @@ import (
 	"github.com/rbferreira/epiak/internal/notify"
 	"github.com/rbferreira/epiak/internal/offsite"
 	"github.com/rbferreira/epiak/internal/oomwhere"
+	"github.com/rbferreira/epiak/internal/outage"
 	"github.com/rbferreira/epiak/internal/packages"
 	"github.com/rbferreira/epiak/internal/panels"
 	"github.com/rbferreira/epiak/internal/plans"
@@ -418,6 +419,11 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	if err := incidents.Load(ctx); err != nil {
 		return err
 	}
+	outages := &outage.Service{DB: database, Query: engine, Clock: clk, Log: log}
+	if err := outages.Load(ctx); err != nil {
+		return err
+	}
+	incidents.SetOutages(outages)
 	// Spec 101: back from a stop that was not clean, or from 2 minutes or more away, Epiak waits for
 	// things to come up before opening alerts.
 	var away time.Duration
@@ -435,6 +441,11 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		log.Info("settling", "previous_stop_clean", previous.Clean, "away", away.Round(time.Second).String(), "machine_restarted", rebooted)
 		incidents.Settle(stopped.knownSince, !previous.Clean) // when the stop is not known, now: the messages name a time
 		settleUntil = clk.Now().Add(incident.SettleMax)
+		if !previous.Since.IsZero() { // spec 119: did the power go?
+			if err := outages.Watch(ctx, previous.Since, clk.Now()); err != nil {
+				return err
+			}
+		}
 	}
 	// Spec 009: the knowledge base. Messages read it before the notifier starts.
 	kstore := &knowledge.Store{DB: database, Clock: clk, Location: location}
@@ -842,7 +853,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		}
 	}
 	for _, run := range []func(context.Context){heartbeats.Run, evaluator.Run, portWatcher.Run, forecaster.Run, agents.Run, mon.runApplies, discoveries.Run,
-		containerMonitor.Run,
+		containerMonitor.Run, outages.Run,
 		func(ctx context.Context) { watch(ctx, clk, incidents, backups, offsiteStore, series) },
 		func(ctx context.Context) { // an exporter's series show only after its first collection
 			t := clk.NewTicker(5 * time.Minute)

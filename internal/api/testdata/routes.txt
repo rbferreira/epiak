@@ -216,6 +216,7 @@ token GET /api/v1/me/views
 token POST /api/v1/me/views
 token DELETE /api/v1/me/views/{id}
 token PATCH /api/v1/me/views/{id}
+token GET /api/v1/outages
 token GET /api/v1/overview
 token GET /api/v1/panel/charts
 token GET /api/v1/panels

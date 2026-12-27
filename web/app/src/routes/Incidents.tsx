@@ -40,6 +40,8 @@ import { AlertCard } from "./Overview";
 import type { IncidentSummary } from "./overview-data";
 import { severitySplit } from "./overviewModel";
 import { IncidentTimeline } from "./IncidentTimeline";
+import { OutageNotice, useOutages } from "./Outage";
+import { matchesOutage } from "./outageModel";
 import { SettlingLine } from "./Settling";
 import { duration, noted, periodEvents, titleOf, type IncidentSnapshot } from "./timeline-data";
 import s from "./Overview.module.css";
@@ -112,6 +114,9 @@ export default function Incidents() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [touched.data, search, severity, since, until],
   );
+  // Spec 119: the possible power cuts of the period stand among the timeline's cards.
+  const cuts = useOutages(rangeKey, () => asked().replace(/&limit=\d+$/, ""), view === "timeline");
+  const outages = useMemo(() => (cuts.data ?? []).filter((o) => matchesOutage(o, search, severity, t("outage.title"))), [cuts.data, search, severity, t]);
   const counts = useMemo(() => viewCounts(open.data ?? [], recent.data ?? []), [open.data, recent.data]);
   const split = useMemo(() => severitySplit(open.data ?? []), [open.data]);
   const lists = useMemo(
@@ -227,6 +232,7 @@ export default function Incidents() {
         />
       </div>
       <SettlingLine />
+      {view !== "timeline" && <OutageNotice />}
 
       <div className={c.counters} data-n="4" role="group" aria-label={t("incidents.views")} ref={viewsGlide.box}>
         <span ref={viewsGlide.mark} className={`${g.mark} ${c.counterMark}`} aria-hidden="true" />
@@ -260,7 +266,7 @@ export default function Incidents() {
         <section className={s.panel} aria-labelledby="timeline">
           <div className={s.head}>
             <h2 id="timeline">{t("incidents.timeline_title")}</h2>
-            {touched.data && <span className={s.hint}>{t("timeline24.summary", { count: events.length })}</span>}
+            {touched.data && <span className={s.hint}>{t("timeline24.summary", { count: events.length + outages.length })}</span>}
           </div>
           {capped && <p className={s.notice}>{t("incidents.capped", { count: RESOLVED_CAP })}</p>}
           {touched.isPending ? (
@@ -271,10 +277,10 @@ export default function Incidents() {
             <p className={s.error} role="alert">
               {t("common.load_failed")}
             </p>
-          ) : events.length === 0 ? (
+          ) : events.length + outages.length === 0 ? (
             <p className={s.calm}>{search || severity ? t("overview.no_match") : t("incidents.none_events")}</p>
           ) : (
-            <IncidentTimeline key={rangeKey} events={events} tz={tz} now={now} />
+            <IncidentTimeline key={rangeKey} events={events} outages={outages} tz={tz} now={now} />
           )}
         </section>
       ) : view === "all" ? (

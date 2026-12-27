@@ -28,6 +28,7 @@ test.beforeAll(async () => {
   })) as { id: number };
   httpID = http.id;
 });
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" })); // a page that closes while a mocked route fetches fails the test
 test.afterAll(async () => srv?.stop());
 
 const agents = [

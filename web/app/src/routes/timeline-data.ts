@@ -3,6 +3,7 @@
 
 // The events of the overview's timeline, built from the incident list: no other request is needed.
 import type { ContainerLine } from "./containersModel";
+import type { Outage } from "./outageModel";
 
 export interface IncidentSnapshot {
   id: number;
@@ -117,7 +118,15 @@ export interface TimelineGroup {
   key: string;
   at: Date; // the newest member
   kind: EventKind;
-  events: TimelineEvent[]; // newest first, never empty
+  events: TimelineEvent[]; // newest first, never empty but for an outage
+  outage?: Outage; // a possible power cut (spec 119), in place of an incident for each machine
+}
+
+// withOutages puts the possible power cuts among the groups, each at the time it began.
+export function withOutages(groups: TimelineGroup[], outages: Outage[]): TimelineGroup[] {
+  if (outages.length === 0) return groups;
+  const own = outages.map((o): TimelineGroup => ({ key: `outage-${o.id}`, at: new Date(o.started_at), kind: "opened", events: [], outage: o }));
+  return [...groups, ...own].sort((a, b) => b.at.getTime() - a.at.getTime());
 }
 
 const minuteOf = (d: Date) => Math.floor(d.getTime() / 60_000);

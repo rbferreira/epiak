@@ -71,6 +71,8 @@ agents of its own version.
 
 - A release is a git tag `vMAJOR.MINOR.PATCH`, for example `v0.1.0`. A tag with a suffix
   (`v0.2.0-rc.1`) is a pre-release.
+- A small fix of the release just made may carry a fourth number (`v0.7.6.1`): newer than `v0.7.6`,
+  older than `v0.7.7`. It only fixes, and the agents update to it like to any other release.
 - Pushing the tag runs the release workflow, which publishes, in the repository's
   [GitHub Releases](https://github.com/rbferreira/epiak/releases):
   - `epiak-linux-amd64`, `epiak-linux-arm64`: the server, with the web interface inside;
