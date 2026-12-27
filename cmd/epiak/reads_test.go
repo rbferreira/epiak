@@ -244,6 +244,7 @@ func TestEveryToolAndReadRouteAnswers(t *testing.T) {
 			"list_containers":        {{}, {"view": "all", "host": host, "q": container}},
 			"list_checks":            {{}, {"host": host}},
 			"list_maintenance":       {{}, {"object": object}},
+			"list_outages":           {{}, {"since": now.Add(-time.Hour).Format(time.RFC3339)}},
 			"query_metrics":          {{"query": "node_load1"}, {"query": "node_load1", "start": fmt.Sprint(now.Unix() - 600), "end": fmt.Sprint(now.Unix()), "step": "1m"}},
 			"get_insights":           {{}, {"label": "env=prod"}},
 			"insights_overview":      {{}},

@@ -240,7 +240,7 @@ severity. The Linux package:
 | Temperature critical | the hottest sensor of the machine is above 95 °C | 1 min | critical |
 | Out of memory | the kernel stopped a program for lack of memory in the last 30 minutes | none | medium |
 | Out of memory, repeatedly | the kernel did so three times or more in the last 30 minutes | none | critical |
-| Restarted without a clean shutdown | the machine restarted, and its agent was not stopped by the system first (a power cut, a crash); for an hour | none | critical |
+| Restarted without a clean shutdown | the machine restarted, and its agent was not stopped by the system first (a crash); for an hour. In a possible power cut it opens nothing: see [Incidents](incidents.md) | none | critical |
 | Kernel fault flagged | the kernel flagged a machine check, a bad page, an oops, a warning or a soft lockup; until the next boot | none | medium |
 | Clock not synchronised | the kernel's clock has not been synchronised for 15 minutes | 15 min | medium |
 | Reboot required for a week | a reboot has been required for more than 7 days | none | info |

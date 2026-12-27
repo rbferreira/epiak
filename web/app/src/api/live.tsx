@@ -49,7 +49,7 @@ export function planEventId(data: string): number | null {
 // What a (re)connect refetches: whatever may have changed while the stream was away.
 export const reconnectKeys: (string | number)[][] = [
   ["overview"], ["incidents"], ["incident"], ["timeline"], ["knowledge"], ["plan"], ["agent-notes"], ["agent-nights"], ["agent-proposals"],
-  ["host"], ["check"], ["settling"], ["labels"],
+  ["host"], ["check"], ["settling"], ["outages"], ["labels"],
 ];
 
 // batchKeys collects the query keys of changes that come close together and hands all of them to
@@ -110,7 +110,7 @@ export function LiveProvider({ children, onBye }: Props) {
         retry = setTimeout(open, 5_000);
       };
       // A machine that leaves or comes back is a change of state: its window (GET /settling) with it.
-      source.addEventListener("state", () => changed([["overview"], ["host"], ["check"], ["settling"]]));
+      source.addEventListener("state", () => changed([["overview"], ["host"], ["check"], ["settling"], ["outages"]]));
       source.addEventListener("incident", () => changed([["overview"], ["incidents"], ["incident"], ["timeline"], ["host"]]));
       source.addEventListener("config", () => changed([["overview"], ["host"], ["check"]]));
       source.addEventListener("knowledge", () => changed([["knowledge"]]));

@@ -20,6 +20,7 @@ import { forecastWhen, type Forecast } from "./forecast-data";
 import { activeAlerts, type IncidentSummary, type Overview as Data, type OverviewRow } from "./overview-data";
 import { Timeline } from "./Timeline";
 import { NetworkScore } from "./HealthScore";
+import { OutageNotice } from "./Outage";
 import { SettlingLine } from "./Settling";
 import { hourMinute, restartCounterKey } from "./settlingModel";
 import { useSummary } from "../api/knowledge";
@@ -68,6 +69,7 @@ export default function Overview() {
     <div className={s.page}>
       <h1 className="visually-hidden">{t("nav.overview")}</h1>
       <SettlingLine />
+      <OutageNotice />
       <Counters data={data} />
       <NetworkScore />
       {can(me, "operator") && <ToReview />}

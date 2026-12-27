@@ -21,8 +21,8 @@ func Compatible(server, agent string) bool {
 	return sMaj == aMaj && (aMin == sMin || aMin == sMin-1)
 }
 
-// Older reports whether agent is an older release than server, by major, minor and patch. A
-// development build is never older: it has no number to compare.
+// Older reports whether agent is an older release than server, by major, minor, patch and the
+// fourth number of a fix. A development build is never older: it has no number to compare.
 func Older(agent, server string) bool {
 	a, okA := release(agent)
 	s, okS := release(server)
@@ -49,18 +49,18 @@ func minor(v string) (major, minor int, ok bool) {
 	return n[0], n[1], ok
 }
 
-// release reads major, minor and patch.
-func release(v string) ([3]int, bool) {
-	var n [3]int
-	parts := strings.SplitN(strings.TrimPrefix(v, "v"), ".", 3)
-	if len(parts) < 3 {
+// release reads major, minor, patch and, in a fix of a release ("0.7.6.1"), the fourth number.
+func release(v string) ([4]int, bool) {
+	var n [4]int
+	v, _, _ = strings.Cut(strings.TrimPrefix(v, "v"), "-")
+	parts := strings.Split(v, ".")
+	if len(parts) < 3 || len(parts) > 4 {
 		return n, false
 	}
-	parts[2], _, _ = strings.Cut(parts[2], "-")
 	for i, p := range parts {
 		x, err := strconv.Atoi(p)
 		if err != nil || x < 0 {
-			return [3]int{}, false
+			return [4]int{}, false
 		}
 		n[i] = x
 	}

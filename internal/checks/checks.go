@@ -285,7 +285,10 @@ func (s *Scheduler) Stop() {
 	s.loops = map[int64]*loop{}
 	s.mu.Unlock()
 	for _, l := range loops {
-		l.stop()
+		l.cancel() // all before waiting for any: one at a time, the runs in flight add up
+	}
+	for _, l := range loops {
+		<-l.done
 	}
 }
 

@@ -7,6 +7,31 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.7.6.1] - 2026-12-26
+
+### Fixed
+
+- **Stopping Epiak takes seconds, however many hosts are off.** The stop waited for each check in
+  flight in turn, and a ping without an answer waited out its whole timeout. With many hosts off it
+  took over a minute, long enough to report every agent as silent while nothing listened to them.
+
+## [0.7.6] - 2026-12-26
+
+### Added
+
+- **A possible power cut is one card.** When machines apart from each other go down together with
+  Epiak, the Overview and the Incidents screen say so once: when, how many hosts went down and came
+  back, which did not, and, under Show, each machine with what runs on it, containers included. The
+  MCP server has `list_outages`, the API `GET /outages`, and the `settled` webhook an `outage`.
+
+### Changed
+
+- **No incident for each machine that lost power.** "Restarted without a clean shutdown" opens nothing
+  for a machine of a possible power cut, not even one turned on hours later. What did not come back
+  still has its incident, and so has a machine that restarts again.
+- **One machine alone is never called a power cut.** A hypervisor that crashed with its guests and
+  Epiak used to be blamed on the power; it now takes two machines apart from each other.
+
 ## [0.7.5] - 2026-12-24
 
 ### Added

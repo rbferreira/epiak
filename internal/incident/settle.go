@@ -56,6 +56,8 @@ type SettleReport struct {
 	Occurred []Snapshot
 	// LeftOff names the guests left off because they do not start at boot (FR-015).
 	LeftOff []string
+	// Outage is the possible power cut Epiak came back from (spec 119); nil when there is none.
+	Outage *OutageSummary
 }
 
 // SettleNotifier is a Notifier that also queues the settling's own messages; a Notifier that is not
@@ -120,9 +122,10 @@ func (e *Engine) FromSettling(id int64) bool {
 }
 
 // holdSettling holds key's confirmed failure while settling, with its true start (FR-001). An
-// occurrence is not held: it is recorded, without a message (FR-004).
+// occurrence is not held: it is recorded, without a message (FR-004), except a restart without a
+// clean shutdown, which may turn out to belong to an outage (spec 119, FR-006).
 func (e *Engine) holdSettling(key string) bool {
-	if e.settle == nil || e.settle.ending || e.nodes[key].Occurrence {
+	if e.settle == nil || e.settle.ending || e.nodes[key].Occurrence && !e.uncleanRestart(key) {
 		return false
 	}
 	s := e.st(key)
@@ -171,7 +174,7 @@ func (e *Engine) stillOut() []Snapshot {
 	for _, key := range e.sortedKeys() {
 		s := e.state[key]
 		n, ok := e.nodes[key]
-		if !ok || !s.settleHeld || !s.failing || n.Severity == inventory.Info {
+		if !ok || !s.settleHeld || !s.failing || n.Severity == inventory.Info || n.Occurrence {
 			continue
 		}
 		folded := false
@@ -250,8 +253,12 @@ func (e *Engine) settlePending(now time.Time) bool {
 
 func (e *Engine) report(out []Snapshot) SettleReport {
 	st := e.settle
-	return SettleReport{Start: st.start, StoppedAt: st.stoppedAt, Unclean: st.unclean, Out: out,
-		Occurred: slices.Clone(st.occurred), LeftOff: slices.Clone(st.leftOff)}
+	r := SettleReport{Start: st.start, StoppedAt: st.stoppedAt, Unclean: st.unclean, Out: out,
+		Occurred: append(slices.Clone(st.occurred), e.restarts()...), LeftOff: slices.Clone(st.leftOff)}
+	if e.outages != nil {
+		r.Outage = e.outages.Current()
+	}
+	return r
 }
 
 // endSettling opens every failure still held as an ordinary incident with the start it really
@@ -261,9 +268,9 @@ func (e *Engine) endSettling(w *writer, now time.Time) error {
 	// A write that fails leaves the settling as it was, so the next tick ends it again with its one
 	// summary, instead of an incident and a message for each failure it held (#386).
 	var released []string
-	opened := len(st.opened)
+	opened, occurred := len(st.opened), len(st.occurred)
 	w.undo = append(w.undo, func() {
-		e.settle, st.ending, st.opened = st, false, st.opened[:opened]
+		e.settle, st.ending, st.opened, st.occurred = st, false, st.opened[:opened], st.occurred[:occurred]
 		for _, key := range released {
 			if s := e.state[key]; s != nil {
 				s.settleHeld = true
@@ -297,7 +304,6 @@ func (e *Engine) endSettling(w *writer, now time.Time) error {
 			return err
 		}
 	}
-	e.settle = nil
 	var out []Snapshot
 	for _, inc := range st.opened {
 		if e.open[inc.id] != nil {
@@ -305,7 +311,8 @@ func (e *Engine) endSettling(w *writer, now time.Time) error {
 		}
 	}
 	sortBySeverity(out)
-	r := SettleReport{Start: st.start, StoppedAt: st.stoppedAt, Unclean: st.unclean, Out: out, Occurred: st.occurred, LeftOff: st.leftOff}
+	r := e.report(out)
+	e.settle = nil
 	return w.enqueueSettle(EventSettled, r)
 }
 

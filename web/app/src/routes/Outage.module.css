@@ -1,0 +1,26 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* A possible power cut (spec 119): the notice on the Overview and over the incident lists, and the
+   inside of its card on the Incidents timeline. */
+.notice { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 12px; padding: 12px 14px; }
+.mark { width: 11px; height: 11px; margin: 5px 0 0 2px; background: var(--crit); transform: rotate(45deg); }
+
+.title { margin: 0; font: 600 15px/1.35 var(--font); color: var(--strong); overflow-wrap: anywhere; }
+.title time { font: 500 14px/1.35 var(--mono); font-variant-numeric: tabular-nums; }
+.text { margin-top: 3px; max-width: 72ch; font-size: 13.5px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+.away { margin-top: 3px; font: 400 12.5px/1.45 var(--font); color: var(--muted); }
+.show { margin-left: 8px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.show:hover { color: var(--strong); }
+
+.machines { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; font-size: 13px; line-height: 1.5; text-align: left; }
+.machines a { color: var(--text); text-decoration: none; }
+.machines a:hover { color: var(--strong); text-decoration: underline; }
+.machines a.machine { font-weight: 600; color: var(--strong); }
+.when { color: var(--muted); }
+.guests { list-style: none; margin: 1px 0 0; padding: 0 0 0 12px; border-left: 1px solid var(--line-2); display: flex; flex-wrap: wrap; gap: 0 14px; }
+
+/* 44 px for a finger, without pushing the lines around it apart. */
+@media (pointer: coarse) {
+  .show { min-height: var(--control-h); min-width: var(--control-h); margin-block: -12px; }
+}

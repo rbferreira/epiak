@@ -166,7 +166,7 @@ Cada limite tem um valor, um tempo durante o qual a condição deve persistir an
 | Temperatura crítica | o sensor mais quente da máquina passa de 95 °C | 1 min | crítica |
 | Falta de memória | o kernel encerrou um programa por falta de memória nos últimos 30 minutos | nenhum | média |
 | Falta de memória, repetidamente | o kernel fez isso três vezes ou mais nos últimos 30 minutos | nenhum | crítica |
-| Reiniciou sem desligar direito | a máquina reiniciou e o agente não foi parado pelo sistema antes (queda de energia, travamento); por uma hora | nenhum | crítica |
+| Reiniciou sem desligar direito | a máquina reiniciou e o agente não foi parado pelo sistema antes (um travamento, por exemplo); por uma hora. Em uma possível queda de energia não abre nada: veja [Incidentes](incidents.md) | nenhum | crítica |
 | Falha do kernel sinalizada | o kernel sinalizou erro de máquina, página de memória com defeito, oops, aviso ou soft lockup; até o próximo boot | nenhum | média |
 | Relógio fora de sincronia | o relógio do kernel não está sincronizado há 15 minutos | 15 min | média |
 | Reinício necessário há uma semana | um reinício é necessário há mais de 7 dias | nenhum | info |

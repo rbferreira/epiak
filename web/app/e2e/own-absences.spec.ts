@@ -16,6 +16,7 @@ test.beforeAll(async () => {
   const { send } = await session(srv.url);
   for (const name of HOSTS) await send("POST", "/hosts", { name, address: "127.0.0.1" });
 });
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" })); // a page that closes while a mocked route fetches fails the test
 test.afterAll(async () => srv?.stop());
 
 async function login(page: Page, next: string) {

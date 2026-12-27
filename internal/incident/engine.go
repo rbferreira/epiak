@@ -203,9 +203,12 @@ type objState struct {
 	// leaveHeld: confirmed while a restart window covers it (spec 116); counts again from the host's
 	// return, opens when the window's time is over, forgotten if it passes before.
 	leaveHeld bool
-	seen      bool      // reported since the engine started
-	lastAt    time.Time // the last result of any kind
-	badAt     time.Time // the last failing result, for the network's quiet time (spec 019)
+	// folded: a restart that belongs to a recorded outage (spec 119): the outage says it, no incident
+	// opens for it.
+	folded bool
+	seen   bool      // reported since the engine started
+	lastAt time.Time // the last result of any kind
+	badAt  time.Time // the last failing result, for the network's quiet time (spec 019)
 
 	// recovering: a confirmed failure that has started passing and is waiting out the node's
 	// RecoverS (spec 014). failing and confirmed stay set meanwhile, because the incident is open.
@@ -255,6 +258,8 @@ type Engine struct {
 	// opened or recorded, which the summary said (no probable-cause message for them).
 	settle  *settling
 	settled map[int64]bool
+
+	outages Outages // spec 119; nil: none are kept
 
 	// Spec 116: the restart windows of hosts whose agent said the machine is shutting down; nil
 	// until the first.
@@ -1106,6 +1111,9 @@ func (e *Engine) confirm(w *writer, key string, at time.Time) error {
 		s.waiting = false
 		return nil
 	}
+	if e.fold(key, at) {
+		return nil // the outage it belongs to says it (spec 119)
+	}
 	// Nothing opens while Epiak settles after an outage (spec 101): the failure is held with its
 	// true start, and opens when the settling ends if it is still there.
 	if e.holdSettling(key) {
@@ -1807,6 +1815,11 @@ func (e *Engine) Tick(ctx context.Context) {
 				s.failing, s.confirmed, s.waiting, s.released, s.recovering = false, false, false, false, false
 				s.recoveredS = n.RecoverS
 				if err := e.recover(w, key, now); err != nil {
+					return err
+				}
+			}
+			if s.folded {
+				if err := e.unfold(w, key, now); err != nil {
 					return err
 				}
 			}

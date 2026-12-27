@@ -196,6 +196,13 @@ var Tools = []Tool{
 			}
 			return c.get(ctx, "/incidents", q)
 		}},
+	{Name: "list_outages", Method: "GET", Path: "/outages",
+		Description: "Possible power cuts, newest first: machines apart from each other that lost power together while Epiak was away. Each says when Epiak was last alive before it (started_at) and when it came back (ended_at), and the hosts that went down, with the machine each runs on, when it came back (back_at) and its state: back, out (it should be back and is not) or off (expected off). The restarts of an outage have no incidents of their own, so when many hosts went down or restarted together, or someone asks about the power, look here as well as in list_incidents.",
+		Args: []Arg{{Name: "since", Type: "string", Description: "RFC 3339: began at this time or after it"},
+			{Name: "until", Type: "string", Description: "RFC 3339: began before this time"}},
+		Run: func(ctx context.Context, c *caller, a map[string]any) ([]byte, error) {
+			return c.get(ctx, "/outages", values(a, "since", "until"))
+		}},
 	{Name: "get_incident", Method: "GET", Path: "/incidents/{id}",
 		Description: "One incident: its timeline, what it impacted, who took it, the messages sent, its probable cause by the rules and, when a model wrote one, the model's answer with each claim's facts (probable_cause.model_answer), and whether a fix is being watched and held (watch). Read-only.",
 		Args:        []Arg{{Name: "id", Type: "integer", Required: true, Description: "the incident's number"}},

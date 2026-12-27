@@ -104,7 +104,8 @@ A start that does not settle keeps today's sentence.
   summary each incident's link follows the channel's habit.
 - **FR-009** "which points to a power cut" is said only when two or more machines restarted without
   a clean shutdown, or one did and Epiak's own stop was not clean. One machine alone is named without
-  the guess. No machine: the sentence is left out.
+  the guess. No machine: the sentence is left out. *Replaced by spec 119: only two or more machines
+  apart from each other are a possible power cut.*
 - **FR-010** Nothing held at 5 minutes: the second message is the last one, with the unclean
   restarts and "everything came back" ("Depois da parada das 15:59, tudo voltou."), and the settling
   ends there. Nothing left at 10 minutes after a partial: the same closing message.
@@ -201,5 +202,5 @@ should not be there because they do not start at boot. Epiak should check that b
   start it is bounded by when the previous run was last alive.
 - FR-019: up to 40 minutes after a boot only the exits since minute 10 are counted; before minute 10,
   none (the threshold's expression in `internal/packages/defs/linux.yaml`).
-- Not done: FR-012's timeline line "Epiak was away from 15:59 to 16:06". The Incidents screen's layout
-  is frozen, and the line shown while settling goes when the settling ends.
+- FR-012's timeline line "Epiak was away from 15:59 to 16:06" was not done here. Spec 119 shows it on
+  the card of a possible power cut; an absence of Epiak alone is on the Availability screen.

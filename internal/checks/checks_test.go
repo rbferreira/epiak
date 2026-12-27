@@ -479,3 +479,53 @@ func TestRecheckRunsTheFailingChecksOfOneHost(t *testing.T) {
 	cancel()
 	_ = e.sched.Recheck(ctx, "web1") // must return, not hang
 }
+
+// stopsTogether is a prober that, once canceled, waits until every run in flight was canceled too.
+type stopsTogether struct {
+	started  chan struct{}
+	canceled *sync.WaitGroup
+	alone    chan struct{} // closed when a run waited for the others in vain
+	once     *sync.Once
+}
+
+func (p stopsTogether) Run(ctx context.Context) probe.Result {
+	p.started <- struct{}{}
+	<-ctx.Done()
+	p.canceled.Done()
+	all := make(chan struct{})
+	go func() { p.canceled.Wait(); close(all) }()
+	select {
+	case <-all:
+	case <-time.After(2 * time.Second):
+		p.once.Do(func() { close(p.alone) })
+	}
+	return probe.Result{}
+}
+
+// The runs in flight are canceled together: one at a time, a stop with many hosts off took over a
+// minute, while the engine called every agent silent.
+func TestStopCancelsEveryRunAtOnce(t *testing.T) {
+	const n = 3
+	e := newEnv(t)
+	p := stopsTogether{started: make(chan struct{}, n), canceled: &sync.WaitGroup{}, alone: make(chan struct{}), once: &sync.Once{}}
+	p.canceled.Add(n)
+	e.sched.SetProber(func(inventory.Check, string, func() time.Time) (probe.Prober, error) { return p, nil })
+	e.sched.source = &fakeSource{list: []inventory.Resolved{check(1, "a", false), check(2, "b", false), check(3, "c", false)}}
+	if err := e.sched.Reload(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	e.advance(t, 30*time.Second)
+	for range n {
+		select {
+		case <-p.started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("a check did not start")
+		}
+	}
+	e.sched.Stop()
+	select {
+	case <-p.alone:
+		t.Error("a run was waited for before the others were canceled")
+	default:
+	}
+}

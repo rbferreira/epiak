@@ -5,7 +5,9 @@ import { useMemo, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { ago } from "../components/Time";
-import { afterName, lineName, titleOf, byDay, duration, groupEvents, noted, type IncidentSnapshot, type TimelineEvent, type TimelineGroup } from "./timeline-data";
+import { OutageBody } from "./Outage";
+import type { Outage } from "./outageModel";
+import { afterName, lineName, titleOf, byDay, duration, groupEvents, noted, withOutages, type IncidentSnapshot, type TimelineEvent, type TimelineGroup } from "./timeline-data";
 import s from "./IncidentTimeline.module.css";
 
 // Lines shown before "see more", and what each press adds: a long period must not build a
@@ -15,11 +17,12 @@ const PAGE = 30;
 // IncidentTimeline is the timeline view of the Incidents screen: a line down the middle and the
 // events of the period on either side of it, newest first, alternating. The symbols are those of
 // DESIGN.md §4 (a diamond in the severity's color for an opening, a square for someone taking it,
-// a green dot for the resolution). On a narrow screen the line moves to the left edge.
-export function IncidentTimeline({ events, tz, now }: { events: TimelineEvent[]; tz: string | undefined; now: number }) {
+// a green dot for the resolution). On a narrow screen the line moves to the left edge. A possible
+// power cut is a card among them (spec 119).
+export function IncidentTimeline({ events, outages, tz, now }: { events: TimelineEvent[]; outages: Outage[]; tz: string | undefined; now: number }) {
   const { t, i18n } = useTranslation();
   const [shown, setShown] = useState(PAGE);
-  const groups = useMemo(() => groupEvents(events), [events]);
+  const groups = useMemo(() => withOutages(groupEvents(events), outages), [events, outages]);
   const dayOf = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
   const today = dayOf(new Date(now));
   const days = useMemo(() => byDay(groups.slice(0, shown), (d) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d)), [groups, shown, tz]);
@@ -57,6 +60,18 @@ function Card({ group: g, side, index, hm, now }: { group: TimelineGroup; side: 
   const { t, i18n } = useTranslation();
   const [listed, setListed] = useState(false);
   const e = g.events[0];
+  const style = { "--i": Math.min(index, 12) } as CSSProperties;
+  if (g.outage) {
+    return (
+      <li className={s.row} data-side={side} data-severity="critical" data-kind="opened" style={style}>
+        <span className={s.mark} aria-hidden="true" />
+        <div className={s.card}>
+          <time dateTime={g.at.toISOString()}>{hm(g.at)}</time>
+          <OutageBody outage={g.outage} />
+        </div>
+      </li>
+    );
+  }
   if (!e) return null;
   const i: IncidentSnapshot = e.incident;
   const many = g.events.length > 1;
@@ -69,7 +84,7 @@ function Card({ group: g, side, index, hm, now }: { group: TimelineGroup; side: 
       data-severity={i.severity}
       data-kind={e.kind}
       data-open={open ? "" : undefined}
-      style={{ "--i": Math.min(index, 12) } as CSSProperties}
+      style={style}
     >
       <span className={s.mark} aria-hidden="true" />
       <div className={s.card}>

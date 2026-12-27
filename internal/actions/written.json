@@ -4088,6 +4088,24 @@
    ]
   },
   {
+   "action": "GET /outages",
+   "risk": "read",
+   "en": "List the possible power cuts: when each began, the hosts that went down and when each came back.",
+   "pt": "Veja as possíveis quedas de energia: quando começaram, quais hosts caíram e quando cada um voltou.",
+   "words": [
+    "acabou a luz",
+    "blackout",
+    "falta de luz",
+    "hosts down together",
+    "hosts que caíram juntos",
+    "outage",
+    "power cut",
+    "power failure",
+    "queda de energia",
+    "queda de luz"
+   ]
+  },
+  {
    "action": "GET /overview",
    "risk": "read",
    "en": "Show the panel overview with state counts, open incidents, and every host.",

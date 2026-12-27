@@ -137,7 +137,7 @@ func TestToolsAreDescribed(t *testing.T) {
 			t.Errorf("%s: schema %v", tool.Name, s)
 		}
 	}
-	if n := len(list(false)); n != 21 {
+	if n := len(list(false)); n != 22 {
 		t.Errorf("read tools: %d", n)
 	}
 }

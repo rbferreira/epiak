@@ -24,6 +24,7 @@ test.beforeAll(async () => {
   });
 });
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" })); // a page that closes while a mocked route fetches fails the test
 test.afterAll(async () => srv?.stop());
 
 test("from the link to I'm on it and maintenance", async ({ page }) => {
