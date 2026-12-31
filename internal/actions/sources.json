@@ -1224,6 +1224,14 @@
   ]
  },
  {
+  "method": "POST",
+  "path": "/incidents/{id}/kernel-fault/accept"
+ },
+ {
+  "method": "DELETE",
+  "path": "/incidents/{id}/kernel-fault/accept"
+ },
+ {
   "method": "GET",
   "path": "/knowledge",
   "query": [

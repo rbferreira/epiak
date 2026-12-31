@@ -62,6 +62,7 @@ import (
 	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/inventory"
 	"github.com/rbferreira/epiak/internal/investigate"
+	"github.com/rbferreira/epiak/internal/kfault"
 	"github.com/rbferreira/epiak/internal/knowledge"
 	"github.com/rbferreira/epiak/internal/lifecycle"
 	"github.com/rbferreira/epiak/internal/notebook"
@@ -537,6 +538,15 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		}
 		return ks
 	}
+	// Specs 120 and 121: what the kernel's log said of a fault, and whether it came back after a restart.
+	faults := &kfault.Finder{DB: database}
+	renderer.KernelFault = func(host, flag string, opened, until time.Time) kfault.Found {
+		f, err := faults.Find(context.Background(), host, flag, opened, until)
+		if err != nil {
+			log.Warn("reading kernel faults failed", "host", host, "err", err)
+		}
+		return f
+	}
 	verifier := &verify.Verifier{DB: database, Checks: scheduler, Clock: clk, Log: log}
 	traffic := &trafficdeps.Service{DB: database, Inventory: inv, Clock: clk, // spec 064
 		Own: func(ctx context.Context) (string, []int) {
@@ -775,6 +785,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 	}
 	defer plugReaders.Stop()
 	var monitors sync.WaitGroup
+	evaluator.Accepted = acceptedFaults(faults)                       // spec 121
 	evaluator.Resume(incidents.OpenRootNames(incident.SelfAppearing)) // open threshold incidents carry on after a restart
 	// Spec 046: the external heartbeat pings only while the engine loop runs; it is off by default.
 	heartbeats := &heartbeat.Sender{Store: store, Current: current, Alive: incidents.Alive, Clock: clk, Log: log}
@@ -1187,7 +1198,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, clk clock.Clock) err
 		Health: api.Health{Started: clk.Now(), PreviousStopClean: previous.Clean, Storage: series.Overview, Demo: cfg.demo != nil},
 		Agents: agents, Ports: ports, Services: services, AgentDist: dist, Events: hub, Panels: panelStore, Charts: charts.New(database, clk, engine.Validate), Views: views.New(database, clk),
 		Knowledge: kstore, Retriever: retriever, Bundles: bundles,
-		Causes: causeStore, CauseWords: causeWords, Watch: watches, AI: aiStore, AIRunner: aiRunner, Assist: assist, Offsite: offsiteStore,
+		Causes: causeStore, CauseWords: causeWords, Watch: watches, KernelFaults: &kernelFaults{finder: faults, clock: clk, evaluate: evaluator.Once}, AI: aiStore, AIRunner: aiRunner, Assist: assist, Offsite: offsiteStore,
 		HostAccess: hostAccess, Investigations: investigations, Agent: agentLoop, Conversations: conversations,
 		Heartbeat: heartbeats, HealthReports: healthReports, Study: nights, Learnings: learnings,
 		StatusPages: statusStore, StatusLimit: &statuspages.Limiter{Clock: clk},

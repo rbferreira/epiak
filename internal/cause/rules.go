@@ -53,26 +53,39 @@ type Finder struct {
 	Log    *slog.Logger
 }
 
-// Find returns the candidates of o in rank order, at most MaxCandidates.
+// machineSeats is how many seats the machine's own restarts and OOM kills hold whatever else was found.
+const machineSeats = 2
+
+// Find returns the candidates of o in rank order, at most MaxCandidates: the shutdown its machine
+// has not come back from, incidents on what the root depends on, the restarts and OOM kills of its
+// own machine, incidents nearby, changes, the machine's other events, then metrics. A restart of the machine is the fact that explains most,
+// so the cap never cuts it: a host that restarts takes its guests down with it, and their
+// incidents alone would fill every seat.
 func (f *Finder) Find(ctx context.Context, o Opening) []Candidate {
 	g := newGraph(f.Graph())
-	var out []Candidate
 	seen := map[int64]bool{o.ID: true}
 	shut, err := f.shutdown(ctx, g, o)
 	f.warn(err, "shutdown")
-	out = append(out, shut...)
 	deps, err := f.dependencies(ctx, g, o, seen)
 	f.warn(err, "dependencies")
-	out = append(out, deps...)
 	near, err := f.nearby(ctx, g, o, seen)
 	f.warn(err, "nearby")
-	out = append(out, near...)
 	changes, err := f.changes(ctx, g, o)
 	f.warn(err, "changes")
-	out = append(out, changes...)
 	events, err := f.events(ctx, g, o)
 	f.warn(err, "events")
-	out = append(out, events...)
+	var machine, other []Candidate
+	for _, e := range events {
+		if k := e.Params["event"]; (k == "reboot" || k == "oom_kill") && len(machine) < machineSeats {
+			machine = append(machine, e)
+		} else {
+			other = append(other, e)
+		}
+	}
+	if room := MaxCandidates - len(shut) - len(machine); len(deps) > room {
+		deps = deps[:room]
+	}
+	out := slices.Concat(shut, deps, machine, near, changes, other)
 	if len(out) < MaxCandidates && f.Query != nil && f.Charts != nil {
 		mctx, cancel := context.WithTimeout(ctx, metricBudget)
 		out = append(out, f.metrics(mctx, g, o)...)
@@ -438,7 +451,7 @@ func (f *Finder) shutdown(ctx context.Context, g graph, o Opening) ([]Candidate,
 	return out, rows.Err()
 }
 
-// hostEvents are the reboots, OOM kills, ports opened or closed and firewall changes of the machine
+// hostEvents are the reboots, OOM kills, kernel faults, ports opened or closed and firewall changes of the machine
 // the root runs on in the hour before the incident opened, latest first (spec 087), and what its
 // containers did (spec 081, FR-026): for an incident of a container, only that container's. Only the
 // fixed facts of an event go into a candidate; its words are the reader's.
@@ -451,7 +464,7 @@ func (f *Finder) events(ctx context.Context, g graph, o Opening) ([]Candidate, e
 	// Another container's events are left out before the limit, not after it: on a busy host they
 	// would fill the ten rows and hide this container's own.
 	rows, err := f.DB.Read().QueryContext(ctx, `SELECT e.id, e.at, e.kind, e.detail FROM host_events e JOIN hosts h ON h.id = e.host_id
-		WHERE h.name = ? AND e.kind IN ('reboot', 'oom_kill', 'container_image_changed', 'container_exited', 'container_oom_kill',
+		WHERE h.name = ? AND e.kind IN ('reboot', 'oom_kill', 'kernel_fault', 'container_image_changed', 'container_exited', 'container_oom_kill',
 			'container_vanished', 'port_opened', 'port_closed', 'firewall_disabled', 'firewall_enabled', 'firewall_weakened',
 			'firewall_changed') AND e.at >= ? AND e.at <= ?
 			AND (? = '' OR IFNULL(json_extract(e.detail, '$.container'), '') IN ('', ?))
@@ -481,6 +494,9 @@ func (f *Finder) events(ctx context.Context, g graph, o Opening) ([]Candidate, e
 			"minutes": strconv.Itoa(minutesBefore(t, o.OpenedAt))}
 		if c := d["container"]; c != "" {
 			p["container"] = c
+		}
+		if kind == "kernel_fault" { // what the kernel's log said of it (spec 120)
+			p["flag"], p["where"], p["func"], p["msg"], p["release"] = d["flag"], d["where"], d["func"], d["msg"], d["release"]
 		}
 		if d["port"] != "" { // a port opened or closed (spec 087, part 2)
 			p["proto"], p["port"] = d["proto"], d["port"]

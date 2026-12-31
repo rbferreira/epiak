@@ -421,7 +421,8 @@ thresholds:
     for_s: 0
     severity: critical
     occurrence: true # something that happened: it closes as noted (spec 099)
-  # The kernel's fault flags, one series per flag set; they stay until the next boot.
+  # The kernel's fault flags, one series per flag set; they stay until the next boot, and a fault
+  # that happens at every boot sets them again (spec 121).
   - name: kernel_fault
     expr: 'epiak_kernel_taint'
     op: ">"

@@ -163,6 +163,8 @@ token POST /api/v1/incidents/{id}/ack
 token POST /api/v1/incidents/{id}/cause/rating
 token GET /api/v1/incidents/{id}/investigations
 token POST /api/v1/incidents/{id}/investigations
+token DELETE /api/v1/incidents/{id}/kernel-fault/accept
+token POST /api/v1/incidents/{id}/kernel-fault/accept
 token DELETE /api/v1/incidents/{id}/watch
 token PUT /api/v1/incidents/{id}/watch
 token POST /api/v1/incidents/{id}/watch/accept

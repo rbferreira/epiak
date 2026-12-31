@@ -454,6 +454,8 @@ func TestHostEventsAreCandidates(t *testing.T) {
 			{"web-01", "reboot", "r0", `{"shutdown":"clean"}`, 90 * time.Minute}, // too old
 			{"db-01", "reboot", "r2", `{"shutdown":"clean"}`, 5 * time.Minute},   // another machine
 			{"web-01", "events_dropped", "d1", `{"count":"3"}`, 2 * time.Minute}, // never a cause
+			{"web-01", "kernel_fault", "k1", `{"flag":"warning","where":"mm/x.c:12","func":"x_fn","msg":"CPA detected W^X violation","release":"7.0.14"}`, 30 * time.Minute},
+			{"web-01", "kernel_fault", "k2", `{"flag":"oops"}`, 40 * time.Minute},
 		} {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO host_events (host_id, at, kind, dedupe, detail, recorded_at)
 				SELECT id, ?, ?, ?, ?, ? FROM hosts WHERE name = ?`,
@@ -468,7 +470,8 @@ func TestHostEventsAreCandidates(t *testing.T) {
 	}
 	self := addIncident(t, d, "check:7", "wiki", "", opening, time.Time{})
 	got := finder(d).Find(ctx, Opening{ID: self, Root: "check:7", OpenedAt: opening})
-	if len(got) != 2 || got[0].Kind != Event || got[0].Params["shutdown"] != "unclean" || got[0].Params["minutes"] != "6" || got[1].Params["process"] != "java" {
+	if len(got) != 4 || got[0].Kind != Event || got[0].Params["shutdown"] != "unclean" || got[0].Params["minutes"] != "6" || got[1].Params["process"] != "java" ||
+		got[2].Params["where"] != "mm/x.c:12" || got[3].Params["flag"] != "oops" {
 		t.Fatalf("got %q %+v", kinds(got), got)
 	}
 	cat, err := i18n.Load(locales.FS)
@@ -476,9 +479,11 @@ func TestHostEventsAreCandidates(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := Words{Catalog: cat}
-	for lang, want := range map[string][2]string{
-		"en":    {"web-01 restarted 6 min earlier, without a clean shutdown", "the kernel stopped java on web-01 for lack of memory, 20 min earlier"},
-		"pt-BR": {"o host web-01 reiniciou 6 min antes, sem desligar direito", "o kernel encerrou java no host web-01 por falta de memória, 20 min antes"},
+	for lang, want := range map[string][4]string{
+		"en": {"web-01 restarted 6 min earlier, without a clean shutdown", "the kernel stopped java on web-01 for lack of memory, 20 min earlier",
+			"the kernel of web-01 logged CPA detected W^X violation (mm/x.c:12, x_fn), 30 min earlier", "the kernel of web-01 logged a fault, 40 min earlier"},
+		"pt-BR": {"o host web-01 reiniciou 6 min antes, sem desligar direito", "o kernel encerrou java no host web-01 por falta de memória, 20 min antes",
+			"o kernel do host web-01 registrou CPA detected W^X violation (mm/x.c:12, x_fn), 30 min antes", "o kernel do host web-01 registrou uma falha, 40 min antes"},
 	} {
 		for i, c := range got {
 			if text := w.Text(lang, c); text != want[i] {
@@ -757,5 +762,54 @@ func TestContainerEventFoundOnABusyHost(t *testing.T) {
 	got := f.Find(ctx, Opening{ID: self, Root: "threshold:9/abc", OpenedAt: opening})
 	if len(got) != 1 || got[0].Params["container"] != "web" || got[0].Params["event"] != "container_image_changed" {
 		t.Fatalf("the container's own event behind twelve others: %+v", got)
+	}
+}
+
+// A hypervisor that restarts takes its guests down: their incidents alone are five candidates. The
+// machine's own restart is still found, and ranks before them.
+func TestRestartIsNotCutByNearbyIncidents(t *testing.T) {
+	d := openDB(t)
+	nodes := []inventory.Node{
+		{Key: "host:pve2", Name: "pve2"},
+		{Key: "agent:pve2", Name: "pve2 agent", Parents: []string{"host:pve2"}},
+		{Key: "threshold:27/abc", Name: "pve2 kernel", Parents: []string{"host:pve2"}},
+	}
+	addIncident(t, d, "agent:pve2", "pve2", "@agent_silent", opening.Add(-150*time.Second), time.Time{})
+	for i, guest := range []string{"vm-a", "vm-b", "vm-c", "vm-d", "vm-e"} {
+		nodes = append(nodes, inventory.Node{Key: "host:" + guest, Name: guest, Parents: []string{"host:pve2"}})
+		addIncident(t, d, "host:"+guest, guest, "@ping_no_reply", opening.Add(-time.Duration(120+i)*time.Second), time.Time{})
+	}
+	err := d.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO hosts (name, address, created_at, updated_at) VALUES ('pve2', '192.0.2.2', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`); err != nil {
+			return err
+		}
+		for _, e := range []struct {
+			kind, key, detail string
+			ago               time.Duration
+		}{
+			{"reboot", "r1", `{"shutdown":"clean"}`, time.Minute},
+			{"port_closed", "p1", `{"proto":"tcp","port":"8006"}`, 30 * time.Second}, // not a machine event: no seat kept
+		} {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO host_events (host_id, at, kind, dedupe, detail, recorded_at)
+				SELECT id, ?, ?, ?, ?, ? FROM hosts WHERE name = 'pve2'`,
+				db.FormatTime(opening.Add(-e.ago)), e.kind, e.key, e.detail, db.FormatTime(opening)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	self := addIncident(t, d, "threshold:27/abc", "pve2 kernel", "", opening, time.Time{})
+	f := &Finder{DB: d, Graph: func() []inventory.Node { return nodes }}
+	got := f.Find(ctx, Opening{ID: self, Root: "threshold:27/abc", OpenedAt: opening})
+	if len(got) != MaxCandidates || got[0].Kind != Event || got[0].Params["event"] != "reboot" || got[0].Params["shutdown"] != "clean" {
+		t.Fatalf("got %q, want the restart first", kinds(got))
+	}
+	for _, c := range got[1:] {
+		if c.Kind != Nearby {
+			t.Fatalf("got %q, want the nearby incidents after the restart", kinds(got))
+		}
 	}
 }

@@ -77,11 +77,26 @@ func (w Words) Text(lang string, c Candidate) string {
 		case p["event"] == "oom_kill" && p["process"] != "":
 			code += "_process"
 		}
+		detail := p["where"]
+		if p["event"] == "kernel_fault" {
+			if detail != "" && p["func"] != "" {
+				detail += ", " + p["func"]
+			}
+			switch {
+			case p["msg"] != "" && detail != "":
+				detail = p["msg"] + " (" + detail + ")"
+			case p["msg"] != "":
+				detail = p["msg"]
+			}
+			if detail != "" {
+				code += "_detail"
+			}
+		}
 		if !w.Catalog.Has(code) {
 			code = "cause_event_other"
 		}
 		return w.msg(lang, code, map[string]any{"host": p["host"], "process": p["process"], "container": p["container"],
-			"port": p["proto"] + "/" + p["port"], "ago": ago})
+			"port": p["proto"] + "/" + p["port"], "detail": detail, "ago": ago})
 	case Metric:
 		what := w.name(lang, "cause_chart_"+p["chart"], p["chart"])
 		if s := p["series"]; s != "" && s != p["chart"] && !strings.HasSuffix(p["chart"], "_"+s) {

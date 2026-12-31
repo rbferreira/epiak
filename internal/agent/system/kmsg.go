@@ -25,21 +25,40 @@ type kmsgReader struct {
 	rd func(fd int, p []byte) (int, error) // syscall.Read; a test's own
 }
 
-func openKmsg(path string) (*kmsgReader, error) {
+// openKmsg opens the kernel log: from its end, for what happens from now on (the log holds the
+// whole boot, and an old kill is not news), or from its start, for the faults of the boot.
+func openKmsg(path string, start bool) (*kmsgReader, error) {
 	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, err
 	}
-	// Only what happens from now on: the log holds the whole boot, and an old kill is not news.
-	if _, err := syscall.Seek(fd, 0, 2); err != nil {
-		_ = syscall.Close(fd)
-		return nil, err
+	if !start {
+		if _, err := syscall.Seek(fd, 0, 2); err != nil {
+			_ = syscall.Close(fd)
+			return nil, err
+		}
 	}
 	return &kmsgReader{fd: fd}, nil
 }
 
+// close ends a reader that openKmsg opened; a test's own has nothing to close.
+func (k *kmsgReader) close() {
+	if k.rd == nil {
+		_ = syscall.Close(k.fd)
+	}
+}
+
+// openLog opens the kernel log, or a test's own.
+func (s *Signals) openLog(start bool) (*kmsgReader, error) {
+	if s.logOpener != nil {
+		return s.logOpener(start)
+	}
+	return openKmsg(s.o.Kmsg, start)
+}
+
 // record is one log line: its sequence number and its message, the first line only.
 type record struct {
+	prio uint64 // facility*8 + level; the kernel's own lines have facility 0
 	seq  uint64
 	usec uint64 // when the kernel logged it: microseconds since boot
 	msg  string
@@ -94,7 +113,8 @@ func parseRecord(raw string) (record, bool) {
 	if len(f) > 2 {
 		usec, _ = strconv.ParseUint(f[2], 10, 64)
 	}
-	return record{seq: seq, usec: usec, msg: msg}, true
+	prio, _ := strconv.ParseUint(f[0], 10, 64)
+	return record{prio: prio, seq: seq, usec: usec, msg: msg}, true
 }
 
 var killed = regexp.MustCompile(`Kill(?:ed)? process (\d+) \(([^)]*)\)`)
@@ -226,21 +246,24 @@ func clean(s string, n int) string {
 	return b.String()
 }
 
-// readOOM raises an event for each OOM kill the kernel log shows since the last round; with no log
-// to read, one event per round in which /proc/vmstat's oom_kill grew, without a process name.
+// readOOM raises an event for each OOM kill and each fault the kernel log shows since the last
+// round, and on the first round for each fault of the boot; with no log to read, one event per
+// round in which /proc/vmstat's oom_kill grew, without a process name, and none for a fault.
 func (s *Signals) readOOM() {
 	now := s.o.Now()
 	if s.kmsg == nil && !s.kmsgOff && s.o.Kmsg != "-" {
-		k, err := openKmsg(s.o.Kmsg)
+		k, err := s.openLog(false)
 		if err != nil {
 			s.kmsgOff = true
-			s.o.Log.Info("the kernel log cannot be read; OOM kills are noted without the process's name", "err", err)
+			s.o.Log.Info("the kernel log cannot be read; OOM kills are noted without the process's name, kernel faults without their detail", "err", err)
 		} else {
 			s.kmsg = k
+			s.scanBoot(now)
 		}
 	}
 	if s.kmsg != nil {
 		s.kmsg.read(kmsgRound, func(r record) {
+			s.fault(r, now)
 			if s.oomHint != nil && r.seq-s.oomHint.seq > hintSpan {
 				s.oomHint = nil // its kill was never read
 			}

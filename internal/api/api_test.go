@@ -44,6 +44,7 @@ import (
 	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/inventory"
 	"github.com/rbferreira/epiak/internal/investigate"
+	"github.com/rbferreira/epiak/internal/kfault"
 	"github.com/rbferreira/epiak/internal/knowledge"
 	"github.com/rbferreira/epiak/internal/notify"
 	"github.com/rbferreira/epiak/internal/offsite"
@@ -241,6 +242,13 @@ func newEnv(t testing.TB, adminPassword string) *env {
 	a.Watch = &watch.Service{DB: d, Clock: clk, Log: log, Query: a.Query.(*query.Engine), Threshold: a.Thresholds.Get, Checks: inv.Enabled,
 		Graph: eng.Graph, Catalog: cat, Name: rend.Name, Watched: rend.Watched, Audit: a.Audit,
 		Language: func(ctx context.Context) string { return knowledge.InstallationLanguage(ctx, d) }}
+	// Spec 121: kernel faults accepted as known; the evaluator's part is played by the test.
+	faults := &kfault.Finder{DB: d}
+	rend.KernelFault = func(host, flag string, opened, until time.Time) kfault.Found {
+		f, _ := faults.Find(context.Background(), host, flag, opened, until)
+		return f
+	}
+	a.KernelFaults = &testKernelFaults{finder: faults, clock: clk, eng: eng}
 	// Spec 104: accesses to hosts and the AI's sessions there.
 	a.HostAccess = &hostaccess.Store{DB: d, Clock: clk, Sealer: sealer}
 	a.Investigations = &investigate.Service{DB: d, Clock: clk, Log: log, Audit: a.Audit, Access: a.HostAccess,

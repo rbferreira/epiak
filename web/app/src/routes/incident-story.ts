@@ -140,7 +140,7 @@ export function affected(impacts: StoryImpact[], root: string): Affected[] {
 
 type Translate = (key: string, opts?: Record<string, unknown>) => string;
 
-const closedAs = ["recovered", "on_demand", "disabled", "maintenance", "removed", "no_data", "noted"];
+const closedAs = ["recovered", "on_demand", "disabled", "maintenance", "removed", "no_data", "noted", "accepted"];
 
 // closing is an incident's closing line when the server sent no sentence for it (spec 099,
 // MESSAGES.md rule 4): what ended or was done, by whom when a person did, then that the incident
@@ -150,7 +150,7 @@ const closedAs = ["recovered", "on_demand", "disabled", "maintenance", "removed"
 export function closing(detail: Record<string, unknown>, t: Translate, subject = ""): string {
   const r = typeof detail.resolution === "string" && closedAs.includes(detail.resolution) ? detail.resolution : "recovered";
   const by = typeof detail.by === "string" ? detail.by : "";
-  const named = by !== "" && (r === "on_demand" || r === "disabled");
+  const named = by !== "" && (r === "on_demand" || r === "disabled" || r === "accepted");
   const out = t(`timeline.closed_${r}${named ? "_by" : ""}`, { who: by, subject });
   if (r === "noted" || r === "maintenance") return out; // their sentences say all of it
   if (r === "recovered" && typeof detail.recovery_s === "number" && detail.recovery_s > 0) {

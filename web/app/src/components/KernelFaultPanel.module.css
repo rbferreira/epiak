@@ -1,0 +1,12 @@
+/* Copyright The Epiak Authors */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* Spec 121: a kernel fault accepted as known, a panel like the watch's. Gray: it is information. */
+.panel { composes: panel from "./WatchPanel.module.css"; }
+.head { composes: head from "./WatchPanel.module.css"; }
+.main { composes: main from "./WatchPanel.module.css"; }
+.what { composes: what from "./WatchPanel.module.css"; }
+.muted { composes: muted from "./WatchPanel.module.css"; }
+.error { composes: error from "./WatchPanel.module.css"; }
+.actions { composes: actions from "./WatchPanel.module.css"; }
+.secondary { composes: secondary from "./Button.module.css"; }

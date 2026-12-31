@@ -340,6 +340,11 @@ func (r *Renderer) Closing(lang string, s incident.Snapshot) (what, closed strin
 			return msg("notify_closing_limit_off", named), closed
 		}
 		return msg("notify_closing_removed", map[string]any{"subject": subject}), closed
+	case incident.Accepted:
+		if s.EndBy != "" {
+			return msg("notify_closing_accepted_by", map[string]any{"by": s.EndBy}), closed
+		}
+		return msg("notify_closing_accepted", nil), closed
 	case incident.NoData:
 		if host != "" {
 			return msg("notify_closing_no_data", named), closed

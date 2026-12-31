@@ -84,6 +84,9 @@ const (
 	// Noted closes an occurrence's incident when its window is over (spec 099): something happened
 	// and was noted; no state "returned to normal".
 	Noted = "noted"
+	// Accepted closes an incident whose fault a person accepted as known (spec 121: a kernel fault
+	// of one kernel release); the closing line names who. Not "recovered": the fault is still there.
+	Accepted = "accepted"
 )
 
 // Muter says that an object's failures do not count right now: a guest that is stopped on purpose
@@ -836,12 +839,16 @@ func (e *Engine) Ensure(n inventory.Node) {
 
 // Forget removes an object added by Ensure. An incident still open on it closes with resolution.
 func (e *Engine) Forget(ctx context.Context, key, resolution string) {
+	e.ForgetBy(ctx, key, resolution, "")
+}
+
+// ForgetBy is Forget with the name of the person whose action closes the incident.
+func (e *Engine) ForgetBy(ctx context.Context, key, resolution, by string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	now := e.clock.Now()
 	err := e.write(ctx, func(w *writer) error {
 		if inc := e.byRoot[key]; inc != nil {
-			by := ""
 			if resolution == Removed { // a limit of a host just removed closes naming who (spec 099)
 				by, inc.removedHost = e.removedActor(key, e.nodes[key].Host, now)
 			}
@@ -1366,7 +1373,7 @@ func (e *Engine) escalate(w *writer, key, severity string, at time.Time) (string
 	var prior int
 	err = tx.QueryRowContext(w.ctx, `SELECT COUNT(*) FROM incidents WHERE root = ? AND opened_at >= ? AND opened_at <= ?
 		AND maintenance = 0 AND merged_into IS NULL
-		AND IFNULL(resolution, '') NOT IN ('merged', 'removed', 'disabled', 'maintenance', 'on_demand')`,
+		AND IFNULL(resolution, '') NOT IN ('merged', 'removed', 'disabled', 'maintenance', 'on_demand', 'accepted')`,
 		key, db.FormatTime(at.Add(-e.settings.EscalationWindow)), db.FormatTime(at)).Scan(&prior)
 	if err != nil {
 		return "", 0, fmt.Errorf("incident: escalation count: %w", err)

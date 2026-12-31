@@ -32,7 +32,7 @@ type Translate = (key: string, opts?: Record<string, unknown>) => string;
 
 // Why an incident closed, in the words of resolution.*: an unknown or missing value reads as a
 // recovery, as rows written before a resolution was stored do.
-const closings = new Set(["recovered", "on_demand", "disabled", "maintenance", "removed", "no_data", "noted", "merged"]);
+const closings = new Set(["recovered", "on_demand", "disabled", "maintenance", "removed", "no_data", "noted", "merged", "accepted"]);
 export function closingKey(resolution: string | null | undefined): string {
   return "resolution." + (resolution && closings.has(resolution) ? resolution : "recovered");
 }

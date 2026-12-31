@@ -59,6 +59,9 @@ func (f *fakeEngine) Report(key string, failing bool, reason string, _ time.Time
 	f.reports = append(f.reports, report{key, failing, reason})
 }
 func (f *fakeEngine) Forget(_ context.Context, key, resolution string) { f.forgot[key] = resolution }
+func (f *fakeEngine) ForgetBy(_ context.Context, key, resolution, by string) {
+	f.forgot[key] = resolution + " by " + by
+}
 func (f *fakeEngine) DataStopped(_ context.Context, key, why string, _ time.Time) {
 	f.stopped = append(f.stopped, key+" "+why)
 }
@@ -560,5 +563,55 @@ func TestAPackagesNewValueReachesWhatNobodyAdjusted(t *testing.T) {
 	}
 	if got := find("Temperature"); got.Value != 70 || got.Defaults.Value != 75 {
 		t.Errorf("an adjusted value stays, the default moves: %+v", got)
+	}
+}
+
+// Spec 121: a series someone accepted as known is not watched, and its open incident closes as
+// accepted, naming who; when the acceptance no longer holds it is watched again.
+func TestAcceptedSeriesIsNotWatched(t *testing.T) {
+	ev, q, eng, clk := newEnv(t)
+	web1 := map[string]string{"job": "node", "host": "web1", "mountpoint": "/"}
+	db1 := map[string]string{"job": "node", "host": "db1", "mountpoint": "/"}
+	q.set("disk_used_percent", query.Sample{Labels: web1, Value: 95}, query.Sample{Labels: db1, Value: 95})
+	accepted := false
+	ev.Accepted = func(context.Context) (func(pkg, name, host string, labels map[string]string) (string, bool), error) {
+		return func(pkg, name, host string, labels map[string]string) (string, bool) {
+			return "alex", accepted && pkg == "linux" && name == "Disk usage" && host == "web1" && labels["mountpoint"] == "/"
+		}, nil
+	}
+	step(ev, clk, 6*time.Minute)
+	if eng.state(Key(1, web1)) != "failing" || eng.state(Key(1, db1)) != "failing" {
+		t.Fatalf("both fire: %v", eng.reports)
+	}
+	accepted = true
+	n := len(eng.reports)
+	step(ev, clk, time.Minute)
+	if eng.forgot[Key(1, web1)] != incident.Accepted+" by alex" || eng.forgot[Key(1, db1)] != "" {
+		t.Fatalf("web1 closes as accepted, db1 stays: %v", eng.forgot)
+	}
+	for _, r := range eng.reports[n:] {
+		if r.key == Key(1, web1) {
+			t.Fatalf("an accepted series was reported: %+v", r)
+		}
+	}
+	// The acceptance ends: the series crosses for its duration again.
+	accepted = false
+	delete(eng.forgot, Key(1, web1))
+	n = len(eng.reports)
+	step(ev, clk, 6*time.Minute)
+	fired := false
+	for _, r := range eng.reports[n:] {
+		fired = fired || r.key == Key(1, web1) && r.failing
+	}
+	if !fired {
+		t.Fatal("watched again, it did not fire")
+	}
+	// A failed question accepts nothing.
+	ev.Accepted = func(context.Context) (func(string, string, string, map[string]string) (string, bool), error) {
+		return nil, errors.New("no database")
+	}
+	step(ev, clk, time.Minute)
+	if eng.forgot[Key(1, web1)] != "" {
+		t.Fatalf("closed on a failed question: %v", eng.forgot)
 	}
 }

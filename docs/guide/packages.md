@@ -114,6 +114,19 @@ checks say "the agent is older than this check".
   `/proc/sys/kernel/tainted`: `machine_check`, `bad_page`, `oops`, `warning`, `soft_lockup`. A healthy
   host has none. The flags that only say how the machine is set up (a proprietary or out-of-tree
   module, as ZFS on a Proxmox node) are never reported.
+  When the kernel log can be read, the agent also reads in it what each fault was: once from the
+  beginning of the boot when it starts (a fault of the early boot is logged before the agent runs),
+  then as the log grows. For each fault it sends the source file and line, the function, the
+  kernel's release and up to 64 characters of the kernel's own sentence, reduced to plain
+  characters; a line a process wrote into the log is never taken for the kernel's. The incident
+  then says what the kernel logged, and, when the machine restarted and the kernel logged the
+  fault again, that a restart does not clear it. Where the log cannot be read, the incident names
+  the flag only.
+  A harmless fault that a kernel release logs at every boot keeps its incident open until another
+  kernel is installed. An administrator can accept it on the incident's page ("Accept for this
+  kernel"): the incident closes, and Epiak says nothing of that fault until the kernel logs another
+  fault of the kind or another kernel is installed, when it is evaluated again. "Stop accepting",
+  on the same page, takes it back.
 - **Reboot required.** `epiak_reboot_required` is 1 when `/run/reboot-required` exists (Debian and
   Ubuntu) or when a newer kernel of the same flavor than the running one is installed, 0 when
   neither, and **absent** when the host cannot tell. Only the kernel is compared: unlike `needs-restarting -r` on the Red Hat family, a library or a service that was updated and not restarted does not count. The host's health checks then say so ("this
@@ -241,7 +254,7 @@ severity. The Linux package:
 | Out of memory | the kernel stopped a program for lack of memory in the last 30 minutes | none | medium |
 | Out of memory, repeatedly | the kernel did so three times or more in the last 30 minutes | none | critical |
 | Restarted without a clean shutdown | the machine restarted, and its agent was not stopped by the system first (a crash); for an hour. In a possible power cut it opens nothing: see [Incidents](incidents.md) | none | critical |
-| Kernel fault flagged | the kernel flagged a machine check, a bad page, an oops, a warning or a soft lockup; until the next boot | none | medium |
+| Kernel fault flagged | the kernel flagged a machine check, a bad page, an oops, a warning or a soft lockup; until a boot without the fault | none | medium |
 | Clock not synchronised | the kernel's clock has not been synchronised for 15 minutes | 15 min | medium |
 | Reboot required for a week | a reboot has been required for more than 7 days | none | info |
 | Security updates waiting for a week | security updates have been pending for more than 7 days | none | info |

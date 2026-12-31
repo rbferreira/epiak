@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -610,5 +611,125 @@ func TestParsers(t *testing.T) {
 	}
 	if n := parseApk("Installed:  Available:\nmusl-1.2.4-r0  <  1.2.4-r1\nbusybox-1.36-r0  <  1.36-r1\n"); n != 2 {
 		t.Errorf("apk: %d", n)
+	}
+}
+
+// fakeLog is a kernel log a test wrote: the reader from its start gets every line, the one from
+// its end the lines added after it was opened.
+type fakeLog struct{ lines []string }
+
+func (l *fakeLog) open(start bool) (*kmsgReader, error) {
+	i := len(l.lines)
+	if start {
+		i = 0
+	}
+	return &kmsgReader{rd: func(_ int, p []byte) (int, error) {
+		if i >= len(l.lines) {
+			return 0, syscall.EAGAIN
+		}
+		n := copy(p, l.lines[i])
+		i++
+		return n, nil
+	}}, nil
+}
+
+// A warning of the early boot, as the kernel logged it, before the agent started.
+var bootWarning = []string{
+	"6,410,412000,-;x86/cpu: something ordinary",
+	"4,411,413000,-;------------[ cut here ]------------",
+	"4,412,413100,-;CPA detected W^X violation: 8000000000000123 -> 0000000000000123 range: 0xffffffffc0400000 - 0xffffffffc0400fff PFN 100e00",
+	"4,413,413200,-;WARNING: arch/x86/mm/pat/set_memory.c:721 at __change_page_attr_set_clr+0xdfd/0x1250, CPU#0: swapper/0/0",
+	"4,414,413300,-;Modules linked in:",
+	"4,415,413400,-;Call Trace:",
+}
+
+func kernelFaults(s *Signals) []agentproto.HostEvent {
+	var out []agentproto.HostEvent
+	for _, e := range s.Pending() {
+		if e.Kind == agentproto.EventKernelFault {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// A fault the kernel logged before the agent started is read from the log of the boot, once: with
+// where it happened, the kernel's words and its release. An agent that restarts in the same boot
+// does not raise it again, and still finds what was logged while it was down.
+func TestKernelFaultOfTheBootIsRead(t *testing.T) {
+	tr := newTree(t)
+	log := &fakeLog{lines: slices.Clone(bootWarning)}
+	start := func() *Signals {
+		o := tr.opts()
+		o.Kmsg = "fake"
+		s := New(o)
+		s.logOpener = log.open
+		return s
+	}
+	s := start()
+	gather(t, s.System())
+	got := kernelFaults(s)
+	if len(got) != 1 {
+		t.Fatalf("%d kernel faults, want 1: %+v", len(got), s.Pending())
+	}
+	d := got[0].Detail
+	if d["flag"] != "warning" || d["where"] != "arch/x86/mm/pat/set_memory.c:721" || d["func"] != "__change_page_attr_set_clr" ||
+		!strings.HasPrefix(d["msg"], "CPA detected W^X violation") || d["release"] != "6.8.12-4-pve" {
+		t.Errorf("detail %v", d)
+	}
+	// One hour of uptime, logged 0.4132 s after the boot.
+	if want := t0.Add(-3600500 * time.Millisecond).Add(413200 * time.Microsecond).Truncate(time.Millisecond); !got[0].At.Equal(want) {
+		t.Errorf("at %s, want %s", got[0].At, want)
+	}
+	s.Delivered([]string{got[0].Key})
+
+	// The same boot, the agent restarted: nothing new. Then an oops arrives while it runs.
+	s = start()
+	gather(t, s.System())
+	if got := kernelFaults(s); len(got) != 0 {
+		t.Fatalf("a restart raised the fault again: %+v", got)
+	}
+	log.lines = append(log.lines,
+		"1,500,900000000,-;BUG: kernel NULL pointer dereference, address: 0000000000000008",
+		"4,501,900000100,-;Oops: Oops: 0002 [#1] SMP NOPTI",
+		// A process can write a line that looks like the kernel's; its facility gives it away.
+		"12,502,900000200,-;WARNING: kernel/fake.c:1 at nothing+0x1/0x2, CPU#0: evil/1")
+	gather(t, s.System())
+	got = kernelFaults(s)
+	if len(got) != 1 || got[0].Detail["flag"] != "oops" || !strings.HasPrefix(got[0].Detail["msg"], "BUG: kernel NULL pointer dereference") {
+		t.Fatalf("got %+v, want one oops", got)
+	}
+
+	// Another boot numbers its log from the start: the same warning is that boot's own.
+	tr.write("proc/sys/kernel/random/boot_id", "boot-two\n")
+	log.lines = slices.Clone(bootWarning)
+	s = start()
+	gather(t, s.System())
+	if got := kernelFaults(s); len(got) != 2 || got[1].Detail["flag"] != "warning" || got[1].Key == "kfault:"+short("boot-one")+":413" {
+		t.Fatalf("the next boot's fault was not raised: %+v", got)
+	}
+}
+
+func TestKernelFaultHeaders(t *testing.T) {
+	for _, tc := range []struct {
+		line, flag, where, fn, msg string
+	}{
+		{"4,9,1,-;WARNING: CPU: 3 PID: 1234 at drivers/net/x.c:88 x_poll+0x12/0x34 [x]", "warning", "drivers/net/x.c:88", "x_poll", ""},
+		{"2,9,1,-;kernel BUG at mm/slub.c:4242!", "oops", "mm/slub.c:4242", "", ""},
+		{"0,9,1,-;watchdog: BUG: soft lockup - CPU#3 stuck for 23s! [kworker/3:1:123]", "soft_lockup", "", "", "CPU#3 stuck for 23s"},
+		{"1,9,1,-;BUG: Bad page state in process java  pfn:1a2b3", "bad_page", "", "", "BUG: Bad page state in process java  pfn:1a2b3"},
+		{"2,9,1,-;mce: [Hardware Error]: CPU 2: Machine Check Exception: 5 Bank 4: b200000000070005", "machine_check", "", "", "CPU 2: Machine Check Exception: 5 Bank 4: b200000000070005"},
+		{"6,9,1,-;mce: [Hardware Error]: Machine check events logged", "", "", "", ""},
+		{"4,9,1,-;WARNING: something a driver printed", "", "", "", ""},
+		{"6,9,1,-;usb 1-1: WARNING: CPU: 3 PID: 1 at a.c:1 f+0x1/0x2", "", "", "", ""},
+	} {
+		r, _ := parseRecord(tc.line)
+		d, ok := faultOf(r, record{})
+		if ok != (tc.flag != "") || d["flag"] != tc.flag || d["where"] != tc.where || d["func"] != tc.fn || d["msg"] != tc.msg {
+			t.Errorf("%q: got %v %v", tc.line, d, ok)
+		}
+	}
+	if got := plain("a `b` <c> [d]\x1b*", 64); got != "a ?b? ?c> ?d???" {
+		t.Errorf("plain: %q", got)
 	}
 }

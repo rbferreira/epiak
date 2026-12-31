@@ -20,7 +20,7 @@ import (
 	"github.com/rbferreira/epiak/internal/db"
 )
 
-// Kinds of candidate, in rank order.
+// Kinds of candidate. Their rank is Finder.Find's.
 const (
 	Dependency = "dependency"
 	Nearby     = "nearby"

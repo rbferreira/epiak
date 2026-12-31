@@ -15,6 +15,7 @@ import (
 	"github.com/rbferreira/epiak/internal/i18n"
 	"github.com/rbferreira/epiak/internal/incident"
 	"github.com/rbferreira/epiak/internal/inventory"
+	"github.com/rbferreira/epiak/internal/kfault"
 	"github.com/rbferreira/epiak/internal/oomwhere"
 )
 
@@ -99,6 +100,10 @@ type Renderer struct {
 	// OOMKills are the kills a host's agent reported in a window, with their places named (issue
 	// #329); nil, or none found, leaves the generic sentences. A zero to leaves the end open.
 	OOMKills func(host string, from, to time.Time) []oomwhere.Kill
+	// KernelFault is what a host's agent read in the kernel log about the incident of one of its
+	// fault flags that opened at opened and closed at until, zero while open (specs 120 and 121); nil, or
+	// nothing found, leaves the generic sentence.
+	KernelFault func(host, flag string, opened, until time.Time) kfault.Found
 }
 
 // addCause fills {probable_cause} for an incident.
@@ -774,6 +779,9 @@ func (r *Renderer) ReasonOf(lang string, s incident.Snapshot) string {
 func (r *Renderer) reasonOf(lang string, s incident.Snapshot, f oomFound) string {
 	host, sum, ok := f.host, f.sum, f.ok
 	if !ok {
+		if own := r.kernelFaultReason(lang, s); own != "" {
+			return own
+		}
 		return r.Reason(lang, s.Reason)
 	}
 	count := sum.Kills
@@ -802,4 +810,53 @@ func (r *Renderer) reasonOf(lang string, s incident.Snapshot, f oomFound) string
 	}
 	p["owner"] = r.Catalog.Message(lang, owner, nil)
 	return r.Catalog.Message(lang, "notify_oom_reason_limit", p)
+}
+
+// kernelFaultReason is the reason of a kernel fault incident when the agent read the fault in the
+// kernel log: what the kernel said and where, on which kernel, and whether it came back after a
+// restart, which the flag alone cannot tell (specs 120 and 121). "" for any other incident, and when the log
+// said nothing: the generic reason stands.
+func (r *Renderer) kernelFaultReason(lang string, s incident.Snapshot) string {
+	rest, ok := strings.CutPrefix(s.RootName, "@linux_kernel_fault|")
+	if !ok || r.KernelFault == nil || !strings.HasPrefix(s.Reason, "@threshold|") {
+		return ""
+	}
+	host, flag, _ := strings.Cut(rest, "|")
+	flag, _, _ = strings.Cut(flag, "|")
+	if host == "" || flag == "" {
+		return ""
+	}
+	var until time.Time
+	if s.ResolvedAt != nil {
+		until = *s.ResolvedAt
+	}
+	f := r.KernelFault(host, flag, s.OpenedAt, until)
+	detail := f.Where
+	if detail != "" && f.Func != "" {
+		detail += ", " + f.Func
+	}
+	switch {
+	case f.Msg != "" && detail != "":
+		detail = f.Msg + " (" + detail + ")"
+	case f.Msg != "":
+		detail = f.Msg
+	}
+	if !f.OK || detail == "" {
+		if f.Again == nil {
+			return ""
+		}
+		detail = ""
+	}
+	what := r.Catalog.Message(lang, "notify_kernel_fault_flagged", nil)
+	switch {
+	case detail != "" && f.Release != "":
+		what = r.Catalog.Message(lang, "notify_kernel_fault_logged_on", map[string]any{"detail": detail, "release": f.Release})
+	case detail != "":
+		what = r.Catalog.Message(lang, "notify_kernel_fault_logged", map[string]any{"detail": detail})
+	}
+	then := r.Catalog.Message(lang, "notify_kernel_fault_until_boot", nil)
+	if f.Again != nil {
+		then = r.Catalog.Message(lang, "notify_kernel_fault_again", map[string]any{"at": Stamp(*f.Again, r.Location())})
+	}
+	return what + "; " + then
 }

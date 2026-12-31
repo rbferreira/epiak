@@ -272,6 +272,10 @@ type Evaluator struct {
 	// SourceQuiet says why a host's data stopped arriving ("host_down": it does not answer;
 	// "agent_silent": its agent sends nothing), or "" while it answers (spec 099). nil: never.
 	SourceQuiet func(host string) string
+	// Accepted is asked once a round for who accepted what a series of a package's threshold says
+	// as known (spec 121: a kernel fault of one kernel release). Such a series is not watched, and
+	// its open incident closes as accepted, naming who. nil, or an error: nothing is accepted.
+	Accepted func(ctx context.Context) (func(pkg, name, host string, labels map[string]string) (by string, ok bool), error)
 	// Unwatched gives, by host, the services a person left out of monitoring (spec 118): the linux
 	// package's unit_failed and task_failed do not watch the series of their unit on that host, and
 	// an open incident of one closes as removed. nil: none.
@@ -452,6 +456,13 @@ func (ev *Evaluator) Once(ctx context.Context) {
 		ev.Log.Error("thresholds: overrides", "err", err)
 		overrides = nil // the package's values, until the next pass
 	}
+	var accepted func(pkg, name, host string, labels map[string]string) (string, bool)
+	if ev.Accepted != nil {
+		if accepted, err = ev.Accepted(ctx); err != nil {
+			ev.Log.Error("thresholds: accepted", "err", err)
+			accepted = nil // watched, until the next pass
+		}
+	}
 	var unwatched map[string]map[string]bool
 	if ev.Unwatched != nil {
 		unwatched = ev.Unwatched(ctx)
@@ -524,6 +535,19 @@ func (ev *Evaluator) Once(ctx context.Context) {
 				if t = o.Apply(t); !t.Enabled {
 					if key := ev.key(t, smp.Labels); ev.series[key] != nil {
 						ev.Engine.Forget(ctx, key, incident.Removed) // its open incident closes now
+						delete(ev.series, key)
+					}
+					continue
+				}
+			}
+			if accepted != nil && t.rule == nil && host != "" {
+				if by, ok := accepted(t.Package, t.Name, host, smp.Labels); ok {
+					if key := ev.key(t, smp.Labels); ev.series[key] != nil {
+						if f, ok := ev.Engine.(forgetterBy); ok {
+							f.ForgetBy(ctx, key, incident.Accepted, by)
+						} else {
+							ev.Engine.Forget(ctx, key, incident.Accepted)
+						}
 						delete(ev.series, key)
 					}
 					continue
@@ -658,6 +682,11 @@ func (ev *Evaluator) Once(ctx context.Context) {
 			delete(ev.series, key)
 		}
 	}
+}
+
+// forgetterBy is the part of the incident engine that closes an incident naming who did it.
+type forgetterBy interface {
+	ForgetBy(ctx context.Context, key, resolution, by string)
 }
 
 // dataStopper is the part of the incident engine that says on an incident that its data stopped.

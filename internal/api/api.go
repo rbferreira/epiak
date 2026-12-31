@@ -169,12 +169,14 @@ type API struct {
 	Bundles   *knowledge.Builder
 
 	// Spec 010.
-	Causes     *cause.Store
-	Watch      *watch.Service // spec 090; nil: no watches
-	CauseWords cause.Words
-	AI         *ai.Store
-	AIRunner   *ai.Runner
-	Assist     *ai.Assist
+	Causes *cause.Store
+	Watch  *watch.Service // spec 090; nil: no watches
+	// Spec 121: the kernel faults a person accepted as known; nil: not served.
+	KernelFaults KernelFaults
+	CauseWords   cause.Words
+	AI           *ai.Store
+	AIRunner     *ai.Runner
+	Assist       *ai.Assist
 
 	// Spec 104: accesses that let the AI into a host, and its sessions; nil: not served.
 	HostAccess     *hostaccess.Store
@@ -289,6 +291,9 @@ func (a *API) Register() {
 	a.registerMatches()
 	a.registerCauses()
 	a.registerWatch()
+	if a.KernelFaults != nil {
+		a.registerKernelFaults()
+	}
 	if a.AI != nil {
 		a.registerAI()
 	}

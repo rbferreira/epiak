@@ -3244,6 +3244,42 @@
    ]
   },
   {
+   "action": "DELETE /incidents/{id}/kernel-fault/accept",
+   "risk": "alone",
+   "en": "Stop accepting the kernel fault of an incident, so it is evaluated again.",
+   "pt": "Pare de aceitar a falha de kernel de um incidente, para ela voltar a ser avaliada.",
+   "words": [
+    "desfazer aceite da falha de kernel",
+    "evaluate kernel fault again",
+    "falha de kernel aceita",
+    "kernel fault accept removal",
+    "parar de aceitar falha de kernel",
+    "remover aceite do kernel",
+    "stop accepting kernel fault",
+    "unaccept kernel fault",
+    "undo kernel fault acceptance",
+    "voltar a avaliar falha de kernel"
+   ]
+  },
+  {
+   "action": "POST /incidents/{id}/kernel-fault/accept",
+   "risk": "change",
+   "en": "Accept the known kernel fault of an incident for its kernel version, closing it until the kernel changes.",
+   "pt": "Aceite a falha de kernel conhecida de um incidente para a versão do kernel, encerrando-o até o kernel mudar.",
+   "words": [
+    "accept for this kernel",
+    "accept kernel fault",
+    "accept known kernel warning",
+    "aceitar alerta de kernel conhecido",
+    "aceitar falha de kernel",
+    "aceitar para este kernel",
+    "ignorar alerta do kernel",
+    "ignore kernel warning for this kernel",
+    "silence kernel fault",
+    "silenciar falha de kernel"
+   ]
+  },
+  {
    "action": "DELETE /incidents/{id}/watch",
    "risk": "alone",
    "en": "Stop watching an incident to end your live updates on it.",

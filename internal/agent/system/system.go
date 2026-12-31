@@ -103,10 +103,13 @@ type Signals struct {
 	kmsgOff bool // the kernel log cannot be read: the vmstat fallback applies
 	oomSeen *uint64
 	oomHint *oomHint // the last "oom-kill:" line, until its victim's line arrives
-	dirty   bool
-	upd     *updates
-	ctx     context.Context // ended by Stop: the package manager commands go with the agent
-	cancel  context.CancelFunc
+	faults  faults   // the kernel's faults read in the log
+	// logOpener opens the kernel log in a test; nil opens Options.Kmsg.
+	logOpener func(start bool) (*kmsgReader, error)
+	dirty     bool
+	upd       *updates
+	ctx       context.Context // ended by Stop: the package manager commands go with the agent
+	cancel    context.CancelFunc
 }
 
 // state is system.json.
@@ -115,6 +118,8 @@ type state struct {
 	LastClean     *bool                  `json:"last_shutdown_clean,omitempty"`
 	SecuritySince *time.Time             `json:"security_since,omitempty"`
 	Pending       []agentproto.HostEvent `json:"pending,omitempty"`
+	// FaultSeq is the highest record of the kernel log of boot BootID examined for faults.
+	FaultSeq uint64 `json:"fault_seq,omitempty"`
 }
 
 // New reads the saved state, works out whether this start follows a reboot and, when it does,
@@ -150,9 +155,13 @@ func New(o Options) *Signals {
 	id, err := s.readText("proc/sys/kernel/random/boot_id")
 	if err != nil || id == "" {
 		s.bootErr = true
+		s.state.FaultSeq = 0 // the boot is unknown: its log is read whole
 		return s
 	}
 	s.boot = id
+	if s.state.BootID != id {
+		s.state.FaultSeq = 0 // a new boot numbers its log from the start
+	}
 	switch {
 	case s.state.BootID == "":
 		// The first start on this machine: a baseline, no verdict.

@@ -16,6 +16,10 @@ const (
 	// 116); detail "kind": a Leaving kind.
 	EventShutdown = "shutdown"
 	EventOOM      = "oom_kill"
+	// EventKernelFault is a fault the kernel logged; detail "flag" (warning, oops, soft_lockup,
+	// machine_check, bad_page) and, when the log said so, "where" (file:line), "func", "msg" (the
+	// kernel's own words, cut) and "release" (the kernel's).
+	EventKernelFault = "kernel_fault"
 	// Part 2. The server raises these itself from the lists an agent reports: a port opened or
 	// closed, and what happened to the firewall.
 	EventPortOpened       = "port_opened"

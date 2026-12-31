@@ -25,6 +25,8 @@ import { AskAgent } from "../components/AskAgent";
 import { InvestigatePanel } from "../components/InvestigatePanel";
 import { ProbableCause, type CauseRating, type CauseRatings, type ProbableCauseData } from "../components/ProbableCause";
 import { WatchPanel } from "../components/WatchPanel";
+import { KernelFaultPanel } from "../components/KernelFaultPanel";
+import type { KernelFaultView } from "../components/kernelFaultModel";
 import { StopMonitoring } from "../components/HostServices";
 import { serviceOfIncident } from "./hostServicesModel";
 import { timelineWhat, formatValue, type WatchView } from "../components/watchModel";
@@ -75,6 +77,7 @@ export interface IncidentDetail {
   notifications?: StoryNotice[];
   probable_cause?: ProbableCauseData | null;
   cause_rating?: CauseRating | null;
+  kernel_fault?: KernelFaultView | null; // spec 121: for a kernel fault incident
   cause_ratings?: CauseRatings; // spec 090: one per author
   watch?: WatchView | null; // spec 090
 }
@@ -320,6 +323,8 @@ export default function Incident() {
       />
 
       {inc.watch && <WatchPanel incident={inc.id} view={inc.watch} canEdit={operator} />}
+
+      <KernelFaultPanel incident={inc.id} view={inc.kernel_fault} open={!resolved} canEdit={can(me, "admin")} />
 
       {!resolved && operator && host && <DiagnosePanel host={host} incident={inc.id} />}
 

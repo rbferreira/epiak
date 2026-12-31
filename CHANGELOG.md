@@ -7,6 +7,36 @@ promises, before and after 1.0.
 
 ## [Unreleased]
 
+## [0.7.7] - 2026-12-31
+
+### Added
+
+- **A kernel fault says what it was.** The agent reads the kernel log of the boot from its beginning
+  when it starts, so a fault of the early boot is no longer missed, and sends where each fault
+  happened (file and line, function), the kernel's own words and its release. The incident says so
+  ("the kernel logged CPA detected W^X violation (arch/x86/mm/pat/set_memory.c:721, ...), on kernel
+  7.0.14-32-pve") instead of "a warning", and the fault is a candidate of the probable cause.
+  Needs the agent of this version; with an older one, or a log that cannot be read, the incident
+  reads as before. (spec 120)
+- **A kernel fault that survives a restart says so.** When the machine restarted while the incident
+  was open and the kernel logged the fault again, the incident says that it came back after that
+  restart and that restarting does not clear it. (spec 121)
+- **A known kernel fault can be accepted for its kernel.** A harmless warning that a kernel release
+  logs at every boot kept its incident open until another kernel was installed. On the incident's
+  page an administrator can now accept the fault for that kernel: the incident closes saying who
+  accepted it, and Epiak says nothing of that fault, through any number of restarts, until the
+  kernel logs another fault of the kind or another kernel is installed. "Stop accepting" takes it
+  back. Only a fault the agent read in the kernel log can be accepted. (spec 121)
+
+### Fixed
+
+- **A kernel fault's reason no longer promises that a restart clears it.** The flag goes with the
+  next boot only if the fault does not happen again, and the reason says so. (spec 121)
+- **Probable cause keeps the machine's restart.** When a host restarted and took its guests down, the
+  guests' incidents filled the five candidates and the restart itself, recorded seconds earlier, was
+  cut; the model then read the load of an upgrade as stress. A restart or an OOM kill of the machine
+  an incident is on now keeps its place and ranks before the incidents nearby.
+
 ## [0.7.6.1] - 2026-12-26
 
 ### Fixed

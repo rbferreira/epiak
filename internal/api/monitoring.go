@@ -791,6 +791,7 @@ func (a *API) getIncident(w http.ResponseWriter, r *http.Request, p auth.Princip
 	if p.Panel != 0 && d.State == "resolved" {
 		return server.Errorf(http.StatusNotFound, "not_found", nil) // a panel sees the overview's incidents only
 	}
+	coded := d.RootName // before it is put in words
 	a.translateReason(r, &d.Snapshot)
 	if a.Renderer != nil { // what it affected, by the names a person knows (spec 099)
 		lang := a.Renderer.Catalog.Negotiate(server.LanguageFrom(r.Context()), r.Header.Get("Accept-Language"))
@@ -809,6 +810,9 @@ func (a *API) getIncident(w http.ResponseWriter, r *http.Request, p auth.Princip
 		return err
 	}
 	if out.CauseRatings, err = a.incidentRatings(r.Context(), id); err != nil {
+		return err
+	}
+	if out.KernelFault, err = a.kernelFault(r.Context(), coded); err != nil {
 		return err
 	}
 	if a.Watch != nil { // spec 090
@@ -843,6 +847,9 @@ type incidentView struct {
 	// Host is the host the incident is about, whatever its object (#424); empty only when none can
 	// be told.
 	Host string `json:"host,omitempty"`
+	// KernelFault is, for a kernel fault incident, what the kernel logs now and whether someone
+	// accepted it as known (spec 121); null for any other incident.
+	KernelFault *kernelFaultView `json:"kernel_fault"`
 }
 
 // hostOfIncident is the host an incident is about (#424): every object belongs to one. The object
